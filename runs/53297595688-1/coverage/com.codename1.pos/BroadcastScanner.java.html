@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BroadcastScanner.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.pos</a> &gt; <span class="el_source">BroadcastScanner.java</span></div><h1>BroadcastScanner.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.pos;
+
+import com.codename1.pos.spi.PosBridge;
+import com.codename1.ui.CN;
+import com.codename1.util.SuccessCallback;
+
+/// A scanner that delivers its reads as Android broadcasts: the common base of
+/// [SunmiScanner] and [DataWedgeScanner]. Scans are delivered on the EDT. Where the
+/// platform has no broadcasts [#isSupported()] is false and [#start(SuccessCallback)]
+/// does nothing.
+public class BroadcastScanner implements BarcodeReader {
+    private final PosBridge bridge;
+    private final String action;
+    private final String extraKey;
+    private Object handle;
+
+    /// #### Parameters
+    ///
+    /// - `bridge`: the platform bridge, or null for none
+    ///
+    /// - `action`: the broadcast action carrying a scan
+    ///
+    /// - `extraKey`: the extra holding the scanned text
+<span class="fc" id="L46">    public BroadcastScanner(PosBridge bridge, String action, String extraKey) {</span>
+<span class="fc" id="L47">        this.bridge = bridge;</span>
+<span class="fc" id="L48">        this.action = action;</span>
+<span class="fc" id="L49">        this.extraKey = extraKey;</span>
+<span class="fc" id="L50">    }</span>
+
+    /// Answers whether the platform can receive scanner broadcasts.
+    ///
+    /// #### Returns
+    ///
+    /// true on Android
+    public boolean isSupported() {
+<span class="fc bfc" id="L58" title="All 2 branches covered.">        return bridge != null;</span>
+    }
+
+    /// The broadcast action listened for.
+    ///
+    /// #### Returns
+    ///
+    /// the action
+    public String getAction() {
+<span class="nc" id="L67">        return action;</span>
+    }
+
+    /// The extra read from each broadcast.
+    ///
+    /// #### Returns
+    ///
+    /// the extra's key
+    public String getExtraKey() {
+<span class="nc" id="L76">        return extraKey;</span>
+    }
+
+    /// Starts listening; a second call replaces the first callback.
+    ///
+    /// #### Parameters
+    ///
+    /// - `onScan`: called on the EDT with each scan
+    @Override
+    public void start(SuccessCallback&lt;String&gt; onScan) {
+<span class="fc bfc" id="L86" title="All 2 branches covered.">        if (bridge == null) {</span>
+<span class="fc" id="L87">            return;</span>
+        }
+<span class="fc" id="L89">        stop();</span>
+<span class="fc" id="L90">        handle = bridge.registerBroadcast(action, extraKey, new Relay(onScan));</span>
+<span class="fc" id="L91">    }</span>
+
+    /// Stops listening.
+    @Override
+    public void stop() {
+<span class="pc bpc" id="L96" title="1 of 4 branches missed.">        if (handle != null &amp;&amp; bridge != null) {</span>
+<span class="fc" id="L97">            bridge.unregisterBroadcast(handle);</span>
+        }
+<span class="fc" id="L99">        handle = null;</span>
+<span class="fc" id="L100">    }</span>
+
+    private static final class Relay implements PosBridge.ScanCallback {
+        private final SuccessCallback&lt;String&gt; onScan;
+
+<span class="fc" id="L105">        Relay(SuccessCallback&lt;String&gt; onScan) {</span>
+<span class="fc" id="L106">            this.onScan = onScan;</span>
+<span class="fc" id="L107">        }</span>
+
+        @Override
+        public void onScan(String data) {
+<span class="fc" id="L111">            CN.callSerially(new Deliver(onScan, data));</span>
+<span class="fc" id="L112">        }</span>
+    }
+
+    private static final class Deliver implements Runnable {
+        private final SuccessCallback&lt;String&gt; onScan;
+        private final String data;
+
+<span class="fc" id="L119">        Deliver(SuccessCallback&lt;String&gt; onScan, String data) {</span>
+<span class="fc" id="L120">            this.onScan = onScan;</span>
+<span class="fc" id="L121">            this.data = data;</span>
+<span class="fc" id="L122">        }</span>
+
+        @Override
+        public void run() {
+<span class="fc" id="L126">            onScan.onSucess(data);</span>
+<span class="fc" id="L127">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

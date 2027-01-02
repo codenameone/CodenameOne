@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SceneCamera.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">SceneCamera.java</span></div><h1>SceneCamera.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import com.codename1.gpu.Camera;
+
+/// The base of the scene cameras (three.js `Camera`). A camera is an
+/// `Object3D` that looks down its local -Z axis; move it with `position` and
+/// aim it with `lookAt`. The renderer converts it to an engine
+/// `com.codename1.gpu.Camera` each frame.
+<span class="fc" id="L31">public abstract class SceneCamera extends Object3D {</span>
+    /// Near clipping distance.
+<span class="fc" id="L33">    public float near = 0.1f;</span>
+    /// Far clipping distance.
+<span class="fc" id="L35">    public float far = 2000f;</span>
+<span class="fc" id="L36">    private final Camera engine = new Camera();</span>
+<span class="fc" id="L37">    private float lastViewAspect = 1f;</span>
+
+    @Override
+    protected boolean lookAtFlipsForward() {
+<span class="fc" id="L41">        return true;</span>
+    }
+
+    /// Applies the projection to the engine camera.
+    ///
+    /// #### Parameters
+    ///
+    /// - `camera`: the engine camera
+    ///
+    /// - `viewAspect`: the viewport's width over height
+    protected abstract void applyProjection(Camera camera, float viewAspect);
+
+    /// The engine camera for this frame, from the world matrix and
+    /// projection. Call after `updateMatrixWorld`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `viewAspect`: the viewport's width over height
+    ///
+    /// #### Returns
+    ///
+    /// the engine camera
+    public Camera toEngineCamera(float viewAspect) {
+<span class="pc bpc" id="L64" title="1 of 2 branches missed.">        if (viewAspect &gt; 0f) {</span>
+<span class="fc" id="L65">            lastViewAspect = viewAspect;</span>
+        }
+<span class="fc" id="L67">        float[] m = getMatrixWorld();</span>
+<span class="fc" id="L68">        float ex = m[12];</span>
+<span class="fc" id="L69">        float ey = m[13];</span>
+<span class="fc" id="L70">        float ez = m[14];</span>
+<span class="fc" id="L71">        engine.setPosition(ex, ey, ez);</span>
+<span class="fc" id="L72">        engine.setTarget(ex - m[8], ey - m[9], ez - m[10]);</span>
+<span class="fc" id="L73">        engine.setUp(m[4], m[5], m[6]);</span>
+<span class="fc" id="L74">        applyProjection(engine, viewAspect);</span>
+<span class="fc" id="L75">        return engine;</span>
+    }
+
+    /// The view aspect of the last `toEngineCamera` call, which the renderer
+    /// makes every frame; 1 before the first frame.
+    ///
+    /// #### Returns
+    ///
+    /// width over height
+    public float getLastViewAspect() {
+<span class="fc" id="L85">        return lastViewAspect;</span>
+    }
+
+    /// The camera's zoom, which `LOD` divides distances by; 1 by default.
+    float zoomFactor() {
+<span class="nc" id="L90">        return 1f;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

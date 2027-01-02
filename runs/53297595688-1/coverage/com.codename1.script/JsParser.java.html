@@ -1,0 +1,772 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>JsParser.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.script</a> &gt; <span class="el_source">JsParser.java</span></div><h1>JsParser.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.script;
+
+import com.codename1.script.Lexer.Token;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+
+/// Parses the JavaScript subset into `Node`s.
+final class JsParser extends Parser {
+<span class="fc" id="L35">    private static final String[] ASSIGN = {&quot;=&quot;, &quot;+=&quot;, &quot;-=&quot;, &quot;*=&quot;, &quot;/=&quot;, &quot;%=&quot;, &quot;**=&quot;, &quot;&lt;&lt;=&quot;,</span>
+        &quot;&gt;&gt;=&quot;, &quot;&gt;&gt;&gt;=&quot;, &quot;&amp;=&quot;, &quot;|=&quot;, &quot;^=&quot;, &quot;&amp;&amp;=&quot;, &quot;||=&quot;, &quot;??=&quot;};
+
+    /// The names the function being read declares with `var`, which exist from its start.
+<span class="fc" id="L39">    private List&lt;String&gt; vars = new ArrayList&lt;String&gt;();</span>
+
+    JsParser(String src) {
+<span class="fc" id="L42">        this(src, start());</span>
+<span class="fc" id="L43">    }</span>
+
+    private JsParser(String src, int[] origin) {
+<span class="fc" id="L46">        super(src, false, origin);</span>
+<span class="fc" id="L47">    }</span>
+
+    @Override
+    Parser sub(String src, int[] origin) {
+<span class="fc" id="L51">        return new JsParser(src, origin);</span>
+    }
+
+    /// Where each declared name is written, by its node.
+<span class="fc" id="L55">    private final Map&lt;Node, Token&gt; places = new IdentityHashMap&lt;Node, Token&gt;();</span>
+
+    /// Refuses a name declared twice in one block when `let` or `const` is one of the two.
+    /// JavaScript finds this before anything runs. It is checked for each script, so
+    /// evaluating a script again on the same engine declares its constants anew.
+    private void checkDeclarations(List&lt;Node&gt; body) {
+<span class="fc" id="L61">        Map&lt;String, Boolean&gt; lexical = new HashMap&lt;String, Boolean&gt;();</span>
+<span class="fc bfc" id="L62" title="All 2 branches covered.">        for (Node n : body) {</span>
+<span class="fc bfc" id="L63" title="All 2 branches covered.">            if (n instanceof Node.Decl) {</span>
+<span class="fc" id="L64">                Node.Decl d = (Node.Decl) n;</span>
+<span class="fc bfc" id="L65" title="All 2 branches covered.">                for (Node t : d.targets) {</span>
+<span class="fc bfc" id="L66" title="All 2 branches covered.">                    declared(t, !&quot;var&quot;.equals(d.kind), lexical);</span>
+                }
+            }
+<span class="fc" id="L69">        }</span>
+<span class="fc" id="L70">    }</span>
+
+    private void declared(Node target, boolean lex, Map&lt;String, Boolean&gt; lexical) {
+<span class="fc bfc" id="L73" title="All 2 branches covered.">        if (target instanceof Node.ArrayLit) {</span>
+<span class="fc bfc" id="L74" title="All 2 branches covered.">            for (Node t : ((Node.ArrayLit) target).items) {</span>
+<span class="fc" id="L75">                declared(t, lex, lexical);</span>
+            }
+<span class="pc bpc" id="L77" title="1 of 2 branches missed.">        } else if (target instanceof Node.Name) {</span>
+<span class="fc" id="L78">            String n = ((Node.Name) target).name;</span>
+<span class="fc" id="L79">            Boolean before = lexical.put(n, Boolean.valueOf(lex));</span>
+<span class="fc bfc" id="L80" title="All 6 branches covered.">            if (before != null &amp;&amp; (lex || before.booleanValue())) {</span>
+<span class="fc" id="L81">                String m = &quot;Identifier '&quot; + n + &quot;' has already been declared&quot;;</span>
+<span class="fc" id="L82">                throw error(m, places.get(target));</span>
+            }
+        }
+<span class="fc" id="L85">    }</span>
+
+    Node program() {
+<span class="fc" id="L88">        List&lt;Node&gt; body = new ArrayList&lt;Node&gt;();</span>
+<span class="fc bfc" id="L89" title="All 2 branches covered.">        while (peek().type != Lexer.EOF) {</span>
+<span class="fc" id="L90">            body.add(statement());</span>
+        }
+<span class="fc" id="L92">        checkDeclarations(body);</span>
+<span class="fc" id="L93">        Node.Block all = new Node.Block(1, nodes(body), false);</span>
+<span class="fc" id="L94">        all.vars = vars.toArray(new String[vars.size()]);</span>
+<span class="fc" id="L95">        return all;</span>
+    }
+
+    private void end() {
+<span class="fc bfc" id="L99" title="All 2 branches covered.">        if (accept(&quot;;&quot;)) {</span>
+<span class="fc" id="L100">            return;</span>
+        }
+<span class="fc" id="L102">        Token t = peek();</span>
+<span class="pc bpc" id="L103" title="1 of 6 branches missed.">        if (t.type == Lexer.EOF || t.is(&quot;}&quot;) || t.nl) {</span>
+<span class="fc" id="L104">            return;</span>
+        }
+<span class="fc" id="L106">        throw error(&quot;unexpected &quot; + t);</span>
+    }
+
+    /// The block of a function, with the variables it declares.
+    private Node body() {
+<span class="fc" id="L111">        List&lt;String&gt; outer = vars;</span>
+<span class="fc" id="L112">        vars = new ArrayList&lt;String&gt;();</span>
+        try {
+<span class="fc" id="L114">            Node.Block b = block();</span>
+<span class="fc" id="L115">            b.vars = vars.toArray(new String[vars.size()]);</span>
+<span class="fc" id="L116">            return b;</span>
+        } finally {
+<span class="fc" id="L118">            vars = outer;</span>
+        }
+    }
+
+    private void hoist(String kind, Node target) {
+<span class="fc bfc" id="L123" title="All 2 branches covered.">        if (!&quot;var&quot;.equals(kind)) {</span>
+<span class="fc" id="L124">            return;</span>
+        }
+<span class="pc bpc" id="L126" title="1 of 2 branches missed.">        if (target instanceof Node.Name) {</span>
+<span class="fc" id="L127">            vars.add(((Node.Name) target).name);</span>
+<span class="nc bnc" id="L128" title="All 2 branches missed.">        } else if (target instanceof Node.ArrayLit) {</span>
+<span class="nc bnc" id="L129" title="All 2 branches missed.">            for (Node n : ((Node.ArrayLit) target).items) {</span>
+<span class="nc" id="L130">                hoist(kind, n);</span>
+            }
+        }
+<span class="fc" id="L133">    }</span>
+
+    private Node.Block block() {
+<span class="fc" id="L136">        int line = expect(&quot;{&quot;).line;</span>
+<span class="fc" id="L137">        List&lt;Node&gt; body = new ArrayList&lt;Node&gt;();</span>
+<span class="fc bfc" id="L138" title="All 2 branches covered.">        while (!is(&quot;}&quot;)) {</span>
+<span class="pc bpc" id="L139" title="1 of 2 branches missed.">            if (peek().type == Lexer.EOF) {</span>
+<span class="nc" id="L140">                throw error(&quot;missing '}'&quot;);</span>
+            }
+<span class="fc" id="L142">            body.add(statement());</span>
+        }
+<span class="fc" id="L144">        next();</span>
+<span class="fc" id="L145">        checkDeclarations(body);</span>
+<span class="fc" id="L146">        return new Node.Block(line, nodes(body), true);</span>
+    }
+
+    private Node statement() {
+<span class="fc" id="L150">        enter();</span>
+        try {
+<span class="fc" id="L152">            return statement0();</span>
+        } finally {
+<span class="fc" id="L154">            nesting--;</span>
+        }
+    }
+
+    private Node statement0() {
+<span class="fc" id="L159">        Token t = peek();</span>
+<span class="fc" id="L160">        int line = t.line;</span>
+<span class="fc bfc" id="L161" title="All 2 branches covered.">        if (t.is(&quot;{&quot;) ) {</span>
+<span class="fc" id="L162">            return block();</span>
+        }
+<span class="fc bfc" id="L164" title="All 2 branches covered.">        if (t.is(&quot;;&quot;)) {</span>
+<span class="fc" id="L165">            next();</span>
+<span class="fc" id="L166">            return new Node.Block(line, new Node[0], false);</span>
+        }
+<span class="fc bfc" id="L168" title="All 2 branches covered.">        if (t.type == Lexer.NAME) {</span>
+<span class="fc" id="L169">            String w = t.text;</span>
+<span class="fc bfc" id="L170" title="All 6 branches covered.">            if (&quot;var&quot;.equals(w) || &quot;let&quot;.equals(w) || &quot;const&quot;.equals(w)) {</span>
+<span class="fc" id="L171">                Node d = declaration();</span>
+<span class="fc" id="L172">                end();</span>
+<span class="fc" id="L173">                return d;</span>
+            }
+<span class="pc bpc" id="L175" title="1 of 4 branches missed.">            if (&quot;function&quot;.equals(w) &amp;&amp; peek(1).type == Lexer.NAME) {</span>
+<span class="fc" id="L176">                next();</span>
+<span class="fc" id="L177">                Node declared = declaredName();</span>
+<span class="fc" id="L178">                Node f = function(line, ((Node.Name) declared).name);</span>
+<span class="fc" id="L179">                return new Node.Decl(line, &quot;var&quot;, new Node[] {declared},</span>
+                        new Node[] {f}, true);
+            }
+<span class="fc bfc" id="L182" title="All 2 branches covered.">            if (&quot;if&quot;.equals(w)) {</span>
+<span class="fc" id="L183">                next();</span>
+<span class="fc" id="L184">                expect(&quot;(&quot;);</span>
+<span class="fc" id="L185">                Node test = expression();</span>
+<span class="fc" id="L186">                expect(&quot;)&quot;);</span>
+<span class="fc" id="L187">                Node yes = statement();</span>
+<span class="fc bfc" id="L188" title="All 2 branches covered.">                Node no = accept(&quot;else&quot;) ? statement() : null;</span>
+<span class="fc" id="L189">                return new Node.If(line, test, yes, no);</span>
+            }
+<span class="fc bfc" id="L191" title="All 2 branches covered.">            if (&quot;while&quot;.equals(w)) {</span>
+<span class="fc" id="L192">                next();</span>
+<span class="fc" id="L193">                expect(&quot;(&quot;);</span>
+<span class="fc" id="L194">                Node test = expression();</span>
+<span class="fc" id="L195">                expect(&quot;)&quot;);</span>
+<span class="fc" id="L196">                return new Node.Loop(line, null, test, null, statement(), false, null);</span>
+            }
+<span class="pc bpc" id="L198" title="1 of 2 branches missed.">            if (&quot;do&quot;.equals(w)) {</span>
+<span class="nc" id="L199">                next();</span>
+<span class="nc" id="L200">                Node body = statement();</span>
+<span class="nc" id="L201">                expect(&quot;while&quot;);</span>
+<span class="nc" id="L202">                expect(&quot;(&quot;);</span>
+<span class="nc" id="L203">                Node test = expression();</span>
+<span class="nc" id="L204">                expect(&quot;)&quot;);</span>
+<span class="nc" id="L205">                accept(&quot;;&quot;);</span>
+<span class="nc" id="L206">                return new Node.Loop(line, null, test, null, body, true, null);</span>
+            }
+<span class="fc bfc" id="L208" title="All 2 branches covered.">            if (&quot;for&quot;.equals(w)) {</span>
+<span class="fc" id="L209">                return forStatement();</span>
+            }
+<span class="fc bfc" id="L211" title="All 2 branches covered.">            if (&quot;return&quot;.equals(w)) {</span>
+<span class="fc" id="L212">                next();</span>
+<span class="fc" id="L213">                Node v = null;</span>
+<span class="fc" id="L214">                Token n = peek();</span>
+<span class="pc bpc" id="L215" title="4 of 8 branches missed.">                if (!n.is(&quot;;&quot;) &amp;&amp; !n.is(&quot;}&quot;) &amp;&amp; n.type != Lexer.EOF &amp;&amp; !n.nl) {</span>
+<span class="fc" id="L216">                    v = expression();</span>
+                }
+<span class="fc" id="L218">                end();</span>
+<span class="fc" id="L219">                return new Node.Jump(line, Ctx.RETURN, v);</span>
+            }
+<span class="fc bfc" id="L221" title="All 4 branches covered.">            if (&quot;break&quot;.equals(w) || &quot;continue&quot;.equals(w)) {</span>
+<span class="fc" id="L222">                next();</span>
+<span class="fc" id="L223">                end();</span>
+<span class="fc bfc" id="L224" title="All 2 branches covered.">                return new Node.Jump(line, &quot;break&quot;.equals(w) ? Ctx.BREAK : Ctx.CONTINUE, null);</span>
+            }
+<span class="fc bfc" id="L226" title="All 2 branches covered.">            if (&quot;throw&quot;.equals(w)) {</span>
+<span class="fc" id="L227">                next();</span>
+<span class="fc" id="L228">                Node v = expression();</span>
+<span class="fc" id="L229">                end();</span>
+<span class="fc" id="L230">                return new Node.Throw(line, v);</span>
+            }
+<span class="fc bfc" id="L232" title="All 2 branches covered.">            if (&quot;try&quot;.equals(w)) {</span>
+<span class="fc" id="L233">                return tryStatement();</span>
+            }
+<span class="fc bfc" id="L235" title="All 2 branches covered.">            if (&quot;switch&quot;.equals(w)) {</span>
+<span class="fc" id="L236">                return switchStatement();</span>
+            }
+<span class="pc bpc" id="L238" title="1 of 2 branches missed.">            if (&quot;class&quot;.equals(w)) {</span>
+<span class="nc" id="L239">                throw error(&quot;classes are not supported; use objects and functions&quot;);</span>
+            }
+        }
+<span class="fc" id="L242">        Node e = expression();</span>
+<span class="fc" id="L243">        end();</span>
+<span class="fc" id="L244">        return new Node.ExprStmt(line, e);</span>
+    }
+
+    private Node declaration() {
+<span class="fc" id="L248">        Token kw = next();</span>
+<span class="fc" id="L249">        List&lt;Node&gt; targets = new ArrayList&lt;Node&gt;();</span>
+<span class="fc" id="L250">        List&lt;Node&gt; values = new ArrayList&lt;Node&gt;();</span>
+        do {
+            Node target;
+<span class="fc bfc" id="L253" title="All 2 branches covered.">            if (is(&quot;[&quot;)) {</span>
+<span class="fc" id="L254">                target = pattern();</span>
+            } else {
+<span class="fc" id="L256">                target = declaredName();</span>
+            }
+<span class="fc" id="L258">            targets.add(target);</span>
+<span class="fc" id="L259">            hoist(kw.text, target);</span>
+<span class="fc bfc" id="L260" title="All 2 branches covered.">            values.add(accept(&quot;=&quot;) ? assignment() : null);</span>
+<span class="fc bfc" id="L261" title="All 2 branches covered.">        } while (accept(&quot;,&quot;));</span>
+<span class="fc" id="L262">        return new Node.Decl(kw.line, kw.text, nodes(targets), nodes(values), false);</span>
+    }
+
+    /// A name being declared, whose place is kept for the error that declares it twice.
+    private Node declaredName() {
+<span class="fc" id="L267">        Token t = peek();</span>
+<span class="fc" id="L268">        Node n = new Node.Name(t.line, name());</span>
+<span class="fc" id="L269">        places.put(n, t);</span>
+<span class="fc" id="L270">        return n;</span>
+    }
+
+    /// `[a, b]` destructuring.
+    private Node pattern() {
+<span class="fc" id="L275">        int line = expect(&quot;[&quot;).line;</span>
+<span class="fc" id="L276">        List&lt;Node&gt; items = new ArrayList&lt;Node&gt;();</span>
+<span class="pc bpc" id="L277" title="1 of 2 branches missed.">        while (!is(&quot;]&quot;)) {</span>
+<span class="fc" id="L278">            items.add(declaredName());</span>
+<span class="fc bfc" id="L279" title="All 2 branches covered.">            if (!accept(&quot;,&quot;)) {</span>
+<span class="fc" id="L280">                break;</span>
+            }
+        }
+<span class="fc" id="L283">        expect(&quot;]&quot;);</span>
+<span class="fc" id="L284">        return new Node.ArrayLit(line, nodes(items));</span>
+    }
+
+    private Node forStatement() {
+<span class="fc" id="L288">        int before = functions;</span>
+<span class="fc" id="L289">        int line = next().line;</span>
+<span class="fc" id="L290">        expect(&quot;(&quot;);</span>
+<span class="pc bpc" id="L291" title="1 of 6 branches missed.">        if (is(&quot;var&quot;) || is(&quot;let&quot;) || is(&quot;const&quot;)) {</span>
+<span class="pc bpc" id="L292" title="1 of 6 branches missed.">            if ((peek(1).type == Lexer.NAME || peek(1).is(&quot;[&quot;)) &amp;&amp; (peek(2).is(&quot;of&quot;)</span>
+<span class="fc bfc" id="L293" title="All 4 branches covered.">                    || peek(2).is(&quot;in&quot;) || peek(1).is(&quot;[&quot;))) {</span>
+<span class="fc" id="L294">                int save = at;</span>
+<span class="fc" id="L295">                String kind = next().text;</span>
+<span class="fc bfc" id="L296" title="All 2 branches covered.">                Node target = is(&quot;[&quot;) ? pattern() : new Node.Name(line(), name());</span>
+<span class="pc bpc" id="L297" title="1 of 4 branches missed.">                if (is(&quot;of&quot;) || is(&quot;in&quot;)) {</span>
+<span class="fc" id="L298">                    boolean keys = next().is(&quot;in&quot;);</span>
+<span class="fc" id="L299">                    hoist(kind, target);</span>
+<span class="fc" id="L300">                    Node items = expression();</span>
+<span class="fc" id="L301">                    expect(&quot;)&quot;);</span>
+<span class="fc" id="L302">                    return new Node.ForEach(line, target, kind, items, statement(), keys, null);</span>
+                }
+<span class="nc" id="L304">                at = save;</span>
+<span class="nc" id="L305">            }</span>
+<span class="nc bnc" id="L306" title="All 6 branches missed.">        } else if (peek().type == Lexer.NAME &amp;&amp; (peek(1).is(&quot;of&quot;) || peek(1).is(&quot;in&quot;))) {</span>
+<span class="nc" id="L307">            Node target = new Node.Name(line(), name());</span>
+<span class="nc" id="L308">            boolean keys = next().is(&quot;in&quot;);</span>
+<span class="nc" id="L309">            Node items = expression();</span>
+<span class="nc" id="L310">            expect(&quot;)&quot;);</span>
+<span class="nc" id="L311">            return new Node.ForEach(line, target, null, items, statement(), keys, null);</span>
+        }
+<span class="fc" id="L313">        Node init = null;</span>
+<span class="fc" id="L314">        boolean let = is(&quot;let&quot;);</span>
+<span class="pc bpc" id="L315" title="1 of 2 branches missed.">        if (!is(&quot;;&quot;)) {</span>
+<span class="pc bpc" id="L316" title="3 of 6 branches missed.">            init = is(&quot;var&quot;) || is(&quot;let&quot;) || is(&quot;const&quot;) ? declaration()</span>
+<span class="pc" id="L317">                    : new Node.ExprStmt(line, expression());</span>
+        }
+<span class="fc" id="L319">        expect(&quot;;&quot;);</span>
+<span class="pc bpc" id="L320" title="1 of 2 branches missed.">        Node test = is(&quot;;&quot;) ? null : expression();</span>
+<span class="fc" id="L321">        expect(&quot;;&quot;);</span>
+<span class="pc bpc" id="L322" title="1 of 2 branches missed.">        Node update = is(&quot;)&quot;) ? null : expression();</span>
+<span class="fc" id="L323">        expect(&quot;)&quot;);</span>
+<span class="pc bpc" id="L324" title="1 of 2 branches missed.">        Node.Loop loop = new Node.Loop(line, init == null ? new Node.Block(line, new Node[0], false)</span>
+<span class="fc" id="L325">                : init, test, update, statement(), false, null);</span>
+        // only a function can tell one turn's variable from the next one's
+<span class="fc bfc" id="L327" title="All 4 branches covered.">        loop.freshTurns = let &amp;&amp; functions &gt; before;</span>
+<span class="fc" id="L328">        return loop;</span>
+    }
+
+    private Node tryStatement() {
+<span class="fc" id="L332">        int line = next().line;</span>
+<span class="fc" id="L333">        Node body = block();</span>
+<span class="fc" id="L334">        List&lt;String&gt; names = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L335">        List&lt;Node&gt; handlers = new ArrayList&lt;Node&gt;();</span>
+<span class="fc bfc" id="L336" title="All 2 branches covered.">        if (accept(&quot;catch&quot;)) {</span>
+<span class="fc" id="L337">            String n = null;</span>
+<span class="pc bpc" id="L338" title="1 of 2 branches missed.">            if (accept(&quot;(&quot;)) {</span>
+<span class="fc" id="L339">                n = name();</span>
+<span class="fc" id="L340">                expect(&quot;)&quot;);</span>
+            }
+<span class="fc" id="L342">            names.add(n);</span>
+<span class="fc" id="L343">            handlers.add(block());</span>
+        }
+<span class="fc bfc" id="L345" title="All 2 branches covered.">        Node fin = accept(&quot;finally&quot;) ? block() : null;</span>
+<span class="pc bpc" id="L346" title="1 of 4 branches missed.">        if (handlers.isEmpty() &amp;&amp; fin == null) {</span>
+<span class="nc" id="L347">            throw error(&quot;try needs catch or finally&quot;);</span>
+        }
+<span class="fc" id="L349">        String[][] types = new String[handlers.size()][];</span>
+<span class="fc" id="L350">        return new Node.Try(line, body, types, names.toArray(new String[names.size()]),</span>
+<span class="fc" id="L351">                nodes(handlers), null, fin);</span>
+    }
+
+    private Node switchStatement() {
+<span class="fc" id="L355">        int line = next().line;</span>
+<span class="fc" id="L356">        expect(&quot;(&quot;);</span>
+<span class="fc" id="L357">        Node subject = expression();</span>
+<span class="fc" id="L358">        expect(&quot;)&quot;);</span>
+<span class="fc" id="L359">        expect(&quot;{&quot;);</span>
+<span class="fc" id="L360">        List&lt;Node&gt; cases = new ArrayList&lt;Node&gt;();</span>
+<span class="fc" id="L361">        List&lt;Node[]&gt; bodies = new ArrayList&lt;Node[]&gt;();</span>
+<span class="fc bfc" id="L362" title="All 2 branches covered.">        while (!accept(&quot;}&quot;)) {</span>
+            Node c;
+<span class="fc bfc" id="L364" title="All 2 branches covered.">            if (accept(&quot;default&quot;)) {</span>
+<span class="fc" id="L365">                c = null;</span>
+            } else {
+<span class="fc" id="L367">                expect(&quot;case&quot;);</span>
+<span class="fc" id="L368">                c = expression();</span>
+            }
+<span class="fc" id="L370">            expect(&quot;:&quot;);</span>
+<span class="fc" id="L371">            List&lt;Node&gt; body = new ArrayList&lt;Node&gt;();</span>
+<span class="fc bfc" id="L372" title="All 6 branches covered.">            while (!is(&quot;case&quot;) &amp;&amp; !is(&quot;default&quot;) &amp;&amp; !is(&quot;}&quot;)) {</span>
+<span class="pc bpc" id="L373" title="1 of 2 branches missed.">                if (peek().type == Lexer.EOF) {</span>
+<span class="nc" id="L374">                    throw error(&quot;missing '}'&quot;);</span>
+                }
+<span class="fc" id="L376">                body.add(statement());</span>
+            }
+<span class="fc" id="L378">            cases.add(c);</span>
+<span class="fc" id="L379">            bodies.add(nodes(body));</span>
+<span class="fc" id="L380">        }</span>
+<span class="fc" id="L381">        return new Node.Switch(line, subject, nodes(cases),</span>
+<span class="fc" id="L382">                bodies.toArray(new Node[bodies.size()][]));</span>
+    }
+
+    /// Parameters and body after the name of a function.
+    private Node.FuncLit function(int line, String n) {
+<span class="fc" id="L387">        functions++;</span>
+<span class="fc" id="L388">        expect(&quot;(&quot;);</span>
+<span class="fc" id="L389">        List&lt;String&gt; params = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L390">        List&lt;Node&gt; defaults = new ArrayList&lt;Node&gt;();</span>
+<span class="fc" id="L391">        String rest = null;</span>
+<span class="fc bfc" id="L392" title="All 2 branches covered.">        while (!is(&quot;)&quot;)) {</span>
+<span class="fc bfc" id="L393" title="All 2 branches covered.">            if (accept(&quot;...&quot;)) {</span>
+<span class="fc" id="L394">                rest = name();</span>
+<span class="fc" id="L395">                break;</span>
+            }
+<span class="fc" id="L397">            params.add(name());</span>
+<span class="pc bpc" id="L398" title="1 of 2 branches missed.">            defaults.add(accept(&quot;=&quot;) ? assignment() : null);</span>
+<span class="fc bfc" id="L399" title="All 2 branches covered.">            if (!accept(&quot;,&quot;)) {</span>
+<span class="fc" id="L400">                break;</span>
+            }
+        }
+<span class="fc" id="L403">        expect(&quot;)&quot;);</span>
+<span class="fc" id="L404">        Node body = body();</span>
+<span class="fc" id="L405">        return new Node.FuncLit(line, n, params.toArray(new String[params.size()]),</span>
+<span class="fc" id="L406">                nodes(defaults), rest, body, false, false);</span>
+    }
+
+    @Override
+    Node expression0() {
+<span class="fc" id="L411">        return assignment();</span>
+    }
+
+    private boolean arrowAhead() {
+<span class="fc bfc" id="L415" title="All 4 branches covered.">        if (peek().type == Lexer.NAME &amp;&amp; peek(1).is(&quot;=&gt;&quot;)) {</span>
+<span class="fc" id="L416">            return true;</span>
+        }
+<span class="fc bfc" id="L418" title="All 2 branches covered.">        if (!is(&quot;(&quot;)) {</span>
+<span class="fc" id="L419">            return false;</span>
+        }
+<span class="fc" id="L421">        int d = 0;</span>
+<span class="pc bpc" id="L422" title="1 of 2 branches missed.">        for (int i = at; i &lt; tokens.size(); i++) {</span>
+<span class="fc" id="L423">            Token t = tokens.get(i);</span>
+<span class="fc bfc" id="L424" title="All 2 branches covered.">            if (t.is(&quot;(&quot;)) {</span>
+<span class="fc" id="L425">                d++;</span>
+<span class="fc bfc" id="L426" title="All 2 branches covered.">            } else if (t.is(&quot;)&quot;)) {</span>
+<span class="fc" id="L427">                d--;</span>
+<span class="fc bfc" id="L428" title="All 2 branches covered.">                if (d == 0) {</span>
+<span class="pc bpc" id="L429" title="1 of 4 branches missed.">                    return i + 1 &lt; tokens.size() &amp;&amp; tokens.get(i + 1).is(&quot;=&gt;&quot;);</span>
+                }
+<span class="fc bfc" id="L431" title="All 2 branches covered.">            } else if (t.type == Lexer.EOF) {</span>
+<span class="fc" id="L432">                return false;</span>
+            }
+        }
+<span class="nc" id="L435">        return false;</span>
+    }
+
+    private Node arrow() {
+<span class="fc" id="L439">        functions++;</span>
+<span class="fc" id="L440">        int line = line();</span>
+<span class="fc" id="L441">        List&lt;String&gt; params = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L442">        List&lt;Node&gt; defaults = new ArrayList&lt;Node&gt;();</span>
+<span class="fc" id="L443">        String rest = null;</span>
+<span class="fc bfc" id="L444" title="All 2 branches covered.">        if (peek().type == Lexer.NAME) {</span>
+<span class="fc" id="L445">            params.add(name());</span>
+<span class="fc" id="L446">            defaults.add(null);</span>
+        } else {
+<span class="fc" id="L448">            expect(&quot;(&quot;);</span>
+<span class="fc bfc" id="L449" title="All 2 branches covered.">            while (!is(&quot;)&quot;)) {</span>
+<span class="pc bpc" id="L450" title="1 of 2 branches missed.">                if (accept(&quot;...&quot;)) {</span>
+<span class="nc" id="L451">                    rest = name();</span>
+<span class="nc" id="L452">                    break;</span>
+                }
+<span class="fc" id="L454">                params.add(name());</span>
+<span class="pc bpc" id="L455" title="1 of 2 branches missed.">                defaults.add(accept(&quot;=&quot;) ? assignment() : null);</span>
+<span class="fc bfc" id="L456" title="All 2 branches covered.">                if (!accept(&quot;,&quot;)) {</span>
+<span class="fc" id="L457">                    break;</span>
+                }
+            }
+<span class="fc" id="L460">            expect(&quot;)&quot;);</span>
+        }
+<span class="fc" id="L462">        expect(&quot;=&gt;&quot;);</span>
+<span class="fc bfc" id="L463" title="All 2 branches covered.">        boolean expr = !is(&quot;{&quot;);</span>
+<span class="fc bfc" id="L464" title="All 2 branches covered.">        Node body = expr ? nested() : body();</span>
+<span class="fc" id="L465">        return new Node.FuncLit(line, null, params.toArray(new String[params.size()]),</span>
+<span class="fc" id="L466">                nodes(defaults), rest, body, expr, true);</span>
+    }
+
+    /// An assignment expression one level deeper: the right side of `=`, an arrow's body,
+    /// a branch of `?:`. Each recurses without passing a bracket, so each counts.
+    private Node nested() {
+<span class="fc" id="L472">        enter();</span>
+        try {
+<span class="fc" id="L474">            return assignment();</span>
+        } finally {
+<span class="fc" id="L476">            nesting--;</span>
+        }
+    }
+
+    private Node assignment() {
+<span class="fc bfc" id="L481" title="All 2 branches covered.">        if (arrowAhead()) {</span>
+<span class="fc" id="L482">            return arrow();</span>
+        }
+<span class="fc" id="L484">        Node left = conditional();</span>
+<span class="fc" id="L485">        Token t = peek();</span>
+<span class="fc bfc" id="L486" title="All 2 branches covered.">        if (t.type == Lexer.OP) {</span>
+<span class="fc bfc" id="L487" title="All 2 branches covered.">            for (String op : ASSIGN) {</span>
+<span class="fc bfc" id="L488" title="All 2 branches covered.">                if (t.text.equals(op)) {</span>
+<span class="pc bpc" id="L489" title="1 of 2 branches missed.">                    if (!isTarget(left)) {</span>
+<span class="nc" id="L490">                        throw error(&quot;invalid assignment target&quot;);</span>
+                    }
+<span class="fc" id="L492">                    next();</span>
+<span class="fc" id="L493">                    Node right = nested();</span>
+<span class="fc bfc" id="L494" title="All 2 branches covered.">                    String bin = &quot;=&quot;.equals(op) ? null : op.substring(0, op.length() - 1);</span>
+<span class="fc" id="L495">                    return new Node.Assign(t.line, left, bin, right);</span>
+                }
+            }
+        }
+<span class="fc" id="L499">        return left;</span>
+    }
+
+    private Node conditional() {
+<span class="fc" id="L503">        Node test = binary(0);</span>
+<span class="fc bfc" id="L504" title="All 2 branches covered.">        if (is(&quot;?&quot;)) {</span>
+<span class="fc" id="L505">            int line = next().line;</span>
+<span class="fc" id="L506">            Node yes = nested();</span>
+<span class="fc" id="L507">            expect(&quot;:&quot;);</span>
+<span class="fc" id="L508">            Node no = nested();</span>
+<span class="fc" id="L509">            return new Node.Cond(line, test, yes, no);</span>
+        }
+<span class="fc" id="L511">        return test;</span>
+    }
+
+<span class="fc" id="L514">    private static final String[][] LEVELS = {</span>
+        {&quot;??&quot;}, {&quot;||&quot;}, {&quot;&amp;&amp;&quot;}, {&quot;|&quot;}, {&quot;^&quot;}, {&quot;&amp;&quot;}, {&quot;==&quot;, &quot;!=&quot;, &quot;===&quot;, &quot;!==&quot;},
+        {&quot;&lt;&quot;, &quot;&gt;&quot;, &quot;&lt;=&quot;, &quot;&gt;=&quot;, &quot;in&quot;, &quot;instanceof&quot;}, {&quot;&lt;&lt;&quot;, &quot;&gt;&gt;&quot;, &quot;&gt;&gt;&gt;&quot;}, {&quot;+&quot;, &quot;-&quot;},
+        {&quot;*&quot;, &quot;/&quot;, &quot;%&quot;}};
+
+    /// The binary operators that bind at least as tightly as `minLevel`, by precedence
+    /// climbing: one frame per operand rather than one per level of [#LEVELS]. A frame per
+    /// level made every bracket cost twenty, and a JDK 17 thread ran out of stack on
+    /// brackets nested well inside [Parser#MAX_NESTING].
+    private Node binary(int minLevel) {
+<span class="fc" id="L524">        Node left = exponent();</span>
+        while (true) {
+<span class="fc" id="L526">            Token t = peek();</span>
+<span class="fc" id="L527">            String op = null;</span>
+<span class="fc" id="L528">            int level = LEVELS.length - 1;</span>
+<span class="fc bfc" id="L529" title="All 4 branches covered.">            for (; level &gt;= minLevel &amp;&amp; op == null; level--) {</span>
+<span class="fc bfc" id="L530" title="All 2 branches covered.">                for (String o : LEVELS[level]) {</span>
+<span class="fc bfc" id="L531" title="All 2 branches covered.">                    if (t.is(o)) {</span>
+<span class="fc" id="L532">                        op = o;</span>
+                    }
+                }
+            }
+<span class="fc bfc" id="L536" title="All 2 branches covered.">            if (op == null) {</span>
+<span class="fc" id="L537">                return left;</span>
+            }
+            // the loop stepped one past the level it matched
+<span class="fc" id="L540">            level++;</span>
+<span class="fc" id="L541">            next();</span>
+<span class="fc" id="L542">            Node right = binary(level + 1);</span>
+<span class="fc bfc" id="L543" title="All 6 branches covered.">            if (&quot;&amp;&amp;&quot;.equals(op) || &quot;||&quot;.equals(op) || &quot;??&quot;.equals(op)) {</span>
+<span class="fc" id="L544">                left = new Node.Logical(t.line, op, left, right);</span>
+<span class="pc bpc" id="L545" title="1 of 2 branches missed.">            } else if (&quot;instanceof&quot;.equals(op)) {</span>
+<span class="nc" id="L546">                throw error(&quot;instanceof is not supported&quot;);</span>
+            } else {
+<span class="fc" id="L548">                left = new Node.Binary(t.line, op, left, right);</span>
+            }
+<span class="fc" id="L550">        }</span>
+    }
+
+    private Node exponent() {
+<span class="fc" id="L554">        Node base = unary();</span>
+<span class="fc bfc" id="L555" title="All 2 branches covered.">        if (is(&quot;**&quot;)) {</span>
+<span class="fc" id="L556">            int line = next().line;</span>
+<span class="fc" id="L557">            enter();</span>
+            try {
+<span class="fc" id="L559">                return new Node.Binary(line, &quot;**&quot;, base, exponent());</span>
+            } finally {
+<span class="fc" id="L561">                nesting--;</span>
+            }
+        }
+<span class="fc" id="L564">        return base;</span>
+    }
+
+    private Node unary() {
+<span class="fc" id="L568">        enter();</span>
+        try {
+<span class="fc" id="L570">            return unary0();</span>
+        } finally {
+<span class="fc" id="L572">            nesting--;</span>
+        }
+    }
+
+    private Node unary0() {
+<span class="fc" id="L577">        Token t = peek();</span>
+<span class="pc bpc" id="L578" title="1 of 10 branches missed.">        if (t.is(&quot;!&quot;) || t.is(&quot;-&quot;) || t.is(&quot;+&quot;) || t.is(&quot;~&quot;) || t.is(&quot;typeof&quot;)</span>
+<span class="pc bpc" id="L579" title="1 of 2 branches missed.">                || t.is(&quot;void&quot;)) {</span>
+<span class="fc" id="L580">            next();</span>
+<span class="fc" id="L581">            return new Node.Unary(t.line, t.text, unary());</span>
+        }
+<span class="pc bpc" id="L583" title="1 of 4 branches missed.">        if (t.is(&quot;++&quot;) || t.is(&quot;--&quot;)) {</span>
+<span class="fc" id="L584">            next();</span>
+<span class="fc" id="L585">            Node target = unary();</span>
+<span class="pc bpc" id="L586" title="1 of 2 branches missed.">            if (!isTarget(target)) {</span>
+<span class="nc" id="L587">                throw error(&quot;invalid update target&quot;);</span>
+            }
+<span class="fc" id="L589">            return new Node.Update(t.line, target, t.is(&quot;++&quot;), true);</span>
+        }
+<span class="fc bfc" id="L591" title="All 2 branches covered.">        if (t.is(&quot;delete&quot;)) {</span>
+<span class="fc" id="L592">            next();</span>
+<span class="fc" id="L593">            return new Node.Delete(t.line, unary());</span>
+        }
+<span class="fc" id="L595">        Node e = postfix();</span>
+<span class="fc" id="L596">        Token p = peek();</span>
+<span class="pc bpc" id="L597" title="3 of 8 branches missed.">        if ((p.is(&quot;++&quot;) || p.is(&quot;--&quot;)) &amp;&amp; !p.nl &amp;&amp; isTarget(e)) {</span>
+<span class="fc" id="L598">            next();</span>
+<span class="fc" id="L599">            return new Node.Update(p.line, e, p.is(&quot;++&quot;), false);</span>
+        }
+<span class="fc" id="L601">        return e;</span>
+    }
+
+    private Node postfix() {
+<span class="fc" id="L605">        boolean construct = false;</span>
+<span class="fc bfc" id="L606" title="All 2 branches covered.">        if (is(&quot;new&quot;)) {</span>
+<span class="fc" id="L607">            next();</span>
+<span class="fc" id="L608">            construct = true;</span>
+        }
+<span class="fc" id="L610">        Node e = primary();</span>
+<span class="fc" id="L611">        boolean optional = false;</span>
+        while (true) {
+<span class="fc" id="L613">            Token t = peek();</span>
+<span class="fc bfc" id="L614" title="All 2 branches covered.">            if (t.is(&quot;.&quot;)) {</span>
+<span class="fc" id="L615">                next();</span>
+<span class="fc" id="L616">                e = new Node.Member(t.line, e, memberName());</span>
+<span class="fc bfc" id="L617" title="All 2 branches covered.">            } else if (t.is(&quot;?.&quot;)) {</span>
+<span class="fc" id="L618">                next();</span>
+<span class="fc" id="L619">                optional = true;</span>
+<span class="fc" id="L620">                e = new Node.Opt(t.line, e);</span>
+<span class="fc bfc" id="L621" title="All 2 branches covered.">                if (is(&quot;(&quot;)) {</span>
+<span class="fc" id="L622">                    e = call(e);</span>
+<span class="fc bfc" id="L623" title="All 2 branches covered.">                } else if (accept(&quot;[&quot;)) {</span>
+<span class="fc" id="L624">                    Node ix = expression();</span>
+<span class="fc" id="L625">                    expect(&quot;]&quot;);</span>
+<span class="fc" id="L626">                    e = new Node.Index(t.line, e, ix);</span>
+<span class="fc" id="L627">                } else {</span>
+<span class="fc" id="L628">                    e = new Node.Member(t.line, e, memberName());</span>
+                }
+<span class="fc bfc" id="L630" title="All 2 branches covered.">            } else if (t.is(&quot;[&quot;)) {</span>
+<span class="fc" id="L631">                next();</span>
+<span class="fc" id="L632">                Node ix = expression();</span>
+<span class="fc" id="L633">                expect(&quot;]&quot;);</span>
+<span class="fc" id="L634">                e = new Node.Index(t.line, e, ix);</span>
+<span class="fc bfc" id="L635" title="All 2 branches covered.">            } else if (t.is(&quot;(&quot;)) {</span>
+<span class="fc" id="L636">                e = call(e);</span>
+<span class="fc" id="L637">                construct = false;</span>
+<span class="pc bpc" id="L638" title="3 of 4 branches missed.">            } else if (t.type == Lexer.TEMPLATE &amp;&amp; !t.nl) {</span>
+<span class="nc" id="L639">                throw error(&quot;tagged templates are not supported&quot;);</span>
+            } else {
+<span class="pc bpc" id="L641" title="1 of 2 branches missed.">                if (construct) {</span>
+<span class="nc" id="L642">                    e = new Node.Call(t.line, e, new Node[0], null, null);</span>
+                }
+<span class="fc bfc" id="L644" title="All 2 branches covered.">                return optional ? new Node.Chain(t.line, e) : e;</span>
+            }
+<span class="fc" id="L646">        }</span>
+    }
+
+    private String memberName() {
+<span class="fc" id="L650">        Token t = next();</span>
+<span class="pc bpc" id="L651" title="1 of 2 branches missed.">        if (t.type != Lexer.NAME) {</span>
+<span class="nc" id="L652">            throw error(&quot;expected a property name&quot;);</span>
+        }
+<span class="fc" id="L654">        return t.text;</span>
+    }
+
+    private Node call(Node fn) {
+<span class="fc" id="L658">        int line = expect(&quot;(&quot;).line;</span>
+<span class="fc" id="L659">        List&lt;Node&gt; args = new ArrayList&lt;Node&gt;();</span>
+<span class="fc bfc" id="L660" title="All 2 branches covered.">        while (!is(&quot;)&quot;)) {</span>
+<span class="fc bfc" id="L661" title="All 2 branches covered.">            if (accept(&quot;...&quot;)) {</span>
+<span class="fc" id="L662">                args.add(new Node.Spread(line(), assignment()));</span>
+            } else {
+<span class="fc" id="L664">                args.add(assignment());</span>
+            }
+<span class="fc bfc" id="L666" title="All 2 branches covered.">            if (!accept(&quot;,&quot;)) {</span>
+<span class="fc" id="L667">                break;</span>
+            }
+        }
+<span class="fc" id="L670">        expect(&quot;)&quot;);</span>
+<span class="fc" id="L671">        return new Node.Call(line, fn, nodes(args), null, null);</span>
+    }
+
+    private Node primary() {
+<span class="fc" id="L675">        int first = at;</span>
+<span class="fc" id="L676">        Token t = next();</span>
+<span class="fc" id="L677">        int line = t.line;</span>
+<span class="fc bfc" id="L678" title="All 4 branches covered.">        if (t.type == Lexer.NUM || t.type == Lexer.STR) {</span>
+<span class="fc" id="L679">            return new Node.Lit(line, t.value);</span>
+        }
+<span class="fc bfc" id="L681" title="All 2 branches covered.">        if (t.type == Lexer.TEMPLATE) {</span>
+<span class="fc" id="L682">            return template(t);</span>
+        }
+<span class="fc bfc" id="L684" title="All 2 branches covered.">        if (t.type == Lexer.NAME) {</span>
+<span class="fc" id="L685">            String w = t.text;</span>
+<span class="fc bfc" id="L686" title="All 2 branches covered.">            if (&quot;true&quot;.equals(w)) {</span>
+<span class="fc" id="L687">                return new Node.Lit(line, Boolean.TRUE);</span>
+            }
+<span class="fc bfc" id="L689" title="All 2 branches covered.">            if (&quot;false&quot;.equals(w)) {</span>
+<span class="fc" id="L690">                return new Node.Lit(line, Boolean.FALSE);</span>
+            }
+<span class="fc bfc" id="L692" title="All 4 branches covered.">            if (&quot;null&quot;.equals(w) || &quot;undefined&quot;.equals(w)) {</span>
+<span class="fc" id="L693">                return new Node.Lit(line, null);</span>
+            }
+<span class="fc bfc" id="L695" title="All 2 branches covered.">            if (&quot;NaN&quot;.equals(w)) {</span>
+<span class="fc" id="L696">                return new Node.Lit(line, Double.valueOf(Double.NaN));</span>
+            }
+<span class="fc bfc" id="L698" title="All 2 branches covered.">            if (&quot;Infinity&quot;.equals(w)) {</span>
+<span class="fc" id="L699">                return new Node.Lit(line, Double.valueOf(Double.POSITIVE_INFINITY));</span>
+            }
+<span class="fc bfc" id="L701" title="All 2 branches covered.">            if (&quot;function&quot;.equals(w)) {</span>
+<span class="fc bfc" id="L702" title="All 2 branches covered.">                String n = peek().type == Lexer.NAME ? name() : null;</span>
+<span class="fc" id="L703">                Node.FuncLit f = function(line, n);</span>
+<span class="fc bfc" id="L704" title="All 2 branches covered.">                f.named = n != null;</span>
+<span class="fc" id="L705">                return f;</span>
+            }
+<span class="fc" id="L707">            return new Node.Name(line, w);</span>
+        }
+<span class="fc bfc" id="L709" title="All 2 branches covered.">        if (t.is(&quot;(&quot;)) {</span>
+<span class="fc" id="L710">            Node e = expression();</span>
+<span class="fc" id="L711">            expect(&quot;)&quot;);</span>
+<span class="fc" id="L712">            return e;</span>
+        }
+<span class="fc bfc" id="L714" title="All 2 branches covered.">        if (t.is(&quot;[&quot;)) {</span>
+<span class="fc" id="L715">            List&lt;Node&gt; items = new ArrayList&lt;Node&gt;();</span>
+<span class="fc bfc" id="L716" title="All 2 branches covered.">            while (!is(&quot;]&quot;)) {</span>
+<span class="fc bfc" id="L717" title="All 2 branches covered.">                if (accept(&quot;...&quot;)) {</span>
+<span class="fc" id="L718">                    items.add(new Node.Spread(line(), assignment()));</span>
+                } else {
+<span class="fc" id="L720">                    items.add(assignment());</span>
+                }
+<span class="fc bfc" id="L722" title="All 2 branches covered.">                if (!accept(&quot;,&quot;)) {</span>
+<span class="fc" id="L723">                    break;</span>
+                }
+            }
+<span class="fc" id="L726">            expect(&quot;]&quot;);</span>
+<span class="fc" id="L727">            return new Node.ArrayLit(line, nodes(items));</span>
+        }
+<span class="fc bfc" id="L729" title="All 2 branches covered.">        if (t.is(&quot;{&quot;)) {</span>
+<span class="fc" id="L730">            List&lt;Node&gt; keys = new ArrayList&lt;Node&gt;();</span>
+<span class="fc" id="L731">            List&lt;Node&gt; values = new ArrayList&lt;Node&gt;();</span>
+<span class="fc bfc" id="L732" title="All 2 branches covered.">            while (!is(&quot;}&quot;)) {</span>
+<span class="pc bpc" id="L733" title="1 of 2 branches missed.">                if (accept(&quot;...&quot;)) {</span>
+<span class="nc" id="L734">                    keys.add(null);</span>
+<span class="nc" id="L735">                    values.add(assignment());</span>
+                } else {
+<span class="fc" id="L737">                    Token k = next();</span>
+                    Node key;
+<span class="pc bpc" id="L739" title="1 of 2 branches missed.">                    if (k.is(&quot;[&quot;)) {</span>
+<span class="nc" id="L740">                        key = expression();</span>
+<span class="nc" id="L741">                        expect(&quot;]&quot;);</span>
+<span class="pc bpc" id="L742" title="5 of 6 branches missed.">                    } else if (k.type == Lexer.NAME || k.type == Lexer.STR</span>
+                            || k.type == Lexer.NUM) {
+<span class="pc bpc" id="L744" title="1 of 2 branches missed.">                        key = new Node.Lit(k.line, k.type == Lexer.NAME ? k.text</span>
+<span class="pc" id="L745">                                : Ops.toStr(k.value, false));</span>
+                    } else {
+<span class="nc" id="L747">                        throw error(&quot;bad object key &quot; + k);</span>
+                    }
+<span class="fc" id="L749">                    keys.add(key);</span>
+<span class="pc bpc" id="L750" title="1 of 2 branches missed.">                    if (accept(&quot;:&quot;)) {</span>
+<span class="fc" id="L751">                        values.add(assignment());</span>
+<span class="nc bnc" id="L752" title="All 2 branches missed.">                    } else if (is(&quot;(&quot;)) {</span>
+<span class="nc" id="L753">                        values.add(function(k.line, k.text));</span>
+<span class="nc bnc" id="L754" title="All 2 branches missed.">                    } else if (k.type == Lexer.NAME) {</span>
+<span class="nc" id="L755">                        values.add(new Node.Name(k.line, k.text));</span>
+                    } else {
+<span class="nc" id="L757">                        throw error(&quot;expected ':'&quot;);</span>
+                    }
+                }
+<span class="fc bfc" id="L760" title="All 2 branches covered.">                if (!accept(&quot;,&quot;)) {</span>
+<span class="fc" id="L761">                    break;</span>
+                }
+            }
+<span class="fc" id="L764">            expect(&quot;}&quot;);</span>
+<span class="fc" id="L765">            return new Node.MapLit(line, nodes(keys), nodes(values));</span>
+        }
+        // back to the token by its place: at the end of input next() did not move
+<span class="fc" id="L768">        at = first;</span>
+<span class="fc" id="L769">        throw error(&quot;unexpected &quot; + t);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

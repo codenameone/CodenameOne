@@ -1,0 +1,339 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>VideoExporter.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ai.edit</a> &gt; <span class="el_source">VideoExporter.java</span></div><h1>VideoExporter.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ai.edit;
+
+import com.codename1.art.ArtDocument;
+import com.codename1.art.ArtRenderer;
+import com.codename1.art.Raster;
+import com.codename1.art.RasterNode;
+import com.codename1.media.AudioBuffer;
+import com.codename1.media.VideoFrame;
+import com.codename1.media.VideoIO;
+import com.codename1.media.VideoReader;
+import com.codename1.media.VideoWriter;
+import com.codename1.media.VideoWriterBuilder;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/// Renders a document's timeline to a video file: every frame is the document rendered by
+/// `ArtRenderer` with each clip showing its frame for that moment, and the clips' audio is
+/// mixed under it. Trimming, joining, transcoding, overlays and picture in picture are all
+/// documents exported this way.
+///
+/// ```java
+/// String input = FileSystemStorage.getInstance().getAppHomePath() + &quot;in.mp4&quot;;
+/// String output = FileSystemStorage.getInstance().getAppHomePath() + &quot;out.mp4&quot;;
+/// try {
+///     RasterNode clip = VideoClips.open(input, 0);
+///     ArtDocument doc = new ArtDocument(clip.getImage().getWidth(), clip.getImage().getHeight());
+///     doc.getRoot().add(clip);
+///     VideoClips.setRange(clip, 2000, 7000);            // keep seconds 2 to 7
+///     VideoExporter.export(doc, new VideoWriterBuilder().path(output).frameRate(30));
+/// } catch (IOException err) {
+///     Log.e(err);
+/// }
+/// ```
+///
+/// Exporting blocks while it works; call it off the EDT, and do not edit the document
+/// meanwhile -- the exporter renders a copy, but makes that copy when it starts.
+public final class VideoExporter {
+
+    /// Told how far an export got.
+    public interface Progress {
+        /// Called after each frame.
+        ///
+        /// #### Parameters
+        ///
+        /// - `millis`: timeline position written so far
+        /// - `duration`: the timeline's length
+        void onProgress(long millis, long duration);
+    }
+
+    private static final long AUDIO_CHUNK_MILLIS = 5000;
+
+<span class="fc" id="L78">    private final Map&lt;String, VideoReader&gt; readers = new HashMap&lt;String, VideoReader&gt;();</span>
+
+<span class="fc" id="L80">    private VideoExporter() {</span>
+<span class="fc" id="L81">    }</span>
+
+    /// Exports the whole timeline.
+    ///
+    /// #### Parameters
+    ///
+    /// - `doc`: the document; it is not changed
+    /// - `cfg`: output settings with the path set; a width or height of 0 uses the
+    ///   document's size, a frame rate of 0 uses 30
+    public static void export(ArtDocument doc, VideoWriterBuilder cfg) throws IOException {
+<span class="nc" id="L91">        export(doc, cfg, null);</span>
+<span class="nc" id="L92">    }</span>
+
+    /// Exports the whole timeline, reporting progress.
+    ///
+    /// #### Parameters
+    ///
+    /// - `doc`: the document; it is not changed
+    /// - `cfg`: output settings with the path set
+    /// - `progress`: told after each frame, or null
+    public static void export(ArtDocument doc, VideoWriterBuilder cfg, Progress progress) throws IOException {
+<span class="nc bnc" id="L102" title="All 2 branches missed.">        if (!VideoIO.isSupported()) {</span>
+<span class="nc" id="L103">            throw new IOException(&quot;Video is not supported on this platform&quot;);</span>
+        }
+<span class="nc" id="L105">        ArtDocument copy = doc.copy();</span>
+<span class="nc" id="L106">        long duration = VideoClips.duration(copy);</span>
+<span class="nc bnc" id="L107" title="All 2 branches missed.">        if (duration &lt;= 0) {</span>
+<span class="nc" id="L108">            throw new IOException(&quot;The document has no video clips&quot;);</span>
+        }
+<span class="nc bnc" id="L110" title="All 4 branches missed.">        if (cfg.getWidth() &lt;= 0 || cfg.getHeight() &lt;= 0) {</span>
+<span class="nc" id="L111">            cfg.width(even(copy.getWidth())).height(even(copy.getHeight()));</span>
+        }
+<span class="nc bnc" id="L113" title="All 2 branches missed.">        if (cfg.getFrameRate() &lt;= 0) {</span>
+<span class="nc" id="L114">            cfg.frameRate(30);</span>
+        }
+<span class="nc" id="L116">        VideoExporter ex = new VideoExporter();</span>
+        try {
+<span class="nc" id="L118">            ex.run(copy, cfg, duration, progress);</span>
+        } finally {
+<span class="nc" id="L120">            ex.closeReaders();</span>
+        }
+<span class="nc" id="L122">    }</span>
+
+    /// Shows, in a document, every clip's frame at a timeline position, hiding clips that do
+    /// not play then. This is what an editor calls to preview a moment.
+    ///
+    /// #### Parameters
+    ///
+    /// - `doc`: the document to change
+    /// - `millis`: the timeline position
+    public static void seek(ArtDocument doc, long millis) throws IOException {
+<span class="fc" id="L132">        VideoExporter ex = new VideoExporter();</span>
+        try {
+<span class="fc" id="L134">            ex.showFrame(doc, millis);</span>
+        } finally {
+<span class="fc" id="L136">            ex.closeReaders();</span>
+        }
+<span class="fc" id="L138">    }</span>
+
+    private static int even(double v) {
+<span class="nc" id="L141">        int i = (int) Math.round(v);</span>
+<span class="nc" id="L142">        return Math.max(2, i - (i &amp; 1));</span>
+    }
+
+    private void run(ArtDocument doc, VideoWriterBuilder cfg, long duration, Progress progress)
+            throws IOException {
+<span class="nc" id="L147">        int w = cfg.getWidth();</span>
+<span class="nc" id="L148">        int h = cfg.getHeight();</span>
+<span class="nc" id="L149">        double scale = Math.min(w / doc.getWidth(), h / doc.getHeight());</span>
+<span class="nc" id="L150">        VideoWriter writer = cfg.build();</span>
+        try {
+<span class="nc bnc" id="L152" title="All 2 branches missed.">            if (cfg.isHasAudio()) {</span>
+<span class="nc" id="L153">                writeAudio(doc, writer, cfg, duration);</span>
+            }
+<span class="nc" id="L155">            double step = 1000.0 / cfg.getFrameRate();</span>
+<span class="nc" id="L156">            int frames = (int) Math.ceil(duration / step);</span>
+<span class="nc" id="L157">            int[] out = new int[w * h];</span>
+<span class="nc bnc" id="L158" title="All 2 branches missed.">            for (int i = 0; i &lt; frames; i++) {</span>
+<span class="nc" id="L159">                long t = (long) (i * step);</span>
+<span class="nc" id="L160">                showFrame(doc, t);</span>
+<span class="nc" id="L161">                Raster r = ArtRenderer.render(doc, scale);</span>
+<span class="nc" id="L162">                fit(r, out, w, h);</span>
+<span class="nc" id="L163">                writer.writeFrame(out, w, h, t);</span>
+<span class="nc bnc" id="L164" title="All 2 branches missed.">                if (progress != null) {</span>
+<span class="nc" id="L165">                    progress.onProgress(t, duration);</span>
+                }
+            }
+        } finally {
+<span class="nc" id="L169">            writer.close();</span>
+        }
+<span class="nc" id="L171">    }</span>
+
+    private static void fit(Raster r, int[] out, int w, int h) {
+<span class="nc bnc" id="L174" title="All 2 branches missed.">        for (int i = 0; i &lt; out.length; i++) {</span>
+<span class="nc" id="L175">            out[i] = 0xff000000;</span>
+        }
+<span class="nc" id="L177">        int[] px = r.getPixels();</span>
+<span class="nc" id="L178">        int rw = r.getWidth();</span>
+<span class="nc" id="L179">        int cw = Math.min(w, rw);</span>
+<span class="nc" id="L180">        int ch = Math.min(h, r.getHeight());</span>
+<span class="nc bnc" id="L181" title="All 2 branches missed.">        for (int y = 0; y &lt; ch; y++) {</span>
+<span class="nc bnc" id="L182" title="All 2 branches missed.">            for (int x = 0; x &lt; cw; x++) {</span>
+<span class="nc" id="L183">                int p = px[y * rw + x];</span>
+<span class="nc" id="L184">                int a = p &gt;&gt;&gt; 24;</span>
+<span class="nc bnc" id="L185" title="All 2 branches missed.">                if (a == 255) {</span>
+<span class="nc" id="L186">                    out[y * w + x] = p;</span>
+<span class="nc bnc" id="L187" title="All 2 branches missed.">                } else if (a &gt; 0) {</span>
+<span class="nc" id="L188">                    out[y * w + x] = 0xff000000 | ((((p &gt;&gt; 16) &amp; 0xff) * a / 255) &lt;&lt; 16)</span>
+                            | ((((p &gt;&gt; 8) &amp; 0xff) * a / 255) &lt;&lt; 8) | ((p &amp; 0xff) * a / 255);
+                }
+            }
+        }
+<span class="nc" id="L193">    }</span>
+
+    private void showFrame(ArtDocument doc, long t) throws IOException {
+<span class="fc" id="L196">        List&lt;RasterNode&gt; clips = VideoClips.clips(doc);</span>
+<span class="fc bfc" id="L197" title="All 2 branches covered.">        for (RasterNode n : clips) {</span>
+<span class="pc bpc" id="L198" title="2 of 4 branches missed.">            boolean playing = t &gt;= VideoClips.getStart(n) &amp;&amp; t &lt; VideoClips.getEnd(n);</span>
+<span class="pc bpc" id="L199" title="3 of 4 branches missed.">            playing = playing &amp;&amp; !VideoClips.isHidden(n);</span>
+<span class="fc" id="L200">            n.setVisible(playing);</span>
+<span class="pc bpc" id="L201" title="1 of 2 branches missed.">            if (playing) {</span>
+<span class="nc" id="L202">                VideoReader r = reader(VideoClips.getSource(n));</span>
+<span class="nc" id="L203">                VideoFrame f = r.frameAt(VideoClips.getIn(n) + t - VideoClips.getStart(n));</span>
+<span class="nc bnc" id="L204" title="All 2 branches missed.">                if (f != null) {</span>
+<span class="nc" id="L205">                    n.setImage(VideoClips.toRaster(f, r.getWidth(), r.getHeight()));</span>
+                }
+            }
+<span class="fc" id="L208">        }</span>
+<span class="fc" id="L209">    }</span>
+
+    private VideoReader reader(String path) throws IOException {
+<span class="nc" id="L212">        VideoReader r = readers.get(path);</span>
+<span class="nc bnc" id="L213" title="All 2 branches missed.">        if (r == null) {</span>
+<span class="nc" id="L214">            r = VideoIO.getVideoIO().openReader(path);</span>
+<span class="nc" id="L215">            readers.put(path, r);</span>
+        }
+<span class="nc" id="L217">        return r;</span>
+    }
+
+    private void closeReaders() {
+<span class="pc bpc" id="L221" title="1 of 2 branches missed.">        for (VideoReader r : readers.values()) {</span>
+            try {
+<span class="nc" id="L223">                r.close();</span>
+<span class="nc" id="L224">            } catch (IOException ignored) {</span>
+                // closing is best effort; the export result is already decided
+<span class="nc" id="L226">            }</span>
+<span class="nc" id="L227">        }</span>
+<span class="fc" id="L228">        readers.clear();</span>
+<span class="fc" id="L229">    }</span>
+
+    private void writeAudio(ArtDocument doc, VideoWriter writer, VideoWriterBuilder cfg, long duration)
+            throws IOException {
+<span class="nc bnc" id="L233" title="All 2 branches missed.">        int rate = cfg.getSampleRate() &gt; 0 ? cfg.getSampleRate() : 44100;</span>
+<span class="nc bnc" id="L234" title="All 2 branches missed.">        int channels = cfg.getAudioChannels() &gt; 0 ? cfg.getAudioChannels() : 2;</span>
+<span class="nc" id="L235">        long frames = duration * rate / 1000;</span>
+<span class="nc bnc" id="L236" title="All 2 branches missed.">        if (frames &lt;= 0) {</span>
+<span class="nc" id="L237">            return;</span>
+        }
+        // Each source track is decoded once (VideoReader has no streaming audio API); the
+        // timeline is mixed and written a few seconds at a time, so the mix buffer stays the
+        // same size however long the export is.
+<span class="nc" id="L242">        List&lt;RasterNode&gt; clips = new ArrayList&lt;RasterNode&gt;();</span>
+<span class="nc" id="L243">        List&lt;AudioBuffer&gt; buffers = new ArrayList&lt;AudioBuffer&gt;();</span>
+<span class="nc" id="L244">        Map&lt;String, float[]&gt; decoded = new HashMap&lt;String, float[]&gt;();</span>
+<span class="nc bnc" id="L245" title="All 2 branches missed.">        for (RasterNode n : VideoClips.clips(doc)) {</span>
+<span class="nc bnc" id="L246" title="All 2 branches missed.">            if (VideoClips.isHidden(n)) {</span>
+<span class="nc" id="L247">                continue;</span>
+            }
+<span class="nc" id="L249">            String path = VideoClips.getSource(n);</span>
+<span class="nc" id="L250">            VideoReader r = reader(path);</span>
+<span class="nc bnc" id="L251" title="All 2 branches missed.">            if (!r.hasAudio()) {</span>
+<span class="nc" id="L252">                continue;</span>
+            }
+<span class="nc" id="L254">            AudioBuffer buf = r.readAudio();</span>
+<span class="nc bnc" id="L255" title="All 4 branches missed.">            if (buf == null || buf.getSize() == 0) {</span>
+<span class="nc" id="L256">                continue;</span>
+            }
+<span class="nc bnc" id="L258" title="All 2 branches missed.">            if (!decoded.containsKey(path)) {</span>
+<span class="nc" id="L259">                float[] src = new float[buf.getSize()];</span>
+<span class="nc" id="L260">                buf.copyTo(src);</span>
+<span class="nc" id="L261">                decoded.put(path, src);</span>
+            }
+<span class="nc" id="L263">            clips.add(n);</span>
+<span class="nc" id="L264">            buffers.add(buf);</span>
+<span class="nc" id="L265">        }</span>
+<span class="nc bnc" id="L266" title="All 2 branches missed.">        if (clips.isEmpty()) {</span>
+<span class="nc" id="L267">            return;</span>
+        }
+<span class="nc" id="L269">        long chunkFrames = (long) rate * AUDIO_CHUNK_MILLIS / 1000;</span>
+<span class="nc" id="L270">        float[] mix = new float[(int) (chunkFrames * channels)];</span>
+<span class="nc" id="L271">        short[] pcm = new short[mix.length];</span>
+<span class="nc bnc" id="L272" title="All 2 branches missed.">        for (long first = 0; first &lt; frames; first += chunkFrames) {</span>
+<span class="nc" id="L273">            int count = (int) Math.min(chunkFrames, frames - first);</span>
+<span class="nc bnc" id="L274" title="All 2 branches missed.">            for (int i = 0; i &lt; mix.length; i++) {</span>
+<span class="nc" id="L275">                mix[i] = 0;</span>
+            }
+<span class="nc" id="L277">            long chunkMillis = first * 1000 / rate;</span>
+<span class="nc bnc" id="L278" title="All 2 branches missed.">            for (int c = 0; c &lt; clips.size(); c++) {</span>
+<span class="nc" id="L279">                RasterNode n = clips.get(c);</span>
+<span class="nc" id="L280">                AudioBuffer buf = buffers.get(c);</span>
+<span class="nc" id="L281">                mixClip(mix, rate, channels, decoded.get(VideoClips.getSource(n)), buf.getSampleRate(),</span>
+<span class="nc" id="L282">                        buf.getNumChannels(), VideoClips.getIn(n), VideoClips.getOut(n),</span>
+<span class="nc" id="L283">                        VideoClips.getStart(n), VideoClips.getVolume(n), first);</span>
+            }
+<span class="nc bnc" id="L285" title="All 2 branches missed.">            short[] out = count * channels == pcm.length ? pcm : new short[count * channels];</span>
+<span class="nc bnc" id="L286" title="All 2 branches missed.">            for (int i = 0; i &lt; out.length; i++) {</span>
+<span class="nc" id="L287">                float v = Math.max(-1f, Math.min(1f, mix[i]));</span>
+<span class="nc" id="L288">                out[i] = (short) (v * 32767);</span>
+            }
+<span class="nc" id="L290">            writer.writeAudio(out, rate, channels, chunkMillis);</span>
+        }
+<span class="nc" id="L292">    }</span>
+
+    /// Mixes the `[in, out)` part of `src` into `mix` at timeline position `start`, resampling
+    /// linearly and mapping channels (mono is copied to every output channel).
+    static void mixClip(float[] mix, int rate, int channels, float[] src, int srcRate, int srcChannels,
+                        long in, long out, long start, float volume) {
+<span class="fc" id="L298">        mixClip(mix, rate, channels, src, srcRate, srcChannels, in, out, start, volume, 0);</span>
+<span class="fc" id="L299">    }</span>
+
+    /// As above, for a mix buffer whose first frame is timeline frame `mixFirst`. The clip's
+    /// position is converted to frames once, in absolute terms, so every chunk rounds it the
+    /// same way and no source frame is repeated or dropped at a chunk boundary.
+    static void mixClip(float[] mix, int rate, int channels, float[] src, int srcRate, int srcChannels,
+                        long in, long out, long start, float volume, long mixFirst) {
+<span class="pc bpc" id="L306" title="2 of 4 branches missed.">        if (srcRate &lt;= 0 || srcChannels &lt;= 0) {</span>
+<span class="nc" id="L307">            return;</span>
+        }
+<span class="fc" id="L309">        int srcFrames = src.length / srcChannels;</span>
+<span class="fc" id="L310">        int mixFrames = mix.length / channels;</span>
+<span class="fc" id="L311">        long first = start * rate / 1000 - mixFirst;</span>
+<span class="fc" id="L312">        long count = (out - in) * rate / 1000;</span>
+<span class="fc" id="L313">        double ratio = srcRate / (double) rate;</span>
+<span class="fc" id="L314">        double srcStart = in * (double) srcRate / 1000.0;</span>
+<span class="fc bfc" id="L315" title="All 2 branches covered.">        for (long i = Math.max(0, -first); i &lt; count; i++) {</span>
+<span class="fc" id="L316">            long dst = first + i;</span>
+<span class="pc bpc" id="L317" title="1 of 2 branches missed.">            if (dst &lt; 0) {</span>
+<span class="nc" id="L318">                continue;</span>
+            }
+<span class="fc bfc" id="L320" title="All 2 branches covered.">            if (dst &gt;= mixFrames) {</span>
+<span class="fc" id="L321">                break;</span>
+            }
+<span class="fc" id="L323">            double sp = srcStart + i * ratio;</span>
+<span class="fc" id="L324">            int s0 = (int) sp;</span>
+<span class="pc bpc" id="L325" title="1 of 2 branches missed.">            if (s0 &gt;= srcFrames) {</span>
+<span class="nc" id="L326">                break;</span>
+            }
+<span class="fc" id="L328">            int s1 = Math.min(srcFrames - 1, s0 + 1);</span>
+<span class="fc" id="L329">            float frac = (float) (sp - s0);</span>
+<span class="fc bfc" id="L330" title="All 2 branches covered.">            for (int c = 0; c &lt; channels; c++) {</span>
+<span class="pc bpc" id="L331" title="1 of 2 branches missed.">                int sc = srcChannels == 1 ? 0 : Math.min(c, srcChannels - 1);</span>
+<span class="fc" id="L332">                float a = src[s0 * srcChannels + sc];</span>
+<span class="fc" id="L333">                float b = src[s1 * srcChannels + sc];</span>
+<span class="fc" id="L334">                mix[(int) (dst * channels + c)] += (a + (b - a) * frac) * volume;</span>
+            }
+        }
+<span class="fc" id="L337">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

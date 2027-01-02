@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Scope.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.script</a> &gt; <span class="el_source">Scope.java</span></div><h1>Scope.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.script;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
+/// Variables of one function body, block or the global scope.
+final class Scope {
+    final Scope parent;
+    final boolean function;
+    /// The name of the function expression this scope was made for. Assigning to it does
+    /// nothing, as in JavaScript outside strict mode.
+    String self;
+<span class="fc" id="L37">    final Map&lt;String, Object&gt; vars = new HashMap&lt;String, Object&gt;();</span>
+    /// The names a Python function binds anywhere in its body. They are its own from the
+    /// start, so reading one before it has a value is an error, not a look further out.
+    Set&lt;String&gt; locals;
+    private Set&lt;String&gt; consts;
+    private Set&lt;String&gt; outer;
+    private Set&lt;String&gt; globals;
+
+<span class="fc" id="L45">    Scope(Scope parent, boolean function) {</span>
+<span class="fc" id="L46">        this.parent = parent;</span>
+<span class="fc" id="L47">        this.function = function;</span>
+<span class="fc" id="L48">    }</span>
+
+    Scope global() {
+<span class="fc" id="L51">        Scope s = this;</span>
+<span class="fc bfc" id="L52" title="All 2 branches covered.">        while (s.parent != null) {</span>
+<span class="fc" id="L53">            s = s.parent;</span>
+        }
+<span class="fc" id="L55">        return s;</span>
+    }
+
+    Scope functionScope() {
+<span class="fc" id="L59">        Scope s = this;</span>
+<span class="pc bpc" id="L60" title="1 of 4 branches missed.">        while (!s.function &amp;&amp; s.parent != null) {</span>
+<span class="fc" id="L61">            s = s.parent;</span>
+        }
+<span class="fc" id="L63">        return s;</span>
+    }
+
+    Scope find(String name) {
+<span class="fc bfc" id="L67" title="All 2 branches covered.">        for (Scope s = this; s != null; s = s.parent) {</span>
+<span class="fc bfc" id="L68" title="All 6 branches covered.">            if (s.vars.containsKey(name) || s.locals != null &amp;&amp; s.locals.contains(name)) {</span>
+<span class="fc" id="L69">                return s;</span>
+            }
+<span class="fc bfc" id="L71" title="All 4 branches covered.">            if (s.globals != null &amp;&amp; s.globals.contains(name)) {</span>
+                // Python's `global` passes over every function in between
+<span class="fc" id="L73">                Scope g = global();</span>
+<span class="pc bpc" id="L74" title="1 of 2 branches missed.">                return g.vars.containsKey(name) ? g : null;</span>
+            }
+        }
+<span class="fc" id="L77">        return null;</span>
+    }
+
+    boolean has(String name) {
+<span class="fc bfc" id="L81" title="All 2 branches covered.">        return find(name) != null;</span>
+    }
+
+    Object get(String name) {
+<span class="fc" id="L85">        Scope s = find(name);</span>
+<span class="fc bfc" id="L86" title="All 2 branches covered.">        return s == null ? null : s.vars.get(name);</span>
+    }
+
+    void declare(String name, Object value, boolean constant) {
+<span class="fc" id="L90">        vars.put(name, value);</span>
+<span class="fc bfc" id="L91" title="All 2 branches covered.">        if (constant) {</span>
+<span class="fc bfc" id="L92" title="All 2 branches covered.">            if (consts == null) {</span>
+<span class="fc" id="L93">                consts = new HashSet&lt;String&gt;();</span>
+            }
+<span class="fc" id="L95">            consts.add(name);</span>
+<span class="pc bpc" id="L96" title="1 of 2 branches missed.">        } else if (consts != null) {</span>
+<span class="nc" id="L97">            consts.remove(name);</span>
+        }
+<span class="fc" id="L99">    }</span>
+
+    boolean isConst(String name) {
+<span class="pc bpc" id="L102" title="1 of 4 branches missed.">        return consts != null &amp;&amp; consts.contains(name);</span>
+    }
+
+    /// A copy of this scope for the next turn of a `for (let ...)` loop, so a function made in
+    /// one turn keeps that turn's variables.
+    Scope nextTurn() {
+<span class="fc" id="L108">        Scope n = new Scope(parent, function);</span>
+<span class="fc" id="L109">        n.vars.putAll(vars);</span>
+<span class="fc" id="L110">        return n;</span>
+    }
+
+    /// Marks a Python `global` name: it is the module's, whatever functions lie between.
+    void markGlobal(String name) {
+<span class="pc bpc" id="L115" title="1 of 2 branches missed.">        if (globals == null) {</span>
+<span class="fc" id="L116">            globals = new HashSet&lt;String&gt;();</span>
+        }
+<span class="fc" id="L118">        globals.add(name);</span>
+<span class="fc" id="L119">    }</span>
+
+    /// Marks a Python `nonlocal` name: assignments go to the enclosing scope that has it.
+    void markOuter(String name) {
+<span class="pc bpc" id="L123" title="1 of 2 branches missed.">        if (outer == null) {</span>
+<span class="fc" id="L124">            outer = new HashSet&lt;String&gt;();</span>
+        }
+<span class="fc" id="L126">        outer.add(name);</span>
+<span class="fc" id="L127">    }</span>
+
+    /// Assigns a variable the way the dialect does: JavaScript updates the nearest scope
+    /// that has it, else the global one; Python binds a local of the current function
+    /// unless the name was marked `global` or `nonlocal`.
+    void assign(String name, Object value, boolean py, int line) {
+        Scope target;
+<span class="fc bfc" id="L134" title="All 2 branches covered.">        if (py) {</span>
+<span class="fc" id="L135">            Scope fn = functionScope();</span>
+<span class="pc bpc" id="L136" title="1 of 4 branches missed.">            if (fn.globals != null &amp;&amp; fn.globals.contains(name)) {</span>
+<span class="fc" id="L137">                target = global();</span>
+<span class="pc bpc" id="L138" title="1 of 4 branches missed.">            } else if (fn.outer != null &amp;&amp; fn.outer.contains(name)) {</span>
+<span class="pc bpc" id="L139" title="1 of 2 branches missed.">                Scope s = fn.parent == null ? null : fn.parent.find(name);</span>
+<span class="pc bpc" id="L140" title="1 of 2 branches missed.">                target = s == null ? global() : s;</span>
+<span class="fc" id="L141">            } else {</span>
+<span class="fc" id="L142">                target = fn;</span>
+            }
+<span class="fc" id="L144">        } else {</span>
+<span class="fc" id="L145">            Scope s = find(name);</span>
+<span class="pc bpc" id="L146" title="1 of 2 branches missed.">            target = s == null ? global() : s;</span>
+        }
+<span class="pc bpc" id="L148" title="1 of 4 branches missed.">        if (target.consts != null &amp;&amp; target.consts.contains(name)) {</span>
+<span class="fc" id="L149">            throw new ScriptException(&quot;Assignment to constant &quot; + name, line,</span>
+                    new ScriptError(&quot;TypeError&quot;, &quot;Assignment to constant &quot; + name));
+        }
+<span class="fc bfc" id="L152" title="All 2 branches covered.">        if (name.equals(target.self)) {</span>
+<span class="fc" id="L153">            return;</span>
+        }
+<span class="fc" id="L155">        target.vars.put(name, value);</span>
+<span class="fc" id="L156">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

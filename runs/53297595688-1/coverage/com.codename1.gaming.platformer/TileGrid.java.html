@@ -1,0 +1,271 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TileGrid.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gaming.platformer</a> &gt; <span class="el_source">TileGrid.java</span></div><h1>TileGrid.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.gaming.platformer;
+
+/// The collision map of a level: a grid of `Tile` kinds.
+///
+/// Cells outside the grid read as `Tile#SOLID` to the left and right, so nothing
+/// walks off the side of a level, and as `Tile#EMPTY` above and below, so a
+/// actor can jump above the top row and falls out of the bottom one (which a
+/// `PlatformWorld` treats as a death).
+@com.codename1.impl.SharedWithBackend
+public final class TileGrid {
+    private final int cols;
+    private final int rows;
+    private final int tileSize;
+    private final byte[] cells;
+    private long edits;
+
+    /// Creates an empty grid.
+    ///
+    /// #### Parameters
+    ///
+    /// - `cols`: the width in tiles
+    /// - `rows`: the height in tiles
+    /// - `tileSizePx`: the side of a tile in pixels, a whole number
+<span class="fc" id="L47">    public TileGrid(int cols, int rows, int tileSizePx) {</span>
+<span class="pc bpc" id="L48" title="3 of 6 branches missed.">        if (cols &lt;= 0 || rows &lt;= 0 || tileSizePx &lt;= 1) {</span>
+<span class="nc" id="L49">            throw new IllegalArgumentException(&quot;Bad grid &quot; + cols + &quot;x&quot; + rows + &quot;@&quot; + tileSizePx);</span>
+        }
+<span class="fc" id="L51">        this.cols = cols;</span>
+<span class="fc" id="L52">        this.rows = rows;</span>
+<span class="fc" id="L53">        this.tileSize = Fx.of(tileSizePx);</span>
+<span class="fc" id="L54">        this.cells = new byte[cols * rows];</span>
+<span class="fc" id="L55">    }</span>
+
+    /// Builds a grid from rows of level-file characters (see `Tile`). Short rows are
+    /// padded with empty cells.
+    ///
+    /// #### Parameters
+    ///
+    /// - `lines`: the rows, top first
+    /// - `tileSizePx`: the side of a tile in pixels
+    ///
+    /// #### Returns
+    ///
+    /// the grid
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalArgumentException`: on an actor that is not a tile
+    public static TileGrid parse(String[] lines, int tileSizePx) {
+<span class="fc" id="L73">        int w = 1;</span>
+<span class="fc bfc" id="L74" title="All 2 branches covered.">        for (int i = 0; i &lt; lines.length; i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow</span>
+<span class="fc bfc" id="L75" title="All 2 branches covered.">            if (lines[i].length() &gt; w) {</span>
+<span class="fc" id="L76">                w = lines[i].length();</span>
+            }
+        }
+<span class="fc" id="L79">        TileGrid g = new TileGrid(w, Math.max(1, lines.length), tileSizePx);</span>
+<span class="fc bfc" id="L80" title="All 2 branches covered.">        for (int r = 0; r &lt; lines.length; r++) {</span>
+<span class="fc" id="L81">            String line = lines[r];</span>
+<span class="fc bfc" id="L82" title="All 2 branches covered.">            for (int c = 0; c &lt; line.length(); c++) {</span>
+<span class="fc" id="L83">                int k = Tile.fromChar(line.charAt(c));</span>
+<span class="fc bfc" id="L84" title="All 2 branches covered.">                if (k &lt; 0) {</span>
+<span class="fc" id="L85">                    throw new IllegalArgumentException(&quot;Unknown tile '&quot; + line.charAt(c)</span>
+                            + &quot;' at column &quot; + c + &quot;, row &quot; + r);
+                }
+<span class="fc" id="L88">                g.cells[r * w + c] = (byte) k;</span>
+            }
+        }
+<span class="fc" id="L91">        return g;</span>
+    }
+
+    /// The width in tiles.
+    ///
+    /// #### Returns
+    ///
+    /// the column count
+    public int getCols() {
+<span class="fc" id="L100">        return cols;</span>
+    }
+
+    /// The height in tiles.
+    ///
+    /// #### Returns
+    ///
+    /// the row count
+    public int getRows() {
+<span class="fc" id="L109">        return rows;</span>
+    }
+
+    /// The side of a tile, fixed point.
+    ///
+    /// #### Returns
+    ///
+    /// the tile size
+    public int getTileSize() {
+<span class="fc" id="L118">        return tileSize;</span>
+    }
+
+    /// The width of the level, fixed point.
+    ///
+    /// #### Returns
+    ///
+    /// the pixel width scaled by `Fx#ONE`
+    public int getWidth() {
+<span class="nc" id="L127">        return cols * tileSize;</span>
+    }
+
+    /// The height of the level, fixed point.
+    ///
+    /// #### Returns
+    ///
+    /// the pixel height scaled by `Fx#ONE`
+    public int getHeight() {
+<span class="fc" id="L136">        return rows * tileSize;</span>
+    }
+
+    /// The kind of a cell, with the out-of-bounds rule in the class description.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the column
+    /// - `r`: the row
+    ///
+    /// #### Returns
+    ///
+    /// a `Tile` kind
+    public int get(int c, int r) {
+<span class="pc bpc" id="L150" title="1 of 4 branches missed.">        if (c &lt; 0 || c &gt;= cols) {</span>
+<span class="fc" id="L151">            return Tile.SOLID;</span>
+        }
+<span class="fc bfc" id="L153" title="All 4 branches covered.">        if (r &lt; 0 || r &gt;= rows) {</span>
+<span class="fc" id="L154">            return Tile.EMPTY;</span>
+        }
+<span class="fc" id="L156">        return cells[r * cols + c];</span>
+    }
+
+    /// Changes a cell, for breakable blocks and the level editor. Cells outside the
+    /// grid are ignored.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the column
+    /// - `r`: the row
+    /// - `kind`: the new `Tile` kind
+    public void set(int c, int r, int kind) {
+<span class="pc bpc" id="L168" title="4 of 8 branches missed.">        if (c &gt;= 0 &amp;&amp; c &lt; cols &amp;&amp; r &gt;= 0 &amp;&amp; r &lt; rows) {</span>
+<span class="fc" id="L169">            cells[r * cols + c] = (byte) kind;</span>
+<span class="fc" id="L170">            edits = Ability.mix(Ability.mix(Ability.mix(edits, c), r), kind);</span>
+        }
+<span class="fc" id="L172">    }</span>
+
+    /// A digest of every change made with `set`, in order, so a replay's hash
+    /// covers broken blocks without walking the whole grid each time.
+    ///
+    /// #### Returns
+    ///
+    /// the digest; 0 while the grid is as it was loaded
+    public long editsHash() {
+<span class="fc" id="L181">        return edits;</span>
+    }
+
+    /// The column containing a fixed-point x.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: a fixed-point x
+    ///
+    /// #### Returns
+    ///
+    /// the column index
+    public int col(int x) {
+<span class="fc" id="L194">        return Fx.floorDiv(x, tileSize);</span>
+    }
+
+    /// The row containing a fixed-point y.
+    ///
+    /// #### Parameters
+    ///
+    /// - `y`: a fixed-point y
+    ///
+    /// #### Returns
+    ///
+    /// the row index
+    public int row(int y) {
+<span class="fc" id="L207">        return Fx.floorDiv(y, tileSize);</span>
+    }
+
+    /// Whether any cell a rectangle touches is of a kind.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: left, fixed point
+    /// - `y`: top, fixed point
+    /// - `w`: width, fixed point
+    /// - `h`: height, fixed point
+    /// - `kind`: the `Tile` kind
+    ///
+    /// #### Returns
+    ///
+    /// true if one of the touched cells is `kind`
+    public boolean overlaps(int x, int y, int w, int h, int kind) {
+<span class="fc" id="L224">        int c1 = col(x + w - 1);</span>
+<span class="fc" id="L225">        int r1 = row(y + h - 1);</span>
+<span class="fc bfc" id="L226" title="All 2 branches covered.">        for (int r = row(y); r &lt;= r1; r++) {</span>
+<span class="fc bfc" id="L227" title="All 2 branches covered.">            for (int c = col(x); c &lt;= c1; c++) {</span>
+<span class="fc bfc" id="L228" title="All 2 branches covered.">                if (get(c, r) == kind) {</span>
+<span class="fc" id="L229">                    return true;</span>
+                }
+            }
+        }
+<span class="fc" id="L233">        return false;</span>
+    }
+
+    /// Whether a rectangle overlaps any solid cell, as a crouching actor asks
+    /// before it stands up.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: left, fixed point
+    /// - `y`: top, fixed point
+    /// - `w`: width, fixed point
+    /// - `h`: height, fixed point
+    ///
+    /// #### Returns
+    ///
+    /// true if the rectangle is blocked
+    public boolean blocked(int x, int y, int w, int h) {
+<span class="fc" id="L250">        return overlaps(x, y, w, h, Tile.SOLID);</span>
+    }
+
+    /// The grid as level-file rows, the inverse of `parse`.
+    ///
+    /// #### Returns
+    ///
+    /// one string per row, top first
+    public String[] toLines() {
+<span class="fc" id="L259">        String[] out = new String[rows];</span>
+<span class="fc" id="L260">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc bfc" id="L261" title="All 2 branches covered.">        for (int r = 0; r &lt; rows; r++) {</span>
+<span class="fc" id="L262">            sb.setLength(0);</span>
+<span class="fc bfc" id="L263" title="All 2 branches covered.">            for (int c = 0; c &lt; cols; c++) {</span>
+<span class="fc" id="L264">                sb.append(Tile.toChar(cells[r * cols + c]));</span>
+            }
+<span class="fc" id="L266">            out[r] = sb.toString();</span>
+        }
+<span class="fc" id="L268">        return out;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

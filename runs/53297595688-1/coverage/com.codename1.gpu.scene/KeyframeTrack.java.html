@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>KeyframeTrack.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">KeyframeTrack.java</span></div><h1>KeyframeTrack.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import com.codename1.gpu.Quaternion;
+
+/// Keyframes of one property of one object, as three.js `KeyframeTrack`.
+/// The name binds it the three.js way: `&quot;wheel.position&quot;` animates the
+/// position of the object named `wheel` under the mixer's root, and
+/// `&quot;.scale&quot;` the root itself. The properties are `position`, `scale`
+/// (`VectorKeyframeTrack`) and `quaternion` (`QuaternionKeyframeTrack`).
+public class KeyframeTrack {
+    /// Linear interpolation, the default.
+    public static final int INTERPOLATE_LINEAR = 2301;
+    /// Hold each value until the next key (three.js `InterpolateDiscrete`).
+    public static final int INTERPOLATE_DISCRETE = 2300;
+
+    static final int POSITION = 0;
+    static final int ROTATION = 1;
+    static final int SCALE = 2;
+
+    final String name;
+    final String objectName;
+    final int path;
+    final float[] times;
+    final float[] values;
+<span class="fc" id="L47">    int interpolation = INTERPOLATE_LINEAR;</span>
+    // set when the loader already knows the object
+    Object3D target;
+<span class="fc" id="L50">    private final float[] qa = new float[4];</span>
+<span class="fc" id="L51">    private final float[] qb = new float[4];</span>
+
+    /// Creates a track.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: `&quot;object.property&quot;`
+    ///
+    /// - `times`: key times in seconds, ascending
+    ///
+    /// - `values`: 3 floats per key, or 4 for `quaternion`
+    public KeyframeTrack(String name, float[] times, float[] values) {
+<span class="fc" id="L63">        this(name, times, values, INTERPOLATE_LINEAR);</span>
+<span class="fc" id="L64">    }</span>
+
+    /// Creates a track.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: `&quot;object.property&quot;`
+    ///
+    /// - `times`: key times in seconds, ascending
+    ///
+    /// - `values`: 3 floats per key, or 4 for `quaternion`
+    ///
+    /// - `interpolation`: `INTERPOLATE_LINEAR` or `INTERPOLATE_DISCRETE`
+<span class="fc" id="L77">    public KeyframeTrack(String name, float[] times, float[] values, int interpolation) {</span>
+<span class="fc" id="L78">        int dot = name.lastIndexOf('.');</span>
+<span class="pc bpc" id="L79" title="1 of 2 branches missed.">        String prop = dot &lt; 0 ? name : name.substring(dot + 1);</span>
+<span class="fc bfc" id="L80" title="All 2 branches covered.">        if (&quot;position&quot;.equals(prop)) {</span>
+<span class="fc" id="L81">            path = POSITION;</span>
+<span class="fc bfc" id="L82" title="All 2 branches covered.">        } else if (&quot;quaternion&quot;.equals(prop)) {</span>
+<span class="fc" id="L83">            path = ROTATION;</span>
+<span class="pc bpc" id="L84" title="1 of 2 branches missed.">        } else if (&quot;scale&quot;.equals(prop)) {</span>
+<span class="nc" id="L85">            path = SCALE;</span>
+        } else {
+<span class="fc" id="L87">            throw new IllegalArgumentException(&quot;unsupported track property: &quot; + prop);</span>
+        }
+<span class="fc bfc" id="L89" title="All 2 branches covered.">        int width = path == ROTATION ? 4 : 3;</span>
+<span class="pc bpc" id="L90" title="1 of 2 branches missed.">        if (values.length != times.length * width) {</span>
+<span class="nc" id="L91">            throw new IllegalArgumentException(&quot;expected &quot; + times.length * width + &quot; values&quot;);</span>
+        }
+<span class="fc" id="L93">        this.name = name;</span>
+<span class="fc bfc" id="L94" title="All 2 branches covered.">        this.objectName = dot &lt;= 0 ? &quot;&quot; : name.substring(0, dot);</span>
+<span class="fc" id="L95">        this.times = times;</span>
+<span class="fc" id="L96">        this.values = values;</span>
+<span class="fc" id="L97">        this.interpolation = interpolation;</span>
+<span class="fc" id="L98">    }</span>
+
+<span class="fc" id="L100">    KeyframeTrack(Object3D target, int path, float[] times, float[] values, boolean step) {</span>
+<span class="pc bpc" id="L101" title="2 of 6 branches missed.">        this.name = (target.name == null ? &quot;&quot; : target.name) + &quot;.&quot; + (path == POSITION ? &quot;position&quot;</span>
+                : path == ROTATION ? &quot;quaternion&quot; : &quot;scale&quot;);
+<span class="pc bpc" id="L103" title="1 of 2 branches missed.">        this.objectName = target.name == null ? &quot;&quot; : target.name;</span>
+<span class="fc" id="L104">        this.path = path;</span>
+<span class="fc" id="L105">        this.times = times;</span>
+<span class="fc" id="L106">        this.values = values;</span>
+<span class="pc bpc" id="L107" title="1 of 2 branches missed.">        this.interpolation = step ? INTERPOLATE_DISCRETE : INTERPOLATE_LINEAR;</span>
+<span class="fc" id="L108">        this.target = target;</span>
+<span class="fc" id="L109">    }</span>
+
+    /// The track's name.
+    ///
+    /// #### Returns
+    ///
+    /// the name
+    public String getName() {
+<span class="nc" id="L117">        return name;</span>
+    }
+
+    /// The key times.
+    ///
+    /// #### Returns
+    ///
+    /// the times, not copied
+    public float[] getTimes() {
+<span class="nc" id="L126">        return times;</span>
+    }
+
+    /// The key values.
+    ///
+    /// #### Returns
+    ///
+    /// the values, not copied
+    public float[] getValues() {
+<span class="nc" id="L135">        return values;</span>
+    }
+
+    /// The time of the last key.
+    ///
+    /// #### Returns
+    ///
+    /// seconds
+    public float getDuration() {
+<span class="pc bpc" id="L144" title="1 of 2 branches missed.">        return times.length == 0 ? 0f : times[times.length - 1];</span>
+    }
+
+    /// Writes the value at a time into `dst`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `time`: seconds
+    ///
+    /// - `dst`: at least 4 floats
+    public void sample(float time, float[] dst) {
+<span class="fc bfc" id="L155" title="All 2 branches covered.">        int width = path == ROTATION ? 4 : 3;</span>
+<span class="fc" id="L156">        int n = times.length;</span>
+<span class="pc bpc" id="L157" title="1 of 2 branches missed.">        if (n == 0) {</span>
+<span class="nc" id="L158">            return;</span>
+        }
+<span class="pc bpc" id="L160" title="1 of 4 branches missed.">        if (time &lt;= times[0] || n == 1) {</span>
+<span class="fc" id="L161">            System.arraycopy(values, 0, dst, 0, width);</span>
+<span class="fc" id="L162">            return;</span>
+        }
+<span class="fc bfc" id="L164" title="All 2 branches covered.">        if (time &gt;= times[n - 1]) {</span>
+<span class="fc" id="L165">            System.arraycopy(values, (n - 1) * width, dst, 0, width);</span>
+<span class="fc" id="L166">            return;</span>
+        }
+<span class="fc" id="L168">        int lo = 0;</span>
+<span class="fc" id="L169">        int hi = n - 1;</span>
+<span class="pc bpc" id="L170" title="1 of 2 branches missed.">        while (hi - lo &gt; 1) {</span>
+<span class="nc" id="L171">            int mid = (lo + hi) &gt;&gt;&gt; 1;</span>
+<span class="nc bnc" id="L172" title="All 2 branches missed.">            if (times[mid] &lt;= time) {</span>
+<span class="nc" id="L173">                lo = mid;</span>
+            } else {
+<span class="nc" id="L175">                hi = mid;</span>
+            }
+<span class="nc" id="L177">        }</span>
+<span class="pc bpc" id="L178" title="1 of 2 branches missed.">        if (interpolation == INTERPOLATE_DISCRETE) {</span>
+<span class="nc" id="L179">            System.arraycopy(values, lo * width, dst, 0, width);</span>
+<span class="nc" id="L180">            return;</span>
+        }
+<span class="fc" id="L182">        float span = times[hi] - times[lo];</span>
+<span class="pc bpc" id="L183" title="1 of 2 branches missed.">        float t = span &gt; 0f ? (time - times[lo]) / span : 0f;</span>
+<span class="fc" id="L184">        int a = lo * width;</span>
+<span class="fc" id="L185">        int b = hi * width;</span>
+<span class="pc bpc" id="L186" title="1 of 2 branches missed.">        if (path == ROTATION) {</span>
+<span class="nc" id="L187">            System.arraycopy(values, a, qa, 0, 4);</span>
+<span class="nc" id="L188">            System.arraycopy(values, b, qb, 0, 4);</span>
+<span class="nc" id="L189">            Quaternion.slerp(qa, qb, t, dst);</span>
+<span class="nc" id="L190">            return;</span>
+        }
+<span class="fc bfc" id="L192" title="All 2 branches covered.">        for (int i = 0; i &lt; width; i++) {</span>
+<span class="fc" id="L193">            dst[i] = values[a + i] + (values[b + i] - values[a + i]) * t;</span>
+        }
+<span class="fc" id="L195">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

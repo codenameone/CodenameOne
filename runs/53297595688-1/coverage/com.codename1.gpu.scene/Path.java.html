@@ -1,0 +1,371 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Path.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">Path.java</span></div><h1>Path.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// A 2D outline of lines and curves, as three.js `Path`: the holes of a
+/// `Shape`, and the base of `Shape` itself.
+public class Path {
+    private static final int MOVE = 0;
+    private static final int LINE = 1;
+    private static final int QUAD = 2;
+    private static final int CUBIC = 3;
+    private static final int ELLIPSE = 4;
+
+<span class="fc" id="L37">    private float[] cmd = new float[64];</span>
+    private int size;
+    private float curX;
+    private float curY;
+
+    /// Creates an empty path.
+<span class="fc" id="L43">    public Path() {</span>
+<span class="fc" id="L44">    }</span>
+
+    /// Creates a path through points with straight lines.
+    ///
+    /// #### Parameters
+    ///
+    /// - `points`: the points
+<span class="fc" id="L51">    public Path(List&lt;Vector2&gt; points) {</span>
+<span class="fc" id="L52">        setFromPoints(points);</span>
+<span class="fc" id="L53">    }</span>
+
+    /// Replaces the path with straight lines through points.
+    ///
+    /// #### Parameters
+    ///
+    /// - `points`: the points
+    ///
+    /// #### Returns
+    ///
+    /// this path
+    public Path setFromPoints(List&lt;Vector2&gt; points) {
+<span class="fc" id="L65">        size = 0;</span>
+<span class="fc bfc" id="L66" title="All 2 branches covered.">        for (int i = 0; i &lt; points.size(); i++) {</span>
+<span class="fc" id="L67">            Vector2 p = points.get(i);</span>
+<span class="fc bfc" id="L68" title="All 2 branches covered.">            if (i == 0) {</span>
+<span class="fc" id="L69">                moveTo(p.x, p.y);</span>
+            } else {
+<span class="fc" id="L71">                lineTo(p.x, p.y);</span>
+            }
+        }
+<span class="fc" id="L74">        return this;</span>
+    }
+
+    private void push(float... v) {
+<span class="fc bfc" id="L78" title="All 2 branches covered.">        if (size + v.length &gt; cmd.length) {</span>
+<span class="fc" id="L79">            float[] n = new float[Math.max(cmd.length * 2, size + v.length)];</span>
+<span class="fc" id="L80">            System.arraycopy(cmd, 0, n, 0, size);</span>
+<span class="fc" id="L81">            cmd = n;</span>
+        }
+<span class="fc" id="L83">        System.arraycopy(v, 0, cmd, size, v.length);</span>
+<span class="fc" id="L84">        size += v.length;</span>
+<span class="fc" id="L85">    }</span>
+
+    /// Moves the pen without drawing.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: x
+    ///
+    /// - `y`: y
+    ///
+    /// #### Returns
+    ///
+    /// this path
+    public Path moveTo(float x, float y) {
+<span class="fc" id="L99">        push(MOVE, x, y);</span>
+<span class="fc" id="L100">        curX = x;</span>
+<span class="fc" id="L101">        curY = y;</span>
+<span class="fc" id="L102">        return this;</span>
+    }
+
+    /// Draws a straight line.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: x
+    ///
+    /// - `y`: y
+    ///
+    /// #### Returns
+    ///
+    /// this path
+    public Path lineTo(float x, float y) {
+<span class="fc" id="L117">        push(LINE, x, y);</span>
+<span class="fc" id="L118">        curX = x;</span>
+<span class="fc" id="L119">        curY = y;</span>
+<span class="fc" id="L120">        return this;</span>
+    }
+
+    /// Draws a quadratic curve.
+    ///
+    /// #### Parameters
+    ///
+    /// - `cx`: control x
+    ///
+    /// - `cy`: control y
+    ///
+    /// - `x`: end x
+    ///
+    /// - `y`: end y
+    ///
+    /// #### Returns
+    ///
+    /// this path
+    public Path quadraticCurveTo(float cx, float cy, float x, float y) {
+<span class="fc" id="L139">        push(QUAD, cx, cy, x, y);</span>
+<span class="fc" id="L140">        curX = x;</span>
+<span class="fc" id="L141">        curY = y;</span>
+<span class="fc" id="L142">        return this;</span>
+    }
+
+    /// Draws a cubic curve.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c1x`: first control x
+    ///
+    /// - `c1y`: first control y
+    ///
+    /// - `c2x`: second control x
+    ///
+    /// - `c2y`: second control y
+    ///
+    /// - `x`: end x
+    ///
+    /// - `y`: end y
+    ///
+    /// #### Returns
+    ///
+    /// this path
+    public Path bezierCurveTo(float c1x, float c1y, float c2x, float c2y, float x, float y) {
+<span class="nc" id="L165">        push(CUBIC, c1x, c1y, c2x, c2y, x, y);</span>
+<span class="nc" id="L166">        curX = x;</span>
+<span class="nc" id="L167">        curY = y;</span>
+<span class="nc" id="L168">        return this;</span>
+    }
+
+    /// Draws a circular arc around an absolute centre.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: centre x
+    ///
+    /// - `y`: centre y
+    ///
+    /// - `radius`: the radius
+    ///
+    /// - `startAngle`: radians
+    ///
+    /// - `endAngle`: radians
+    ///
+    /// - `clockwise`: the direction
+    ///
+    /// #### Returns
+    ///
+    /// this path
+    public Path absarc(float x, float y, float radius, float startAngle, float endAngle, boolean clockwise) {
+<span class="fc" id="L191">        return absellipse(x, y, radius, radius, startAngle, endAngle, clockwise, 0f);</span>
+    }
+
+    /// Draws a circular arc around a centre relative to the pen.
+    ///
+    /// #### Parameters
+    ///
+    /// - `dx`: centre x offset
+    ///
+    /// - `dy`: centre y offset
+    ///
+    /// - `radius`: the radius
+    ///
+    /// - `startAngle`: radians
+    ///
+    /// - `endAngle`: radians
+    ///
+    /// - `clockwise`: the direction
+    ///
+    /// #### Returns
+    ///
+    /// this path
+    public Path arc(float dx, float dy, float radius, float startAngle, float endAngle, boolean clockwise) {
+<span class="nc" id="L214">        return absarc(curX + dx, curY + dy, radius, startAngle, endAngle, clockwise);</span>
+    }
+
+    /// Draws an elliptic arc around an absolute centre. A line joins the pen
+    /// to the arc's start.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: centre x
+    ///
+    /// - `y`: centre y
+    ///
+    /// - `rx`: x radius
+    ///
+    /// - `ry`: y radius
+    ///
+    /// - `startAngle`: radians
+    ///
+    /// - `endAngle`: radians
+    ///
+    /// - `clockwise`: the direction
+    ///
+    /// - `rotation`: rotation of the ellipse, radians
+    ///
+    /// #### Returns
+    ///
+    /// this path
+    public Path absellipse(float x, float y, float rx, float ry, float startAngle, float endAngle,
+            boolean clockwise, float rotation) {
+<span class="pc bpc" id="L243" title="1 of 2 branches missed.">        push(ELLIPSE, x, y, rx, ry, startAngle, endAngle, clockwise ? 1f : 0f, rotation);</span>
+<span class="fc" id="L244">        float[] end = new float[2];</span>
+<span class="fc" id="L245">        ellipsePoint(x, y, rx, ry, startAngle, endAngle, clockwise, rotation, 1f, end);</span>
+<span class="fc" id="L246">        curX = end[0];</span>
+<span class="fc" id="L247">        curY = end[1];</span>
+<span class="fc" id="L248">        return this;</span>
+    }
+
+    /// Joins the pen back to the start; outlines are closed anyway.
+    ///
+    /// #### Returns
+    ///
+    /// this path
+    public Path closePath() {
+<span class="nc" id="L257">        return this;</span>
+    }
+
+    /// Returns the outline as points, each curve split in `divisions` steps.
+    /// A closing point equal to the first is dropped.
+    ///
+    /// #### Parameters
+    ///
+    /// - `divisions`: steps per curve
+    ///
+    /// #### Returns
+    ///
+    /// the points
+    public List&lt;Vector2&gt; getPoints(int divisions) {
+<span class="fc" id="L271">        List&lt;Vector2&gt; out = new ArrayList&lt;Vector2&gt;();</span>
+<span class="fc" id="L272">        float px = 0f;</span>
+<span class="fc" id="L273">        float py = 0f;</span>
+<span class="fc" id="L274">        float[] e = new float[2];</span>
+<span class="fc" id="L275">        int i = 0;</span>
+<span class="fc bfc" id="L276" title="All 2 branches covered.">        while (i &lt; size) {</span>
+<span class="fc" id="L277">            int type = (int) cmd[i];</span>
+<span class="fc bfc" id="L278" title="All 4 branches covered.">            if (type == MOVE || type == LINE) {</span>
+<span class="fc" id="L279">                px = cmd[i + 1];</span>
+<span class="fc" id="L280">                py = cmd[i + 2];</span>
+<span class="fc" id="L281">                add(out, px, py);</span>
+<span class="fc" id="L282">                i += 3;</span>
+<span class="fc bfc" id="L283" title="All 2 branches covered.">            } else if (type == QUAD) {</span>
+<span class="fc bfc" id="L284" title="All 2 branches covered.">                for (int s = 1; s &lt;= divisions; s++) {</span>
+<span class="fc" id="L285">                    float t = (float) s / divisions;</span>
+<span class="fc" id="L286">                    float k = 1f - t;</span>
+<span class="fc" id="L287">                    add(out, k * k * px + 2 * k * t * cmd[i + 1] + t * t * cmd[i + 3],</span>
+                            k * k * py + 2 * k * t * cmd[i + 2] + t * t * cmd[i + 4]);
+                }
+<span class="fc" id="L290">                px = cmd[i + 3];</span>
+<span class="fc" id="L291">                py = cmd[i + 4];</span>
+<span class="fc" id="L292">                i += 5;</span>
+<span class="pc bpc" id="L293" title="1 of 2 branches missed.">            } else if (type == CUBIC) {</span>
+<span class="nc bnc" id="L294" title="All 2 branches missed.">                for (int s = 1; s &lt;= divisions; s++) {</span>
+<span class="nc" id="L295">                    float t = (float) s / divisions;</span>
+<span class="nc" id="L296">                    float k = 1f - t;</span>
+<span class="nc" id="L297">                    float a = k * k * k;</span>
+<span class="nc" id="L298">                    float b = 3 * k * k * t;</span>
+<span class="nc" id="L299">                    float c = 3 * k * t * t;</span>
+<span class="nc" id="L300">                    float d = t * t * t;</span>
+<span class="nc" id="L301">                    add(out, a * px + b * cmd[i + 1] + c * cmd[i + 3] + d * cmd[i + 5],</span>
+                            a * py + b * cmd[i + 2] + c * cmd[i + 4] + d * cmd[i + 6]);
+                }
+<span class="nc" id="L304">                px = cmd[i + 5];</span>
+<span class="nc" id="L305">                py = cmd[i + 6];</span>
+<span class="nc" id="L306">                i += 7;</span>
+            } else {
+<span class="fc" id="L308">                int steps = Math.max(divisions * 2, 2);</span>
+<span class="fc bfc" id="L309" title="All 2 branches covered.">                for (int s = 0; s &lt;= steps; s++) {</span>
+<span class="pc bpc" id="L310" title="1 of 2 branches missed.">                    ellipsePoint(cmd[i + 1], cmd[i + 2], cmd[i + 3], cmd[i + 4], cmd[i + 5], cmd[i + 6],</span>
+                            cmd[i + 7] != 0f, cmd[i + 8], (float) s / steps, e);
+<span class="fc" id="L312">                    add(out, e[0], e[1]);</span>
+                }
+<span class="fc" id="L314">                px = e[0];</span>
+<span class="fc" id="L315">                py = e[1];</span>
+<span class="fc" id="L316">                i += 9;</span>
+            }
+<span class="fc" id="L318">        }</span>
+<span class="pc bpc" id="L319" title="1 of 2 branches missed.">        if (out.size() &gt; 2) {</span>
+<span class="fc" id="L320">            Vector2 a = out.get(0);</span>
+<span class="fc" id="L321">            Vector2 b = out.get(out.size() - 1);</span>
+<span class="fc bfc" id="L322" title="All 4 branches covered.">            if (Math.abs(a.x - b.x) &lt; 1e-6f &amp;&amp; Math.abs(a.y - b.y) &lt; 1e-6f) {</span>
+<span class="fc" id="L323">                out.remove(out.size() - 1);</span>
+            }
+        }
+<span class="fc" id="L326">        return out;</span>
+    }
+
+    private static void add(List&lt;Vector2&gt; out, float x, float y) {
+<span class="fc bfc" id="L330" title="All 2 branches covered.">        if (!out.isEmpty()) {</span>
+<span class="fc" id="L331">            Vector2 last = out.get(out.size() - 1);</span>
+<span class="pc bpc" id="L332" title="1 of 4 branches missed.">            if (Math.abs(last.x - x) &lt; 1e-7f &amp;&amp; Math.abs(last.y - y) &lt; 1e-7f) {</span>
+<span class="nc" id="L333">                return;</span>
+            }
+        }
+<span class="fc" id="L336">        out.add(new Vector2(x, y));</span>
+<span class="fc" id="L337">    }</span>
+
+    private static void ellipsePoint(float x, float y, float rx, float ry, float a0, float a1, boolean clockwise,
+            float rotation, float t, float[] out) {
+<span class="fc" id="L341">        double twoPi = Math.PI * 2;</span>
+<span class="fc" id="L342">        double delta = a1 - a0;</span>
+<span class="pc bpc" id="L343" title="1 of 2 branches missed.">        boolean full = Math.abs(delta) &lt; 1e-6;</span>
+<span class="pc bpc" id="L344" title="1 of 2 branches missed.">        while (delta &lt; 0) {</span>
+<span class="nc" id="L345">            delta += twoPi;</span>
+        }
+<span class="fc bfc" id="L347" title="All 2 branches covered.">        while (delta &gt; twoPi) {</span>
+<span class="fc" id="L348">            delta -= twoPi;</span>
+        }
+<span class="pc bpc" id="L350" title="1 of 2 branches missed.">        if (delta &lt; 1e-6) {</span>
+<span class="pc bpc" id="L351" title="1 of 2 branches missed.">            delta = full ? 0 : twoPi;</span>
+        }
+<span class="pc bpc" id="L353" title="3 of 4 branches missed.">        if (clockwise &amp;&amp; !full) {</span>
+<span class="nc bnc" id="L354" title="All 2 branches missed.">            delta = delta == twoPi ? -twoPi : delta - twoPi;</span>
+        }
+<span class="fc" id="L356">        double angle = a0 + t * delta;</span>
+<span class="fc" id="L357">        double ex = x + rx * Math.cos(angle);</span>
+<span class="fc" id="L358">        double ey = y + ry * Math.sin(angle);</span>
+<span class="pc bpc" id="L359" title="1 of 2 branches missed.">        if (rotation != 0f) {</span>
+<span class="nc" id="L360">            double c = Math.cos(rotation);</span>
+<span class="nc" id="L361">            double s = Math.sin(rotation);</span>
+<span class="nc" id="L362">            double tx = ex - x;</span>
+<span class="nc" id="L363">            double ty = ey - y;</span>
+<span class="nc" id="L364">            ex = tx * c - ty * s + x;</span>
+<span class="nc" id="L365">            ey = tx * s + ty * c + y;</span>
+        }
+<span class="fc" id="L367">        out[0] = (float) ex;</span>
+<span class="fc" id="L368">        out[1] = (float) ey;</span>
+<span class="fc" id="L369">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

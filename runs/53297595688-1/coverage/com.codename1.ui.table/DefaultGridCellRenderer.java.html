@@ -1,0 +1,301 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DefaultGridCellRenderer.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.table</a> &gt; <span class="el_source">DefaultGridCellRenderer.java</span></div><h1>DefaultGridCellRenderer.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.table;
+
+import com.codename1.ui.Component;
+import com.codename1.ui.Font;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.Image;
+import com.codename1.ui.plaf.Style;
+
+/// The renderer a `DataGrid` uses for a column that has none: text aligned
+/// by kind, a check box for a boolean, and an image scaled to the row.
+///
+/// Subclass it to change one thing, such as the colour of a value, without
+/// repainting the rest.
+<span class="fc" id="L36">public class DefaultGridCellRenderer implements GridCellRenderer {</span>
+
+    @Override
+    public void paint(Graphics g, GridCell cell, int x, int y, int width, int height) {
+<span class="fc" id="L40">        Object v = cell.getValue();</span>
+<span class="fc" id="L41">        Style st = cell.getStyle();</span>
+<span class="fc" id="L42">        int padL = st.getPaddingLeftNoRTL();</span>
+<span class="fc" id="L43">        int padR = st.getPaddingRightNoRTL();</span>
+<span class="fc" id="L44">        GridColumn c = cell.getColumn();</span>
+<span class="pc bpc" id="L45" title="1 of 4 branches missed.">        int align = mirror(c.resolveAlignment(v), cell.getGrid() != null &amp;&amp; cell.getGrid().isRTL());</span>
+<span class="fc bfc" id="L46" title="All 2 branches covered.">        GridCellStyler styler = cell.isGroupRow() ? null : c.getStyler();</span>
+<span class="fc" id="L47">        int valign = -1;</span>
+<span class="fc bfc" id="L48" title="All 2 branches covered.">        if (styler != null) {</span>
+<span class="fc" id="L49">            int own = styler.getAlignment(cell.getGrid(), cell.getRow(), c);</span>
+<span class="fc bfc" id="L50" title="All 2 branches covered.">            if (own &gt;= 0) {</span>
+<span class="pc bpc" id="L51" title="2 of 4 branches missed.">                align = mirror(own, cell.getGrid() != null &amp;&amp; cell.getGrid().isRTL());</span>
+            }
+<span class="fc" id="L53">            valign = styler.getVerticalAlignment(cell.getGrid(), cell.getRow(), c);</span>
+        }
+<span class="pc bpc" id="L55" title="1 of 2 branches missed.">        if (v instanceof Image) {</span>
+<span class="nc" id="L56">            Image img = (Image) v;</span>
+<span class="nc" id="L57">            int ih = Math.max(1, height - st.getPaddingTop() - st.getPaddingBottom());</span>
+<span class="nc bnc" id="L58" title="All 2 branches missed.">            int iw = img.getHeight() &lt;= 0 ? ih : img.getWidth() * ih / img.getHeight();</span>
+<span class="nc" id="L59">            int ix = place(align, x + padL, width - padL - padR, iw);</span>
+<span class="nc" id="L60">            g.drawImage(img, ix, y + (height - ih) / 2, iw, ih);</span>
+<span class="nc" id="L61">            return;</span>
+        }
+<span class="fc bfc" id="L63" title="All 4 branches covered.">        if (!cell.isGroupRow() &amp;&amp; c.resolveKind(v) == GridColumn.Kind.BOOLEAN) {</span>
+<span class="pc bpc" id="L64" title="1 of 4 branches missed.">            boolean on = v instanceof Boolean &amp;&amp; ((Boolean) v).booleanValue();</span>
+<span class="fc" id="L65">            int box = Math.min(height - 2, checkSize(cell));</span>
+<span class="fc" id="L66">            int bx = place(align, x + padL, width - padL - padR, box);</span>
+<span class="fc" id="L67">            paintCheck(g, cell, bx, top(valign, st, y, height, box), box, on);</span>
+<span class="fc" id="L68">            return;</span>
+        }
+<span class="fc" id="L70">        String text = text(cell);</span>
+<span class="fc bfc" id="L71" title="All 2 branches covered.">        if (text.length() == 0) {</span>
+<span class="fc" id="L72">            return;</span>
+        }
+<span class="fc bfc" id="L74" title="All 2 branches covered.">        if (styler != null) {</span>
+<span class="fc" id="L75">            paintStyled(g, cell, styler, text, align, valign, x, y, width, height);</span>
+<span class="fc" id="L76">            return;</span>
+        }
+<span class="fc" id="L78">        Font f = font(cell);</span>
+<span class="fc" id="L79">        int avail = width - padL - padR;</span>
+<span class="fc" id="L80">        String shown = GridLook.fit(text, f, avail);</span>
+<span class="fc" id="L81">        g.setFont(f);</span>
+<span class="fc" id="L82">        g.setColor(textColor(cell, st.getFgColor()));</span>
+<span class="fc" id="L83">        int tx = place(align, x + padL, avail, f.stringWidth(shown));</span>
+<span class="fc" id="L84">        g.drawString(shown, tx, y + (height - f.getHeight()) / 2);</span>
+<span class="fc" id="L85">    }</span>
+
+    /// Paints text in the look its column's styler gives the cell.
+    private void paintStyled(Graphics g, GridCell cell, GridCellStyler styler, String text, int align,
+            int valign, int x, int y, int width, int height) {
+<span class="fc" id="L90">        Style st = cell.getStyle();</span>
+<span class="fc" id="L91">        DataGrid grid = cell.getGrid();</span>
+<span class="fc" id="L92">        GridColumn c = cell.getColumn();</span>
+<span class="fc" id="L93">        int padL = st.getPaddingLeftNoRTL();</span>
+<span class="fc" id="L94">        int avail = width - padL - st.getPaddingRightNoRTL();</span>
+<span class="fc" id="L95">        int bits = styler.getTextStyle(grid, cell.getRow(), c);</span>
+<span class="fc" id="L96">        int color = styler.getTextColor(grid, cell.getRow(), c);</span>
+<span class="fc bfc" id="L97" title="All 2 branches covered.">        if (cell.shownSelected) {</span>
+<span class="fc" id="L98">            int fill = styler.getFillColor(grid, cell.getRow(), c);</span>
+<span class="pc bpc" id="L99" title="1 of 2 branches missed.">            if (fill &gt;= 0) {</span>
+                // a filled cell keeps its fill under the selection's wash, so its text
+                // reads against that, not against the selection colour
+<span class="pc bpc" id="L102" title="1 of 2 branches missed.">                if (color &lt; 0) {</span>
+<span class="fc" id="L103">                    color = textOverSelectedFill(fill);</span>
+                }
+            } else {
+<span class="nc" id="L106">                color = -1;</span>
+            }
+        }
+<span class="fc" id="L109">        Font f = styledFont(font(cell), bits);</span>
+<span class="fc" id="L110">        g.setFont(f);</span>
+<span class="fc bfc" id="L111" title="All 2 branches covered.">        g.setColor(color &gt;= 0 ? color : textColor(cell, st.getFgColor()));</span>
+<span class="fc" id="L112">        int lineH = Math.max(1, f.getHeight());</span>
+        String[] lines;
+<span class="fc bfc" id="L114" title="All 2 branches covered.">        if ((bits &amp; GridCellStyler.WRAP) != 0) {</span>
+            // text at the top or the bottom starts at the padding there, which leaves less room
+<span class="pc bpc" id="L116" title="1 of 4 branches missed.">            int room = height - (valign == Component.TOP ? st.getPaddingTop()</span>
+<span class="pc" id="L117">                    : valign == Component.BOTTOM ? st.getPaddingBottom() : 0);</span>
+<span class="fc" id="L118">            lines = wrap(text, f, avail, Math.max(1, room / lineH));</span>
+<span class="fc" id="L119">        } else {</span>
+<span class="fc" id="L120">            lines = new String[] {GridLook.fit(text, f, avail)};</span>
+        }
+<span class="fc" id="L122">        int total = lines.length * lineH;</span>
+<span class="fc" id="L123">        int ty = top(valign, st, y, height, total);</span>
+<span class="fc bfc" id="L124" title="All 2 branches covered.">        for (int i = 0; i &lt; lines.length; i++) {</span>
+<span class="fc" id="L125">            String line = lines[i];</span>
+<span class="fc" id="L126">            int lw = f.stringWidth(line);</span>
+<span class="fc" id="L127">            int tx = place(align, x + padL, avail, lw);</span>
+<span class="fc" id="L128">            int ly = ty + i * lineH;</span>
+<span class="fc" id="L129">            g.drawString(line, tx, ly);</span>
+<span class="pc bpc" id="L130" title="1 of 2 branches missed.">            if ((bits &amp; GridCellStyler.UNDERLINE) != 0) {</span>
+<span class="nc" id="L131">                int uy = ly + f.getAscent() + 1;</span>
+<span class="nc" id="L132">                g.drawLine(tx, uy, tx + lw, uy);</span>
+            }
+<span class="pc bpc" id="L134" title="1 of 2 branches missed.">            if ((bits &amp; GridCellStyler.STRIKETHROUGH) != 0) {</span>
+<span class="nc" id="L135">                int sy = ly + f.getAscent() * 2 / 3;</span>
+<span class="nc" id="L136">                g.drawLine(tx, sy, tx + lw, sy);</span>
+            }
+        }
+<span class="fc" id="L139">    }</span>
+
+    // Where content of a height starts in a cell: at the top or bottom padding, or centered.
+    private static int top(int valign, Style st, int y, int height, int content) {
+<span class="fc bfc" id="L143" title="All 2 branches covered.">        if (valign == Component.TOP) {</span>
+<span class="fc" id="L144">            return y + st.getPaddingTop();</span>
+        }
+<span class="pc bpc" id="L146" title="1 of 2 branches missed.">        if (valign == Component.BOTTOM) {</span>
+<span class="nc" id="L147">            return y + height - st.getPaddingBottom() - content;</span>
+        }
+<span class="fc" id="L149">        return y + (height - content) / 2;</span>
+    }
+
+    // The side of a check box, which grows with the grid's zoom as text does.
+    private static int checkSize(GridCell cell) {
+<span class="pc bpc" id="L154" title="1 of 2 branches missed.">        return GridLook.mm(cell.getGrid() == null ? 3.4f : 3.4f * (float) cell.getGrid().getZoom());</span>
+    }
+
+    /// The lines `text` breaks into at spaces to fit `width`, at most `max` of them.
+    static String[] wrap(String text, Font f, int width, int max) {
+<span class="fc" id="L159">        java.util.ArrayList&lt;String&gt; out = new java.util.ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L160">        int n = text.length();</span>
+<span class="fc" id="L161">        int start = 0;</span>
+<span class="fc bfc" id="L162" title="All 4 branches covered.">        while (start &lt; n &amp;&amp; out.size() &lt; max) {</span>
+<span class="fc" id="L163">            int end = start;</span>
+<span class="fc" id="L164">            int lastBreak = -1;</span>
+<span class="pc bpc" id="L165" title="1 of 6 branches missed.">            while (end &lt; n &amp;&amp; text.charAt(end) != '\n' &amp;&amp; f.substringWidth(text, start, end - start + 1) &lt;= width) {</span>
+<span class="pc bpc" id="L166" title="1 of 2 branches missed.">                if (text.charAt(end) == ' ') {</span>
+<span class="nc" id="L167">                    lastBreak = end;</span>
+                }
+<span class="fc" id="L169">                end++;</span>
+            }
+<span class="pc bpc" id="L171" title="3 of 6 branches missed.">            if (end &lt; n &amp;&amp; text.charAt(end) != '\n' &amp;&amp; lastBreak &gt; start) {</span>
+<span class="nc" id="L172">                end = lastBreak;</span>
+<span class="pc bpc" id="L173" title="2 of 6 branches missed.">            } else if (end == start &amp;&amp; end &lt; n &amp;&amp; text.charAt(end) != '\n') {</span>
+<span class="nc" id="L174">                end = start + 1;</span>
+            }
+<span class="fc" id="L176">            out.add(text.substring(start, end));</span>
+<span class="fc" id="L177">            start = end;</span>
+            // the spaces a line was broken at go with the break; a line break of the text's
+            // own ends one line, so two of them leave an empty one
+<span class="pc bpc" id="L180" title="1 of 4 branches missed.">            while (start &lt; n &amp;&amp; text.charAt(start) == ' ') {</span>
+<span class="nc" id="L181">                start++;</span>
+            }
+<span class="pc bpc" id="L183" title="1 of 4 branches missed.">            if (start &lt; n &amp;&amp; text.charAt(start) == '\n') {</span>
+<span class="fc" id="L184">                start++;</span>
+            }
+<span class="fc" id="L186">        }</span>
+<span class="pc bpc" id="L187" title="1 of 2 branches missed.">        if (out.isEmpty()) {</span>
+<span class="nc" id="L188">            out.add(&quot;&quot;);</span>
+        }
+<span class="fc" id="L190">        return out.toArray(new String[out.size()]);</span>
+    }
+
+    /// `f` in bold, italic or both as `bits` asks; `f` itself when it asks neither.
+    protected static Font styledFont(Font f, int bits) {
+<span class="pc bpc" id="L195" title="1 of 4 branches missed.">        int style = ((bits &amp; GridCellStyler.BOLD) != 0 ? Font.STYLE_BOLD : 0)</span>
+                | ((bits &amp; GridCellStyler.ITALIC) != 0 ? Font.STYLE_ITALIC : 0);
+<span class="fc bfc" id="L197" title="All 2 branches covered.">        if (style == 0) {</span>
+<span class="fc" id="L198">            return f;</span>
+        }
+<span class="pc bpc" id="L200" title="1 of 2 branches missed.">        if (f.isTTFNativeFont()) {</span>
+<span class="fc" id="L201">            float px = f.getPixelSize();</span>
+<span class="pc bpc" id="L202" title="1 of 2 branches missed.">            return f.deriveNativeFace(px &gt; 0 ? px : f.getHeight(), style);</span>
+        }
+<span class="nc" id="L204">        return Font.createSystemFont(f.getFace(), style, f.getSize());</span>
+    }
+
+    @Override
+    public int getPreferredWidth(GridCell cell) {
+<span class="fc" id="L209">        Object v = cell.getValue();</span>
+<span class="fc" id="L210">        Style st = cell.getStyle();</span>
+<span class="fc" id="L211">        int pad = st.getPaddingLeftNoRTL() + st.getPaddingRightNoRTL();</span>
+<span class="pc bpc" id="L212" title="1 of 2 branches missed.">        if (v instanceof Image) {</span>
+<span class="nc" id="L213">            return pad + GridLook.mm(6);</span>
+        }
+<span class="fc bfc" id="L215" title="All 2 branches covered.">        if (cell.getColumn().resolveKind(v) == GridColumn.Kind.BOOLEAN) {</span>
+<span class="fc" id="L216">            return pad + checkSize(cell);</span>
+        }
+<span class="fc" id="L218">        Font f = font(cell);</span>
+<span class="fc bfc" id="L219" title="All 2 branches covered.">        GridCellStyler styler = cell.isGroupRow() ? null : cell.getColumn().getStyler();</span>
+<span class="pc bpc" id="L220" title="1 of 4 branches missed.">        if (styler != null &amp;&amp; cell.getGrid() != null) {</span>
+<span class="fc" id="L221">            f = styledFont(f, styler.getTextStyle(cell.getGrid(), cell.getRow(), cell.getColumn()));</span>
+        }
+<span class="fc" id="L223">        return pad + f.stringWidth(text(cell));</span>
+    }
+
+    /// The text a cell shows; by default its column's format of the value.
+    protected String text(GridCell cell) {
+<span class="fc" id="L228">        return cell.getColumn().format(cell.getValue());</span>
+    }
+
+    /// The colour of a cell's text, given the row style's.
+    protected int textColor(GridCell cell, int defaultColor) {
+<span class="fc" id="L233">        return defaultColor;</span>
+    }
+
+    /// The font of a cell's text; by default the row style's.
+    protected Font font(GridCell cell) {
+<span class="fc" id="L238">        return cell.getStyle().getFont();</span>
+    }
+
+    /// Paints a check box of side `size` at `x`, `y`.
+    protected void paintCheck(Graphics g, GridCell cell, int x, int y, int size, boolean on) {
+<span class="fc" id="L243">        Style check = GridLook.style(&quot;DataGridCheck&quot;);</span>
+<span class="fc" id="L244">        int arc = Math.max(2, size / 4);</span>
+<span class="fc" id="L245">        int a = g.getAlpha();</span>
+<span class="pc bpc" id="L246" title="1 of 2 branches missed.">        if (!cell.isEditable()) {</span>
+<span class="nc" id="L247">            g.setAlpha(a * 3 / 5);</span>
+        }
+<span class="fc bfc" id="L249" title="All 2 branches covered.">        if (on) {</span>
+<span class="fc" id="L250">            g.setColor(check.getBgColor());</span>
+<span class="fc" id="L251">            g.fillRoundRect(x, y, size, size, arc, arc);</span>
+<span class="fc" id="L252">            g.setColor(check.getFgColor());</span>
+<span class="fc" id="L253">            int s = size;</span>
+            // The tick, two strokes a pixel apart so it reads at any density.
+<span class="fc bfc" id="L255" title="All 2 branches covered.">            for (int d = 0; d &lt; Math.max(1, s / 10); d++) {</span>
+<span class="fc" id="L256">                g.drawLine(x + s / 4, y + s / 2 + d, x + s * 5 / 12, y + s * 7 / 10 + d);</span>
+<span class="fc" id="L257">                g.drawLine(x + s * 5 / 12, y + s * 7 / 10 + d, x + s * 3 / 4, y + s * 3 / 10 + d);</span>
+            }
+<span class="fc" id="L259">        } else {</span>
+<span class="fc" id="L260">            g.setColor(GridLook.mix(GridLook.under(cell.getStyle()), cell.getStyle().getFgColor(), 150));</span>
+<span class="fc" id="L261">            g.drawRoundRect(x, y, size - 1, size - 1, arc, arc);</span>
+        }
+<span class="fc" id="L263">        g.setAlpha(a);</span>
+<span class="fc" id="L264">    }</span>
+
+    /// `align` as it reads in the grid's direction: right to left, LEFT is
+    /// the right edge and RIGHT the left one, so text starts and numbers end
+    /// where the language puts them.
+    protected static int mirror(int align, boolean rtl) {
+<span class="fc bfc" id="L270" title="All 2 branches covered.">        if (!rtl) {</span>
+<span class="fc" id="L271">            return align;</span>
+        }
+<span class="fc bfc" id="L273" title="All 2 branches covered.">        if (align == Component.LEFT) {</span>
+<span class="fc" id="L274">            return Component.RIGHT;</span>
+        }
+<span class="fc bfc" id="L276" title="All 2 branches covered.">        return align == Component.RIGHT ? Component.LEFT : align;</span>
+    }
+
+    /// Where something `w` wide starts in a span from `x`, `avail` wide.
+    protected static int place(int align, int x, int avail, int w) {
+<span class="fc bfc" id="L281" title="All 2 branches covered.">        if (align == Component.RIGHT) {</span>
+<span class="fc" id="L282">            return x + avail - w;</span>
+        }
+<span class="fc bfc" id="L284" title="All 2 branches covered.">        if (align == Component.CENTER) {</span>
+<span class="fc" id="L285">            return x + (avail - w) / 2;</span>
+        }
+<span class="fc" id="L287">        return x;</span>
+    }
+
+    /// The text colour that reads on a filled cell under the selection's wash.
+    static int textOverSelectedFill(int fill) {
+<span class="fc" id="L292">        int under = GridLook.mix(fill, GridLook.selected(&quot;DataGridRow&quot;).getBgColor(), DataGrid.SELECTED_FILL_TINT);</span>
+<span class="fc bfc" id="L293" title="All 2 branches covered.">        return luma(under) &gt; 140 ? 0x1a1a1a : 0xf2f2f2;</span>
+    }
+
+    /// The rough brightness of an RGB colour, 0 to 255.
+    private static int luma(int rgb) {
+<span class="fc" id="L298">        return (((rgb &gt;&gt; 16) &amp; 0xff) * 299 + ((rgb &gt;&gt; 8) &amp; 0xff) * 587 + (rgb &amp; 0xff) * 114) / 1000;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

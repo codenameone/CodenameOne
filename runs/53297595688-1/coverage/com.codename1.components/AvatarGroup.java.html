@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AvatarGroup.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.components</a> &gt; <span class="el_source">AvatarGroup.java</span></div><h1>AvatarGroup.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.geom.Dimension;
+import com.codename1.ui.layouts.Layout;
+import com.codename1.ui.plaf.Style;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// A row of overlapping avatars -- the people in a chat, the members of a team --
+/// showing at most a few and a &quot;+N&quot; for the rest.
+///
+/// ```java
+/// AvatarGroup group = new AvatarGroup(4);
+/// for (String name : new String[] {&quot;Ada Lovelace&quot;, &quot;Grace Hopper&quot;, &quot;Alan Turing&quot;}) {
+///     group.addAvatar(new Avatar(name, null));
+/// }
+/// ```
+///
+/// Each avatar gets a ring in the background colour so the overlap reads clearly.
+/// The UIID is `AvatarGroup`.
+public class AvatarGroup extends Container {
+<span class="fc" id="L47">    private final List&lt;Avatar&gt; avatars = new ArrayList&lt;Avatar&gt;();</span>
+    private int maxVisible;
+<span class="fc" id="L49">    private float overlap = 0.3f;</span>
+
+    /// A group showing at most four avatars.
+    public AvatarGroup() {
+<span class="nc" id="L53">        this(4);</span>
+<span class="nc" id="L54">    }</span>
+
+    /// A group.
+    ///
+    /// #### Parameters
+    ///
+    /// - `maxVisible`: how many avatars to show before &quot;+N&quot;
+<span class="fc" id="L61">    public AvatarGroup(int maxVisible) {</span>
+<span class="fc" id="L62">        this.maxVisible = Math.max(1, maxVisible);</span>
+<span class="fc" id="L63">        setUIID(Palette.uiid(this, &quot;AvatarGroup&quot;, &quot;Container&quot;));</span>
+<span class="fc" id="L64">        setLayout(new OverlapLayout());</span>
+<span class="fc" id="L65">    }</span>
+
+    /// Adds an avatar.
+    ///
+    /// #### Parameters
+    ///
+    /// - `a`: the avatar
+    public void addAvatar(Avatar a) {
+<span class="fc" id="L73">        avatars.add(a);</span>
+<span class="fc" id="L74">        rebuild();</span>
+<span class="fc" id="L75">    }</span>
+
+    /// Removes every avatar.
+    public void clearAvatars() {
+<span class="nc" id="L79">        avatars.clear();</span>
+<span class="nc" id="L80">        rebuild();</span>
+<span class="nc" id="L81">    }</span>
+
+    /// The number of avatars, shown or not.
+    ///
+    /// #### Returns
+    ///
+    /// the count
+    public int getAvatarCount() {
+<span class="fc" id="L89">        return avatars.size();</span>
+    }
+
+    /// Sets how many avatars are shown before &quot;+N&quot;.
+    ///
+    /// #### Parameters
+    ///
+    /// - `maxVisible`: at least one
+    public void setMaxVisible(int maxVisible) {
+<span class="nc" id="L98">        this.maxVisible = Math.max(1, maxVisible);</span>
+<span class="nc" id="L99">        rebuild();</span>
+<span class="nc" id="L100">    }</span>
+
+    /// Sets how much each avatar covers the one before it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fraction`: of the avatar width, 0 to 0.9
+    public void setOverlap(float fraction) {
+<span class="nc" id="L108">        overlap = Math.max(0f, Math.min(0.9f, fraction));</span>
+<span class="nc" id="L109">        setShouldCalcPreferredSize(true);</span>
+<span class="nc" id="L110">    }</span>
+
+    private void rebuild() {
+<span class="fc" id="L113">        removeAll();</span>
+<span class="fc" id="L114">        int ring = Avatar.RING_BEHIND;</span>
+<span class="fc" id="L115">        int n = avatars.size();</span>
+<span class="fc bfc" id="L116" title="All 2 branches covered.">        int shown = n &gt; maxVisible ? maxVisible - 1 : n;</span>
+<span class="fc bfc" id="L117" title="All 2 branches covered.">        for (int i = 0; i &lt; shown; i++) {</span>
+<span class="fc" id="L118">            Avatar a = avatars.get(i);</span>
+<span class="fc" id="L119">            a.setRingColor(ring);</span>
+<span class="fc" id="L120">            add(a);</span>
+        }
+<span class="fc bfc" id="L122" title="All 2 branches covered.">        if (n &gt; shown) {</span>
+<span class="fc" id="L123">            Avatar more = new Avatar((n - shown) + &quot; more&quot;, null);</span>
+<span class="fc" id="L124">            more.setInitials(&quot;+&quot; + (n - shown));</span>
+<span class="fc" id="L125">            more.setRingColor(ring);</span>
+<span class="fc" id="L126">            add(more);</span>
+        }
+<span class="fc" id="L128">        setShouldCalcPreferredSize(true);</span>
+<span class="fc" id="L129">        revalidateLater();</span>
+<span class="fc" id="L130">    }</span>
+
+    // The overlap is a fraction of the visible circle; the component's padding is
+    // not part of it, or padded avatars overlap more than the fraction says.
+    private static int circle(Component c, Dimension p) {
+<span class="fc" id="L135">        Style cs = c.getStyle();</span>
+<span class="fc" id="L136">        return Math.max(0, Math.min(p.getWidth() - cs.getHorizontalPadding(), p.getHeight() - cs.getVerticalPadding()));</span>
+    }
+
+<span class="fc" id="L139">    private final class OverlapLayout extends Layout {</span>
+        @Override
+        public void layoutContainer(Container parent) {
+<span class="fc" id="L142">            Style s = parent.getStyle();</span>
+<span class="fc" id="L143">            int x = s.getPaddingLeftNoRTL();</span>
+<span class="fc" id="L144">            int y = s.getPaddingTop();</span>
+<span class="fc" id="L145">            int h = parent.getHeight() - s.getVerticalPadding();</span>
+<span class="fc" id="L146">            int count = parent.getComponentCount();</span>
+<span class="fc" id="L147">            int right = parent.getWidth() - s.getPaddingRightNoRTL();</span>
+<span class="fc" id="L148">            boolean rtl = parent.isRTL();</span>
+<span class="fc bfc" id="L149" title="All 2 branches covered.">            for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L150">                Component c = parent.getComponentAt(i);</span>
+<span class="fc" id="L151">                Dimension p = c.getPreferredSize();</span>
+<span class="fc" id="L152">                int w = p.getWidth();</span>
+<span class="fc" id="L153">                c.setWidth(w);</span>
+<span class="fc" id="L154">                c.setHeight(Math.min(h, p.getHeight()));</span>
+<span class="fc" id="L155">                c.setY(y);</span>
+<span class="pc bpc" id="L156" title="1 of 2 branches missed.">                c.setX(rtl ? right - x - w + s.getPaddingLeftNoRTL() : x);</span>
+<span class="fc" id="L157">                x += w - Math.round(circle(c, p) * overlap);</span>
+            }
+<span class="fc" id="L159">        }</span>
+
+        @Override
+        public Dimension getPreferredSize(Container parent) {
+<span class="fc" id="L163">            Style s = parent.getStyle();</span>
+<span class="fc" id="L164">            int count = parent.getComponentCount();</span>
+<span class="fc" id="L165">            int w = 0;</span>
+<span class="fc" id="L166">            int h = 0;</span>
+<span class="fc bfc" id="L167" title="All 2 branches covered.">            for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L168">                Dimension p = parent.getComponentAt(i).getPreferredSize();</span>
+<span class="fc" id="L169">                Component c = parent.getComponentAt(i);</span>
+<span class="fc bfc" id="L170" title="All 2 branches covered.">                w += i == count - 1 ? p.getWidth() : p.getWidth() - Math.round(circle(c, p) * overlap);</span>
+<span class="fc" id="L171">                h = Math.max(h, p.getHeight());</span>
+            }
+<span class="fc" id="L173">            return new Dimension(w + s.getHorizontalPadding(), h + s.getVerticalPadding());</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

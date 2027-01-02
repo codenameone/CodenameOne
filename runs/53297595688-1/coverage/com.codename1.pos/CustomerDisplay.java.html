@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CustomerDisplay.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.pos</a> &gt; <span class="el_source">CustomerDisplay.java</span></div><h1>CustomerDisplay.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.pos;
+
+import com.codename1.io.link.ByteLink;
+import java.io.IOException;
+
+/// A customer-facing pole display with the Epson DM-D (ESC/POS) command set,
+/// two lines of 20 characters by default, as most VFD and LCD pole displays
+/// accept.
+///
+/// Its calls block; run them off the EDT.
+public class CustomerDisplay {
+    private final ByteLink link;
+<span class="fc" id="L35">    private int width = 20;</span>
+
+    /// #### Parameters
+    ///
+    /// - `link`: the connection, usually serial or USB
+<span class="fc" id="L40">    public CustomerDisplay(ByteLink link) {</span>
+<span class="fc" id="L41">        this.link = link;</span>
+<span class="fc" id="L42">    }</span>
+
+    /// Characters per line. Defaults to 20.
+    ///
+    /// #### Parameters
+    ///
+    /// - `width`: the display's line width
+    public void setWidth(int width) {
+<span class="fc" id="L50">        this.width = width;</span>
+<span class="fc" id="L51">    }</span>
+
+    /// Clears the display.
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the display cannot be reached
+    public void clear() throws IOException {
+<span class="nc" id="L59">        link.open();</span>
+<span class="nc" id="L60">        link.write(new byte[] {0x1b, 0x40, 0x0c});</span>
+<span class="nc" id="L61">    }</span>
+
+    /// Shows two lines, each cut or padded to the width.
+    ///
+    /// #### Parameters
+    ///
+    /// - `top`: the first line
+    ///
+    /// - `bottom`: the second line
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the display cannot be reached
+    public void show(String top, String bottom) throws IOException {
+<span class="fc" id="L75">        link.open();</span>
+<span class="fc" id="L76">        byte[] out = new byte[3 + width * 2];</span>
+<span class="fc" id="L77">        out[0] = 0x1b;</span>
+<span class="fc" id="L78">        out[1] = 0x40;</span>
+<span class="fc" id="L79">        out[2] = 0x0c;</span>
+<span class="fc" id="L80">        fill(out, 3, top);</span>
+<span class="fc" id="L81">        fill(out, 3 + width, bottom);</span>
+<span class="fc" id="L82">        link.write(out);</span>
+<span class="fc" id="L83">    }</span>
+
+    /// Shows a label on the left of the top line and an amount on the right
+    /// of the bottom line, the usual &quot;item / total&quot; layout.
+    ///
+    /// #### Parameters
+    ///
+    /// - `label`: the item or &quot;TOTAL&quot;
+    ///
+    /// - `amount`: the formatted amount
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the display cannot be reached
+    public void showAmount(String label, String amount) throws IOException {
+<span class="fc" id="L98">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc bfc" id="L99" title="All 2 branches covered.">        for (int i = amount.length(); i &lt; width; i++) {</span>
+<span class="fc" id="L100">            sb.append(' ');</span>
+        }
+<span class="fc" id="L102">        sb.append(amount);</span>
+<span class="fc" id="L103">        show(label, sb.toString());</span>
+<span class="fc" id="L104">    }</span>
+
+    private void fill(byte[] out, int at, String s) {
+<span class="pc bpc" id="L107" title="1 of 2 branches missed.">        String t = s == null ? &quot;&quot; : s;</span>
+<span class="fc bfc" id="L108" title="All 2 branches covered.">        for (int i = 0; i &lt; width; i++) {</span>
+<span class="pc bpc" id="L109" title="1 of 2 branches missed.">            char c = i &lt; t.length() ? t.charAt(i) : ' ';</span>
+<span class="pc bpc" id="L110" title="1 of 2 branches missed.">            out[at + i] = (byte) (c &lt; 256 ? c : '?');</span>
+        }
+<span class="fc" id="L112">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,653 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MercadoPagoTerminal.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.payment.terminal.mercadopago</a> &gt; <span class="el_source">MercadoPagoTerminal.java</span></div><h1>MercadoPagoTerminal.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.payment.terminal.mercadopago;
+
+import com.codename1.io.Util;
+import com.codename1.payment.terminal.CardReceipt;
+import com.codename1.payment.terminal.HttpTerminalTransport;
+import com.codename1.payment.terminal.PaymentTerminal;
+import com.codename1.payment.terminal.TerminalFactory;
+import com.codename1.payment.terminal.TerminalOperation;
+import com.codename1.payment.terminal.TerminalOutcomeUnknownException;
+import com.codename1.payment.terminal.TerminalPaymentRequest;
+import com.codename1.payment.terminal.TerminalRefundRequest;
+import com.codename1.payment.terminal.TerminalRegistry;
+import com.codename1.payment.terminal.TerminalResult;
+import com.codename1.payment.terminal.TerminalSettings;
+import com.codename1.payment.terminal.TerminalTransport;
+import com.codename1.ui.CN;
+import com.codename1.util.AsyncResource;
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import com.codename1.io.JSONWriter;
+import static com.codename1.payment.terminal.ProviderSupport.string;
+import static com.codename1.payment.terminal.ProviderSupport.map;
+import static com.codename1.payment.terminal.ProviderSupport.idempotencyKey;
+import static com.codename1.payment.terminal.ProviderSupport.parseJson;
+import static com.codename1.payment.terminal.ProviderSupport.fromDecimal;
+import static com.codename1.payment.terminal.ProviderSupport.toDecimal;
+
+/// A Mercado Pago Point terminal, driven through Mercado Pago's Orders API.
+///
+/// Each sale creates an order of type `point` for the terminal and polls it
+/// until Mercado Pago reports a final state. It is plain HTTPS and JSON, so
+/// it works on every platform with no native SDK.
+///
+/// #### Credentials
+///
+/// The Orders API takes an access token, which must not ship in an app a
+/// customer can install. Pass null and point [#setApiBase(String)] at your
+/// own server, which adds the token and forwards the same paths to Mercado
+/// Pago.
+///
+/// ```java
+/// String accessToken = null; // null: your server adds the token
+/// MercadoPagoTerminal terminal = new MercadoPagoTerminal(&quot;NEWLAND_N950__N950NCB801293324&quot;, accessToken);
+/// terminal.collect(new TerminalPaymentRequest(1250, &quot;ARS&quot;).setReference(&quot;order-7&quot;))
+///         .ready(result -&gt; System.out.println(result));
+/// ```
+///
+/// #### What it does
+///
+/// - Sales.
+/// - [#cancel()] asks Mercado Pago to cancel the order. An order the
+///   terminal has already picked up may still be paid; the next poll reads
+///   what happened.
+/// - [#refund(TerminalRefundRequest)] refunds an order, in full or in part,
+///   by its order ID (`ORD...`).
+/// - [#lookup(String)] reads an order by its ID.
+///
+/// Creating an order, cancelling it and refunding it carry an
+/// `X-Idempotency-Key`, and a request whose answer is lost is repeated with
+/// the same key, so a retry can never charge twice. Pre-authorizations,
+/// tips and cashback are not described for Point orders in Mercado Pago's
+/// documentation and are not supported.
+public class MercadoPagoTerminal extends PaymentTerminal {
+    private static final String API = &quot;https://api.mercadopago.com&quot;;
+    /// Retries of a request whose answer was lost, with the same key.
+    private static final int RETRIES = 3;
+
+    private final String terminalId;
+    private final String accessToken;
+<span class="fc" id="L94">    private String apiBase = API;</span>
+<span class="fc" id="L95">    private TerminalTransport transport = new HttpTerminalTransport();</span>
+<span class="fc" id="L96">    private int pollInterval = 1000;</span>
+<span class="fc" id="L97">    private long maxWait = 5 * 60 * 1000L;</span>
+    private Sale current;
+
+    /// #### Parameters
+    ///
+    /// - `terminalId`: the terminal's ID, as Mercado Pago's terminal list
+    ///   reports it
+    ///
+    /// - `accessToken`: sent as a bearer token; may be null when your own
+    ///   server adds it
+<span class="fc" id="L107">    public MercadoPagoTerminal(String terminalId, String accessToken) {</span>
+<span class="pc bpc" id="L108" title="2 of 4 branches missed.">        if (terminalId == null || terminalId.length() == 0) {</span>
+<span class="nc" id="L109">            throw new IllegalArgumentException(&quot;terminalId&quot;);</span>
+        }
+<span class="fc" id="L111">        this.terminalId = terminalId;</span>
+<span class="fc" id="L112">        this.accessToken = accessToken;</span>
+<span class="fc" id="L113">    }</span>
+
+    /// Sends requests to another base URL, such as a server of yours that
+    /// adds the access token.
+    ///
+    /// #### Parameters
+    ///
+    /// - `apiBase`: the base URL, without `/v1` and with no trailing slash
+    public void setApiBase(String apiBase) {
+<span class="fc" id="L122">        this.apiBase = apiBase;</span>
+<span class="fc" id="L123">    }</span>
+
+    /// Replaces the HTTP transport.
+    ///
+    /// #### Parameters
+    ///
+    /// - `transport`: the transport
+    public void setTransport(TerminalTransport transport) {
+<span class="fc" id="L131">        this.transport = transport;</span>
+<span class="fc" id="L132">    }</span>
+
+    /// How often the order is polled, in milliseconds. Defaults to one
+    /// second.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pollInterval`: the interval in milliseconds
+    public void setPollInterval(int pollInterval) {
+<span class="nc" id="L141">        this.pollInterval = pollInterval;</span>
+<span class="nc" id="L142">    }</span>
+
+    /// How long an order may stay open before it is reported as an unknown
+    /// outcome. Defaults to five minutes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `maxWait`: the limit in milliseconds
+    public void setMaxWait(long maxWait) {
+<span class="fc" id="L151">        this.maxWait = maxWait;</span>
+<span class="fc" id="L152">    }</span>
+
+    @Override
+    public boolean supports(TerminalOperation operation) {
+<span class="fc bfc" id="L156" title="All 2 branches covered.">        switch (operation) {</span>
+            case SALE:
+            case REFUND:
+            case LOOKUP:
+            case RECEIPT_DATA:
+<span class="fc" id="L161">                return true;</span>
+            default:
+<span class="fc" id="L163">                return false;</span>
+        }
+    }
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; collect(TerminalPaymentRequest request) {
+<span class="fc" id="L169">        TerminalOperation missing = missingCapability(request);</span>
+<span class="fc bfc" id="L170" title="All 2 branches covered.">        if (missing != null) {</span>
+<span class="fc" id="L171">            return unsupported(missing);</span>
+        }
+<span class="fc" id="L173">        AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="pc bpc" id="L174" title="1 of 2 branches missed.">        if (request.getTipAmount() &gt; 0) {</span>
+<span class="nc" id="L175">            out.error(new UnsupportedOperationException(&quot;This terminal does not support &quot; + TerminalOperation.TIPPING));</span>
+<span class="nc" id="L176">            return out;</span>
+        }
+<span class="fc bfc" id="L178" title="All 2 branches covered.">        if (current != null) {</span>
+<span class="fc" id="L179">            out.error(new IllegalStateException(&quot;A payment is already in progress on &quot; + terminalId));</span>
+<span class="fc" id="L180">            return out;</span>
+        }
+<span class="fc" id="L182">        String key = idempotencyKey();</span>
+        // external_reference is required and limited to 64 characters.
+<span class="fc bfc" id="L184" title="All 2 branches covered.">        String reference = request.getReference() != null ? request.getReference() : key;</span>
+<span class="fc" id="L185">        final Sale s = new Sale(out, reference);</span>
+<span class="fc" id="L186">        s.giveUpAt = System.currentTimeMillis() + maxWait;</span>
+<span class="fc" id="L187">        current = s;</span>
+<span class="fc" id="L188">        String body = &quot;{\&quot;type\&quot;:\&quot;point\&quot;,\&quot;external_reference\&quot;:&quot; + JSONWriter.toJson(reference)</span>
+                + &quot;,\&quot;transactions\&quot;:{\&quot;payments\&quot;:[{\&quot;amount\&quot;:&quot;
+<span class="fc" id="L190">                + JSONWriter.toJson(toDecimal(request.getAmount(), request.getCurrency())) + &quot;}]}&quot;</span>
+<span class="fc" id="L191">                + &quot;,\&quot;config\&quot;:{\&quot;point\&quot;:{\&quot;terminal_id\&quot;:&quot; + JSONWriter.toJson(terminalId) + &quot;}}}&quot;;</span>
+<span class="fc" id="L192">        send(&quot;POST&quot;, &quot;/v1/orders&quot;, body, key, 0, new CreateAnswer(this, s));</span>
+<span class="fc" id="L193">        return out;</span>
+    }
+
+    void created(Sale s, Map&lt;String, Object&gt; json) {
+<span class="fc" id="L197">        String id = string(json.get(&quot;id&quot;));</span>
+<span class="pc bpc" id="L198" title="1 of 2 branches missed.">        if (id == null) {</span>
+<span class="nc" id="L199">            fail(s, new TerminalOutcomeUnknownException(&quot;Mercado Pago answered no order ID; check the&quot;</span>
+                    + &quot; terminal before charging again&quot;, null));
+<span class="nc" id="L201">            return;</span>
+        }
+<span class="fc" id="L203">        s.orderId = id;</span>
+<span class="pc bpc" id="L204" title="1 of 2 branches missed.">        if (s.cancelRequested) {</span>
+<span class="nc" id="L205">            sendCancel(s);</span>
+        }
+<span class="fc bfc" id="L207" title="All 2 branches covered.">        if (!evaluate(s, json)) {</span>
+<span class="fc" id="L208">            schedulePoll(s);</span>
+        }
+<span class="fc" id="L210">    }</span>
+
+    @Override
+    public void cancel() {
+<span class="fc" id="L214">        Sale s = current;</span>
+<span class="pc bpc" id="L215" title="2 of 4 branches missed.">        if (s == null || s.cancelRequested) {</span>
+<span class="nc" id="L216">            return;</span>
+        }
+<span class="fc" id="L218">        s.cancelRequested = true;</span>
+<span class="pc bpc" id="L219" title="1 of 2 branches missed.">        if (s.orderId != null) {</span>
+<span class="fc" id="L220">            sendCancel(s);</span>
+        }
+<span class="fc" id="L222">    }</span>
+
+    private void sendCancel(Sale s) {
+        // A created order is canceled at once; one at the terminal only when
+        // the terminal agrees (the header asks for that), and a refusal
+        // (409) means it is too late. Either way the next poll reads the
+        // outcome.
+<span class="fc" id="L229">        Map&lt;String, String&gt; h = headers(idempotencyKey());</span>
+<span class="fc" id="L230">        h.put(&quot;x-allow-cancelable-status&quot;, &quot;at_terminal&quot;);</span>
+<span class="fc" id="L231">        transport.send(&quot;POST&quot;, apiBase + &quot;/v1/orders/&quot; + Util.encodeUrl(s.orderId) + &quot;/cancel&quot;, h,</span>
+                null, null, TerminalTransport.IGNORE);
+<span class="fc" id="L233">    }</span>
+
+    private void schedulePoll(final Sale s) {
+<span class="fc" id="L236">        schedule(pollInterval, new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="fc" id="L239">                poll(s);</span>
+<span class="fc" id="L240">            }</span>
+        });
+<span class="fc" id="L242">    }</span>
+
+    private void poll(final Sale s) {
+<span class="pc bpc" id="L245" title="1 of 2 branches missed.">        if (s.done) {</span>
+<span class="nc" id="L246">            return;</span>
+        }
+<span class="fc bfc" id="L248" title="All 2 branches covered.">        if (System.currentTimeMillis() &gt; s.giveUpAt) {</span>
+<span class="fc" id="L249">            fail(s, new TerminalOutcomeUnknownException(&quot;Mercado Pago has not settled order &quot; + s.orderId</span>
+                    + &quot;; check it before charging again&quot;, s.orderId));
+<span class="fc" id="L251">            return;</span>
+        }
+<span class="fc" id="L253">        transport.send(&quot;GET&quot;, apiBase + &quot;/v1/orders/&quot; + Util.encodeUrl(s.orderId), headers(null), null, null,</span>
+<span class="fc" id="L254">                new TerminalTransport.Callback() {</span>
+                    @Override
+                    public void onResponse(int status, String body) {
+<span class="pc bpc" id="L257" title="1 of 2 branches missed.">                        if (s.done) {</span>
+<span class="nc" id="L258">                            return;</span>
+                        }
+<span class="pc bpc" id="L260" title="2 of 4 branches missed.">                        Map&lt;String, Object&gt; json = status &gt;= 200 &amp;&amp; status &lt; 300 ? parseJson(body) : null;</span>
+<span class="pc bpc" id="L261" title="1 of 4 branches missed.">                        if (json == null || !evaluate(s, json)) {</span>
+                            // Keep polling through errors until a final
+                            // state or the deadline.
+<span class="fc" id="L264">                            schedulePoll(s);</span>
+                        }
+<span class="fc" id="L266">                    }</span>
+
+                    @Override
+                    public void onError(Throwable error) {
+<span class="nc bnc" id="L270" title="All 2 branches missed.">                        if (!s.done) {</span>
+<span class="nc" id="L271">                            schedulePoll(s);</span>
+                        }
+<span class="nc" id="L273">                    }</span>
+                });
+<span class="fc" id="L275">    }</span>
+
+    /// Reads an order; true when it reached a final state.
+    private boolean evaluate(Sale s, Map&lt;String, Object&gt; order) {
+<span class="fc bfc" id="L279" title="All 2 branches covered.">        if (inReview(order)) {</span>
+<span class="fc" id="L280">            fail(s, new TerminalOutcomeUnknownException(&quot;Mercado Pago reports order &quot; + s.orderId</span>
+                    + &quot; as in review; check it before charging again&quot;, s.orderId));
+<span class="fc" id="L282">            return true;</span>
+        }
+<span class="fc" id="L284">        TerminalResult r = orderResult(order, s.reference);</span>
+<span class="fc bfc" id="L285" title="All 2 branches covered.">        if (r == null) {</span>
+<span class="fc" id="L286">            return false;</span>
+        }
+<span class="fc" id="L288">        finish(s, r);</span>
+<span class="fc" id="L289">        return true;</span>
+    }
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; refund(final TerminalRefundRequest request) {
+<span class="fc bfc" id="L294" title="All 2 branches covered.">        if (request.isUnlinked()) {</span>
+<span class="fc" id="L295">            return unsupported(TerminalOperation.UNLINKED_REFUND);</span>
+        }
+<span class="fc" id="L297">        final AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="fc" id="L298">        final String orderId = request.getOriginalTransactionId();</span>
+        // A partial refund names the payment inside the order, so the order
+        // is read first; a refund of the whole paid amount sends no body,
+        // which Mercado Pago documents as a total refund.
+<span class="fc" id="L302">        send(&quot;GET&quot;, &quot;/v1/orders/&quot; + Util.encodeUrl(orderId), null, null, 0, new Answer() {</span>
+            @Override
+            void ok(Map&lt;String, Object&gt; json) {
+<span class="fc" id="L305">                Map&lt;String, Object&gt; payment = firstPayment(json);</span>
+<span class="pc bpc" id="L306" title="1 of 2 branches missed.">                String paymentId = payment == null ? null : string(payment.get(&quot;id&quot;));</span>
+<span class="fc" id="L307">                String currency = string(json.get(&quot;currency&quot;));</span>
+<span class="pc bpc" id="L308" title="1 of 2 branches missed.">                long paid = payment == null ? -1 : fromDecimal(amountString(payment), currency);</span>
+<span class="fc" id="L309">                String body = null;</span>
+<span class="pc bpc" id="L310" title="1 of 4 branches missed.">                if (request.getAmount() &gt; 0 &amp;&amp; request.getAmount() != paid) {</span>
+<span class="pc bpc" id="L311" title="1 of 2 branches missed.">                    if (paymentId == null) {</span>
+<span class="nc" id="L312">                        out.error(new IOException(&quot;Mercado Pago answered no payment in order &quot; + orderId));</span>
+<span class="nc" id="L313">                        return;</span>
+                    }
+<span class="fc" id="L315">                    body = &quot;{\&quot;transactions\&quot;:[{\&quot;id\&quot;:&quot; + JSONWriter.toJson(paymentId) + &quot;,\&quot;amount\&quot;:&quot;</span>
+<span class="fc" id="L316">                            + JSONWriter.toJson(toDecimal(request.getAmount(), request.getCurrency())) + &quot;}]}&quot;;</span>
+                }
+<span class="fc" id="L318">                send(&quot;POST&quot;, &quot;/v1/orders/&quot; + Util.encodeUrl(orderId) + &quot;/refund&quot;, body, idempotencyKey(), 0,</span>
+                        new RefundAnswer(out, orderId));
+<span class="fc" id="L320">            }</span>
+
+            @Override
+            void error(int status, String message) {
+<span class="nc" id="L324">                out.complete(new TerminalResult.Builder(TerminalResult.Status.FAILED)</span>
+<span class="nc" id="L325">                        .transactionId(orderId).message(message).build());</span>
+<span class="nc" id="L326">            }</span>
+
+            @Override
+            void lost(Throwable why) {
+                // Nothing was refunded yet: only the read was lost.
+<span class="nc" id="L331">                out.error(why);</span>
+<span class="nc" id="L332">            }</span>
+        });
+<span class="fc" id="L334">        return out;</span>
+    }
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; lookup(final String reference) {
+<span class="fc" id="L339">        final AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="pc bpc" id="L340" title="2 of 4 branches missed.">        if (reference == null || reference.length() == 0) {</span>
+<span class="nc" id="L341">            out.error(new IllegalArgumentException(&quot;reference&quot;));</span>
+<span class="nc" id="L342">            return out;</span>
+        }
+<span class="fc" id="L344">        send(&quot;GET&quot;, &quot;/v1/orders/&quot; + Util.encodeUrl(reference), null, null, 0, new Answer() {</span>
+            @Override
+            void ok(Map&lt;String, Object&gt; json) {
+<span class="pc bpc" id="L347" title="1 of 2 branches missed.">                TerminalResult r = inReview(json) ? null : orderResult(json, null);</span>
+<span class="pc bpc" id="L348" title="1 of 2 branches missed.">                if (r == null) {</span>
+<span class="nc" id="L349">                    out.error(new IOException(&quot;Mercado Pago has not settled order &quot; + reference));</span>
+                } else {
+<span class="fc" id="L351">                    out.complete(r);</span>
+                }
+<span class="fc" id="L353">            }</span>
+
+            @Override
+            void error(int status, String message) {
+<span class="nc" id="L357">                out.error(new IOException(message));</span>
+<span class="nc" id="L358">            }</span>
+
+            @Override
+            void lost(Throwable why) {
+<span class="nc" id="L362">                out.error(why);</span>
+<span class="nc" id="L363">            }</span>
+        });
+<span class="fc" id="L365">        return out;</span>
+    }
+
+    /// Sends one request, repeating it with the same idempotency key while
+    /// its answer is lost or Mercado Pago is unavailable.
+    private void send(final String method, final String path, final String body, final String key,
+            final int attempt, final Answer answer) {
+<span class="fc bfc" id="L372" title="All 2 branches covered.">        transport.send(method, apiBase + path, headers(key), body == null ? null : &quot;application/json&quot;, body,</span>
+<span class="fc" id="L373">                new TerminalTransport.Callback() {</span>
+                    @Override
+                    public void onResponse(int status, String text) {
+<span class="pc bpc" id="L376" title="1 of 4 branches missed.">                        boolean transientStatus = status == 429 || status &gt;= 500;</span>
+<span class="fc" id="L377">                        Map&lt;String, Object&gt; json = parseJson(text);</span>
+<span class="pc bpc" id="L378" title="5 of 8 branches missed.">                        if (transientStatus || (json == null &amp;&amp; status &gt;= 200 &amp;&amp; status &lt; 300)) {</span>
+<span class="pc bpc" id="L379" title="1 of 2 branches missed.">                            if (attempt &lt; RETRIES) {</span>
+<span class="fc" id="L380">                                retry(method, path, body, key, attempt, answer);</span>
+                            } else {
+<span class="nc" id="L382">                                answer.lost(new IOException(&quot;Mercado Pago answered HTTP &quot; + status));</span>
+                            }
+<span class="pc bpc" id="L384" title="1 of 6 branches missed.">                        } else if ((status &lt; 200 || status &gt;= 300) &amp;&amp; attempt &gt; 0) {</span>
+                            // A retry refused (key in use, order already on the
+                            // terminal) says nothing about the first attempt.
+<span class="fc" id="L387">                            answer.lost(new IOException(errorMessage(json, status)));</span>
+<span class="pc bpc" id="L388" title="1 of 4 branches missed.">                        } else if (status &lt; 200 || status &gt;= 300) {</span>
+<span class="fc" id="L389">                            answer.error(status, errorMessage(json, status));</span>
+                        } else {
+<span class="fc" id="L391">                            answer.ok(json);</span>
+                        }
+<span class="fc" id="L393">                    }</span>
+
+                    @Override
+                    public void onError(Throwable error) {
+<span class="fc bfc" id="L397" title="All 2 branches covered.">                        if (attempt &lt; RETRIES) {</span>
+<span class="fc" id="L398">                            retry(method, path, body, key, attempt, answer);</span>
+                        } else {
+<span class="fc" id="L400">                            answer.lost(error);</span>
+                        }
+<span class="fc" id="L402">                    }</span>
+                });
+<span class="fc" id="L404">    }</span>
+
+    private void retry(final String method, final String path, final String body, final String key,
+            final int attempt, final Answer answer) {
+<span class="fc" id="L408">        schedule(pollInterval, new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="fc" id="L411">                send(method, path, body, key, attempt + 1, answer);</span>
+<span class="fc" id="L412">            }</span>
+        });
+<span class="fc" id="L414">    }</span>
+
+    /// Runs `task` on the EDT after `delay` milliseconds. Overridable so a
+    /// subclass can drive the polling from its own clock.
+    ///
+    /// #### Parameters
+    ///
+    /// - `delay`: the delay in milliseconds
+    ///
+    /// - `task`: what to run
+    protected void schedule(int delay, Runnable task) {
+<span class="nc" id="L425">        CN.setTimeout(delay, task);</span>
+<span class="nc" id="L426">    }</span>
+
+    /// True when the payment is `failed` with detail `in_review`, which
+    /// Mercado Pago documents as &quot;status unknown&quot;; it is never a decline.
+    static boolean inReview(Map&lt;String, Object&gt; order) {
+<span class="fc" id="L431">        Map&lt;String, Object&gt; p = firstPayment(order);</span>
+<span class="pc bpc" id="L432" title="1 of 4 branches missed.">        return p != null &amp;&amp; &quot;failed&quot;.equals(string(p.get(&quot;status&quot;)))</span>
+<span class="fc bfc" id="L433" title="All 2 branches covered.">                &amp;&amp; &quot;in_review&quot;.equals(string(p.get(&quot;status_detail&quot;)));</span>
+    }
+
+    /// Maps an order; null while it is not final (`created`, `at_terminal`,
+    /// `action_required`). Package-private for the tests.
+    static TerminalResult orderResult(Map&lt;String, Object&gt; order, String reference) {
+<span class="pc bpc" id="L439" title="1 of 2 branches missed.">        if (order == null) {</span>
+<span class="nc" id="L440">            return null;</span>
+        }
+<span class="fc" id="L442">        String status = string(order.get(&quot;status&quot;));</span>
+        TerminalResult.Status s;
+<span class="pc bpc" id="L444" title="1 of 4 branches missed.">        if (&quot;processed&quot;.equals(status) || &quot;refunded&quot;.equals(status)) {</span>
+            // A refunded order was paid first; the money moved.
+<span class="fc" id="L446">            s = TerminalResult.Status.APPROVED;</span>
+<span class="fc bfc" id="L447" title="All 2 branches covered.">        } else if (&quot;failed&quot;.equals(status)) {</span>
+<span class="fc" id="L448">            s = TerminalResult.Status.DECLINED;</span>
+<span class="fc bfc" id="L449" title="All 2 branches covered.">        } else if (&quot;canceled&quot;.equals(status)) {</span>
+<span class="fc" id="L450">            s = TerminalResult.Status.CANCELED;</span>
+<span class="pc bpc" id="L451" title="1 of 2 branches missed.">        } else if (&quot;expired&quot;.equals(status)) {</span>
+<span class="nc" id="L452">            s = TerminalResult.Status.FAILED;</span>
+        } else {
+<span class="fc" id="L454">            return null;</span>
+        }
+<span class="fc" id="L456">        Map&lt;String, Object&gt; payment = firstPayment(order);</span>
+<span class="pc bpc" id="L457" title="1 of 2 branches missed.">        String detail = payment == null ? null : string(payment.get(&quot;status_detail&quot;));</span>
+<span class="fc bfc" id="L458" title="All 2 branches covered.">        TerminalResult.Builder b = new TerminalResult.Builder(s).transactionId(string(order.get(&quot;id&quot;)))</span>
+<span class="pc bpc" id="L459" title="1 of 2 branches missed.">                .reference(reference != null ? reference : string(order.get(&quot;external_reference&quot;)))</span>
+<span class="fc" id="L460">                .message(detail != null ? detail : status);</span>
+<span class="pc bpc" id="L461" title="1 of 2 branches missed.">        if (payment != null) {</span>
+<span class="fc" id="L462">            String currency = string(order.get(&quot;currency&quot;));</span>
+<span class="fc" id="L463">            long minor = fromDecimal(amountString(payment), currency);</span>
+<span class="pc bpc" id="L464" title="2 of 4 branches missed.">            if (minor &gt;= 0 &amp;&amp; currency != null) {</span>
+<span class="fc" id="L465">                b.amount(minor, currency);</span>
+            }
+<span class="fc" id="L467">            Map&lt;String, Object&gt; method = map(payment.get(&quot;payment_method&quot;));</span>
+<span class="pc bpc" id="L468" title="1 of 2 branches missed.">            if (method != null) {</span>
+<span class="fc" id="L469">                CardReceipt r = new CardReceipt();</span>
+<span class="fc" id="L470">                r.setBrand(string(method.get(&quot;id&quot;)));</span>
+<span class="fc" id="L471">                r.setApplicationLabel(string(method.get(&quot;type&quot;)));</span>
+<span class="fc" id="L472">                b.receipt(r);</span>
+            }
+        }
+<span class="fc" id="L475">        return b.build();</span>
+    }
+
+    /// Maps the answer to a refund request. Package-private for the tests.
+    static TerminalResult refundResult(Map&lt;String, Object&gt; order, String orderId) {
+<span class="fc" id="L480">        String status = string(order.get(&quot;status&quot;));</span>
+        // refunded (total) and processed (partial) both mean Mercado Pago
+        // accepted the refund.
+<span class="pc bpc" id="L483" title="1 of 4 branches missed.">        TerminalResult.Status s = &quot;refunded&quot;.equals(status) || &quot;processed&quot;.equals(status)</span>
+                ? TerminalResult.Status.APPROVED : TerminalResult.Status.FAILED;
+<span class="fc" id="L485">        String detail = string(order.get(&quot;status_detail&quot;));</span>
+<span class="pc bpc" id="L486" title="1 of 2 branches missed.">        return new TerminalResult.Builder(s).transactionId(orderId)</span>
+<span class="fc" id="L487">                .message(detail != null ? detail : status).build();</span>
+    }
+
+    private static String amountString(Map&lt;String, Object&gt; payment) {
+<span class="fc" id="L491">        String paid = string(payment.get(&quot;paid_amount&quot;));</span>
+<span class="pc bpc" id="L492" title="1 of 2 branches missed.">        return paid != null ? paid : string(payment.get(&quot;amount&quot;));</span>
+    }
+
+    static Map&lt;String, Object&gt; firstPayment(Map&lt;String, Object&gt; order) {
+<span class="pc bpc" id="L496" title="1 of 2 branches missed.">        Map&lt;String, Object&gt; tx = order == null ? null : map(order.get(&quot;transactions&quot;));</span>
+<span class="pc bpc" id="L497" title="1 of 2 branches missed.">        Object payments = tx == null ? null : tx.get(&quot;payments&quot;);</span>
+<span class="pc bpc" id="L498" title="2 of 4 branches missed.">        if (payments instanceof List &amp;&amp; !((List&lt;?&gt;) payments).isEmpty()) {</span>
+<span class="fc" id="L499">            return map(((List&lt;?&gt;) payments).get(0));</span>
+        }
+<span class="nc" id="L501">        return null;</span>
+    }
+
+    private void finish(Sale s, TerminalResult r) {
+<span class="pc bpc" id="L505" title="1 of 2 branches missed.">        if (s.done) {</span>
+<span class="nc" id="L506">            return;</span>
+        }
+<span class="fc" id="L508">        s.done = true;</span>
+<span class="pc bpc" id="L509" title="1 of 2 branches missed.">        if (current == s) { //NOPMD CompareObjectsWithEquals - identity: is this still the sale in flight</span>
+<span class="fc" id="L510">            current = null;</span>
+        }
+<span class="fc" id="L512">        s.out.complete(r);</span>
+<span class="fc" id="L513">    }</span>
+
+    void fail(Sale s, Throwable t) {
+<span class="pc bpc" id="L516" title="1 of 2 branches missed.">        if (s.done) {</span>
+<span class="nc" id="L517">            return;</span>
+        }
+<span class="fc" id="L519">        s.done = true;</span>
+<span class="pc bpc" id="L520" title="1 of 2 branches missed.">        if (current == s) { //NOPMD CompareObjectsWithEquals - identity: is this still the sale in flight</span>
+<span class="fc" id="L521">            current = null;</span>
+        }
+<span class="fc" id="L523">        s.out.error(t);</span>
+<span class="fc" id="L524">    }</span>
+
+    private Map&lt;String, String&gt; headers(String idempotencyKey) {
+<span class="fc" id="L527">        Map&lt;String, String&gt; h = new HashMap&lt;String, String&gt;();</span>
+<span class="fc bfc" id="L528" title="All 2 branches covered.">        if (accessToken != null) {</span>
+<span class="fc" id="L529">            h.put(&quot;Authorization&quot;, &quot;Bearer &quot; + accessToken);</span>
+        }
+<span class="fc bfc" id="L531" title="All 2 branches covered.">        if (idempotencyKey != null) {</span>
+<span class="fc" id="L532">            h.put(&quot;X-Idempotency-Key&quot;, idempotencyKey);</span>
+        }
+<span class="fc" id="L534">        return h;</span>
+    }
+
+
+
+
+
+
+    private static String errorMessage(Map&lt;String, Object&gt; json, int status) {
+<span class="pc bpc" id="L543" title="1 of 2 branches missed.">        String m = json == null ? null : string(json.get(&quot;message&quot;));</span>
+<span class="pc bpc" id="L544" title="1 of 2 branches missed.">        return m != null ? m : &quot;Mercado Pago answered HTTP &quot; + status;</span>
+    }
+
+
+
+
+    /// One sale's state.
+    static final class Sale {
+        final AsyncResource&lt;TerminalResult&gt; out;
+        final String reference;
+        String orderId;
+        long giveUpAt;
+        boolean cancelRequested;
+        boolean done;
+
+<span class="fc" id="L559">        Sale(AsyncResource&lt;TerminalResult&gt; out, String reference) {</span>
+<span class="fc" id="L560">            this.out = out;</span>
+<span class="fc" id="L561">            this.reference = reference;</span>
+<span class="fc" id="L562">        }</span>
+    }
+
+    /// What a request's final answer is: a 2xx JSON body, a 4xx refusal, or
+    /// nothing usable after the retries.
+    private abstract static class Answer {
+        abstract void ok(Map&lt;String, Object&gt; json);
+
+        abstract void error(int status, String message);
+
+        abstract void lost(Throwable why);
+    }
+
+    /// The answer to creating a sale's order.
+    private static final class CreateAnswer extends Answer {
+        private final MercadoPagoTerminal terminal;
+        private final Sale sale;
+
+<span class="fc" id="L580">        CreateAnswer(MercadoPagoTerminal terminal, Sale sale) {</span>
+<span class="fc" id="L581">            this.terminal = terminal;</span>
+<span class="fc" id="L582">            this.sale = sale;</span>
+<span class="fc" id="L583">        }</span>
+
+        @Override
+        void ok(Map&lt;String, Object&gt; json) {
+<span class="fc" id="L587">            terminal.created(sale, json);</span>
+<span class="fc" id="L588">        }</span>
+
+        @Override
+        void error(int status, String message) {
+<span class="fc" id="L592">            terminal.fail(sale, new IOException(message));</span>
+<span class="fc" id="L593">        }</span>
+
+        @Override
+        void lost(Throwable why) {
+<span class="fc" id="L597">            terminal.fail(sale, new TerminalOutcomeUnknownException(&quot;Mercado Pago's answer was lost; the order&quot;</span>
+                    + &quot; may be on the terminal. Check it before charging again&quot;, null));
+<span class="fc" id="L599">        }</span>
+    }
+
+    /// The answer to a refund request.
+    private static final class RefundAnswer extends Answer {
+        private final AsyncResource&lt;TerminalResult&gt; out;
+        private final String orderId;
+
+<span class="fc" id="L607">        RefundAnswer(AsyncResource&lt;TerminalResult&gt; out, String orderId) {</span>
+<span class="fc" id="L608">            this.out = out;</span>
+<span class="fc" id="L609">            this.orderId = orderId;</span>
+<span class="fc" id="L610">        }</span>
+
+        @Override
+        void ok(Map&lt;String, Object&gt; json) {
+<span class="fc" id="L614">            out.complete(refundResult(json, orderId));</span>
+<span class="fc" id="L615">        }</span>
+
+        @Override
+        void error(int status, String message) {
+<span class="nc" id="L619">            out.complete(new TerminalResult.Builder(TerminalResult.Status.FAILED)</span>
+<span class="nc" id="L620">                    .transactionId(orderId).message(message).build());</span>
+<span class="nc" id="L621">        }</span>
+
+        @Override
+        void lost(Throwable why) {
+<span class="fc" id="L625">            out.error(new TerminalOutcomeUnknownException(&quot;Mercado Pago's answer to the refund was lost;&quot;</span>
+                    + &quot; check &quot; + orderId + &quot; before retrying&quot;, orderId));
+<span class="fc" id="L627">        }</span>
+    }
+
+    /// Registers this provider with [TerminalRegistry] as &quot;mercadopago&quot;. Its
+    /// settings:
+    ///
+    /// - `terminalId`: the Point terminal's ID (required)
+    /// - `accessToken`: the access token, or absent when your server adds it
+    /// - `apiBase`: another base URL, such as your server; defaults to
+    ///   Mercado Pago's API
+    public static void register() {
+<span class="fc" id="L638">        TerminalRegistry.register(&quot;mercadopago&quot;, new Factory());</span>
+<span class="fc" id="L639">    }</span>
+
+    private static final class Factory implements TerminalFactory {
+        @Override
+        public PaymentTerminal create(TerminalSettings s) {
+<span class="fc" id="L644">            MercadoPagoTerminal t = new MercadoPagoTerminal(s.require(&quot;terminalId&quot;), s.get(&quot;accessToken&quot;));</span>
+<span class="fc" id="L645">            String base = s.get(&quot;apiBase&quot;);</span>
+<span class="pc bpc" id="L646" title="1 of 2 branches missed.">            if (base != null) {</span>
+<span class="fc" id="L647">                t.setApiBase(base);</span>
+            }
+<span class="fc" id="L649">            return t;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

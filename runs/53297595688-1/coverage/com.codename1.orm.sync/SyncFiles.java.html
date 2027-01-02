@@ -1,0 +1,655 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SyncFiles.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.orm.sync</a> &gt; <span class="el_source">SyncFiles.java</span></div><h1>SyncFiles.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.orm.sync;
+
+import com.codename1.db.Database;
+import com.codename1.impl.orm.sync.FileStore;
+import com.codename1.impl.orm.sync.SyncCodec;
+import com.codename1.io.ConnectionRequest;
+import com.codename1.io.Data;
+import com.codename1.io.Log;
+import com.codename1.io.NetworkEvent;
+import com.codename1.io.NetworkManager;
+import com.codename1.io.Util;
+import com.codename1.ui.CN;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.util.StringUtil;
+import com.codename1.util.SuccessCallback;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/// The files of the rows a device syncs: photos, signatures, recordings.
+///
+/// Store the content, and the reference in a `@SyncedFile` field:
+///
+/// ```java
+/// @Entity
+/// @Synced
+/// class Photo {
+///     @Id(autoIncrement = false)
+///     String id;
+///     @SyncedFile
+///     String image;
+/// }
+///
+/// void store(EntitySync sync, Session session, byte[] jpeg) throws IOException {
+///     Photo photo = new Photo();
+///     photo.id = Util.getUUID();
+///     photo.image = sync.files().add(jpeg);
+///     session.persist(photo);
+/// }
+/// ```
+///
+/// The row is sent first and the content after it, in parts, one file at a time
+/// and beside the rows. A transfer that was cut off goes on where it stopped.
+/// The content is kept in the app's database, so it is there offline.
+///
+/// Files of rows made elsewhere are read with [#fetch(String, SuccessCallback)]
+/// when they are needed, or all of them ahead of time after
+/// [#setDownloadAll(boolean)].
+///
+/// Use it on the EDT only.
+public final class SyncFiles {
+    /// How long a reason of the server may be.
+    private static final int WORDS = 1000;
+    /// How often the server may lose what it has of a file before the rest gets
+    /// its turn.
+    private static final int RESTARTS = 2;
+    /// How many files the server may fail at before the rest waits.
+    private static final int ERRORS = 3;
+    /// How long a file is kept at least after no row referred to it any more, in
+    /// milliseconds: from the opening of the database that finds that to the one
+    /// that deletes it.
+    static final long UNUSED = 24L * 60 * 60 * 1000;
+
+    private final EntitySync sync;
+    private final Database database;
+    private final FileStore store;
+    private final String url;
+    /// Whose files these are, for the server.
+    private final String mark;
+<span class="fc" id="L100">    private final Map&lt;String, List&lt;SuccessCallback&lt;byte[]&gt;&gt;&gt; asked =</span>
+            new LinkedHashMap&lt;String, List&lt;SuccessCallback&lt;byte[]&gt;&gt;&gt;();
+    /// What the server did not take or have since the last sync.
+<span class="fc" id="L103">    private final Set&lt;String&gt; skip = new HashSet&lt;String&gt;();</span>
+    /// What the server could not deal with. They go last, or one that never works
+    /// would keep those behind it from their turn.
+<span class="fc" id="L106">    private final Set&lt;String&gt; last = new HashSet&lt;String&gt;();</span>
+<span class="fc" id="L107">    private List&lt;SuccessCallback&lt;Boolean&gt;&gt; waiting = new ArrayList&lt;SuccessCallback&lt;Boolean&gt;&gt;();</span>
+    /// The file some parts of which have just arrived: it is not looked for again.
+    private String partly;
+    /// How often the server had no more of a file after a part than before.
+<span class="fc" id="L111">    private final Map&lt;String, Integer&gt; stalled = new HashMap&lt;String, Integer&gt;();</span>
+    /// Whether to move everything there is, and not only what is asked for.
+    private boolean all;
+    /// Whether what is in [#last] has to wait for another pass.
+    private boolean resting;
+    private boolean downloadAll;
+    private boolean busy;
+    /// The calls to [EntitySync#stop()] when somebody last wanted a file moved.
+    private int stops;
+    private String error;
+    private int errorCode;
+    private int errors;
+
+<span class="fc" id="L124">    SyncFiles(EntitySync sync, Database database, FileStore store, String url, String mark) {</span>
+<span class="fc" id="L125">        this.sync = sync;</span>
+<span class="fc" id="L126">        this.database = database;</span>
+<span class="fc" id="L127">        this.store = store;</span>
+<span class="fc" id="L128">        this.url = url;</span>
+<span class="fc" id="L129">        this.mark = mark;</span>
+<span class="fc" id="L130">    }</span>
+
+    /// Stores a file on this device and answers its reference, for a
+    /// `@SyncedFile` field. In a transaction it is stored with the rest of it.
+    /// One that no row refers to is not sent. It is deleted once the database has
+    /// been opened twice without such a row, a day or more apart. It cannot be
+    /// empty.
+    public String add(byte[] content) throws IOException {
+<span class="fc" id="L138">        return store.add(content);</span>
+    }
+
+    /// The content of a file, or null when it is not on this device.
+    public byte[] read(String reference) throws IOException {
+<span class="fc" id="L143">        return store.read(reference);</span>
+    }
+
+    /// Whether the content is on this device.
+    public boolean isHere(String reference) throws IOException {
+<span class="fc" id="L148">        return store.isHere(reference);</span>
+    }
+
+    /// Answers the content of a file, from the server if it is not here; null
+    /// when it cannot be had now: offline, or its device has not sent it yet.
+    public void fetch(final String reference, final SuccessCallback&lt;byte[]&gt; done) {
+<span class="fc" id="L154">        byte[] here = null;</span>
+        try {
+<span class="fc" id="L156">            here = store.read(reference);</span>
+<span class="nc" id="L157">        } catch (IOException error) {</span>
+<span class="nc" id="L158">            Log.e(error);</span>
+<span class="nc" id="L159">            mend(reference);</span>
+<span class="fc" id="L160">        }</span>
+<span class="fc bfc" id="L161" title="All 4 branches covered.">        if (here != null || SyncCodec.fileSize(reference) &lt; 1) {</span>
+<span class="fc" id="L162">            tell(done, here);</span>
+<span class="fc" id="L163">            return;</span>
+        }
+<span class="fc" id="L165">        List&lt;SuccessCallback&lt;byte[]&gt;&gt; callbacks = asked.get(reference);</span>
+<span class="fc bfc" id="L166" title="All 2 branches covered.">        if (callbacks == null) {</span>
+<span class="fc" id="L167">            callbacks = new ArrayList&lt;SuccessCallback&lt;byte[]&gt;&gt;();</span>
+<span class="fc" id="L168">            asked.put(reference, callbacks);</span>
+        }
+<span class="fc" id="L170">        callbacks.add(done);</span>
+<span class="pc bpc" id="L171" title="3 of 4 branches missed.">        if (all &amp;&amp; stops != sync.stops()) {</span>
+            // The others were to stop, and this goes on for the one that is asked for.
+<span class="nc" id="L173">            all = false;</span>
+<span class="nc" id="L174">            error = EntitySync.STOPPED;</span>
+<span class="nc" id="L175">            errorCode = -1;</span>
+        }
+<span class="fc" id="L177">        go(sync.stops());</span>
+<span class="fc" id="L178">    }</span>
+
+    /// A file that cannot be read any more is there again once the server gave it.
+    private void mend(String reference) {
+        try {
+<span class="nc" id="L183">            store.forgetSent(reference);</span>
+<span class="nc" id="L184">        } catch (IOException failure) {</span>
+<span class="nc" id="L185">            Log.e(failure);</span>
+<span class="nc" id="L186">        }</span>
+<span class="nc" id="L187">    }</span>
+
+    private static void tell(final SuccessCallback&lt;byte[]&gt; done, final byte[] content) {
+<span class="fc" id="L190">        CN.callSerially(new Runnable() {</span>
+            @Override
+            public void run() {
+                try {
+<span class="fc" id="L194">                    done.onSucess(content);</span>
+<span class="fc" id="L195">                } catch (RuntimeException failure) {</span>
+<span class="fc" id="L196">                    Log.e(failure);</span>
+<span class="fc" id="L197">                }</span>
+<span class="fc" id="L198">            }</span>
+        });
+<span class="fc" id="L200">    }</span>
+
+    /// Whether to read every file the rows on this device refer to, so that all
+    /// are there offline. Off unless set.
+    public void setDownloadAll(boolean downloadAll) {
+<span class="fc" id="L205">        this.downloadAll = downloadAll;</span>
+<span class="pc bpc" id="L206" title="1 of 2 branches missed.">        if (downloadAll) {</span>
+<span class="fc" id="L207">            sync.nudge();</span>
+        }
+<span class="fc" id="L209">    }</span>
+
+    /// How many files of this device's rows are still to be sent. Those the server
+    /// refused are not counted, and it does not have them either: see
+    /// [#getRefused()].
+    public int getPendingCount() throws IOException {
+<span class="fc" id="L215">        return store.pending();</span>
+    }
+
+    boolean isBusy() {
+<span class="fc" id="L219">        return busy;</span>
+    }
+
+    /// The references of the files that cannot be sent, oldest first. The server
+    /// refused them and this device has the only copy, or a part of the file is
+    /// missing on this device: then [#read(String)] fails, sending it again does
+    /// not help, and the file can only be given up. [#getRefusal(String)] tells
+    /// why.
+    public List&lt;String&gt; getRefused() throws IOException {
+<span class="fc" id="L228">        return store.refused();</span>
+    }
+
+    /// Why a file cannot be sent, or null when it is not one of
+    /// [#getRefused()]: in the server's words, or in English when it never got
+    /// there because a part is missing.
+    public String getRefusal(String reference) throws IOException {
+<span class="fc" id="L235">        return store.reason(reference);</span>
+    }
+
+    /// Sends a refused file again.
+    public void retry(String reference) throws IOException {
+<span class="fc" id="L240">        store.retry(reference);</span>
+<span class="fc" id="L241">        sync.statusChanged();</span>
+<span class="fc" id="L242">        sync.nudge();</span>
+<span class="fc" id="L243">    }</span>
+
+    /// Gives up on a refused file, which is not sent any more. This device can
+    /// still read it as long as a row refers to it; no other device ever will.
+    public void discard(String reference) throws IOException {
+<span class="fc" id="L248">        store.discard(reference);</span>
+<span class="fc" id="L249">        sync.statusChanged();</span>
+<span class="fc" id="L250">    }</span>
+
+    // ------------------------------------------------------------- the lane
+
+    /// Moves files until none is left. The rows were just exchanged, so what the
+    /// server did not know before may be known now. `asked` is how many stops there
+    /// were when that sync began: after another one nothing is sent.
+    void run(List&lt;SuccessCallback&lt;Boolean&gt;&gt; done, int asked, boolean resting) {
+<span class="fc bfc" id="L258" title="All 2 branches covered.">        if (asked != sync.stops()) {</span>
+<span class="fc" id="L259">            sync.filesFailed(EntitySync.STOPPED, -1, false);</span>
+<span class="fc bfc" id="L260" title="All 2 branches covered.">            for (SuccessCallback&lt;Boolean&gt; callback : done) {</span>
+<span class="fc" id="L261">                EntitySync.tell(callback, false);</span>
+<span class="fc" id="L262">            }</span>
+<span class="fc" id="L263">            return;</span>
+        }
+<span class="fc" id="L265">        skip.clear();</span>
+<span class="pc bpc" id="L266" title="1 of 2 branches missed.">        if (!all) {</span>
+            // One under way goes on counting, or a file that gets nowhere never ends.
+<span class="fc" id="L268">            stalled.clear();</span>
+        }
+        // Everything is tried again, so what failed before is no failure yet.
+<span class="fc" id="L271">        error = null;</span>
+<span class="fc" id="L272">        errors = 0;</span>
+        // One under way that tries them goes on to.
+<span class="pc bpc" id="L274" title="3 of 6 branches missed.">        this.resting = resting &amp;&amp; (!all || this.resting);</span>
+<span class="fc" id="L275">        all = true;</span>
+<span class="fc" id="L276">        waiting.addAll(done);</span>
+<span class="fc" id="L277">        go(asked);</span>
+<span class="fc" id="L278">    }</span>
+
+    private void go(int asked) {
+<span class="fc" id="L281">        stops = asked;</span>
+<span class="fc bfc" id="L282" title="All 2 branches covered.">        if (!busy) {</span>
+<span class="fc" id="L283">            busy = true;</span>
+<span class="fc" id="L284">            error = null;</span>
+<span class="fc" id="L285">            errors = 0;</span>
+<span class="fc" id="L286">            step();</span>
+        }
+<span class="fc" id="L288">    }</span>
+
+    private void step() {
+<span class="fc bfc" id="L291" title="All 2 branches covered.">        if (stops != sync.stops()) {</span>
+<span class="fc" id="L292">            stopped(EntitySync.STOPPED, -1);</span>
+<span class="fc" id="L293">            return;</span>
+        }
+<span class="pc bpc" id="L295" title="1 of 2 branches missed.">        if (database.isInTransaction()) {</span>
+<span class="nc" id="L296">            EntitySync.later(new Runnable() {</span>
+                @Override
+                public void run() {
+<span class="nc" id="L299">                    step();</span>
+<span class="nc" id="L300">                }</span>
+            });
+<span class="nc" id="L302">            return;</span>
+        }
+<span class="fc bfc" id="L304" title="All 2 branches covered.">        String first = asked.isEmpty() ? null : asked.keySet().iterator().next();</span>
+        try {
+<span class="fc bfc" id="L306" title="All 2 branches covered.">            if (first != null) {</span>
+<span class="fc" id="L307">                download(first);</span>
+<span class="fc" id="L308">                return;</span>
+            }
+<span class="fc bfc" id="L310" title="All 2 branches covered.">            if (!all) {</span>
+<span class="fc" id="L311">                idle();</span>
+<span class="fc" id="L312">                return;</span>
+            }
+<span class="fc" id="L314">            Set&lt;String&gt; later = new HashSet&lt;String&gt;(skip);</span>
+<span class="fc" id="L315">            later.addAll(last);</span>
+            // What failed before comes after everything else, in both directions:
+            // uploads that never work would keep every file from arriving.
+<span class="fc bfc" id="L318" title="All 2 branches covered.">            if (upload(later)) {</span>
+<span class="fc" id="L319">                return;</span>
+            }
+<span class="pc bpc" id="L321" title="3 of 4 branches missed.">            if (partly != null &amp;&amp; !later.contains(partly)) {</span>
+<span class="nc" id="L322">                download(partly);</span>
+<span class="nc" id="L323">                return;</span>
+            }
+<span class="fc bfc" id="L325" title="All 8 branches covered.">            if (downloadNext(later) || !resting &amp;&amp; (upload(skip) || downloadNext(skip))) {</span>
+<span class="fc" id="L326">                return;</span>
+            }
+<span class="nc" id="L328">        } catch (IOException | RuntimeException error) {</span>
+            // Also of an entity's own code, as for the rows.
+<span class="nc" id="L330">            Log.e(error);</span>
+<span class="nc" id="L331">            stopped(EntitySync.reason(error), -1);</span>
+<span class="nc" id="L332">            return;</span>
+<span class="fc" id="L333">        }</span>
+<span class="fc" id="L334">        idle();</span>
+<span class="fc" id="L335">    }</span>
+
+    /// Sends a part of a file that is not in `except`. False when there is none.
+    private boolean upload(Set&lt;String&gt; except) {
+        try {
+<span class="fc" id="L340">            FileStore.Part part = store.nextUpload(except);</span>
+<span class="fc bfc" id="L341" title="All 2 branches covered.">            if (part != null) {</span>
+<span class="fc" id="L342">                send(new Transfer(part.ref, part.start, part.content));</span>
+<span class="fc" id="L343">                return true;</span>
+            }
+<span class="fc" id="L345">        } catch (IOException | RuntimeException failure) {</span>
+            // One that cannot be read does not keep others from arriving.
+<span class="fc" id="L347">            Log.e(failure);</span>
+<span class="fc" id="L348">            failed(EntitySync.reason(failure), -1);</span>
+<span class="fc" id="L349">        }</span>
+<span class="fc" id="L350">        return false;</span>
+    }
+
+    /// Asks for a file that is not in `except`. False when there is none.
+    private boolean downloadNext(Set&lt;String&gt; except) throws IOException {
+<span class="fc bfc" id="L355" title="All 2 branches covered.">        String missing = downloadAll ? store.nextDownload(except) : null;</span>
+<span class="fc bfc" id="L356" title="All 2 branches covered.">        if (missing != null) {</span>
+<span class="fc" id="L357">            download(missing);</span>
+        }
+<span class="fc bfc" id="L359" title="All 2 branches covered.">        return missing != null;</span>
+    }
+
+    private void failed(String reason, int code) {
+<span class="fc" id="L363">        error = reason;</span>
+<span class="fc" id="L364">        errorCode = code;</span>
+<span class="fc" id="L365">    }</span>
+
+    private void stopped(String reason, int code) {
+<span class="fc" id="L368">        failed(reason, code);</span>
+<span class="fc" id="L369">        idle();</span>
+<span class="fc" id="L370">    }</span>
+
+    private void download(String reference) throws IOException {
+<span class="fc" id="L373">        send(new Transfer(reference, store.have(reference), null));</span>
+<span class="fc" id="L374">    }</span>
+
+    private static void send(Transfer transfer) {
+<span class="fc" id="L377">        NetworkManager.getInstance().addToQueue(transfer);</span>
+<span class="fc" id="L378">    }</span>
+
+    /// Nothing is under way any more.
+    private void idle() {
+<span class="fc" id="L382">        boolean pass = all;</span>
+<span class="fc" id="L383">        busy = false;</span>
+<span class="fc" id="L384">        all = false;</span>
+<span class="fc" id="L385">        partly = null;</span>
+<span class="fc bfc" id="L386" title="All 2 branches covered.">        boolean good = error == null;</span>
+<span class="fc bfc" id="L387" title="All 2 branches covered.">        for (String reference : new ArrayList&lt;String&gt;(asked.keySet())) {</span>
+<span class="fc" id="L388">            answer(reference, null);</span>
+<span class="fc" id="L389">        }</span>
+<span class="fc bfc" id="L390" title="All 2 branches covered.">        if (!good) {</span>
+            // First, so that whoever is told can ask why.
+<span class="fc bfc" id="L392" title="All 4 branches covered.">            sync.filesFailed(error, errorCode, pass &amp;&amp; stops == sync.stops());</span>
+<span class="pc bpc" id="L393" title="1 of 6 branches missed.">        } else if (pass &amp;&amp; resting &amp;&amp; !last.isEmpty()) {</span>
+<span class="fc" id="L394">            sync.filesRest();</span>
+<span class="fc bfc" id="L395" title="All 2 branches covered.">        } else if (pass) {</span>
+<span class="fc" id="L396">            last.clear();</span>
+<span class="fc" id="L397">            sync.filesDone();</span>
+        }
+<span class="fc" id="L399">        List&lt;SuccessCallback&lt;Boolean&gt;&gt; told = waiting;</span>
+<span class="fc" id="L400">        waiting = new ArrayList&lt;SuccessCallback&lt;Boolean&gt;&gt;();</span>
+<span class="fc bfc" id="L401" title="All 2 branches covered.">        for (SuccessCallback&lt;Boolean&gt; callback : told) {</span>
+<span class="fc" id="L402">            EntitySync.tell(callback, good);</span>
+<span class="fc" id="L403">        }</span>
+<span class="fc" id="L404">        sync.statusChanged();</span>
+<span class="fc" id="L405">    }</span>
+
+    private void answer(String reference, byte[] content) {
+<span class="fc" id="L408">        List&lt;SuccessCallback&lt;byte[]&gt;&gt; callbacks = asked.remove(reference);</span>
+<span class="fc bfc" id="L409" title="All 2 branches covered.">        if (callbacks != null) {</span>
+<span class="fc bfc" id="L410" title="All 2 branches covered.">            for (SuccessCallback&lt;byte[]&gt; callback : callbacks) {</span>
+<span class="fc" id="L411">                tell(callback, content);</span>
+<span class="fc" id="L412">            }</span>
+        }
+<span class="fc" id="L414">    }</span>
+
+    private void moved(final Transfer transfer) {
+<span class="fc bfc" id="L417" title="All 2 branches covered.">        if (database.isInTransaction()) {</span>
+<span class="fc" id="L418">            EntitySync.later(new Runnable() {</span>
+                @Override
+                public void run() {
+<span class="fc" id="L421">                    moved(transfer);</span>
+<span class="fc" id="L422">                }</span>
+            });
+<span class="fc" id="L424">            return;</span>
+        }
+<span class="fc" id="L426">        String reference = transfer.reference;</span>
+        try {
+<span class="fc bfc" id="L428" title="All 2 branches covered.">            if (transfer.code == 200) {</span>
+<span class="fc" id="L429">                last.remove(reference);</span>
+<span class="fc bfc" id="L430" title="All 2 branches covered.">                if (transfer.content == null) {</span>
+<span class="fc" id="L431">                    received(reference, transfer.start, transfer.answer);</span>
+                } else {
+<span class="fc" id="L433">                    sent(transfer, transfer.there);</span>
+                }
+<span class="fc bfc" id="L435" title="All 2 branches covered.">            } else if (transfer.unknown) {</span>
+<span class="fc" id="L436">                skip.add(reference);</span>
+<span class="fc" id="L437">                answer(reference, null);</span>
+<span class="fc bfc" id="L438" title="All 6 branches covered.">            } else if (transfer.content != null &amp;&amp; (transfer.code == 413 || transfer.code == 422)) {</span>
+<span class="fc" id="L439">                store.refuse(reference, transfer.reason);</span>
+<span class="fc" id="L440">                sync.statusChanged();</span>
+            } else {
+<span class="pc bpc" id="L442" title="1 of 4 branches missed.">                boolean unreachable = transfer.code == 0 || transfer.code == 401</span>
+<span class="fc bfc" id="L443" title="All 2 branches covered.">                        || transfer.code == 409;</span>
+<span class="fc bfc" id="L444" title="All 2 branches covered.">                if (!unreachable) {</span>
+<span class="fc" id="L445">                    errors++;</span>
+                }
+<span class="fc bfc" id="L447" title="All 4 branches covered.">                if (unreachable || errors &gt;= ERRORS) {</span>
+                    // No other file would fare better.
+<span class="fc" id="L449">                    last.add(reference);</span>
+<span class="fc" id="L450">                    stopped(transfer.reason, transfer.code);</span>
+<span class="fc" id="L451">                    return;</span>
+                }
+<span class="fc" id="L453">                failed(transfer.reason, transfer.code);</span>
+<span class="fc" id="L454">                skip.add(reference);</span>
+<span class="fc" id="L455">                last.add(reference);</span>
+<span class="fc" id="L456">                answer(reference, null);</span>
+            }
+<span class="fc" id="L458">        } catch (IOException | RuntimeException failure) {</span>
+<span class="fc" id="L459">            Log.e(failure);</span>
+<span class="fc" id="L460">            stopped(EntitySync.reason(failure), -1);</span>
+<span class="fc" id="L461">            return;</span>
+<span class="fc" id="L462">        }</span>
+<span class="fc" id="L463">        step();</span>
+<span class="fc" id="L464">    }</span>
+
+    private void sent(Transfer transfer, long there) throws IOException {
+<span class="fc" id="L467">        String reference = transfer.reference;</span>
+<span class="fc" id="L468">        store.sent(reference, there);</span>
+<span class="pc bpc" id="L469" title="1 of 4 branches missed.">        if (there &lt;= transfer.start &amp;&amp; there &lt; SyncCodec.fileSize(reference)) {</span>
+            // Once is a server that let go of the file: it starts over.
+<span class="fc bfc" id="L471" title="All 2 branches covered.">            int times = stalled.containsKey(reference) ? stalled.get(reference).intValue() + 1 : 1;</span>
+<span class="fc" id="L472">            stalled.put(reference, Integer.valueOf(times));</span>
+<span class="fc bfc" id="L473" title="All 2 branches covered.">            if (times &gt;= RESTARTS) {</span>
+<span class="fc" id="L474">                skip.add(reference);</span>
+<span class="fc" id="L475">                last.add(reference);</span>
+<span class="fc" id="L476">                failed(&quot;The server does not keep what it is sent of a file&quot;, transfer.code);</span>
+            }
+        }
+<span class="fc bfc" id="L479" title="All 2 branches covered.">        if (there == SyncCodec.fileSize(reference)) {</span>
+<span class="fc" id="L480">            sync.statusChanged();</span>
+        }
+<span class="fc" id="L482">    }</span>
+
+    private void received(String reference, long start, byte[] part) throws IOException {
+<span class="fc bfc" id="L485" title="All 2 branches covered.">        if (!store.receive(reference, start, part)) {</span>
+            // It was dropped, and is read from the start at the next occasion.
+<span class="fc" id="L487">            partly = null;</span>
+<span class="fc" id="L488">            skip.add(reference);</span>
+<span class="fc" id="L489">            last.add(reference);</span>
+<span class="fc" id="L490">            failed(&quot;A file did not arrive as it was sent&quot;, 200);</span>
+<span class="fc" id="L491">            answer(reference, null);</span>
+<span class="fc bfc" id="L492" title="All 2 branches covered.">        } else if (!store.isHere(reference)) {</span>
+<span class="fc" id="L493">            partly = reference;</span>
+        } else {
+<span class="fc" id="L495">            partly = null;</span>
+<span class="fc bfc" id="L496" title="All 2 branches covered.">            if (asked.containsKey(reference)) {</span>
+<span class="fc" id="L497">                answer(reference, store.read(reference));</span>
+            }
+<span class="fc" id="L499">            sync.statusChanged();</span>
+        }
+<span class="fc" id="L501">    }</span>
+
+    /// One part, one way or the other.
+    private final class Transfer extends ConnectionRequest {
+        private final String reference;
+        private final long start;
+        /// What is sent, or null to read.
+        private final byte[] content;
+        private byte[] answer;
+        /// How much of a file the server says it has.
+        private long there;
+        private int code;
+        private String reason;
+        /// Whether the sync server has nothing of the file, or knows no row for it.
+        private boolean unknown;
+        private boolean failed;
+        /// Whether [#moved] has it. Used on the EDT.
+        private boolean over;
+
+<span class="fc" id="L520">        Transfer(String reference, long start, final byte[] content) {</span>
+<span class="fc" id="L521">            this.reference = reference;</span>
+<span class="fc" id="L522">            this.start = start;</span>
+<span class="fc" id="L523">            this.content = content;</span>
+<span class="fc" id="L524">            setUrl(url + &quot;/file?at=&quot; + start);</span>
+            // Not in the address, which ends up in logs: who has the reference has the
+            // file, and the mark can tell who the user is.
+<span class="fc" id="L527">            addRequestHeader(SyncCodec.FILE_HEADER, reference);</span>
+<span class="fc" id="L528">            addRequestHeader(SyncCodec.USER_HEADER, mark);</span>
+<span class="fc bfc" id="L529" title="All 2 branches covered.">            setPost(content != null);</span>
+<span class="fc bfc" id="L530" title="All 2 branches covered.">            setHttpMethod(content == null ? &quot;GET&quot; : &quot;PUT&quot;);</span>
+            // It has the reason of a refusal.
+<span class="fc" id="L532">            setReadResponseForErrors(true);</span>
+<span class="fc" id="L533">            setFailSilently(true);</span>
+<span class="fc" id="L534">            setReadTimeout(EntitySync.READ_TIMEOUT);</span>
+            // The content is as private as the rows, and kept with them.
+<span class="fc" id="L536">            setCacheMode(CachingMode.OFF);</span>
+<span class="fc" id="L537">            setPriority(PRIORITY_LOW);</span>
+<span class="fc" id="L538">            addExceptionListener(new ActionListener&lt;NetworkEvent&gt;() {</span>
+                @Override
+                public void actionPerformed(NetworkEvent event) {
+<span class="fc" id="L541">                    end(0, &quot;No connection: &quot; + EntitySync.reason(event.getError()));</span>
+<span class="fc" id="L542">                }</span>
+            });
+<span class="fc bfc" id="L544" title="All 2 branches covered.">            if (content != null) {</span>
+<span class="fc" id="L545">                setContentType(&quot;application/octet-stream&quot;);</span>
+<span class="fc" id="L546">                setRequestBody(new Data() {</span>
+                    @Override
+                    public void appendTo(OutputStream output) throws IOException {
+<span class="fc" id="L549">                        output.write(content);</span>
+<span class="fc" id="L550">                    }</span>
+                    @Override
+                    public long getSize() {
+<span class="nc" id="L553">                        return content.length;</span>
+                    }
+                });
+            }
+<span class="fc" id="L557">        }</span>
+
+        @Override
+        protected void readResponse(InputStream input) throws IOException {
+<span class="fc" id="L561">            answer = Util.readInputStream(input);</span>
+<span class="fc" id="L562">        }</span>
+
+        @Override
+        protected void postResponse() {
+<span class="pc bpc" id="L566" title="2 of 4 branches missed.">            if (failed || over) {</span>
+<span class="nc" id="L567">                return;</span>
+            }
+<span class="fc" id="L569">            over = true;</span>
+<span class="fc bfc" id="L570" title="All 2 branches covered.">            if (code == 0) {</span>
+<span class="fc" id="L571">                read();</span>
+            } else {
+<span class="pc bpc" id="L573" title="2 of 4 branches missed.">                String words = answer == null || answer.length &gt; WORDS ? &quot;&quot; : text(answer).trim();</span>
+<span class="fc bfc" id="L574" title="All 6 branches covered.">                unknown = code == 404 &amp;&amp; (SyncCodec.NO_FILE.equals(words) || SyncCodec.NO_ROW.equals(words));</span>
+                // A page of something in between is not for a person to read.
+<span class="fc" id="L576">                String type = getResponseContentType();</span>
+<span class="pc bpc" id="L577" title="1 of 6 branches missed.">                if (words.length() &gt; 0 &amp;&amp; type != null &amp;&amp; type.startsWith(&quot;text/plain&quot;)) {</span>
+<span class="fc" id="L578">                    reason = words;</span>
+                }
+            }
+<span class="fc" id="L581">            moved(this);</span>
+<span class="fc" id="L582">        }</span>
+
+        /// Whether the sync server answered, and what. A network that wants a
+        /// sign-in of its own answers every address with its page.
+        private void read() {
+<span class="fc" id="L587">            code = 200;</span>
+<span class="fc bfc" id="L588" title="All 2 branches covered.">            if (content == null) {</span>
+<span class="fc" id="L589">                String type = getResponseContentType();</span>
+<span class="pc bpc" id="L590" title="2 of 8 branches missed.">                if (answer == null || answer.length == 0 || type != null &amp;&amp; !type.startsWith(&quot;application/octet-stream&quot;)) {</span>
+<span class="fc" id="L591">                    code = 0;</span>
+                }
+<span class="fc" id="L593">            } else {</span>
+                try {
+<span class="pc bpc" id="L595" title="1 of 2 branches missed.">                    there = answer == null ? -1 : Long.parseLong(text(answer).trim());</span>
+<span class="nc" id="L596">                } catch (NumberFormatException error) {</span>
+<span class="nc" id="L597">                    there = -1;</span>
+<span class="fc" id="L598">                }</span>
+<span class="pc bpc" id="L599" title="2 of 4 branches missed.">                if (there &lt; 0 || there &gt; SyncCodec.fileSize(reference)) {</span>
+<span class="nc" id="L600">                    code = 0;</span>
+                }
+            }
+<span class="fc bfc" id="L603" title="All 2 branches covered.">            if (code == 0) {</span>
+<span class="fc" id="L604">                reason = &quot;The address did not answer as a sync server: &quot; + url;</span>
+            }
+<span class="fc" id="L606">        }</span>
+
+        private String text(byte[] bytes) {
+<span class="fc" id="L609">            return StringUtil.newString(bytes);</span>
+        }
+
+        @Override
+        protected void handleErrorResponseCode(int status, String message) {
+            // The body follows, and postResponse.
+<span class="fc" id="L615">            code = status;</span>
+<span class="pc bpc" id="L616" title="1 of 2 branches missed.">            reason = &quot;The server answered &quot; + status + (message == null ? &quot;&quot; : &quot; &quot; + message);</span>
+<span class="fc" id="L617">        }</span>
+
+        /// See the request of [EntitySync].
+        @Override
+        public void kill() {
+<span class="fc" id="L622">            super.kill();</span>
+<span class="fc" id="L623">            end(0, &quot;The request was ended&quot;);</span>
+<span class="fc" id="L624">        }</span>
+
+        private void end(final int status, final String message) {
+<span class="fc" id="L627">            failed = true;</span>
+<span class="fc" id="L628">            CN.callSerially(new Runnable() {</span>
+                @Override
+                public void run() {
+<span class="fc bfc" id="L631" title="All 2 branches covered.">                    if (over) {</span>
+<span class="fc" id="L632">                        return;</span>
+                    }
+<span class="fc" id="L634">                    over = true;</span>
+<span class="pc bpc" id="L635" title="1 of 2 branches missed.">                    if (code == 0) {</span>
+<span class="fc" id="L636">                        code = status;</span>
+<span class="fc" id="L637">                        reason = message;</span>
+                    }
+<span class="fc" id="L639">                    moved(Transfer.this);</span>
+<span class="fc" id="L640">                }</span>
+            });
+<span class="fc" id="L642">        }</span>
+
+        @Override
+        public boolean equals(Object other) {
+<span class="nc bnc" id="L646" title="All 2 branches missed.">            return this == other;</span>
+        }
+
+        @Override
+        public int hashCode() {
+<span class="nc" id="L651">            return System.identityHashCode(this);</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

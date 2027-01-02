@@ -1,0 +1,1272 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DocumentModel.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.wordprocessing</a> &gt; <span class="el_source">DocumentModel.java</span></div><h1>DocumentModel.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.wordprocessing;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/// The editable state behind a document view: the current immutable `Document`, its listeners
+/// and its undo history.
+///
+/// Every change replaces the whole document, so undo is a stack of earlier documents, and since
+/// a new document shares its unchanged blocks with the old one the history stays small. Edits
+/// that belong together (the letters of one typed word) are joined with `beginGroup`/`endGroup`
+/// into one undo step.
+///
+/// ```java
+/// DocumentModel model = new DocumentModel(new Document());
+/// model.addDocumentListener(new DocumentListener() {
+///     public void documentChanged(DocumentModel m, Document before, Document after) {
+///         Log.p(&quot;now &quot; + after.size() + &quot; blocks&quot;);
+///     }
+/// });
+/// model.insertBlock(model.size(), new Paragraph(model.newId('p'), RichText.of(&quot;The end&quot;)));
+/// model.undo();
+/// ```
+public class DocumentModel {
+    private Document document;
+<span class="fc" id="L50">    private final List&lt;DocumentListener&gt; listeners = new ArrayList&lt;DocumentListener&gt;();</span>
+<span class="fc" id="L51">    private final List&lt;Document&gt; undo = new ArrayList&lt;Document&gt;();</span>
+<span class="fc" id="L52">    private final List&lt;Document&gt; redo = new ArrayList&lt;Document&gt;();</span>
+<span class="fc" id="L53">    private int undoLimit = 200;</span>
+    private int groupDepth;
+    private boolean groupRecorded;
+    private String typing;
+<span class="fc" id="L57">    private String author = &quot;&quot;;</span>
+    private Revision insertion;
+<span class="fc" id="L59">    private boolean autoRecalculate = true;</span>
+
+    /// A model holding a new empty document.
+    public DocumentModel() {
+<span class="fc" id="L63">        this(new Document());</span>
+<span class="fc" id="L64">    }</span>
+
+    /// A model holding a document.
+    ///
+    /// #### Parameters
+    ///
+    /// - `document`: the initial document
+<span class="fc" id="L71">    public DocumentModel(Document document) {</span>
+<span class="pc bpc" id="L72" title="1 of 2 branches missed.">        if (document == null) {</span>
+<span class="nc" id="L73">            throw new IllegalArgumentException(&quot;document&quot;);</span>
+        }
+<span class="fc" id="L75">        this.document = document;</span>
+<span class="fc" id="L76">    }</span>
+
+    /// The current document.
+    ///
+    /// #### Returns
+    ///
+    /// the document
+    public Document getDocument() {
+<span class="fc" id="L84">        return document;</span>
+    }
+
+    /// Replaces the document as one undoable edit and notifies the listeners. Setting an equal
+    /// document does nothing.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the new document
+    public void setDocument(Document value) {
+<span class="pc bpc" id="L94" title="1 of 2 branches missed.">        if (value == null) {</span>
+<span class="nc" id="L95">            throw new IllegalArgumentException(&quot;document&quot;);</span>
+        }
+<span class="fc" id="L97">        Document next = recalculated(value);</span>
+<span class="pc bpc" id="L98" title="3 of 4 branches missed.">        if (next.equals(document) &amp;&amp; next.nextId == document.nextId) {</span>
+<span class="nc" id="L99">            return;</span>
+        }
+<span class="fc bfc" id="L101" title="All 4 branches covered.">        if (groupDepth == 0 || !groupRecorded) {</span>
+<span class="fc" id="L102">            push(undo, document);</span>
+<span class="fc bfc" id="L103" title="All 2 branches covered.">            groupRecorded = groupDepth &gt; 0;</span>
+        }
+<span class="fc" id="L105">        redo.clear();</span>
+<span class="fc" id="L106">        typing = null;</span>
+<span class="fc" id="L107">        replace(next);</span>
+<span class="fc" id="L108">    }</span>
+
+    /// Whether table formulas are calculated again after every edit.
+    ///
+    /// #### Returns
+    ///
+    /// true by default
+    public boolean isAutoRecalculate() {
+<span class="nc" id="L116">        return autoRecalculate;</span>
+    }
+
+    /// Calculates table formulas again after every edit, so a formula field always shows the
+    /// value of the cells it reads; or leaves them as they are until `TableSheets.recalculate`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true to calculate after every edit
+    public void setAutoRecalculate(boolean value) {
+<span class="fc" id="L126">        autoRecalculate = value;</span>
+<span class="fc" id="L127">    }</span>
+
+    private Document recalculated(Document value) {
+<span class="fc bfc" id="L130" title="All 2 branches covered.">        return autoRecalculate ? TableSheets.recalculate(value) : value;</span>
+    }
+
+    /// Replaces the document and forgets the history, as when a different file is opened.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the new document
+    public void reset(Document value) {
+<span class="pc bpc" id="L139" title="1 of 2 branches missed.">        if (value == null) {</span>
+<span class="nc" id="L140">            throw new IllegalArgumentException(&quot;document&quot;);</span>
+        }
+<span class="fc" id="L142">        undo.clear();</span>
+<span class="fc" id="L143">        redo.clear();</span>
+<span class="fc" id="L144">        typing = null;</span>
+<span class="fc" id="L145">        replace(value);</span>
+<span class="fc" id="L146">    }</span>
+
+    private void replace(Document value) {
+<span class="fc" id="L149">        Document before = document;</span>
+<span class="fc" id="L150">        document = value;</span>
+<span class="fc" id="L151">        DocumentListener[] l = listeners.toArray(new DocumentListener[listeners.size()]);</span>
+<span class="fc bfc" id="L152" title="All 2 branches covered.">        for (DocumentListener listener : l) {</span>
+<span class="fc" id="L153">            listener.documentChanged(this, before, value);</span>
+        }
+<span class="fc" id="L155">    }</span>
+
+    private void push(List&lt;Document&gt; stack, Document d) {
+<span class="fc" id="L158">        stack.add(d);</span>
+<span class="pc bpc" id="L159" title="1 of 2 branches missed.">        while (stack.size() &gt; undoLimit) {</span>
+<span class="nc" id="L160">            stack.remove(0);</span>
+        }
+<span class="fc" id="L162">    }</span>
+
+    /// Starts joining edits into one undo step. Groups nest; the step ends with the outermost
+    /// `endGroup`.
+    public void beginGroup() {
+<span class="pc bpc" id="L167" title="1 of 2 branches missed.">        if (groupDepth == 0) {</span>
+<span class="fc" id="L168">            groupRecorded = false;</span>
+        }
+<span class="fc" id="L170">        groupDepth++;</span>
+<span class="fc" id="L171">    }</span>
+
+    /// Ends a group started by `beginGroup`.
+    public void endGroup() {
+<span class="pc bpc" id="L175" title="1 of 2 branches missed.">        if (groupDepth == 0) {</span>
+<span class="nc" id="L176">            throw new IllegalStateException(&quot;endGroup without beginGroup&quot;);</span>
+        }
+<span class="fc" id="L178">        groupDepth--;</span>
+<span class="fc" id="L179">    }</span>
+
+    /// Whether `undo` would do anything.
+    ///
+    /// #### Returns
+    ///
+    /// true when there is history
+    public boolean canUndo() {
+<span class="fc bfc" id="L187" title="All 2 branches covered.">        return !undo.isEmpty();</span>
+    }
+
+    /// Whether `redo` would do anything.
+    ///
+    /// #### Returns
+    ///
+    /// true after an undo with no edit since
+    public boolean canRedo() {
+<span class="pc bpc" id="L196" title="1 of 2 branches missed.">        return !redo.isEmpty();</span>
+    }
+
+    /// Restores the document before the last edit.
+    ///
+    /// #### Returns
+    ///
+    /// false when there was nothing to undo
+    public boolean undo() {
+<span class="pc bpc" id="L205" title="1 of 2 branches missed.">        if (undo.isEmpty()) {</span>
+<span class="nc" id="L206">            return false;</span>
+        }
+<span class="fc" id="L208">        push(redo, document);</span>
+<span class="fc" id="L209">        typing = null;</span>
+<span class="fc" id="L210">        replace(undo.remove(undo.size() - 1));</span>
+<span class="fc" id="L211">        return true;</span>
+    }
+
+    /// Re-applies the last undone edit.
+    ///
+    /// #### Returns
+    ///
+    /// false when there was nothing to redo
+    public boolean redo() {
+<span class="fc bfc" id="L220" title="All 2 branches covered.">        if (redo.isEmpty()) {</span>
+<span class="fc" id="L221">            return false;</span>
+        }
+<span class="fc" id="L223">        push(undo, document);</span>
+<span class="fc" id="L224">        typing = null;</span>
+<span class="fc" id="L225">        replace(redo.remove(redo.size() - 1));</span>
+<span class="fc" id="L226">        return true;</span>
+    }
+
+    /// Sets how many undo steps are kept.
+    ///
+    /// #### Parameters
+    ///
+    /// - `limit`: the step count, at least one
+    public void setUndoLimit(int limit) {
+<span class="nc" id="L235">        undoLimit = Math.max(1, limit);</span>
+<span class="nc bnc" id="L236" title="All 2 branches missed.">        while (undo.size() &gt; undoLimit) {</span>
+<span class="nc" id="L237">            undo.remove(0);</span>
+        }
+<span class="nc" id="L239">    }</span>
+
+    /// Adds a listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addDocumentListener(DocumentListener l) {
+<span class="fc" id="L247">        listeners.add(l);</span>
+<span class="fc" id="L248">    }</span>
+
+    /// Removes a listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeDocumentListener(DocumentListener l) {
+<span class="fc" id="L256">        listeners.remove(l);</span>
+<span class="fc" id="L257">    }</span>
+
+    /// A fresh block id, reserved so the next call returns another.
+    ///
+    /// #### Parameters
+    ///
+    /// - `prefix`: `p` for a paragraph, `t` for a table, `i` for a picture
+    ///
+    /// #### Returns
+    ///
+    /// the id
+    public String newId(char prefix) {
+<span class="fc" id="L269">        String id = document.newId(prefix);</span>
+        // Reserving an id is not an edit: it changes nothing a user could undo.
+<span class="fc" id="L271">        document = document.withNextId(document.nextId + 1);</span>
+<span class="fc" id="L272">        return id;</span>
+    }
+
+    /// The number of top-level blocks.
+    ///
+    /// #### Returns
+    ///
+    /// the block count
+    public int size() {
+<span class="fc" id="L281">        return document.size();</span>
+    }
+
+    /// One top-level block.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: from zero
+    ///
+    /// #### Returns
+    ///
+    /// the block
+    public Block getBlock(int index) {
+<span class="fc" id="L294">        return document.get(index);</span>
+    }
+
+    /// Replaces a block, as one undoable edit.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the block to replace
+    ///
+    /// - `block`: its replacement
+    public void setBlock(int index, Block block) {
+<span class="fc" id="L305">        setDocument(document.withBlock(index, block));</span>
+<span class="fc" id="L306">    }</span>
+
+    /// Inserts a block, as one undoable edit.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: where, 0 to `size()`
+    ///
+    /// - `block`: the new block
+    public void insertBlock(int index, Block block) {
+<span class="fc" id="L316">        setDocument(document.insert(index, block));</span>
+<span class="fc" id="L317">    }</span>
+
+    /// Removes a block, as one undoable edit.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the block to remove
+    public void removeBlock(int index) {
+<span class="nc" id="L325">        setDocument(document.remove(index));</span>
+<span class="nc" id="L326">    }</span>
+
+    // ------------------------------------------------------------------ finding paragraphs
+
+    /// A paragraph anywhere in the document: the body, table cells or notes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the paragraph id
+    ///
+    /// #### Returns
+    ///
+    /// the paragraph, or null
+    public Paragraph findParagraph(String id) {
+<span class="fc" id="L340">        return find(document.blocks, id);</span>
+    }
+
+    private static Paragraph find(List&lt;Block&gt; blocks, String id) {
+<span class="fc bfc" id="L344" title="All 2 branches covered.">        for (Block b : blocks) {</span>
+<span class="fc bfc" id="L345" title="All 2 branches covered.">            if (b instanceof Paragraph) {</span>
+<span class="fc" id="L346">                Paragraph p = (Paragraph) b;</span>
+<span class="fc bfc" id="L347" title="All 2 branches covered.">                if (p.id.equals(id)) {</span>
+<span class="fc" id="L348">                    return p;</span>
+                }
+<span class="fc bfc" id="L350" title="All 2 branches covered.">                for (int i = 0; i &lt; p.text.length(); i++) {</span>
+<span class="fc" id="L351">                    Inline o = p.text.objectAt(i);</span>
+<span class="fc bfc" id="L352" title="All 2 branches covered.">                    if (o instanceof Note) {</span>
+<span class="fc" id="L353">                        Paragraph q = find(((Note) o).blocks, id);</span>
+<span class="pc bpc" id="L354" title="1 of 2 branches missed.">                        if (q != null) {</span>
+<span class="fc" id="L355">                            return q;</span>
+                        }
+                    }
+                }
+<span class="pc bpc" id="L359" title="1 of 2 branches missed.">            } else if (b instanceof Table) {</span>
+<span class="fc" id="L360">                Table t = (Table) b;</span>
+<span class="fc bfc" id="L361" title="All 2 branches covered.">                for (int r = 0; r &lt; t.rows(); r++) {</span>
+<span class="fc bfc" id="L362" title="All 2 branches covered.">                    for (int c = 0; c &lt; t.columns(); c++) {</span>
+<span class="fc" id="L363">                        Paragraph q = find(t.cell(r, c), id);</span>
+<span class="fc bfc" id="L364" title="All 2 branches covered.">                        if (q != null) {</span>
+<span class="fc" id="L365">                            return q;</span>
+                        }
+                    }
+                }
+            }
+<span class="fc" id="L370">        }</span>
+<span class="fc" id="L371">        return null;</span>
+    }
+
+    /// The id of the top-level table a paragraph is in, for opening a `TableBinding` on the
+    /// table under the caret.
+    ///
+    /// #### Parameters
+    ///
+    /// - `paragraphId`: the paragraph
+    ///
+    /// #### Returns
+    ///
+    /// the table id, or null when the paragraph is not in a table
+    public String tableOf(String paragraphId) {
+<span class="pc bpc" id="L385" title="1 of 2 branches missed.">        for (Block b : document.blocks) {</span>
+<span class="pc bpc" id="L386" title="1 of 2 branches missed.">            if (b instanceof Table) {</span>
+<span class="fc" id="L387">                Table t = (Table) b;</span>
+<span class="pc bpc" id="L388" title="1 of 2 branches missed.">                for (int r = 0; r &lt; t.rows(); r++) {</span>
+<span class="fc bfc" id="L389" title="All 2 branches covered.">                    for (int c = 0; c &lt; t.columns(); c++) {</span>
+<span class="fc bfc" id="L390" title="All 2 branches covered.">                        if (find(t.cell(r, c), paragraphId) != null) {</span>
+<span class="fc" id="L391">                            return t.id;</span>
+                        }
+                    }
+                }
+            }
+<span class="nc" id="L396">        }</span>
+<span class="nc" id="L397">        return null;</span>
+    }
+
+    /// Changes the block list holding a paragraph.
+    interface ListEdit {
+        List&lt;Block&gt; apply(List&lt;Block&gt; list, int index);
+    }
+
+    /// Applies an edit to the list that holds a paragraph, wherever it is, rebuilding only the
+    /// blocks on the way to it.
+    static List&lt;Block&gt; editList(List&lt;Block&gt; blocks, String id, ListEdit edit) {
+<span class="fc bfc" id="L408" title="All 2 branches covered.">        for (int i = 0; i &lt; blocks.size(); i++) {</span>
+<span class="fc" id="L409">            Block b = blocks.get(i);</span>
+<span class="fc bfc" id="L410" title="All 2 branches covered.">            if (b instanceof Paragraph) {</span>
+<span class="fc" id="L411">                Paragraph p = (Paragraph) b;</span>
+<span class="fc bfc" id="L412" title="All 2 branches covered.">                if (p.id.equals(id)) {</span>
+<span class="fc" id="L413">                    return edit.apply(new ArrayList&lt;Block&gt;(blocks), i);</span>
+                }
+<span class="fc bfc" id="L415" title="All 2 branches covered.">                for (int k = 0; k &lt; p.text.length(); k++) {</span>
+<span class="fc" id="L416">                    Inline o = p.text.objectAt(k);</span>
+<span class="fc bfc" id="L417" title="All 2 branches covered.">                    if (o instanceof Note) {</span>
+<span class="fc" id="L418">                        Note n = (Note) o;</span>
+<span class="fc" id="L419">                        List&lt;Block&gt; inner = editList(n.blocks, id, edit);</span>
+<span class="pc bpc" id="L420" title="1 of 2 branches missed.">                        if (inner != null) {</span>
+<span class="fc" id="L421">                            List&lt;Block&gt; out = new ArrayList&lt;Block&gt;(blocks);</span>
+<span class="fc" id="L422">                            out.set(i, p.withText(p.text.withObject(k,</span>
+                                    new Note(n.id, n.kind, n.mark, inner))));
+<span class="fc" id="L424">                            return out;</span>
+                        }
+                    }
+                }
+<span class="pc bpc" id="L428" title="1 of 2 branches missed.">            } else if (b instanceof Table) {</span>
+<span class="fc" id="L429">                Table t = (Table) b;</span>
+<span class="fc bfc" id="L430" title="All 2 branches covered.">                for (int r = 0; r &lt; t.rows(); r++) {</span>
+<span class="fc bfc" id="L431" title="All 2 branches covered.">                    for (int c = 0; c &lt; t.columns(); c++) {</span>
+<span class="fc" id="L432">                        List&lt;Block&gt; inner = editList(t.cell(r, c), id, edit);</span>
+<span class="fc bfc" id="L433" title="All 2 branches covered.">                        if (inner != null) {</span>
+<span class="fc" id="L434">                            List&lt;Block&gt; out = new ArrayList&lt;Block&gt;(blocks);</span>
+<span class="fc" id="L435">                            out.set(i, withCell(t, r, c, inner));</span>
+<span class="fc" id="L436">                            return out;</span>
+                        }
+                    }
+                }
+            }
+        }
+<span class="fc" id="L442">        return null;</span>
+    }
+
+    static Table withCell(Table t, int row, int column, List&lt;Block&gt; cell) {
+        // the table's own copy keeps everything else about it, column widths included
+<span class="fc" id="L447">        return t.withCell(row, column, cell);</span>
+    }
+
+    private Document withList(String id, ListEdit e) {
+<span class="fc" id="L451">        List&lt;Block&gt; out = editList(document.blocks, id, e);</span>
+<span class="pc bpc" id="L452" title="1 of 2 branches missed.">        if (out == null) {</span>
+<span class="nc" id="L453">            throw new IllegalArgumentException(&quot;No paragraph &quot; + id);</span>
+        }
+<span class="fc" id="L455">        return document.withBlocks(out);</span>
+    }
+
+    /// Replaces a paragraph, wherever it is, by one with the same id.
+    ///
+    /// #### Parameters
+    ///
+    /// - `p`: the new paragraph
+    public void replaceParagraph(final Paragraph p) {
+<span class="fc" id="L464">        setDocument(withList(p.id, new SetAt(p)));</span>
+<span class="fc" id="L465">    }</span>
+
+    // ------------------------------------------------------------------ text edits
+
+    /// Inserts text at a position, as typing does.
+    ///
+    /// #### Parameters
+    ///
+    /// - `at`: where
+    ///
+    /// - `text`: the text; a line break inserts a soft break within the paragraph
+    ///
+    /// - `style`: its style, or null to continue the style before the position
+    ///
+    /// #### Returns
+    ///
+    /// the position after the inserted text
+    public TextPosition insertText(TextPosition at, String text, TextStyle style) {
+<span class="fc" id="L483">        Paragraph p = paragraph(at);</span>
+<span class="fc" id="L484">        int offset = clamp(at.offset, p);</span>
+<span class="pc bpc" id="L485" title="1 of 2 branches missed.">        TextStyle s = style != null ? style : typingStyle(p, offset);</span>
+<span class="fc bfc" id="L486" title="All 2 branches covered.">        if (document.trackChanges) {</span>
+            // one revision per run of typing, so each can be accepted or rejected alone
+<span class="fc bfc" id="L488" title="All 4 branches covered.">            if (insertion == null || !(&quot;type:&quot; + p.id).equals(typing)) {</span>
+<span class="fc" id="L489">                insertion = new Revision(newId('r'), Revision.INSERT, author, null);</span>
+            }
+<span class="fc" id="L491">            s = s.withRevision(insertion);</span>
+        }
+<span class="fc" id="L493">        RichText t = p.text.insert(offset, RichText.of(text, s));</span>
+<span class="pc bpc" id="L494" title="1 of 6 branches missed.">        boolean wordEnd = text.indexOf(' ') &gt;= 0 || text.indexOf('\n') &gt;= 0 || text.length() &gt; 1;</span>
+<span class="fc bfc" id="L495" title="All 2 branches covered.">        replace(p.withText(t), wordEnd ? null : &quot;type:&quot; + p.id, Anchors.inserted(p.id, offset, text.length()));</span>
+<span class="fc bfc" id="L496" title="All 2 branches covered.">        if (wordEnd) {</span>
+<span class="fc" id="L497">            typing = null;</span>
+        }
+<span class="fc" id="L499">        return new TextPosition(p.id, offset + text.length());</span>
+    }
+
+    /// Inserts an inline object: a picture, a component, a field or a note.
+    ///
+    /// #### Parameters
+    ///
+    /// - `at`: where
+    ///
+    /// - `object`: the object
+    ///
+    /// #### Returns
+    ///
+    /// the position after it
+    public TextPosition insertObject(TextPosition at, Inline object) {
+<span class="nc" id="L514">        Paragraph p = paragraph(at);</span>
+<span class="nc" id="L515">        int offset = clamp(at.offset, p);</span>
+<span class="nc" id="L516">        TextStyle s = typingStyle(p, offset);</span>
+<span class="nc bnc" id="L517" title="All 2 branches missed.">        if (document.trackChanges) {</span>
+<span class="nc" id="L518">            s = s.withRevision(new Revision(newId('r'), Revision.INSERT, author, null));</span>
+        }
+<span class="nc" id="L520">        RichText t = p.text.insert(offset, RichText.of(object, s));</span>
+<span class="nc" id="L521">        replace(p.withText(t), null, Anchors.inserted(p.id, offset, 1));</span>
+<span class="nc" id="L522">        return new TextPosition(p.id, offset + 1);</span>
+    }
+
+    /// The style typing at a position continues: that of the character before it, without a
+    /// link or a revision.
+    ///
+    /// #### Parameters
+    ///
+    /// - `p`: the paragraph
+    ///
+    /// - `offset`: the position
+    ///
+    /// #### Returns
+    ///
+    /// the style
+    public static TextStyle typingStyle(Paragraph p, int offset) {
+<span class="fc bfc" id="L538" title="All 2 branches covered.">        if (p.text.isEmpty()) {</span>
+<span class="fc" id="L539">            return TextStyle.DEFAULT;</span>
+        }
+<span class="fc" id="L541">        TextStyle s = p.text.styleAt(Math.max(0, Math.min(p.text.length() - 1, offset - 1)));</span>
+<span class="fc" id="L542">        return s.withLink(null).withRevision(null);</span>
+    }
+
+    /// Deletes the text between two positions, which may lie in different paragraphs of the
+    /// same block list; the paragraphs between them go, and the last one's remaining text joins
+    /// the first.
+    ///
+    /// #### Parameters
+    ///
+    /// - `from`: one end
+    ///
+    /// - `to`: the other end
+    ///
+    /// #### Returns
+    ///
+    /// the position where the deleted text was
+    public TextPosition delete(TextPosition from, TextPosition to) {
+<span class="fc" id="L559">        final TextPosition[] ends = order(from, to);</span>
+<span class="fc" id="L560">        final Paragraph a = paragraph(ends[0]);</span>
+<span class="fc" id="L561">        final int start = clamp(ends[0].offset, a);</span>
+<span class="fc bfc" id="L562" title="All 2 branches covered.">        if (document.trackChanges) {</span>
+<span class="fc" id="L563">            trackedDelete(ends);</span>
+<span class="fc" id="L564">            return new TextPosition(a.id, start);</span>
+        }
+<span class="fc bfc" id="L566" title="All 2 branches covered.">        if (ends[0].paragraphId.equals(ends[1].paragraphId)) {</span>
+<span class="fc" id="L567">            int end = clamp(ends[1].offset, a);</span>
+<span class="pc bpc" id="L568" title="1 of 2 branches missed.">            if (end &gt; start) {</span>
+<span class="fc" id="L569">                replace(a.withText(a.text.delete(start, end)), null,</span>
+<span class="fc" id="L570">                        Anchors.deleted(a.id, start, a.id, end));</span>
+            }
+<span class="fc" id="L572">            return new TextPosition(a.id, start);</span>
+        }
+<span class="fc" id="L574">        final Paragraph b = paragraph(ends[1]);</span>
+<span class="fc" id="L575">        final int end = clamp(ends[1].offset, b);</span>
+<span class="fc" id="L576">        setDocument(Anchors.apply(withList(a.id, new JoinRange(a, start, b, end)),</span>
+<span class="fc" id="L577">                Anchors.deleted(a.id, start, b.id, end), a.id, start));</span>
+<span class="fc" id="L578">        typing = null;</span>
+<span class="fc" id="L579">        return new TextPosition(a.id, start);</span>
+    }
+
+    /// Splits a paragraph in two at a position, as pressing Enter does. The new paragraph keeps
+    /// the old one's formatting, except that a heading is followed by a normal paragraph.
+    ///
+    /// #### Parameters
+    ///
+    /// - `at`: where
+    ///
+    /// #### Returns
+    ///
+    /// the position at the start of the new paragraph
+    public TextPosition splitParagraph(TextPosition at) {
+<span class="fc" id="L593">        final Paragraph p = paragraph(at);</span>
+<span class="fc" id="L594">        final int offset = clamp(at.offset, p);</span>
+<span class="fc" id="L595">        final String id = nextId();</span>
+<span class="fc" id="L596">        setDocument(Anchors.apply(withList(p.id, new Split(p, offset, id)).withNextId(document.nextId + 1),</span>
+<span class="fc" id="L597">                Anchors.split(p.id, offset, id), p.id, offset));</span>
+<span class="fc" id="L598">        typing = null;</span>
+<span class="fc" id="L599">        return new TextPosition(id, 0);</span>
+    }
+
+    /// Joins a paragraph to the one before it in its block list, as Backspace at its start
+    /// does.
+    ///
+    /// #### Parameters
+    ///
+    /// - `paragraphId`: the paragraph
+    ///
+    /// #### Returns
+    ///
+    /// the position at the join, or null when there is no paragraph before it to join
+    public TextPosition joinWithPrevious(final String paragraphId) {
+<span class="fc" id="L613">        JoinPrevious join = new JoinPrevious();</span>
+<span class="fc" id="L614">        List&lt;Block&gt; out = editList(document.blocks, paragraphId, join);</span>
+<span class="pc bpc" id="L615" title="1 of 4 branches missed.">        if (out == null || join.result == null) {</span>
+<span class="fc" id="L616">            return null;</span>
+        }
+<span class="fc" id="L618">        setDocument(Anchors.apply(document.withBlocks(out),</span>
+<span class="fc" id="L619">                Anchors.joined(paragraphId, join.result.paragraphId, join.result.offset),</span>
+                join.result.paragraphId, join.result.offset));
+<span class="fc" id="L621">        typing = null;</span>
+<span class="fc" id="L622">        return join.result;</span>
+    }
+
+    /// Changes the character style of the text between two positions in one paragraph.
+    ///
+    /// #### Parameters
+    ///
+    /// - `from`: one end
+    ///
+    /// - `to`: the other end, in the same paragraph
+    ///
+    /// - `mapper`: computes each run's new style
+    public void restyle(TextPosition from, TextPosition to, RichText.StyleMapper mapper) {
+<span class="fc" id="L635">        TextPosition[] ends = order(from, to);</span>
+<span class="pc bpc" id="L636" title="1 of 2 branches missed.">        if (!ends[0].paragraphId.equals(ends[1].paragraphId)) {</span>
+<span class="nc" id="L637">            throw new IllegalArgumentException(&quot;Both ends must be in one paragraph&quot;);</span>
+        }
+<span class="fc" id="L639">        Paragraph p = paragraph(ends[0]);</span>
+<span class="fc" id="L640">        int a = clamp(ends[0].offset, p);</span>
+<span class="fc" id="L641">        int b = clamp(ends[1].offset, p);</span>
+<span class="pc bpc" id="L642" title="1 of 2 branches missed.">        if (b &gt; a) {</span>
+<span class="fc" id="L643">            replace(p.withText(p.text.restyle(a, b, mapper)), null);</span>
+<span class="fc" id="L644">            typing = null;</span>
+        }
+<span class="fc" id="L646">    }</span>
+
+    // ------------------------------------------------------------------ revisions
+
+    /// The author recorded on tracked changes and new comments.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the author's name
+    public void setAuthor(String value) {
+<span class="pc bpc" id="L656" title="1 of 2 branches missed.">        author = value == null ? &quot;&quot; : value;</span>
+<span class="fc" id="L657">        insertion = null;</span>
+<span class="fc" id="L658">    }</span>
+
+    /// The author recorded on tracked changes and new comments.
+    ///
+    /// #### Returns
+    ///
+    /// the name, possibly empty
+    public String getAuthor() {
+<span class="nc" id="L666">        return author;</span>
+    }
+
+    /// Turns change tracking on or off. While it is on, inserted text is marked as an
+    /// insertion and deleted text stays in the document marked as a deletion, until the
+    /// revisions are accepted or rejected.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true to track changes
+    public void setTrackChanges(boolean value) {
+<span class="pc bpc" id="L677" title="1 of 2 branches missed.">        if (value != document.trackChanges) {</span>
+<span class="fc" id="L678">            setDocument(document.withTrackChanges(value));</span>
+        }
+<span class="fc" id="L680">    }</span>
+
+    private void trackedDelete(TextPosition[] ends) {
+<span class="fc" id="L683">        List&lt;String&gt; order = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L684">        collectIds(document.blocks, order);</span>
+<span class="fc" id="L685">        int ia = order.indexOf(ends[0].paragraphId);</span>
+<span class="fc" id="L686">        int ib = order.indexOf(ends[1].paragraphId);</span>
+<span class="fc" id="L687">        Revision del = new Revision(newId('r'), Revision.DELETE, author, null);</span>
+<span class="fc" id="L688">        beginGroup();</span>
+        try {
+<span class="pc bpc" id="L690" title="1 of 4 branches missed.">            for (int i = ia; i &lt;= ib &amp;&amp; i &gt;= 0; i++) {</span>
+<span class="fc" id="L691">                Paragraph p = findParagraph(order.get(i));</span>
+<span class="fc bfc" id="L692" title="All 2 branches covered.">                int a = i == ia ? clamp(ends[0].offset, p) : 0;</span>
+<span class="fc bfc" id="L693" title="All 2 branches covered.">                int b = i == ib ? clamp(ends[1].offset, p) : p.text.length();</span>
+<span class="fc" id="L694">                boolean[] removed = new boolean[p.text.length()];</span>
+<span class="fc" id="L695">                RichText t = markDeleted(p.text, a, b, del, removed);</span>
+<span class="pc bpc" id="L696" title="1 of 2 branches missed.">                if (!t.equals(p.text)) {</span>
+<span class="fc" id="L697">                    replace(p.withText(t), null, Anchors.removed(p.id, removed));</span>
+                }
+            }
+        } finally {
+<span class="fc" id="L701">            endGroup();</span>
+        }
+<span class="fc" id="L703">        typing = null;</span>
+<span class="fc" id="L704">    }</span>
+
+    /// Marks a range deleted: text inserted under tracking simply goes, other text is kept
+    /// marked as a deletion.
+    private static RichText markDeleted(RichText text, int start, int end, Revision del,
+            boolean[] removed) {
+<span class="fc" id="L710">        RichText t = text;</span>
+<span class="fc bfc" id="L711" title="All 2 branches covered.">        for (int i = end - 1; i &gt;= start; i--) {</span>
+<span class="fc" id="L712">            Revision r = t.styleAt(i).revision;</span>
+<span class="pc bpc" id="L713" title="1 of 6 branches missed.">            if (r != null &amp;&amp; !r.isDeletion() &amp;&amp; r.author.equals(del.author)) {</span>
+                // taking back one's own pending insertion leaves no trace, as in Word
+<span class="fc" id="L715">                t = t.delete(i, i + 1);</span>
+<span class="fc" id="L716">                removed[i] = true;</span>
+<span class="pc bpc" id="L717" title="1 of 4 branches missed.">            } else if (r == null || !r.isDeletion()) {</span>
+                // someone else's insertion is marked deleted, so the deletion can be
+                // rejected; a character holds one revision, so rejecting it then
+                // restores the text as accepted
+<span class="fc" id="L721">                t = t.restyle(i, i + 1, new SetRevision(del));</span>
+            }
+        }
+<span class="fc" id="L724">        return t;</span>
+    }
+
+    private static final class SetRevision implements RichText.StyleMapper {
+        private final Revision revision;
+
+<span class="fc" id="L730">        SetRevision(Revision revision) {</span>
+<span class="fc" id="L731">            this.revision = revision;</span>
+<span class="fc" id="L732">        }</span>
+
+        @Override
+        public TextStyle map(TextStyle s) {
+<span class="fc" id="L736">            return s.withRevision(revision);</span>
+        }
+    }
+
+    /// Accepts tracked changes: insertions become ordinary text and deleted text goes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `revisionId`: the revision to accept, or null for all of them
+    ///
+    /// #### Returns
+    ///
+    /// the number of characters changed
+    public int acceptRevisions(String revisionId) {
+<span class="fc" id="L750">        return resolveRevisions(revisionId, true);</span>
+    }
+
+    /// Rejects tracked changes: inserted text goes and deletions become ordinary text again.
+    ///
+    /// #### Parameters
+    ///
+    /// - `revisionId`: the revision to reject, or null for all of them
+    ///
+    /// #### Returns
+    ///
+    /// the number of characters changed
+    public int rejectRevisions(String revisionId) {
+<span class="fc" id="L763">        return resolveRevisions(revisionId, false);</span>
+    }
+
+    private int resolveRevisions(String revisionId, boolean accept) {
+<span class="fc" id="L767">        List&lt;String&gt; ids = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L768">        collectIds(document.blocks, ids);</span>
+        // a deletion that spans a paragraph break takes the break too: accepted, the
+        // paragraphs on both sides become one, as they would had it not been tracked. A break
+        // counts as deleted when the characters on both sides of it carry the same deletion;
+        // one delete is one revision, so that holds exactly for the breaks inside its range
+<span class="fc" id="L773">        List&lt;String&gt; joins = new ArrayList&lt;String&gt;();</span>
+<span class="fc bfc" id="L774" title="All 2 branches covered.">        if (accept) {</span>
+<span class="fc bfc" id="L775" title="All 2 branches covered.">            for (int k = 1; k &lt; ids.size(); k++) {</span>
+<span class="fc" id="L776">                RichText before = findParagraph(ids.get(k - 1)).text;</span>
+<span class="fc" id="L777">                RichText after = findParagraph(ids.get(k)).text;</span>
+<span class="pc bpc" id="L778" title="2 of 4 branches missed.">                if (before.length() == 0 || after.length() == 0) {</span>
+<span class="nc" id="L779">                    continue;</span>
+                }
+<span class="fc" id="L781">                Revision end = before.styleAt(before.length() - 1).revision;</span>
+<span class="fc" id="L782">                Revision start = after.styleAt(0).revision;</span>
+<span class="pc bpc" id="L783" title="2 of 10 branches missed.">                if (end != null &amp;&amp; start != null &amp;&amp; end.isDeletion() &amp;&amp; end.id.equals(start.id)</span>
+<span class="pc bpc" id="L784" title="1 of 2 branches missed.">                        &amp;&amp; (revisionId == null || revisionId.equals(end.id))) {</span>
+<span class="fc" id="L785">                    joins.add(ids.get(k));</span>
+                }
+            }
+        }
+<span class="fc" id="L789">        int changed = 0;</span>
+<span class="fc" id="L790">        beginGroup();</span>
+        try {
+<span class="fc bfc" id="L792" title="All 2 branches covered.">            for (String id : ids) {</span>
+<span class="fc" id="L793">                Paragraph p = findParagraph(id);</span>
+<span class="fc" id="L794">                RichText t = p.text;</span>
+<span class="fc" id="L795">                boolean[] removed = new boolean[t.length()];</span>
+<span class="fc bfc" id="L796" title="All 2 branches covered.">                for (int i = t.length() - 1; i &gt;= 0; i--) {</span>
+<span class="fc" id="L797">                    Revision r = t.styleAt(i).revision;</span>
+<span class="fc bfc" id="L798" title="All 6 branches covered.">                    if (r == null || revisionId != null &amp;&amp; !revisionId.equals(r.id)) {</span>
+<span class="fc" id="L799">                        continue;</span>
+                    }
+<span class="fc" id="L801">                    changed++;</span>
+<span class="fc bfc" id="L802" title="All 2 branches covered.">                    if (accept == r.isDeletion()) {</span>
+<span class="fc" id="L803">                        t = t.delete(i, i + 1);</span>
+<span class="fc" id="L804">                        removed[i] = true;</span>
+                    } else {
+<span class="fc" id="L806">                        t = t.restyle(i, i + 1, new SetRevision(null));</span>
+                    }
+                }
+<span class="fc bfc" id="L809" title="All 2 branches covered.">                if (!t.equals(p.text)) {</span>
+<span class="fc" id="L810">                    replace(p.withText(t), null, Anchors.removed(p.id, removed));</span>
+                }
+<span class="fc" id="L812">            }</span>
+<span class="fc bfc" id="L813" title="All 2 branches covered.">            for (String id : joins) {</span>
+                // null when the paragraph opens its list (a cell, a note): nothing to join
+<span class="fc" id="L815">                joinWithPrevious(id);</span>
+<span class="fc" id="L816">            }</span>
+        } finally {
+<span class="fc" id="L818">            endGroup();</span>
+        }
+<span class="fc" id="L820">        typing = null;</span>
+<span class="fc" id="L821">        return changed;</span>
+    }
+
+    /// The distinct tracked changes in the document, in document order.
+    ///
+    /// #### Returns
+    ///
+    /// the revisions
+    public List&lt;Revision&gt; getRevisions() {
+<span class="fc" id="L830">        List&lt;String&gt; ids = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L831">        collectIds(document.blocks, ids);</span>
+<span class="fc" id="L832">        List&lt;Revision&gt; out = new ArrayList&lt;Revision&gt;();</span>
+<span class="fc bfc" id="L833" title="All 2 branches covered.">        for (String id : ids) {</span>
+<span class="fc" id="L834">            RichText t = findParagraph(id).text;</span>
+<span class="fc bfc" id="L835" title="All 2 branches covered.">            for (int i = 0; i &lt; t.runCount(); i++) {</span>
+<span class="fc" id="L836">                Revision r = t.runStyle(i).revision;</span>
+<span class="fc bfc" id="L837" title="All 4 branches covered.">                if (r != null &amp;&amp; !out.contains(r)) {</span>
+<span class="fc" id="L838">                    out.add(r);</span>
+                }
+            }
+<span class="fc" id="L841">        }</span>
+<span class="fc" id="L842">        return out;</span>
+    }
+
+    // ------------------------------------------------------------------ comments
+
+    /// Adds a review comment over a range, by the current author.
+    ///
+    /// #### Parameters
+    ///
+    /// - `from`: one end of the range
+    ///
+    /// - `to`: the other end
+    ///
+    /// - `text`: the comment
+    ///
+    /// #### Returns
+    ///
+    /// the new comment
+    public Comment addComment(TextPosition from, TextPosition to, String text) {
+<span class="fc" id="L861">        TextPosition[] ends = order(from, to);</span>
+<span class="fc" id="L862">        Comment c = new Comment(newId('c'), author, null, text, false, ends[0].paragraphId,</span>
+                ends[0].offset, ends[1].paragraphId, ends[1].offset);
+<span class="fc" id="L864">        List&lt;Comment&gt; list = new ArrayList&lt;Comment&gt;(document.comments);</span>
+<span class="fc" id="L865">        list.add(c);</span>
+<span class="fc" id="L866">        setDocument(document.withComments(list));</span>
+<span class="fc" id="L867">        typing = null;</span>
+<span class="fc" id="L868">        return c;</span>
+    }
+
+    /// Removes a review comment.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the comment's id
+    ///
+    /// #### Returns
+    ///
+    /// true when there was one
+    public boolean removeComment(String id) {
+<span class="fc" id="L881">        List&lt;Comment&gt; list = new ArrayList&lt;Comment&gt;(document.comments);</span>
+<span class="fc bfc" id="L882" title="All 2 branches covered.">        for (int i = 0; i &lt; list.size(); i++) {</span>
+<span class="fc bfc" id="L883" title="All 2 branches covered.">            if (list.get(i).id.equals(id)) {</span>
+<span class="fc" id="L884">                list.remove(i);</span>
+<span class="fc" id="L885">                setDocument(document.withComments(list));</span>
+<span class="fc" id="L886">                typing = null;</span>
+<span class="fc" id="L887">                return true;</span>
+            }
+        }
+<span class="fc" id="L890">        return false;</span>
+    }
+
+    /// Marks a review comment resolved or open again.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the comment's id
+    ///
+    /// - `resolved`: the new state
+    ///
+    /// #### Returns
+    ///
+    /// true when there was such a comment
+    public boolean setCommentResolved(String id, boolean resolved) {
+<span class="fc" id="L905">        List&lt;Comment&gt; list = new ArrayList&lt;Comment&gt;(document.comments);</span>
+<span class="pc bpc" id="L906" title="1 of 2 branches missed.">        for (int i = 0; i &lt; list.size(); i++) {</span>
+<span class="fc" id="L907">            Comment c = list.get(i);</span>
+<span class="pc bpc" id="L908" title="1 of 2 branches missed.">            if (c.id.equals(id)) {</span>
+<span class="pc bpc" id="L909" title="1 of 2 branches missed.">                if (c.resolved != resolved) {</span>
+<span class="fc" id="L910">                    list.set(i, c.withResolved(resolved));</span>
+<span class="fc" id="L911">                    setDocument(document.withComments(list));</span>
+<span class="fc" id="L912">                    typing = null;</span>
+                }
+<span class="fc" id="L914">                return true;</span>
+            }
+        }
+<span class="nc" id="L917">        return false;</span>
+    }
+
+    /// The comments whose range holds a position.
+    ///
+    /// #### Parameters
+    ///
+    /// - `at`: the position
+    ///
+    /// #### Returns
+    ///
+    /// the comments, in document order
+    public List&lt;Comment&gt; commentsAt(TextPosition at) {
+<span class="fc" id="L930">        List&lt;Comment&gt; out = new ArrayList&lt;Comment&gt;();</span>
+<span class="pc bpc" id="L931" title="1 of 2 branches missed.">        if (document.comments.isEmpty()) {</span>
+<span class="nc" id="L932">            return out;</span>
+        }
+<span class="fc" id="L934">        List&lt;String&gt; ids = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L935">        collectIds(document.blocks, ids);</span>
+<span class="fc" id="L936">        int p = ids.indexOf(at.paragraphId);</span>
+<span class="fc bfc" id="L937" title="All 2 branches covered.">        for (Comment c : document.comments) {</span>
+<span class="fc" id="L938">            int[] r = commentRange(c, ids, p, Integer.MAX_VALUE);</span>
+<span class="pc bpc" id="L939" title="1 of 6 branches missed.">            if (r != null &amp;&amp; at.offset &gt;= r[0] &amp;&amp; at.offset &lt;= r[1]) {</span>
+<span class="fc" id="L940">                out.add(c);</span>
+            }
+<span class="fc" id="L942">        }</span>
+<span class="fc" id="L943">        return out;</span>
+    }
+
+    /// The part of a comment's range inside the paragraph at an index of the document order.
+    static int[] commentRange(Comment c, List&lt;String&gt; ids, int p, int length) {
+<span class="fc" id="L948">        int s = ids.indexOf(c.startId);</span>
+<span class="fc" id="L949">        int e = ids.indexOf(c.endId);</span>
+<span class="pc bpc" id="L950" title="5 of 10 branches missed.">        if (p &lt; 0 || s &lt; 0 || e &lt; 0 || p &lt; s || p &gt; e) {</span>
+<span class="nc" id="L951">            return null;</span>
+        }
+<span class="fc bfc" id="L953" title="All 4 branches covered.">        return new int[] {p == s ? c.start : 0, p == e ? c.end : length};</span>
+    }
+
+    private String nextId() {
+<span class="fc" id="L957">        return document.newId('p');</span>
+    }
+
+    private void editTyping(Document value, String group) {
+<span class="pc bpc" id="L961" title="2 of 8 branches missed.">        if (group != null &amp;&amp; group.equals(typing) &amp;&amp; groupDepth == 0 &amp;&amp; !undo.isEmpty()) {</span>
+            // the next keystroke of the same word: no new undo step
+<span class="fc" id="L963">            redo.clear();</span>
+<span class="fc" id="L964">            replace(recalculated(value));</span>
+        } else {
+<span class="fc" id="L966">            setDocument(value);</span>
+        }
+<span class="fc" id="L968">        typing = group;</span>
+<span class="fc" id="L969">    }</span>
+
+    private void replace(final Paragraph p, String group) {
+<span class="fc" id="L972">        editTyping(withList(p.id, new SetAt(p)), group);</span>
+<span class="fc" id="L973">    }</span>
+
+    private void replace(final Paragraph p, String group, Anchors map) {
+<span class="fc" id="L976">        editTyping(Anchors.apply(withList(p.id, new SetAt(p)), map, p.id, 0), group);</span>
+<span class="fc" id="L977">    }</span>
+
+    /// Moves comment anchors with an edit, so a comment stays on the words it was made on.
+    /// An anchor in a paragraph the edit removed goes to `fallbackId`/`fallbackOffset`.
+<span class="fc" id="L981">    abstract static class Anchors {</span>
+        /// The new position of an anchor, or null when the edit leaves it where it is.
+        abstract TextPosition map(String id, int offset, boolean isStart);
+
+        static Document apply(Document d, Anchors m, String fallbackId, int fallbackOffset) {
+<span class="fc bfc" id="L986" title="All 2 branches covered.">            if (d.comments.isEmpty()) {</span>
+<span class="fc" id="L987">                return d;</span>
+            }
+            // one pass over the document, not one per anchor: this runs on every keystroke
+<span class="fc" id="L990">            Map&lt;String, Integer&gt; lengths = new HashMap&lt;String, Integer&gt;();</span>
+<span class="fc" id="L991">            lengths(d.blocks, lengths);</span>
+<span class="fc" id="L992">            List&lt;Comment&gt; out = new ArrayList&lt;Comment&gt;(d.comments.size());</span>
+<span class="fc" id="L993">            boolean changed = false;</span>
+<span class="fc bfc" id="L994" title="All 2 branches covered.">            for (Comment c : d.comments) {</span>
+                // a point comment moves as one point, or typing at it would invert it
+<span class="pc bpc" id="L996" title="1 of 4 branches missed.">                boolean point = c.startId.equals(c.endId) &amp;&amp; c.start == c.end;</span>
+<span class="fc bfc" id="L997" title="All 2 branches covered.">                TextPosition a = place(lengths, m, c.startId, c.start, !point, fallbackId, fallbackOffset);</span>
+<span class="fc" id="L998">                TextPosition b = place(lengths, m, c.endId, c.end, false, fallbackId, fallbackOffset);</span>
+<span class="fc bfc" id="L999" title="All 4 branches covered.">                if (a.paragraphId.equals(c.startId) &amp;&amp; a.offset == c.start</span>
+<span class="pc bpc" id="L1000" title="2 of 4 branches missed.">                        &amp;&amp; b.paragraphId.equals(c.endId) &amp;&amp; b.offset == c.end) {</span>
+<span class="fc" id="L1001">                    out.add(c);</span>
+                } else {
+<span class="fc" id="L1003">                    out.add(new Comment(c.id, c.author, c.date, c.text, c.resolved,</span>
+                            a.paragraphId, a.offset, b.paragraphId, b.offset));
+<span class="fc" id="L1005">                    changed = true;</span>
+                }
+<span class="fc" id="L1007">            }</span>
+<span class="fc bfc" id="L1008" title="All 2 branches covered.">            return changed ? d.withComments(out) : d;</span>
+        }
+
+        private static TextPosition place(Map&lt;String, Integer&gt; lengths, Anchors m, String id, int offset,
+                boolean isStart, String fallbackId, int fallbackOffset) {
+<span class="fc" id="L1013">            TextPosition t = m.map(id, offset, isStart);</span>
+<span class="fc bfc" id="L1014" title="All 2 branches covered.">            if (t == null) {</span>
+<span class="fc" id="L1015">                t = new TextPosition(id, offset);</span>
+            }
+<span class="fc" id="L1017">            Integer length = lengths.get(t.paragraphId);</span>
+<span class="pc bpc" id="L1018" title="1 of 2 branches missed.">            if (length == null) {</span>
+<span class="nc" id="L1019">                return new TextPosition(fallbackId, fallbackOffset);</span>
+            }
+<span class="fc" id="L1021">            return new TextPosition(t.paragraphId, Math.min(t.offset, length.intValue()));</span>
+        }
+
+        private static void lengths(List&lt;Block&gt; blocks, Map&lt;String, Integer&gt; out) {
+<span class="fc bfc" id="L1025" title="All 2 branches covered.">            for (Block b : blocks) {</span>
+<span class="pc bpc" id="L1026" title="1 of 2 branches missed.">                if (b instanceof Paragraph) {</span>
+<span class="fc" id="L1027">                    Paragraph p = (Paragraph) b;</span>
+<span class="fc" id="L1028">                    out.put(p.id, Integer.valueOf(p.text.length()));</span>
+<span class="fc bfc" id="L1029" title="All 2 branches covered.">                    for (int i = 0; i &lt; p.text.length(); i++) {</span>
+<span class="fc" id="L1030">                        Inline o = p.text.objectAt(i);</span>
+<span class="pc bpc" id="L1031" title="1 of 2 branches missed.">                        if (o instanceof Note) {</span>
+<span class="nc" id="L1032">                            lengths(((Note) o).blocks, out);</span>
+                        }
+                    }
+<span class="pc bnc" id="L1035" title="All 2 branches missed.">                } else if (b instanceof Table) {</span>
+<span class="nc" id="L1036">                    Table t = (Table) b;</span>
+<span class="nc bnc" id="L1037" title="All 2 branches missed.">                    for (int r = 0; r &lt; t.rows(); r++) {</span>
+<span class="nc bnc" id="L1038" title="All 2 branches missed.">                        for (int c = 0; c &lt; t.columns(); c++) {</span>
+<span class="nc" id="L1039">                            lengths(t.cell(r, c), out);</span>
+                        }
+                    }
+                }
+<span class="fc" id="L1043">            }</span>
+<span class="fc" id="L1044">        }</span>
+
+        /// Characters removed from `pid` where `removed` is set, by index before the edit.
+        static Anchors removed(final String pid, final boolean[] removed) {
+<span class="fc" id="L1048">            return new Anchors() {</span>
+                @Override
+                TextPosition map(String id, int offset, boolean isStart) {
+<span class="pc bpc" id="L1051" title="1 of 2 branches missed.">                    if (!id.equals(pid)) {</span>
+<span class="nc" id="L1052">                        return null;</span>
+                    }
+<span class="fc" id="L1054">                    int o = offset;</span>
+<span class="pc bpc" id="L1055" title="1 of 4 branches missed.">                    for (int k = 0; k &lt; offset &amp;&amp; k &lt; removed.length; k++) {</span>
+<span class="fc bfc" id="L1056" title="All 2 branches covered.">                        if (removed[k]) {</span>
+<span class="fc" id="L1057">                            o--;</span>
+                        }
+                    }
+<span class="fc bfc" id="L1060" title="All 2 branches covered.">                    return o == offset ? null : new TextPosition(id, o);</span>
+                }
+            };
+        }
+
+        /// Text inserted at `at`: what follows moves on; an anchor right at the insertion
+        /// stays before it when it ends a comment and after it when it starts one, so typing
+        /// at either edge stays outside.
+        static Anchors inserted(final String pid, final int at, final int length) {
+<span class="fc" id="L1069">            return new Anchors() {</span>
+                @Override
+                TextPosition map(String id, int offset, boolean isStart) {
+<span class="pc bpc" id="L1072" title="2 of 8 branches missed.">                    if (id.equals(pid) &amp;&amp; (offset &gt; at || offset == at &amp;&amp; isStart)) {</span>
+<span class="fc" id="L1073">                        return new TextPosition(id, offset + length);</span>
+                    }
+<span class="fc" id="L1075">                    return null;</span>
+                }
+            };
+        }
+
+        /// Text deleted from `aId`/`start` to `bId`/`end`, the rest of `bId` joining `aId`.
+        static Anchors deleted(final String aId, final int start, final String bId, final int end) {
+<span class="fc" id="L1082">            return new Anchors() {</span>
+                @Override
+                TextPosition map(String id, int offset, boolean isStart) {
+<span class="pc bpc" id="L1085" title="2 of 6 branches missed.">                    if (id.equals(bId) &amp;&amp; (offset &gt;= start || !aId.equals(bId))) {</span>
+<span class="nc bnc" id="L1086" title="All 2 branches missed.">                        int o = offset &lt;= end ? start : start + offset - end;</span>
+<span class="nc" id="L1087">                        return new TextPosition(aId, o);</span>
+                    }
+<span class="pc bpc" id="L1089" title="1 of 4 branches missed.">                    if (id.equals(aId) &amp;&amp; offset &gt; start) {</span>
+<span class="fc" id="L1090">                        return new TextPosition(aId, start);</span>
+                    }
+<span class="fc" id="L1092">                    return null;</span>
+                }
+            };
+        }
+
+        /// `pid` split at `at`, what follows going to `newId`.
+        static Anchors split(final String pid, final int at, final String newId) {
+<span class="fc" id="L1099">            return new Anchors() {</span>
+                @Override
+                TextPosition map(String id, int offset, boolean isStart) {
+<span class="pc bpc" id="L1102" title="6 of 8 branches missed.">                    if (id.equals(pid) &amp;&amp; (offset &gt; at || offset == at &amp;&amp; isStart)) {</span>
+<span class="fc" id="L1103">                        return new TextPosition(newId, offset - at);</span>
+                    }
+<span class="nc" id="L1105">                    return null;</span>
+                }
+            };
+        }
+
+        /// `pid` joined to the end of `intoId`, which was `length` long.
+        static Anchors joined(final String pid, final String intoId, final int length) {
+<span class="fc" id="L1112">            return new Anchors() {</span>
+                @Override
+                TextPosition map(String id, int offset, boolean isStart) {
+<span class="pc bpc" id="L1115" title="1 of 2 branches missed.">                    return id.equals(pid) ? new TextPosition(intoId, length + offset) : null;</span>
+                }
+            };
+        }
+    }
+
+    private Paragraph paragraph(TextPosition at) {
+<span class="fc" id="L1122">        Paragraph p = findParagraph(at.paragraphId);</span>
+<span class="pc bpc" id="L1123" title="1 of 2 branches missed.">        if (p == null) {</span>
+<span class="nc" id="L1124">            throw new IllegalArgumentException(&quot;No paragraph &quot; + at.paragraphId);</span>
+        }
+<span class="fc" id="L1126">        return p;</span>
+    }
+
+    private static int clamp(int offset, Paragraph p) {
+<span class="fc" id="L1130">        return Math.max(0, Math.min(p.text.length(), offset));</span>
+    }
+
+    /// Orders two positions by where they are in the document.
+    ///
+    /// #### Parameters
+    ///
+    /// - `a`: one position
+    ///
+    /// - `b`: the other
+    ///
+    /// #### Returns
+    ///
+    /// the two, earlier first
+    public TextPosition[] order(TextPosition a, TextPosition b) {
+<span class="fc bfc" id="L1145" title="All 2 branches covered.">        if (a.paragraphId.equals(b.paragraphId)) {</span>
+<span class="fc bfc" id="L1146" title="All 2 branches covered.">            return a.offset &lt;= b.offset ? new TextPosition[] {a, b} : new TextPosition[] {b, a};</span>
+        }
+<span class="fc" id="L1148">        List&lt;String&gt; ids = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L1149">        collectIds(document.blocks, ids);</span>
+<span class="fc" id="L1150">        int ia = ids.indexOf(a.paragraphId);</span>
+<span class="fc" id="L1151">        int ib = ids.indexOf(b.paragraphId);</span>
+<span class="fc bfc" id="L1152" title="All 2 branches covered.">        return ia &lt;= ib ? new TextPosition[] {a, b} : new TextPosition[] {b, a};</span>
+    }
+
+    /// Every paragraph id in reading order, cells and notes included.
+    static void collectIds(List&lt;Block&gt; blocks, List&lt;String&gt; out) {
+<span class="fc bfc" id="L1157" title="All 2 branches covered.">        for (Block b : blocks) {</span>
+<span class="fc bfc" id="L1158" title="All 2 branches covered.">            if (b instanceof Paragraph) {</span>
+<span class="fc" id="L1159">                Paragraph p = (Paragraph) b;</span>
+<span class="fc" id="L1160">                out.add(p.id);</span>
+<span class="fc bfc" id="L1161" title="All 2 branches covered.">                for (int i = 0; i &lt; p.text.length(); i++) {</span>
+<span class="fc" id="L1162">                    Inline o = p.text.objectAt(i);</span>
+<span class="fc bfc" id="L1163" title="All 2 branches covered.">                    if (o instanceof Note) {</span>
+<span class="fc" id="L1164">                        collectIds(((Note) o).blocks, out);</span>
+                    }
+                }
+<span class="fc bfc" id="L1167" title="All 2 branches covered.">            } else if (b instanceof Table) {</span>
+<span class="fc" id="L1168">                Table t = (Table) b;</span>
+<span class="fc bfc" id="L1169" title="All 2 branches covered.">                for (int r = 0; r &lt; t.rows(); r++) {</span>
+<span class="fc bfc" id="L1170" title="All 2 branches covered.">                    for (int c = 0; c &lt; t.columns(); c++) {</span>
+<span class="fc" id="L1171">                        collectIds(t.cell(r, c), out);</span>
+                    }
+                }
+            }
+<span class="fc" id="L1175">        }</span>
+<span class="fc" id="L1176">    }</span>
+    /// Puts a paragraph in place of the one at the index.
+    private static final class SetAt implements ListEdit {
+        private final Paragraph p;
+
+<span class="fc" id="L1181">        SetAt(Paragraph p) {</span>
+<span class="fc" id="L1182">            this.p = p;</span>
+<span class="fc" id="L1183">        }</span>
+
+        @Override
+        public List&lt;Block&gt; apply(List&lt;Block&gt; list, int index) {
+<span class="fc" id="L1187">            list.set(index, p);</span>
+<span class="fc" id="L1188">            return list;</span>
+        }
+    }
+
+    /// Deletes from an offset of one paragraph to an offset of a later one in the same list.
+    private static final class JoinRange implements ListEdit {
+        private final Paragraph a;
+        private final int start;
+        private final Paragraph b;
+        private final int end;
+
+<span class="fc" id="L1199">        JoinRange(Paragraph a, int start, Paragraph b, int end) {</span>
+<span class="fc" id="L1200">            this.a = a;</span>
+<span class="fc" id="L1201">            this.start = start;</span>
+<span class="fc" id="L1202">            this.b = b;</span>
+<span class="fc" id="L1203">            this.end = end;</span>
+<span class="fc" id="L1204">        }</span>
+
+        @Override
+        public List&lt;Block&gt; apply(List&lt;Block&gt; list, int index) {
+<span class="fc" id="L1208">            int last = -1;</span>
+<span class="pc bpc" id="L1209" title="1 of 2 branches missed.">            for (int i = index + 1; i &lt; list.size(); i++) {</span>
+<span class="pc bpc" id="L1210" title="1 of 4 branches missed.">                if (list.get(i) instanceof Paragraph &amp;&amp; ((Paragraph) list.get(i)).id.equals(b.id)) {</span>
+<span class="fc" id="L1211">                    last = i;</span>
+<span class="fc" id="L1212">                    break;</span>
+                }
+            }
+<span class="pc bpc" id="L1215" title="1 of 2 branches missed.">            if (last &lt; 0) {</span>
+                // not in the same list: delete to the end of the first paragraph only
+<span class="nc" id="L1217">                list.set(index, a.withText(a.text.delete(start, a.text.length())));</span>
+<span class="nc" id="L1218">                return list;</span>
+            }
+<span class="fc" id="L1220">            RichText joined = a.text.substring(0, start).append(b.text.substring(end, b.text.length()));</span>
+<span class="fc" id="L1221">            list.set(index, a.withText(joined));</span>
+<span class="fc bfc" id="L1222" title="All 2 branches covered.">            for (int i = last; i &gt; index; i--) {</span>
+<span class="fc" id="L1223">                list.remove(i);</span>
+            }
+<span class="fc" id="L1225">            return list;</span>
+        }
+    }
+
+    /// Splits a paragraph at an offset into it and a new paragraph.
+    private static final class Split implements ListEdit {
+        private final Paragraph p;
+        private final int offset;
+        private final String id;
+
+<span class="fc" id="L1235">        Split(Paragraph p, int offset, String id) {</span>
+<span class="fc" id="L1236">            this.p = p;</span>
+<span class="fc" id="L1237">            this.offset = offset;</span>
+<span class="fc" id="L1238">            this.id = id;</span>
+<span class="fc" id="L1239">        }</span>
+
+        @Override
+        public List&lt;Block&gt; apply(List&lt;Block&gt; list, int index) {
+<span class="fc" id="L1243">            list.set(index, p.withText(p.text.substring(0, offset)));</span>
+<span class="fc" id="L1244">            Paragraph tail = p.withId(id).withText(p.text.substring(offset, p.text.length()))</span>
+<span class="fc" id="L1245">                    .withPageBreak(false).withListStart(0);</span>
+<span class="pc bpc" id="L1246" title="1 of 4 branches missed.">            if (p.style.startsWith(&quot;Heading&quot;) || &quot;Title&quot;.equals(p.style)) {</span>
+<span class="fc" id="L1247">                tail = tail.withStyle(&quot;Normal&quot;);</span>
+            }
+<span class="fc" id="L1249">            list.add(index + 1, tail);</span>
+<span class="fc" id="L1250">            return list;</span>
+        }
+    }
+
+    /// Joins a paragraph to the paragraph before it.
+    private static final class JoinPrevious implements ListEdit {
+        TextPosition result;
+
+        @Override
+        public List&lt;Block&gt; apply(List&lt;Block&gt; list, int index) {
+<span class="pc bpc" id="L1260" title="1 of 4 branches missed.">            if (index == 0 || !(list.get(index - 1) instanceof Paragraph)) {</span>
+<span class="fc" id="L1261">                return list;</span>
+            }
+<span class="fc" id="L1263">            Paragraph prev = (Paragraph) list.get(index - 1);</span>
+<span class="fc" id="L1264">            Paragraph p = (Paragraph) list.get(index);</span>
+<span class="fc" id="L1265">            result = new TextPosition(prev.id, prev.text.length());</span>
+<span class="fc" id="L1266">            list.set(index - 1, prev.withText(prev.text.append(p.text)));</span>
+<span class="fc" id="L1267">            list.remove(index);</span>
+<span class="fc" id="L1268">            return list;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,487 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>HeatmapSeries.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart.series</a> &gt; <span class="el_source">HeatmapSeries.java</span></div><h1>HeatmapSeries.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart.series;
+
+import com.codename1.ui.Font;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.chart.ChartContext;
+import com.codename1.ui.chart.ChartPoint;
+import com.codename1.ui.chart.ColorScale;
+import com.codename1.ui.chart.Series;
+import com.codename1.ui.chart.axis.LogAxis;
+
+/// A heatmap: a grid of cells coloured by value. Column `c` sits at x = c and row `r` at y = r,
+/// so pair it with a `CategoryAxis` on each axis to name the columns and rows.
+///
+/// ```java
+/// Chart chart = new Chart();
+/// double[][] values = {{3, 8, 5}, {6, 9, 4}, {2, 7, 8}};
+/// chart.setXAxis(new CategoryAxis(Axis.BOTTOM, &quot;Mon&quot;, &quot;Tue&quot;, &quot;Wed&quot;));
+/// chart.setYAxis(new CategoryAxis(Axis.LEFT, &quot;Morning&quot;, &quot;Noon&quot;, &quot;Evening&quot;));
+/// chart.addSeries(new HeatmapSeries(&quot;Visits&quot;).setMatrix(values));
+/// ```
+///
+/// ![A heatmap](https://www.codenameone.com/developer-guide/img/generated/chart-heatmap.png)
+public class HeatmapSeries extends Series {
+    // reused by every paint, so painting allocates nothing per cell
+<span class="fc" id="L47">    private final float[] cellBuf = new float[4];</span>
+<span class="fc" id="L48">    private final int[] visibleRange = new int[4];</span>
+    // cells visited by paint; read by tests to hold a zoomed paint to the visible window
+    int paintedCells;
+
+<span class="fc" id="L52">    private double[][] matrix = new double[0][0];</span>
+    private boolean extentValid;
+    private double dataMin;
+    private double dataMax;
+    private double[][] from;
+    private ColorScale scale;
+    private Double fixedMin;
+    private Double fixedMax;
+
+    /// Creates an empty heatmap.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the series name
+    public HeatmapSeries(String name) {
+<span class="fc" id="L67">        super(name);</span>
+<span class="fc" id="L68">    }</span>
+
+    @Override
+    public boolean isCartesian() {
+<span class="fc" id="L72">        return true;</span>
+    }
+
+    /// Replaces the values, animated.
+    ///
+    /// #### Parameters
+    ///
+    /// - `values`: `values[row][column]`; `NaN` leaves a cell empty
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public HeatmapSeries setMatrix(double[][] values) {
+<span class="fc bfc" id="L85" title="All 2 branches covered.">        if (getChart() != null) {</span>
+<span class="fc" id="L86">            getChart().beginChange();</span>
+        }
+<span class="fc" id="L88">        matrix = new double[values.length][];</span>
+<span class="fc bfc" id="L89" title="All 2 branches covered.">        for (int r = 0; r &lt; values.length; r++) {</span>
+<span class="fc" id="L90">            matrix[r] = new double[values[r].length];</span>
+<span class="fc" id="L91">            System.arraycopy(values[r], 0, matrix[r], 0, values[r].length);</span>
+        }
+<span class="fc" id="L93">        extentValid = false;</span>
+<span class="fc" id="L94">        dataChanged();</span>
+<span class="fc" id="L95">        return this;</span>
+    }
+
+    /// The value of a cell.
+    public double getValue(int row, int column) {
+<span class="nc" id="L100">        return matrix[row][column];</span>
+    }
+
+    /// The number of rows.
+    public int getRows() {
+<span class="nc" id="L105">        return matrix.length;</span>
+    }
+
+    /// The number of columns.
+    public int getColumns() {
+<span class="fc" id="L110">        int c = 0;</span>
+<span class="fc bfc" id="L111" title="All 2 branches covered.">        for (double[] row : matrix) {</span>
+<span class="fc" id="L112">            c = Math.max(c, row.length);</span>
+        }
+<span class="fc" id="L114">        return c;</span>
+    }
+
+    /// The colour scale; by default a sequential scale of the series colour.
+    ///
+    /// #### Parameters
+    ///
+    /// - `scale`: the scale
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public HeatmapSeries setColorScale(ColorScale scale) {
+<span class="nc" id="L127">        this.scale = scale;</span>
+<span class="nc" id="L128">        repaintChart();</span>
+<span class="nc" id="L129">        return this;</span>
+    }
+
+    /// Fixes the values mapped to the ends of the scale instead of the data's extent.
+    ///
+    /// #### Parameters
+    ///
+    /// - `min`: the value at the low end
+    ///
+    /// - `max`: the value at the high end
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public HeatmapSeries setScaleRange(double min, double max) {
+<span class="nc" id="L144">        fixedMin = Double.valueOf(min);</span>
+<span class="nc" id="L145">        fixedMax = Double.valueOf(max);</span>
+<span class="nc" id="L146">        repaintChart();</span>
+<span class="nc" id="L147">        return this;</span>
+    }
+
+    private ColorScale scale() {
+<span class="pc bpc" id="L151" title="1 of 2 branches missed.">        return scale != null ? scale : ColorScale.sequential(getColor());</span>
+    }
+
+    /// The range of values the colour scale spans: the fixed range when one is set, otherwise the
+    /// smallest and largest value present. A matrix with no values at all answers `{0, 1}`.
+    ///
+    /// #### Returns
+    ///
+    /// a new `{min, max}` array
+    public double[] getValueRange() {
+<span class="fc" id="L161">        return new double[]{extentMin(), extentMax()};</span>
+    }
+
+    /// The hit point id of a cell, `row * getColumns() + column`, which never aliases however wide
+    /// the matrix is.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row
+    ///
+    /// - `column`: the column
+    ///
+    /// #### Returns
+    ///
+    /// the id `hitTest` gives that cell's point
+    public int cellId(int row, int column) {
+<span class="fc" id="L177">        return row * Math.max(1, getColumns()) + column;</span>
+    }
+
+    // the data's own smallest and largest value, computed once per setMatrix: the matrix
+    // changes nowhere else, so painting reads the cache instead of scanning every cell
+    private void ensureExtent() {
+<span class="fc bfc" id="L183" title="All 2 branches covered.">        if (extentValid) {</span>
+<span class="fc" id="L184">            return;</span>
+        }
+<span class="fc" id="L186">        double min = Double.MAX_VALUE;</span>
+<span class="fc" id="L187">        double max = -Double.MAX_VALUE;</span>
+<span class="fc bfc" id="L188" title="All 2 branches covered.">        for (double[] row : matrix) {</span>
+<span class="fc bfc" id="L189" title="All 2 branches covered.">            for (double v : row) {</span>
+<span class="fc bfc" id="L190" title="All 2 branches covered.">                if (!isGap(v)) {</span>
+<span class="fc" id="L191">                    min = Math.min(min, v);</span>
+<span class="fc" id="L192">                    max = Math.max(max, v);</span>
+                }
+            }
+        }
+<span class="fc bfc" id="L196" title="All 2 branches covered.">        if (min &gt; max) {</span>
+            // no value at all: an empty but sane range rather than {MAX_VALUE, -MAX_VALUE}
+<span class="fc" id="L198">            min = 0;</span>
+<span class="fc" id="L199">            max = 1;</span>
+        }
+<span class="fc" id="L201">        dataMin = min;</span>
+<span class="fc" id="L202">        dataMax = max;</span>
+<span class="fc" id="L203">        extentValid = true;</span>
+<span class="fc" id="L204">    }</span>
+
+    private double extentMin() {
+<span class="fc" id="L207">        ensureExtent();</span>
+<span class="pc bpc" id="L208" title="1 of 2 branches missed.">        return fixedMin != null ? fixedMin.doubleValue() : dataMin;</span>
+    }
+
+    private double extentMax() {
+<span class="fc" id="L212">        ensureExtent();</span>
+<span class="pc bpc" id="L213" title="1 of 2 branches missed.">        return fixedMax != null ? fixedMax.doubleValue() : dataMax;</span>
+    }
+
+    @Override
+    public double[] getXBounds() {
+<span class="fc" id="L218">        int c = getColumns();</span>
+<span class="pc bpc" id="L219" title="1 of 2 branches missed.">        return c == 0 ? null : new double[]{-0.5, c - 0.5};</span>
+    }
+
+    // the columns are the points along x: a category axis with no labels counts those at or
+    // below maxX, so a matrix wider than its reach still gives bands for the columns within it
+    @Override
+    public double[] getXBoundsWithin(double maxX) {
+<span class="fc" id="L226">        int c = getColumns();</span>
+<span class="pc bpc" id="L227" title="1 of 4 branches missed.">        if (c == 0 || !(maxX &gt;= 0)) { //NOPMD LogicInversion - NaN counts no column</span>
+<span class="fc" id="L228">            return null;</span>
+        }
+<span class="fc" id="L230">        double last = Math.min(c - 1, Math.floor(maxX));</span>
+<span class="fc" id="L231">        return new double[]{-0.5, last + 0.5};</span>
+    }
+
+    @Override
+    public double[] getYBounds() {
+<span class="pc bpc" id="L236" title="1 of 2 branches missed.">        return matrix.length == 0 ? null : new double[]{-0.5, matrix.length - 0.5};</span>
+    }
+
+    private double shown(ChartContext ctx, int r, int c) {
+<span class="fc" id="L240">        double target = matrix[r][c];</span>
+<span class="fc" id="L241">        double t = ctx.getProgress();</span>
+<span class="pc bpc" id="L242" title="7 of 8 branches missed.">        if (t &gt;= 1 || from == null || r &gt;= from.length || c &gt;= from[r].length) {</span>
+<span class="fc" id="L243">            return target;</span>
+        }
+<span class="nc" id="L245">        return lerp(from[r][c], target, t);</span>
+    }
+
+    @Override
+    protected void captureTransitionStart() {
+<span class="nc bnc" id="L250" title="All 2 branches missed.">        ChartContext ctx = getChart() == null ? null : getChart().getLastContext();</span>
+<span class="nc" id="L251">        double[][] f = new double[matrix.length][];</span>
+<span class="nc bnc" id="L252" title="All 2 branches missed.">        for (int r = 0; r &lt; matrix.length; r++) {</span>
+<span class="nc" id="L253">            f[r] = new double[matrix[r].length];</span>
+<span class="nc bnc" id="L254" title="All 2 branches missed.">            for (int c = 0; c &lt; f[r].length; c++) {</span>
+<span class="nc bnc" id="L255" title="All 2 branches missed.">                f[r][c] = ctx == null ? matrix[r][c] : shown(ctx, r, c);</span>
+            }
+        }
+<span class="nc" id="L258">        from = f;</span>
+<span class="nc" id="L259">    }</span>
+
+    @Override
+    protected void captureEntryStart() {
+<span class="nc" id="L263">        double[] e = getValueRange();</span>
+<span class="nc" id="L264">        from = new double[matrix.length][];</span>
+<span class="nc bnc" id="L265" title="All 2 branches missed.">        for (int r = 0; r &lt; matrix.length; r++) {</span>
+<span class="nc" id="L266">            from[r] = new double[matrix[r].length];</span>
+<span class="nc bnc" id="L267" title="All 2 branches missed.">            for (int c = 0; c &lt; from[r].length; c++) {</span>
+<span class="nc" id="L268">                from[r][c] = e[0];</span>
+            }
+        }
+<span class="nc" id="L271">    }</span>
+
+    private float[] cell(ChartContext ctx, int r, int c) {
+<span class="fc" id="L274">        return cell(ctx, r, c, new float[4]);</span>
+    }
+
+    // the cell's screen rectangle written into `out`, so paint reuses one array for every cell
+    private float[] cell(ChartContext ctx, int r, int c, float[] out) {
+<span class="fc" id="L279">        float x0 = ctx.screenX(this, c - 0.5, r - 0.5);</span>
+<span class="fc" id="L280">        float y0 = ctx.screenY(this, c - 0.5, r - 0.5);</span>
+<span class="fc" id="L281">        float x1 = ctx.screenX(this, c + 0.5, r + 0.5);</span>
+<span class="fc" id="L282">        float y1 = ctx.screenY(this, c + 0.5, r + 0.5);</span>
+<span class="fc" id="L283">        out[0] = Math.min(x0, x1);</span>
+<span class="fc" id="L284">        out[1] = Math.min(y0, y1);</span>
+<span class="fc" id="L285">        out[2] = Math.abs(x1 - x0);</span>
+<span class="fc" id="L286">        out[3] = Math.abs(y1 - y0);</span>
+<span class="fc" id="L287">        return out;</span>
+    }
+
+    // the first and last index whose cell, spanning i - 0.5 to i + 0.5, reaches into the visible
+    // range of `a`, clamped to 0..count-1 in double before the cast so no zoom can overflow it;
+    // {0, count - 1} when the axis has no usable range
+    private static void visibleCells(com.codename1.ui.chart.axis.Axis a, int count, int[] out, int at) {
+<span class="fc" id="L294">        out[at] = 0;</span>
+<span class="fc" id="L295">        out[at + 1] = count - 1;</span>
+<span class="pc bpc" id="L296" title="1 of 2 branches missed.">        if (a == null) {</span>
+<span class="nc" id="L297">            return;</span>
+        }
+<span class="fc" id="L299">        double lo = Math.min(a.getVisibleMin(), a.getVisibleMax());</span>
+<span class="fc" id="L300">        double hi = Math.max(a.getVisibleMin(), a.getVisibleMax());</span>
+<span class="pc bpc" id="L301" title="1 of 2 branches missed.">        if (!(lo &lt;= hi)) { //NOPMD LogicInversion - also true for NaN</span>
+<span class="nc" id="L302">            return;</span>
+        }
+<span class="fc" id="L304">        double first = Math.max(0, Math.min(count - 1, Math.ceil(lo - 0.5)));</span>
+<span class="fc" id="L305">        double last = Math.max(-1, Math.min(count - 1, Math.floor(hi + 0.5)));</span>
+<span class="fc" id="L306">        out[at] = (int) first;</span>
+<span class="fc" id="L307">        out[at + 1] = (int) last;</span>
+<span class="fc" id="L308">    }</span>
+
+    @Override
+    public void paint(ChartContext ctx) {
+<span class="fc" id="L312">        Graphics g = ctx.getGraphics();</span>
+<span class="fc" id="L313">        Font f = ctx.getFont();</span>
+<span class="fc" id="L314">        int fh = f.getHeight();</span>
+<span class="fc" id="L315">        double lo = extentMin();</span>
+<span class="fc" id="L316">        double span = extentMax() - lo;</span>
+<span class="fc" id="L317">        ColorScale cs = scale();</span>
+<span class="fc" id="L318">        int gap = Math.max(1, ctx.mm(0.2f));</span>
+<span class="fc" id="L319">        int alpha = g.getAlpha();</span>
+<span class="fc" id="L320">        g.setAlpha((int) (alpha * getVisibilityFraction()));</span>
+<span class="fc" id="L321">        g.setFont(f);</span>
+        // only the cells within the visible range: a zoomed window of a large matrix paints
+        // the window, not the matrix
+<span class="fc" id="L324">        int[] range = visibleRange;</span>
+<span class="fc" id="L325">        visibleCells(ctx.getXAxis(), getColumns(), range, 0);</span>
+<span class="fc" id="L326">        visibleCells(ctx.getValueAxis(this), matrix.length, range, 2);</span>
+<span class="fc" id="L327">        float[] b = cellBuf;</span>
+<span class="fc bfc" id="L328" title="All 2 branches covered.">        for (int r = range[2]; r &lt;= range[3]; r++) {</span>
+<span class="fc" id="L329">            int cols = Math.min(matrix[r].length - 1, range[1]);</span>
+<span class="fc bfc" id="L330" title="All 2 branches covered.">            for (int c = range[0]; c &lt;= cols; c++) {</span>
+<span class="fc" id="L331">                paintedCells++;</span>
+<span class="fc" id="L332">                double v = shown(ctx, r, c);</span>
+<span class="fc bfc" id="L333" title="All 2 branches covered.">                if (isGap(v)) {</span>
+<span class="fc" id="L334">                    continue;</span>
+                }
+<span class="fc" id="L336">                cell(ctx, r, c, b);</span>
+<span class="pc bpc" id="L337" title="1 of 2 branches missed.">                int color = cs.colorAt(span &gt; 0 ? (v - lo) / span : 0.5);</span>
+<span class="fc" id="L338">                g.setColor(color);</span>
+<span class="fc" id="L339">                int w = Math.max(1, Math.round(b[2]) - gap);</span>
+<span class="fc" id="L340">                int h = Math.max(1, Math.round(b[3]) - gap);</span>
+<span class="fc" id="L341">                int x = Math.round(b[0]);</span>
+<span class="fc" id="L342">                int y = Math.round(b[1]);</span>
+<span class="fc" id="L343">                g.fillRect(x, y, w, h);</span>
+<span class="pc bpc" id="L344" title="1 of 4 branches missed.">                if (isShowValues() &amp;&amp; ctx.getProgress() &gt;= 1) {</span>
+<span class="fc" id="L345">                    String s = formatValue(ctx, matrix[r][c]);</span>
+<span class="fc" id="L346">                    int sw = f.stringWidth(s);</span>
+<span class="pc bpc" id="L347" title="2 of 4 branches missed.">                    if (sw + ctx.mm(1) &lt;= w &amp;&amp; fh &lt;= h) {</span>
+<span class="fc" id="L348">                        g.setColor(BarSeries.contrast(color));</span>
+<span class="fc" id="L349">                        g.drawString(s, x + (w - sw) / 2, y + (h - fh) / 2);</span>
+                    }
+                }
+            }
+        }
+<span class="fc" id="L354">        g.setAlpha(alpha);</span>
+<span class="fc" id="L355">    }</span>
+
+    @Override
+    public void paintLegendSymbol(Graphics g, int x, int y, int size) {
+<span class="nc" id="L359">        ColorScale cs = scale();</span>
+<span class="nc" id="L360">        int w = size * 3;</span>
+<span class="nc bnc" id="L361" title="All 2 branches missed.">        for (int i = 0; i &lt; w; i++) {</span>
+<span class="nc" id="L362">            g.setColor(cs.colorAt(i / (double) Math.max(1, w - 1)));</span>
+<span class="nc" id="L363">            g.fillRect(x + i, y, 1, size);</span>
+        }
+<span class="nc" id="L365">    }</span>
+
+    /// Every cell is a point, numbered row by row as `cellId(row, column)`, so a selection or a
+    /// tooltip survives a repaint and `Chart.select` can name a cell.
+    @Override
+    public int getPointCount() {
+<span class="fc" id="L371">        return matrix.length * Math.max(1, getColumns());</span>
+    }
+
+    @Override
+    public ChartPoint getPoint(ChartContext ctx, int index) {
+<span class="fc" id="L376">        int stride = Math.max(1, getColumns());</span>
+<span class="pc bpc" id="L377" title="1 of 2 branches missed.">        int r = index &lt; 0 ? -1 : index / stride;</span>
+<span class="pc bpc" id="L378" title="1 of 2 branches missed.">        int c = index &lt; 0 ? -1 : index % stride;</span>
+<span class="pc bpc" id="L379" title="4 of 10 branches missed.">        if (ctx == null || r &lt; 0 || r &gt;= matrix.length || c &gt;= matrix[r].length || isGap(matrix[r][c])) {</span>
+<span class="fc" id="L380">            return null;</span>
+        }
+<span class="fc" id="L382">        float[] b = cell(ctx, r, c);</span>
+<span class="fc" id="L383">        return new ChartPoint(this, index, c, matrix[r][c], Math.round(b[0] + b[2] / 2) - ctx.getOriginX(),</span>
+<span class="fc" id="L384">                Math.round(b[1] + b[3] / 2) - ctx.getOriginY(), null);</span>
+    }
+
+    @Override
+    public ChartPoint hitTest(ChartContext ctx, int x, int y, int radius) {
+<span class="fc" id="L389">        float ax = x + ctx.getOriginX();</span>
+<span class="fc" id="L390">        float ay = y + ctx.getOriginY();</span>
+        // the grid is affine in (column, row), rotated or not: solve for the cell under the
+        // point rather than testing every cell, then check it and its neighbours exactly
+<span class="fc" id="L393">        double ox = ctx.screenX(this, 0, 0);</span>
+<span class="fc" id="L394">        double oy = ctx.screenY(this, 0, 0);</span>
+<span class="fc" id="L395">        double ux = ctx.screenX(this, 1, 0) - ox;</span>
+<span class="fc" id="L396">        double uy = ctx.screenY(this, 1, 0) - oy;</span>
+<span class="fc" id="L397">        double vx = ctx.screenX(this, 0, 1) - ox;</span>
+<span class="fc" id="L398">        double vy = ctx.screenY(this, 0, 1) - oy;</span>
+<span class="fc" id="L399">        double det = ux * vy - uy * vx;</span>
+<span class="fc" id="L400">        float[] b = new float[4];</span>
+        // a finite, non-degenerate system answers a linear grid; on a log axis cell 0 sits at
+        // minus infinity and the grid is not affine at all, so a miss there scans what is visible
+<span class="pc bpc" id="L403" title="2 of 4 branches missed.">        if (Math.abs(det) &gt; 0 &amp;&amp; !Double.isInfinite(det)) {</span>
+<span class="fc" id="L404">            ChartPoint p = hitNear(ctx, ax, ay, ox, oy, ux, uy, vx, vy, det, b);</span>
+<span class="fc bfc" id="L405" title="All 2 branches covered.">            if (p != null) {</span>
+<span class="fc" id="L406">                return p;</span>
+            }
+<span class="pc bpc" id="L408" title="2 of 4 branches missed.">            if (!(ctx.getXAxis() instanceof LogAxis) &amp;&amp; !(ctx.getValueAxis(this) instanceof LogAxis)) {</span>
+<span class="nc" id="L409">                return null;</span>
+            }
+        }
+<span class="fc" id="L412">        int[] range = new int[4];</span>
+<span class="fc" id="L413">        visibleCells(ctx.getXAxis(), getColumns(), range, 0);</span>
+<span class="fc" id="L414">        visibleCells(ctx.getValueAxis(this), matrix.length, range, 2);</span>
+<span class="pc bpc" id="L415" title="2 of 4 branches missed.">        for (int r = range[2]; r &lt;= range[3] &amp;&amp; r &lt; matrix.length; r++) {</span>
+<span class="pc bpc" id="L416" title="1 of 4 branches missed.">            for (int c = range[0]; c &lt;= range[1] &amp;&amp; c &lt; matrix[r].length; c++) {</span>
+<span class="fc bfc" id="L417" title="All 2 branches covered.">                if (inCell(ctx, ax, ay, r, c, b)) {</span>
+<span class="fc" id="L418">                    return getPoint(ctx, cellId(r, c));</span>
+                }
+            }
+        }
+<span class="nc" id="L422">        return null;</span>
+    }
+
+    // the cell under the point by the affine solve, checking it and its neighbours exactly
+    private ChartPoint hitNear(ChartContext ctx, float ax, float ay, double ox, double oy, double ux, double uy,
+            double vx, double vy, double det, float[] b) {
+<span class="fc" id="L428">        double dx = ax - ox;</span>
+<span class="fc" id="L429">        double dy = ay - oy;</span>
+<span class="fc" id="L430">        double fc = (dx * vy - dy * vx) / det;</span>
+<span class="fc" id="L431">        double fr = (ux * dy - uy * dx) / det;</span>
+<span class="pc bpc" id="L432" title="4 of 8 branches missed.">        if (!(fc &gt; -1.5 &amp;&amp; fc &lt; getColumns() + 0.5 &amp;&amp; fr &gt; -1.5 &amp;&amp; fr &lt; matrix.length + 0.5)) { //NOPMD LogicInversion - also rejects NaN</span>
+<span class="nc" id="L433">            return null;</span>
+        }
+<span class="fc" id="L435">        int c0 = (int) Math.floor(fc + 0.5);</span>
+<span class="fc" id="L436">        int r0 = (int) Math.floor(fr + 0.5);</span>
+<span class="pc bpc" id="L437" title="1 of 4 branches missed.">        for (int r = Math.max(0, r0 - 1); r &lt;= r0 + 1 &amp;&amp; r &lt; matrix.length; r++) {</span>
+<span class="fc bfc" id="L438" title="All 4 branches covered.">            for (int c = Math.max(0, c0 - 1); c &lt;= c0 + 1 &amp;&amp; c &lt; matrix[r].length; c++) {</span>
+<span class="fc bfc" id="L439" title="All 2 branches covered.">                if (inCell(ctx, ax, ay, r, c, b)) {</span>
+<span class="fc" id="L440">                    return getPoint(ctx, cellId(r, c));</span>
+                }
+            }
+        }
+<span class="fc" id="L444">        return null;</span>
+    }
+
+    private boolean inCell(ChartContext ctx, float ax, float ay, int r, int c, float[] b) {
+<span class="fc" id="L448">        cell(ctx, r, c, b);</span>
+<span class="pc bpc" id="L449" title="2 of 10 branches missed.">        return ax &gt;= b[0] &amp;&amp; ax &lt;= b[0] + b[2] &amp;&amp; ay &gt;= b[1] &amp;&amp; ay &lt;= b[1] + b[3] &amp;&amp; !isGap(matrix[r][c]);</span>
+    }
+
+    @Override
+    public String formatValue(ChartContext ctx, double value) {
+        // the axes name rows and columns; cell values are plain numbers
+<span class="pc bpc" id="L455" title="1 of 2 branches missed.">        if (getValueFormatter() != null) {</span>
+<span class="nc" id="L456">            return getValueFormatter().format(value, 0);</span>
+        }
+<span class="pc bpc" id="L458" title="1 of 2 branches missed.">        return com.codename1.ui.chart.axis.Axis.formatNumber(value, value == Math.rint(value) ? 0 : 2);</span>
+    }
+
+    @Override
+    public String formatTooltip(ChartContext ctx, ChartPoint p) {
+<span class="fc" id="L463">        int stride = Math.max(1, getColumns());</span>
+<span class="fc" id="L464">        int r = p.getIndex() / stride;</span>
+<span class="fc" id="L465">        int c = p.getIndex() % stride;</span>
+<span class="fc" id="L466">        String col = ctx.getXAxis().format(c, 0);</span>
+<span class="fc" id="L467">        String row = ctx.getValueAxis(this).format(r, 0);</span>
+<span class="fc" id="L468">        return row + &quot;, &quot; + col + &quot;: &quot; + formatValue(ctx, p.getY());</span>
+    }
+
+    @Override
+    public void collectTableRows(java.util.List&lt;String[]&gt; rows) {
+<span class="fc" id="L473">        com.codename1.ui.chart.Chart ch = getChart();</span>
+        // the row labels come from the axis this series is drawn against, as in formatTooltip
+<span class="fc" id="L475">        com.codename1.ui.chart.axis.Axis rowAxis = null;</span>
+<span class="pc bpc" id="L476" title="1 of 2 branches missed.">        if (ch != null) {</span>
+<span class="pc bpc" id="L477" title="3 of 6 branches missed.">            rowAxis = isSecondaryAxis() &amp;&amp; !ch.isRotated() &amp;&amp; ch.getSecondaryYAxis() != null ? ch.getSecondaryYAxis() : ch.getYAxis();</span>
+        }
+<span class="fc bfc" id="L479" title="All 2 branches covered.">        for (int r = 0; r &lt; matrix.length; r++) {</span>
+<span class="fc bfc" id="L480" title="All 2 branches covered.">            for (int c = 0; c &lt; matrix[r].length; c++) {</span>
+<span class="pc bpc" id="L481" title="1 of 2 branches missed.">                String item = rowAxis == null ? r + &quot;, &quot; + c : rowAxis.format(r, 0) + &quot;, &quot; + ch.getXAxis().format(c, 0);</span>
+<span class="fc" id="L482">                rows.add(new String[]{getName(), item, formatValue(null, matrix[r][c])});</span>
+            }
+        }
+<span class="fc" id="L485">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

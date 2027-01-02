@@ -1,0 +1,500 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DiagramElement.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.presentation</a> &gt; <span class="el_source">DiagramElement.java</span></div><h1>DiagramElement.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+import com.codename1.graph.DefaultGraphModel;
+import com.codename1.graph.GraphNode;
+import com.codename1.graph.GraphShapes;
+import com.codename1.graph.arrange.ArrangementResult;
+import com.codename1.graph.arrange.GraphArrangement;
+import com.codename1.graph.arrange.LayeredArrangement;
+import com.codename1.graph.arrange.RadialArrangement;
+import com.codename1.graph.arrange.TreeArrangement;
+import com.codename1.wordprocessing.TextStyle;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/// A diagram on a slide -- a process, a hierarchy, a cycle -- kept as what it means: nodes,
+/// the edges between them and how they are arranged. Edit the nodes and the diagram lays
+/// itself out again, the way an office suite's SmartArt does.
+///
+/// The arrangement is computed by `com.codename1.graph.arrange`, the same algorithms a
+/// `com.codename1.ui.graph.NodeGraph` uses, and node shapes are named as in `GraphShapes`.
+/// `toGroup` expands the diagram into ordinary shapes and connectors, which is how it is
+/// painted and how it is written to formats without diagrams (PPTX, ODP); only `.cn1slides`
+/// keeps the diagram itself.
+public final class DiagramElement extends SlideElement {
+    /// Left to right steps (layered arrangement).
+    public static final String PROCESS = &quot;process&quot;;
+
+    /// A top-down tree from the first node (tree arrangement).
+    public static final String HIERARCHY = &quot;hierarchy&quot;;
+
+    /// Nodes around a circle, each joined to the next.
+    public static final String CYCLE = &quot;cycle&quot;;
+
+    /// Rings around the first node (radial arrangement).
+    public static final String RADIAL = &quot;radial&quot;;
+
+    /// A node of a diagram.
+    public static final class Node {
+        /// The id, unique in the diagram.
+        public final String id;
+
+        /// The label.
+        public final String label;
+
+        /// A `GraphShapes` name.
+        public final String shape;
+
+        /// The fill as 0xRRGGBB, or -1 for the diagram's color.
+        public final int color;
+
+        /// A node.
+        ///
+        /// #### Parameters
+        ///
+        /// - `id`: the id
+        ///
+        /// - `label`: the label
+        ///
+        /// - `shape`: a `GraphShapes` name, or null for a rounded box
+        ///
+        /// - `color`: 0xRRGGBB, or -1
+<span class="fc" id="L87">        public Node(String id, String label, String shape, int color) {</span>
+<span class="pc bpc" id="L88" title="2 of 4 branches missed.">            if (id == null || id.length() == 0) {</span>
+<span class="nc" id="L89">                throw new IllegalArgumentException(&quot;A node needs an id&quot;);</span>
+            }
+<span class="fc" id="L91">            this.id = id;</span>
+<span class="pc bpc" id="L92" title="1 of 2 branches missed.">            this.label = label == null ? &quot;&quot; : label;</span>
+<span class="fc bfc" id="L93" title="All 2 branches covered.">            this.shape = shape == null ? GraphShapes.ROUNDED : shape;</span>
+<span class="pc bpc" id="L94" title="1 of 2 branches missed.">            this.color = color &lt; 0 ? -1 : color &amp; 0xffffff;</span>
+<span class="fc" id="L95">        }</span>
+
+        @Override
+        public boolean equals(Object o) {
+<span class="pc bpc" id="L99" title="1 of 2 branches missed.">            if (!(o instanceof Node)) {</span>
+<span class="nc" id="L100">                return false;</span>
+            }
+<span class="fc" id="L102">            Node n = (Node) o;</span>
+<span class="pc bpc" id="L103" title="4 of 8 branches missed.">            return id.equals(n.id) &amp;&amp; label.equals(n.label) &amp;&amp; shape.equals(n.shape)</span>
+                    &amp;&amp; color == n.color;
+        }
+
+        @Override
+        public int hashCode() {
+<span class="fc" id="L109">            return id.hashCode() * 31 + label.hashCode();</span>
+        }
+    }
+
+    /// The nodes, never null.
+    public final List&lt;Node&gt; nodes;
+
+    /// The edges as pairs of node ids: element 0 is from, 1 is to.
+    public final List&lt;String[]&gt; edges;
+
+    /// `PROCESS`, `HIERARCHY`, `CYCLE` or `RADIAL`.
+    public final String arrangement;
+
+    /// The default node fill as 0xRRGGBB.
+    public final int color;
+
+    /// The label text color as 0xRRGGBB.
+    public final int textColor;
+
+    /// A diagram.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id
+    ///
+    /// - `arrangement`: `PROCESS`, `HIERARCHY`, `CYCLE` or `RADIAL`
+    ///
+    /// - `x`: left edge in points
+    ///
+    /// - `y`: top edge
+    ///
+    /// - `width`: width
+    ///
+    /// - `height`: height
+    ///
+    /// - `nodes`: the nodes
+    ///
+    /// - `edges`: pairs of node ids; for `PROCESS` and `CYCLE` null joins each node to the
+    ///   next
+    ///
+    /// - `color`: the node fill
+    ///
+    /// - `textColor`: the label color
+    public DiagramElement(String id, String arrangement, float x, float y, float width,
+            float height, List&lt;Node&gt; nodes, List&lt;String[]&gt; edges, int color, int textColor) {
+<span class="fc" id="L154">        this(id, null, arrangement, x, y, width, height, 0, nodes, edges, color, textColor);</span>
+<span class="fc" id="L155">    }</span>
+
+    /// A diagram with a name and rotation.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id
+    ///
+    /// - `name`: a name, or null
+    ///
+    /// - `arrangement`: the arrangement
+    ///
+    /// - `x`: left edge
+    ///
+    /// - `y`: top edge
+    ///
+    /// - `width`: width
+    ///
+    /// - `height`: height
+    ///
+    /// - `rotation`: degrees clockwise
+    ///
+    /// - `nodes`: the nodes
+    ///
+    /// - `edges`: pairs of node ids, or null for the arrangement's default
+    ///
+    /// - `color`: the node fill
+    ///
+    /// - `textColor`: the label color
+    public DiagramElement(String id, String name, String arrangement, float x, float y,
+            float width, float height, float rotation, List&lt;Node&gt; nodes, List&lt;String[]&gt; edges,
+            int color, int textColor) {
+<span class="fc" id="L187">        super(id, name, x, y, width, height, rotation, false, false);</span>
+<span class="pc bpc" id="L188" title="2 of 4 branches missed.">        this.arrangement = HIERARCHY.equals(arrangement) || CYCLE.equals(arrangement)</span>
+<span class="pc bpc" id="L189" title="1 of 2 branches missed.">                || RADIAL.equals(arrangement) ? arrangement : PROCESS;</span>
+<span class="fc" id="L190">        List&lt;Node&gt; n = new ArrayList&lt;Node&gt;();</span>
+        // a set: a diagram read from a file may hold many nodes, and a list lookup per node
+        // and per edge would be quadratic
+<span class="fc" id="L193">        Set&lt;String&gt; ids = new HashSet&lt;String&gt;();</span>
+<span class="pc bpc" id="L194" title="1 of 2 branches missed.">        if (nodes != null) {</span>
+<span class="fc bfc" id="L195" title="All 2 branches covered.">            for (Node node : nodes) {</span>
+<span class="pc bpc" id="L196" title="2 of 4 branches missed.">                if (node != null &amp;&amp; !ids.contains(node.id)) {</span>
+<span class="fc" id="L197">                    n.add(node);</span>
+<span class="fc" id="L198">                    ids.add(node.id);</span>
+                }
+<span class="fc" id="L200">            }</span>
+        }
+<span class="fc" id="L202">        this.nodes = Collections.unmodifiableList(n);</span>
+<span class="fc" id="L203">        List&lt;String[]&gt; e = new ArrayList&lt;String[]&gt;();</span>
+<span class="fc bfc" id="L204" title="All 2 branches covered.">        if (edges == null) {</span>
+<span class="fc bfc" id="L205" title="All 2 branches covered.">            for (int i = 0; i + 1 &lt; n.size(); i++) {</span>
+<span class="fc" id="L206">                e.add(new String[] {n.get(i).id, n.get(i + 1).id});</span>
+            }
+<span class="pc bpc" id="L208" title="3 of 4 branches missed.">            if (CYCLE.equals(this.arrangement) &amp;&amp; n.size() &gt; 2) {</span>
+<span class="nc" id="L209">                e.add(new String[] {n.get(n.size() - 1).id, n.get(0).id});</span>
+            }
+        } else {
+<span class="fc bfc" id="L212" title="All 2 branches covered.">            for (String[] pair : edges) {</span>
+<span class="pc bpc" id="L213" title="3 of 6 branches missed.">                if (pair != null &amp;&amp; pair.length &gt;= 2 &amp;&amp; ids.contains(pair[0])</span>
+<span class="pc bpc" id="L214" title="2 of 4 branches missed.">                        &amp;&amp; ids.contains(pair[1]) &amp;&amp; !pair[0].equals(pair[1])) {</span>
+<span class="fc" id="L215">                    e.add(new String[] {pair[0], pair[1]});</span>
+                }
+<span class="fc" id="L217">            }</span>
+        }
+<span class="fc" id="L219">        this.edges = Collections.unmodifiableList(e);</span>
+<span class="fc" id="L220">        this.color = color &amp; 0xffffff;</span>
+<span class="fc" id="L221">        this.textColor = textColor &amp; 0xffffff;</span>
+<span class="fc" id="L222">    }</span>
+
+    /// A process of steps, each joined to the next.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id
+    ///
+    /// - `x`: left edge
+    ///
+    /// - `y`: top edge
+    ///
+    /// - `width`: width
+    ///
+    /// - `height`: height
+    ///
+    /// - `steps`: the labels
+    ///
+    /// #### Returns
+    ///
+    /// the diagram
+    public static DiagramElement process(String id, float x, float y, float width,
+            float height, String... steps) {
+<span class="fc" id="L245">        List&lt;Node&gt; n = new ArrayList&lt;Node&gt;();</span>
+<span class="fc bfc" id="L246" title="All 2 branches covered.">        for (int i = 0; i &lt; steps.length; i++) {</span>
+<span class="fc" id="L247">            n.add(new Node(&quot;n&quot; + (i + 1), steps[i], null, -1));</span>
+        }
+<span class="fc" id="L249">        return new DiagramElement(id, PROCESS, x, y, width, height, n, null,</span>
+<span class="fc" id="L250">                Theme.DEFAULT.color(Theme.ACCENT1), 0xffffff);</span>
+    }
+
+    /// This diagram with other nodes and edges.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: the nodes
+    ///
+    /// - `e`: the edges, or null for the default
+    ///
+    /// #### Returns
+    ///
+    /// the diagram
+    public DiagramElement withNodes(List&lt;Node&gt; n, List&lt;String[]&gt; e) {
+<span class="nc" id="L265">        return new DiagramElement(id, name, arrangement, x, y, width, height, rotation, n, e,</span>
+                color, textColor);
+    }
+
+    /// This diagram arranged another way.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the arrangement
+    ///
+    /// #### Returns
+    ///
+    /// the diagram
+    public DiagramElement withArrangement(String value) {
+<span class="nc" id="L279">        return new DiagramElement(id, name, value, x, y, width, height, rotation, nodes, edges,</span>
+                color, textColor);
+    }
+
+    /// The diagram as plain shapes and connectors, laid out to fit the element's box. Ids are
+    /// this element's id followed by the node id, or by `e` and the edge's index.
+    ///
+    /// #### Returns
+    ///
+    /// the group
+    public GroupElement toGroup() {
+<span class="fc" id="L290">        int count = nodes.size();</span>
+<span class="fc" id="L291">        double[][] pos = new double[count][];</span>
+<span class="fc" id="L292">        double nodeW = 120;</span>
+<span class="fc" id="L293">        double nodeH = 54;</span>
+<span class="pc bpc" id="L294" title="1 of 2 branches missed.">        if (CYCLE.equals(arrangement)) {</span>
+<span class="nc" id="L295">            double r = Math.max(120, count * 40);</span>
+<span class="nc bnc" id="L296" title="All 2 branches missed.">            for (int i = 0; i &lt; count; i++) {</span>
+<span class="nc" id="L297">                double a = -Math.PI / 2 + 2 * Math.PI * i / Math.max(1, count);</span>
+<span class="nc" id="L298">                pos[i] = new double[] {r * Math.cos(a) - nodeW / 2, r * Math.sin(a) - nodeH / 2};</span>
+            }
+<span class="nc" id="L300">        } else {</span>
+<span class="fc" id="L301">            DefaultGraphModel model = new DefaultGraphModel();</span>
+<span class="fc bfc" id="L302" title="All 2 branches covered.">            for (Node n : nodes) {</span>
+<span class="fc" id="L303">                model.addNode(new GraphNode(n.id, n.label, 0, 0, nodeW, nodeH));</span>
+<span class="fc" id="L304">            }</span>
+<span class="fc bfc" id="L305" title="All 2 branches covered.">            for (String[] e : edges) {</span>
+<span class="fc" id="L306">                model.addEdge(e[0], e[1]);</span>
+<span class="fc" id="L307">            }</span>
+<span class="pc bpc" id="L308" title="1 of 2 branches missed.">            ArrangementResult res = count == 0 ? null : arrangementFor().arrange(model);</span>
+<span class="fc bfc" id="L309" title="All 2 branches covered.">            for (int i = 0; i &lt; count; i++) {</span>
+<span class="pc bpc" id="L310" title="1 of 2 branches missed.">                double[] p = res == null ? null : res.getPosition(nodes.get(i).id);</span>
+<span class="pc bpc" id="L311" title="1 of 2 branches missed.">                pos[i] = p == null ? new double[] {i * (nodeW + 40), 0} : p;</span>
+            }
+        }
+<span class="fc" id="L314">        double minX = Double.MAX_VALUE;</span>
+<span class="fc" id="L315">        double minY = Double.MAX_VALUE;</span>
+<span class="fc" id="L316">        double maxX = -Double.MAX_VALUE;</span>
+<span class="fc" id="L317">        double maxY = -Double.MAX_VALUE;</span>
+<span class="fc bfc" id="L318" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L319">            minX = Math.min(minX, pos[i][0]);</span>
+<span class="fc" id="L320">            minY = Math.min(minY, pos[i][1]);</span>
+<span class="fc" id="L321">            maxX = Math.max(maxX, pos[i][0] + nodeW);</span>
+<span class="fc" id="L322">            maxY = Math.max(maxY, pos[i][1] + nodeH);</span>
+        }
+<span class="fc" id="L324">        List&lt;SlideElement&gt; out = new ArrayList&lt;SlideElement&gt;();</span>
+<span class="pc bpc" id="L325" title="1 of 2 branches missed.">        if (count == 0) {</span>
+<span class="nc" id="L326">            out.add(new ShapeElement(id + &quot;#empty&quot;, &quot;rect&quot;, x, y, width, height, null,</span>
+<span class="nc" id="L327">                    new LineStyle(0x9aa3ad, 1).withDash(LineStyle.DASH), null));</span>
+<span class="nc" id="L328">            return new GroupElement(id, name, out, x, y, width, height, rotation, false, false);</span>
+        }
+<span class="fc" id="L330">        double scale = Math.min(width / (maxX - minX), height / (maxY - minY));</span>
+<span class="fc" id="L331">        double offX = x + (width - (maxX - minX) * scale) / 2;</span>
+<span class="fc" id="L332">        double offY = y + (height - (maxY - minY) * scale) / 2;</span>
+<span class="fc" id="L333">        float w = (float) (nodeW * scale);</span>
+<span class="fc" id="L334">        float h = (float) (nodeH * scale);</span>
+<span class="fc" id="L335">        float[][] boxes = new float[count][];</span>
+<span class="fc bfc" id="L336" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L337">            boxes[i] = new float[] {(float) (offX + (pos[i][0] - minX) * scale),</span>
+                (float) (offY + (pos[i][1] - minY) * scale), w, h};
+        }
+<span class="fc" id="L340">        float stroke = Math.max(1, (float) (2 * scale));</span>
+<span class="fc" id="L341">        int k = 0;</span>
+<span class="fc bfc" id="L342" title="All 2 branches covered.">        for (String[] e : edges) {</span>
+<span class="fc" id="L343">            float[] a = boxes[index(e[0])];</span>
+<span class="fc" id="L344">            float[] b = boxes[index(e[1])];</span>
+<span class="fc" id="L345">            float[] p = edgePoint(a, b);</span>
+<span class="fc" id="L346">            float[] q = edgePoint(b, a);</span>
+<span class="fc" id="L347">            out.add(ShapeElement.line(id + &quot;#e&quot; + (k++), p[0], p[1], q[0], q[1],</span>
+<span class="fc" id="L348">                    new LineStyle(0x7b8794, stroke).withArrows(LineStyle.ARROW_NONE,</span>
+                            LineStyle.ARROW_TRIANGLE)));
+<span class="fc" id="L350">        }</span>
+<span class="fc" id="L351">        float fontSize = Math.max(6, (float) (14 * scale));</span>
+<span class="fc" id="L352">        TextStyle style = TextStyle.DEFAULT.withFont(&quot;Sans&quot;).withSize(fontSize)</span>
+<span class="fc" id="L353">                .withColor(textColor);</span>
+<span class="fc bfc" id="L354" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L355">            Node n = nodes.get(i);</span>
+<span class="fc" id="L356">            float[] r = boxes[i];</span>
+<span class="fc" id="L357">            TextFrame t = TextFrame.of(id + &quot;#n&quot; + n.id + &quot;p&quot;, n.label, style, &quot;center&quot;)</span>
+<span class="fc" id="L358">                    .withAnchor(TextFrame.MIDDLE).withAutofit(TextFrame.FIT_SHRINK);</span>
+<span class="pc bpc" id="L359" title="1 of 2 branches missed.">            out.add(new ShapeElement(id + &quot;#n&quot; + n.id, n.label, geometryOf(n.shape), r[0], r[1], r[2],</span>
+<span class="fc" id="L360">                    r[3], 0, false, false, Fill.solid(n.color &lt; 0 ? color : n.color), null, t,</span>
+                    null, null));
+        }
+<span class="fc" id="L363">        return new GroupElement(id, name, out, x, y, width, height, rotation, false, false);</span>
+    }
+
+    private GraphArrangement arrangementFor() {
+<span class="pc bpc" id="L367" title="1 of 2 branches missed.">        if (HIERARCHY.equals(arrangement)) {</span>
+<span class="nc" id="L368">            TreeArrangement t = new TreeArrangement();</span>
+<span class="nc" id="L369">            t.setDirection(TreeArrangement.TOP_TO_BOTTOM);</span>
+<span class="nc" id="L370">            t.setRootId(nodes.get(0).id);</span>
+<span class="nc" id="L371">            return t;</span>
+        }
+<span class="pc bpc" id="L373" title="1 of 2 branches missed.">        if (RADIAL.equals(arrangement)) {</span>
+<span class="nc" id="L374">            RadialArrangement r = new RadialArrangement();</span>
+<span class="nc" id="L375">            r.setRootId(nodes.get(0).id);</span>
+<span class="nc" id="L376">            return r;</span>
+        }
+<span class="fc" id="L378">        LayeredArrangement l = new LayeredArrangement();</span>
+<span class="fc" id="L379">        l.setDirection(LayeredArrangement.LEFT_TO_RIGHT);</span>
+<span class="fc" id="L380">        return l;</span>
+    }
+
+    private int index(String nodeId) {
+<span class="pc bpc" id="L384" title="1 of 2 branches missed.">        for (int i = 0; i &lt; nodes.size(); i++) {</span>
+<span class="fc bfc" id="L385" title="All 2 branches covered.">            if (nodes.get(i).id.equals(nodeId)) {</span>
+<span class="fc" id="L386">                return i;</span>
+            }
+        }
+<span class="nc" id="L389">        return 0;</span>
+    }
+
+    /// Where the line from the centre of `a` towards the centre of `b` leaves `a`.
+    private static float[] edgePoint(float[] a, float[] b) {
+<span class="fc" id="L394">        float cx = a[0] + a[2] / 2;</span>
+<span class="fc" id="L395">        float cy = a[1] + a[3] / 2;</span>
+<span class="fc" id="L396">        float dx = b[0] + b[2] / 2 - cx;</span>
+<span class="fc" id="L397">        float dy = b[1] + b[3] / 2 - cy;</span>
+<span class="pc bpc" id="L398" title="3 of 4 branches missed.">        if (dx == 0 &amp;&amp; dy == 0) {</span>
+<span class="nc" id="L399">            return new float[] {cx, cy};</span>
+        }
+<span class="pc bpc" id="L401" title="1 of 2 branches missed.">        float tx = dx == 0 ? Float.MAX_VALUE : Math.abs(a[2] / 2 / dx);</span>
+<span class="pc bpc" id="L402" title="1 of 2 branches missed.">        float ty = dy == 0 ? Float.MAX_VALUE : Math.abs(a[3] / 2 / dy);</span>
+<span class="fc" id="L403">        float t = Math.min(tx, ty);</span>
+<span class="fc" id="L404">        return new float[] {cx + dx * t, cy + dy * t};</span>
+    }
+
+    /// The preset geometry a `GraphShapes` name is drawn as.
+    ///
+    /// #### Parameters
+    ///
+    /// - `shape`: the `GraphShapes` name
+    ///
+    /// #### Returns
+    ///
+    /// the preset geometry name
+    public static String geometryOf(String shape) {
+<span class="pc bpc" id="L417" title="1 of 2 branches missed.">        if (GraphShapes.RECT.equals(shape)) {</span>
+<span class="nc" id="L418">            return &quot;rect&quot;;</span>
+        }
+<span class="pc bpc" id="L420" title="1 of 2 branches missed.">        if (GraphShapes.ELLIPSE.equals(shape)) {</span>
+<span class="nc" id="L421">            return &quot;ellipse&quot;;</span>
+        }
+<span class="pc bpc" id="L423" title="1 of 2 branches missed.">        if (GraphShapes.DECISION.equals(shape)) {</span>
+<span class="nc" id="L424">            return &quot;diamond&quot;;</span>
+        }
+<span class="pc bpc" id="L426" title="1 of 2 branches missed.">        if (GraphShapes.TERMINATOR.equals(shape)) {</span>
+<span class="nc" id="L427">            return &quot;flowChartTerminator&quot;;</span>
+        }
+<span class="pc bpc" id="L429" title="1 of 2 branches missed.">        if (GraphShapes.DATA.equals(shape)) {</span>
+<span class="nc" id="L430">            return &quot;parallelogram&quot;;</span>
+        }
+<span class="pc bpc" id="L432" title="1 of 2 branches missed.">        if (GraphShapes.DOCUMENT.equals(shape)) {</span>
+<span class="nc" id="L433">            return &quot;flowChartDocument&quot;;</span>
+        }
+<span class="pc bpc" id="L435" title="1 of 2 branches missed.">        if (GraphShapes.PREPARATION.equals(shape)) {</span>
+<span class="nc" id="L436">            return &quot;hexagon&quot;;</span>
+        }
+<span class="pc bpc" id="L438" title="1 of 2 branches missed.">        if (GraphShapes.DATABASE.equals(shape)) {</span>
+<span class="nc" id="L439">            return &quot;can&quot;;</span>
+        }
+<span class="pc bpc" id="L441" title="1 of 2 branches missed.">        if (GraphShapes.SUBPROCESS.equals(shape)) {</span>
+<span class="nc" id="L442">            return &quot;flowChartPredefinedProcess&quot;;</span>
+        }
+<span class="pc bpc" id="L444" title="1 of 2 branches missed.">        if (GraphShapes.NOTE.equals(shape)) {</span>
+<span class="nc" id="L445">            return &quot;foldedCorner&quot;;</span>
+        }
+<span class="fc" id="L447">        return &quot;roundRect&quot;;</span>
+    }
+
+    @Override
+    public SlideElement withTransform(float nx, float ny, float nw, float nh, float rot,
+            boolean fh, boolean fv) {
+<span class="nc" id="L453">        return new DiagramElement(id, name, arrangement, nx, ny, nw, nh, rot, nodes, edges,</span>
+                color, textColor);
+    }
+
+    @Override
+    public SlideElement withId(String value) {
+<span class="nc" id="L459">        return new DiagramElement(value, name, arrangement, x, y, width, height, rotation,</span>
+                nodes, edges, color, textColor);
+    }
+
+    @Override
+    public String plainText() {
+<span class="fc" id="L465">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc bfc" id="L466" title="All 2 branches covered.">        for (Node n : nodes) {</span>
+<span class="fc bfc" id="L467" title="All 2 branches covered.">            if (sb.length() &gt; 0) {</span>
+<span class="fc" id="L468">                sb.append('\n');</span>
+            }
+<span class="fc" id="L470">            sb.append(n.label);</span>
+<span class="fc" id="L471">        }</span>
+<span class="fc" id="L472">        return sb.toString();</span>
+    }
+
+    @Override
+    public boolean equals(Object o) {
+<span class="pc bpc" id="L477" title="1 of 2 branches missed.">        if (!(o instanceof DiagramElement)) {</span>
+<span class="nc" id="L478">            return false;</span>
+        }
+<span class="fc" id="L480">        DiagramElement d = (DiagramElement) o;</span>
+<span class="pc bpc" id="L481" title="4 of 8 branches missed.">        if (!sameFrame(d) || !arrangement.equals(d.arrangement) || color != d.color</span>
+<span class="pc bpc" id="L482" title="1 of 2 branches missed.">                || textColor != d.textColor || !nodes.equals(d.nodes)</span>
+<span class="pc bpc" id="L483" title="1 of 2 branches missed.">                || edges.size() != d.edges.size()) {</span>
+<span class="nc" id="L484">            return false;</span>
+        }
+<span class="fc bfc" id="L486" title="All 2 branches covered.">        for (int i = 0; i &lt; edges.size(); i++) {</span>
+<span class="pc bpc" id="L487" title="1 of 2 branches missed.">            if (!edges.get(i)[0].equals(d.edges.get(i)[0])</span>
+<span class="pc bpc" id="L488" title="1 of 2 branches missed.">                    || !edges.get(i)[1].equals(d.edges.get(i)[1])) {</span>
+<span class="nc" id="L489">                return false;</span>
+            }
+        }
+<span class="fc" id="L492">        return true;</span>
+    }
+
+    @Override
+    public int hashCode() {
+<span class="fc" id="L497">        return frameHash() * 31 + nodes.hashCode() + arrangement.hashCode();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

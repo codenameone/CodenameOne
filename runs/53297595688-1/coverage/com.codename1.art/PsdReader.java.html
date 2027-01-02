@@ -1,0 +1,1601 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PsdReader.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art</a> &gt; <span class="el_source">PsdReader.java</span></div><h1>PsdReader.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art;
+
+import com.codename1.art.effects.Effect;
+import com.codename1.art.effects.Effects;
+import com.codename1.impl.pdf.PngDecoder;
+import com.codename1.ui.geom.GeneralPath;
+import com.codename1.util.MathUtil;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/// Reads Photoshop PSD and PSB files into an `ArtDocument`.
+///
+/// Each pixel layer becomes a `RasterNode`, each group a `GroupNode` (pass through or
+/// isolated), each adjustment layer an `AdjustmentNode`, and each solid or gradient fill
+/// layer a `ShapeNode` over the canvas. Blend modes, opacity, fill opacity, visibility,
+/// clipping masks, layer masks, vector masks and the layer style effects (shadows, glows,
+/// bevel, satin, overlays and stroke) are kept and rendered. Text and smart object layers
+/// are read as the pixels Photoshop stored for them.
+///
+/// RGB, grayscale, CMYK, Lab, indexed, duotone and bitmap images at 1, 8, 16 and 32 bits
+/// per channel are read. Without layers, the merged image is the one layer.
+public final class PsdReader {
+    /// The largest width or height read: Photoshop's own PSB limit.
+    public static final int MAX_DIMENSION = 300000;
+    /// The most layers read.
+    public static final int MAX_LAYERS = 10000;
+
+    private static final int MODE_BITMAP = 0;
+    private static final int MODE_GRAY = 1;
+    private static final int MODE_INDEXED = 2;
+    private static final int MODE_RGB = 3;
+    private static final int MODE_CMYK = 4;
+    private static final int MODE_DUOTONE = 8;
+    private static final int MODE_LAB = 9;
+
+    private PsdData d;
+    private boolean big;
+    private int width;
+    private int height;
+    private int depth;
+    private int mode;
+    private byte[] palette;
+<span class="fc" id="L71">    private final List&lt;ImportNote&gt; notes = new ArrayList&lt;ImportNote&gt;();</span>
+    /// The document's pattern library, by pattern id.
+<span class="fc" id="L73">    private final Map&lt;String, Raster&gt; patterns = new HashMap&lt;String, Raster&gt;();</span>
+    /// Pattern overlays read before the library: each effect and the id it names.
+<span class="fc" id="L75">    private final List&lt;Object[]&gt; patternUses = new ArrayList&lt;Object[]&gt;();</span>
+
+    private static final class Channel {
+        int id;
+        long length;
+    }
+
+<span class="fc" id="L82">    private static final class Layer {</span>
+        int top;
+        int left;
+        int bottom;
+        int right;
+        Channel[] channels;
+        String blend;
+        int opacity;
+        boolean clipping;
+        int flags;
+        String name;
+<span class="fc" id="L93">        int section = -1;</span>
+        String sectionBlend;
+<span class="fc" id="L95">        float fillOpacity = 1;</span>
+        int maskTop;
+        int maskLeft;
+        int maskBottom;
+        int maskRight;
+        int maskDefault;
+        boolean maskDisabled;
+        Effect adjustment;
+        ArtPaint fillLayer;
+        String patternId;
+<span class="fc" id="L105">        float patternScale = 1;</span>
+<span class="fc" id="L106">        List&lt;Effect&gt; effects = new ArrayList&lt;Effect&gt;();</span>
+        GeneralPath vectorMask;
+        String text;
+        int[] pixels;
+        byte[] mask;
+        boolean knockout;
+    }
+
+<span class="fc" id="L114">    private PsdReader() {</span>
+<span class="fc" id="L115">    }</span>
+
+    /// Reads a PSD or PSB file.
+    ///
+    /// #### Parameters
+    ///
+    /// - `in`: the file; read to its end, not closed
+    public static ArtDocument read(InputStream in) throws IOException {
+<span class="nc" id="L123">        ByteArrayOutputStream bo = new ByteArrayOutputStream();</span>
+<span class="nc" id="L124">        byte[] buf = new byte[65536];</span>
+<span class="nc" id="L125">        long total = 0;</span>
+        int n;
+<span class="nc bnc" id="L127" title="All 2 branches missed.">        while ((n = in.read(buf)) &gt; 0) {</span>
+<span class="nc" id="L128">            total += n;</span>
+<span class="nc bnc" id="L129" title="All 2 branches missed.">            if (total &gt; Integer.MAX_VALUE - 64) {</span>
+<span class="nc" id="L130">                throw new IOException(&quot;PSD file is too large to read&quot;);</span>
+            }
+<span class="nc" id="L132">            bo.write(buf, 0, n);</span>
+        }
+<span class="nc" id="L134">        return read(bo.toByteArray());</span>
+    }
+
+    /// Reads a PSD or PSB file from bytes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `data`: the file
+    public static ArtDocument read(byte[] data) throws IOException {
+        try {
+<span class="fc" id="L144">            return new PsdReader().parse(data);</span>
+<span class="nc" id="L145">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L146">            throw ArtFormats.damaged(e);</span>
+        }
+    }
+
+    private void note(String where, String msg) {
+<span class="pc bpc" id="L151" title="1 of 2 branches missed.">        for (ImportNote n : notes) {</span>
+<span class="nc bnc" id="L152" title="All 4 branches missed.">            if (n.getWhere().equals(where) &amp;&amp; n.getMessage().equals(msg)) {</span>
+<span class="nc" id="L153">                return;</span>
+            }
+<span class="nc" id="L155">        }</span>
+<span class="pc bpc" id="L156" title="1 of 2 branches missed.">        if (notes.size() &lt; 500) {</span>
+<span class="fc" id="L157">            notes.add(new ImportNote(where, msg));</span>
+        }
+<span class="fc" id="L159">    }</span>
+
+    private ArtDocument parse(byte[] data) throws IOException {
+<span class="fc" id="L162">        d = new PsdData(data, 0, data.length);</span>
+<span class="pc bpc" id="L163" title="1 of 2 branches missed.">        if (!&quot;8BPS&quot;.equals(d.key())) {</span>
+<span class="nc" id="L164">            throw new IOException(&quot;Not a PSD file&quot;);</span>
+        }
+<span class="fc" id="L166">        int version = d.u16();</span>
+<span class="pc bpc" id="L167" title="3 of 4 branches missed.">        if (version != 1 &amp;&amp; version != 2) {</span>
+<span class="nc" id="L168">            throw new IOException(&quot;Unknown PSD version &quot; + version);</span>
+        }
+<span class="pc bpc" id="L170" title="1 of 2 branches missed.">        big = version == 2;</span>
+<span class="fc" id="L171">        d.skip(6);</span>
+<span class="fc" id="L172">        int channels = d.u16();</span>
+<span class="fc" id="L173">        height = d.s32();</span>
+<span class="fc" id="L174">        width = d.s32();</span>
+<span class="fc" id="L175">        depth = d.u16();</span>
+<span class="fc" id="L176">        mode = d.u16();</span>
+<span class="pc bpc" id="L177" title="3 of 8 branches missed.">        if (width &lt;= 0 || height &lt;= 0 || width &gt; MAX_DIMENSION || height &gt; MAX_DIMENSION) {</span>
+<span class="fc" id="L178">            throw new IOException(&quot;PSD dimensions are out of range&quot;);</span>
+        }
+<span class="pc bpc" id="L180" title="1 of 2 branches missed.">        if ((long) width * height &gt; Raster.MAX_PIXELS) {</span>
+<span class="nc" id="L181">            throw new IOException(&quot;PSD image is too large&quot;);</span>
+        }
+<span class="pc bpc" id="L183" title="6 of 8 branches missed.">        if (depth != 1 &amp;&amp; depth != 8 &amp;&amp; depth != 16 &amp;&amp; depth != 32) {</span>
+<span class="nc" id="L184">            throw new IOException(&quot;Unsupported PSD depth &quot; + depth);</span>
+        }
+<span class="pc bpc" id="L186" title="2 of 4 branches missed.">        if (channels &lt; 1 || channels &gt; 56) {</span>
+<span class="nc" id="L187">            throw new IOException(&quot;PSD channel count is out of range&quot;);</span>
+        }
+<span class="fc" id="L189">        long cmLen = d.u32();</span>
+<span class="pc bpc" id="L190" title="3 of 4 branches missed.">        if (mode == MODE_INDEXED &amp;&amp; cmLen &gt;= 768) {</span>
+<span class="nc" id="L191">            palette = new byte[768];</span>
+<span class="nc" id="L192">            System.arraycopy(data, d.pos, palette, 0, 768);</span>
+        }
+<span class="pc bpc" id="L194" title="1 of 2 branches missed.">        if (mode == MODE_DUOTONE) {</span>
+<span class="nc" id="L195">            note(&quot;color mode&quot;, &quot;duotone is shown as grayscale&quot;);</span>
+<span class="pc bpc" id="L196" title="11 of 12 branches missed.">        } else if (mode != MODE_RGB &amp;&amp; mode != MODE_GRAY &amp;&amp; mode != MODE_CMYK &amp;&amp; mode != MODE_LAB</span>
+                &amp;&amp; mode != MODE_INDEXED &amp;&amp; mode != MODE_BITMAP) {
+<span class="nc" id="L198">            note(&quot;color mode&quot;, &quot;multichannel image read from its first channels as grayscale&quot;);</span>
+        }
+<span class="fc" id="L200">        d.skip(cmLen);</span>
+<span class="fc" id="L201">        long resLen = d.u32();</span>
+<span class="fc" id="L202">        d.skip(resLen);</span>
+<span class="fc" id="L203">        long lmLen = d.len(big);</span>
+<span class="fc" id="L204">        int lmEnd = d.pos + (int) lmLen;</span>
+<span class="fc" id="L205">        List&lt;Layer&gt; layers = new ArrayList&lt;Layer&gt;();</span>
+<span class="pc bpc" id="L206" title="1 of 2 branches missed.">        if (lmLen &gt; 0) {</span>
+<span class="fc" id="L207">            long liLen = d.len(big);</span>
+<span class="fc" id="L208">            int liEnd = d.pos + (int) liLen;</span>
+<span class="fc bfc" id="L209" title="All 2 branches covered.">            if (liLen &gt; 0) {</span>
+<span class="fc" id="L210">                readLayers(layers, liEnd, data);</span>
+            }
+<span class="fc" id="L212">            d.pos = liEnd;</span>
+            // Additional layer information after the global mask: 16-bit and 32-bit files keep
+            // their layers here, under Lr16 / Lr32.
+<span class="fc bfc" id="L215" title="All 2 branches covered.">            if (d.pos + 4 &lt;= lmEnd) {</span>
+<span class="fc" id="L216">                long gm = d.u32();</span>
+<span class="fc" id="L217">                d.skip(Math.min(gm, lmEnd - d.pos));</span>
+            }
+<span class="pc bpc" id="L219" title="1 of 2 branches missed.">            while (d.pos + 12 &lt;= lmEnd) {</span>
+<span class="nc" id="L220">                String sig = d.key();</span>
+<span class="nc" id="L221">                String k = d.key();</span>
+<span class="nc bnc" id="L222" title="All 4 branches missed.">                if (!&quot;8BIM&quot;.equals(sig) &amp;&amp; !&quot;8B64&quot;.equals(sig)) {</span>
+<span class="nc" id="L223">                    break;</span>
+                }
+<span class="nc bnc" id="L225" title="All 2 branches missed.">                long l = bigKey(k) ? d.len(big) : d.u32();</span>
+<span class="nc" id="L226">                int st = d.pos;</span>
+<span class="nc bnc" id="L227" title="All 8 branches missed.">                if (layers.isEmpty() &amp;&amp; (&quot;Lr16&quot;.equals(k) || &quot;Lr32&quot;.equals(k) || &quot;Layr&quot;.equals(k))) {</span>
+<span class="nc" id="L228">                    readLayers(layers, st + (int) l, data);</span>
+<span class="nc bnc" id="L229" title="All 2 branches missed.">                } else if (isPatternKey(k)) {</span>
+                    try {
+<span class="nc" id="L231">                        readPatterns(new PsdData(d.b, st, st + (int) l));</span>
+<span class="nc" id="L232">                    } catch (IOException e) {</span>
+<span class="nc" id="L233">                        note(&quot;patterns&quot;, &quot;pattern library could not be read: &quot; + e.getMessage());</span>
+<span class="nc" id="L234">                    }</span>
+                }
+<span class="nc" id="L236">                d.pos = st + (int) l;</span>
+<span class="nc bnc" id="L237" title="All 4 branches missed.">                while ((d.pos - st) % 4 != 0 &amp;&amp; d.pos &lt; lmEnd) {</span>
+<span class="nc" id="L238">                    d.pos++;</span>
+                }
+<span class="nc" id="L240">            }</span>
+        }
+<span class="fc" id="L242">        d.pos = lmEnd;</span>
+<span class="pc bpc" id="L243" title="1 of 2 branches missed.">        for (Object[] u : patternUses) {</span>
+<span class="nc" id="L244">            Raster tile = patterns.get((String) u[1]);</span>
+<span class="nc bnc" id="L245" title="All 2 branches missed.">            if (tile == null) {</span>
+<span class="nc" id="L246">                note(&quot;patterns&quot;, &quot;pattern &quot; + u[1] + &quot; is not in the file&quot;);</span>
+            } else {
+<span class="nc" id="L248">                ((Effect) u[0]).set(&quot;pattern&quot;, tile);</span>
+            }
+<span class="nc" id="L250">        }</span>
+<span class="fc" id="L251">        ArtDocument doc = new ArtDocument(width, height);</span>
+<span class="fc" id="L252">        GroupNode root = new GroupNode();</span>
+<span class="fc bfc" id="L253" title="All 2 branches covered.">        if (layers.isEmpty()) {</span>
+<span class="fc" id="L254">            int[] merged = readMerged(channels);</span>
+<span class="fc" id="L255">            RasterNode n = new RasterNode(new Raster(0, 0, width, height, merged));</span>
+<span class="fc" id="L256">            n.setName(&quot;Background&quot;);</span>
+<span class="fc" id="L257">            root.add(n);</span>
+<span class="fc" id="L258">        } else {</span>
+<span class="fc" id="L259">            build(layers, root);</span>
+        }
+<span class="fc" id="L261">        doc.setRoot(root);</span>
+<span class="fc" id="L262">        doc.getNotes().addAll(notes);</span>
+<span class="fc" id="L263">        return doc;</span>
+    }
+
+    private static boolean bigKey(String k) {
+<span class="nc bnc" id="L267" title="All 10 branches missed.">        return &quot;LMsk&quot;.equals(k) || &quot;Lr16&quot;.equals(k) || &quot;Lr32&quot;.equals(k) || &quot;Layr&quot;.equals(k) || &quot;Mt16&quot;.equals(k)</span>
+<span class="nc bnc" id="L268" title="All 10 branches missed.">                || &quot;Mt32&quot;.equals(k) || &quot;Mtrn&quot;.equals(k) || &quot;Alph&quot;.equals(k) || &quot;FMsk&quot;.equals(k) || &quot;lnk2&quot;.equals(k)</span>
+<span class="nc bnc" id="L269" title="All 6 branches missed.">                || &quot;FEid&quot;.equals(k) || &quot;FXid&quot;.equals(k) || &quot;PxSD&quot;.equals(k);</span>
+    }
+
+    private void readLayers(List&lt;Layer&gt; layers, int end, byte[] data) throws IOException {
+<span class="fc" id="L273">        int count = d.s16();</span>
+<span class="pc bpc" id="L274" title="1 of 2 branches missed.">        if (count &lt; 0) {</span>
+<span class="fc" id="L275">            count = -count;</span>
+        }
+<span class="fc bfc" id="L277" title="All 2 branches covered.">        if (count &gt; MAX_LAYERS) {</span>
+<span class="fc" id="L278">            throw new IOException(&quot;PSD has too many layers&quot;);</span>
+        }
+<span class="fc" id="L280">        List&lt;Layer&gt; read = new ArrayList&lt;Layer&gt;();</span>
+<span class="fc bfc" id="L281" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L282">            read.add(record());</span>
+        }
+<span class="fc bfc" id="L284" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L285">            Layer l = read.get(i);</span>
+<span class="fc" id="L286">            pixels(l, data);</span>
+        }
+<span class="fc bfc" id="L288" title="All 2 branches covered.">        if (d.pos &gt; end) {</span>
+<span class="fc" id="L289">            throw new IOException(&quot;PSD layer data runs past its section&quot;);</span>
+        }
+<span class="fc" id="L291">        layers.addAll(read);</span>
+<span class="fc" id="L292">    }</span>
+
+    private Layer record() throws IOException {
+<span class="fc" id="L295">        Layer l = new Layer();</span>
+<span class="fc" id="L296">        l.top = d.s32();</span>
+<span class="fc" id="L297">        l.left = d.s32();</span>
+<span class="fc" id="L298">        l.bottom = d.s32();</span>
+<span class="fc" id="L299">        l.right = d.s32();</span>
+<span class="fc" id="L300">        int nc = d.u16();</span>
+<span class="fc bfc" id="L301" title="All 2 branches covered.">        if (nc &gt; 56) {</span>
+<span class="fc" id="L302">            throw new IOException(&quot;PSD layer has too many channels&quot;);</span>
+        }
+<span class="fc" id="L304">        l.channels = new Channel[nc];</span>
+<span class="fc bfc" id="L305" title="All 2 branches covered.">        for (int i = 0; i &lt; nc; i++) {</span>
+<span class="fc" id="L306">            Channel c = new Channel();</span>
+<span class="fc" id="L307">            c.id = d.s16();</span>
+<span class="pc bpc" id="L308" title="1 of 2 branches missed.">            c.length = big ? d.s64() : d.u32();</span>
+<span class="fc" id="L309">            l.channels[i] = c;</span>
+        }
+<span class="fc bfc" id="L311" title="All 2 branches covered.">        if (!&quot;8BIM&quot;.equals(d.key())) {</span>
+<span class="fc" id="L312">            throw new IOException(&quot;PSD layer record is damaged&quot;);</span>
+        }
+<span class="fc" id="L314">        l.blend = d.key();</span>
+<span class="fc" id="L315">        l.opacity = d.u8();</span>
+<span class="fc bfc" id="L316" title="All 2 branches covered.">        l.clipping = d.u8() != 0;</span>
+<span class="fc" id="L317">        l.flags = d.u8();</span>
+<span class="fc" id="L318">        d.u8();</span>
+<span class="fc" id="L319">        long extra = d.u32();</span>
+<span class="fc" id="L320">        d.need(extra);</span>
+<span class="fc" id="L321">        int end = d.pos + (int) extra;</span>
+<span class="fc" id="L322">        long maskLen = d.u32();</span>
+<span class="fc bfc" id="L323" title="All 2 branches covered.">        if (maskLen &gt; end - d.pos) {</span>
+<span class="fc" id="L324">            throw new IOException(&quot;Layer mask data runs past its record&quot;);</span>
+        }
+<span class="fc" id="L326">        int maskEnd = d.pos + (int) maskLen;</span>
+<span class="pc bpc" id="L327" title="1 of 2 branches missed.">        if (maskLen &gt;= 18) {</span>
+<span class="nc" id="L328">            l.maskTop = d.s32();</span>
+<span class="nc" id="L329">            l.maskLeft = d.s32();</span>
+<span class="nc" id="L330">            l.maskBottom = d.s32();</span>
+<span class="nc" id="L331">            l.maskRight = d.s32();</span>
+<span class="nc" id="L332">            l.maskDefault = d.u8();</span>
+<span class="nc" id="L333">            int mf = d.u8();</span>
+<span class="nc bnc" id="L334" title="All 2 branches missed.">            l.maskDisabled = (mf &amp; 2) != 0;</span>
+        }
+<span class="fc" id="L336">        d.pos = maskEnd;</span>
+<span class="fc" id="L337">        long br = d.u32();</span>
+<span class="fc bfc" id="L338" title="All 2 branches covered.">        if (br &gt; end - d.pos) {</span>
+<span class="fc" id="L339">            throw new IOException(&quot;Blending ranges run past their record&quot;);</span>
+        }
+<span class="fc" id="L341">        d.skip(br);</span>
+<span class="fc" id="L342">        l.name = d.pascal(4);</span>
+<span class="fc bfc" id="L343" title="All 2 branches covered.">        while (d.pos + 12 &lt;= end) {</span>
+<span class="fc" id="L344">            String sig = d.key();</span>
+<span class="pc bpc" id="L345" title="1 of 4 branches missed.">            if (!&quot;8BIM&quot;.equals(sig) &amp;&amp; !&quot;8B64&quot;.equals(sig)) {</span>
+<span class="fc" id="L346">                break;</span>
+            }
+<span class="fc" id="L348">            String k = d.key();</span>
+<span class="pc bpc" id="L349" title="3 of 4 branches missed.">            long len = big &amp;&amp; bigKey(k) ? d.s64() : d.u32();</span>
+<span class="pc bpc" id="L350" title="1 of 4 branches missed.">            if (len &lt; 0 || d.pos + len &gt; end) {</span>
+<span class="fc" id="L351">                break;</span>
+            }
+<span class="fc" id="L353">            int st = d.pos;</span>
+            try {
+<span class="fc" id="L355">                info(l, k, new PsdData(d.b, st, st + (int) len));</span>
+<span class="fc" id="L356">            } catch (IOException e) {</span>
+<span class="fc" id="L357">                note(l.name, &quot;layer data '&quot; + k + &quot;' could not be read: &quot; + e.getMessage());</span>
+<span class="fc" id="L358">            }</span>
+<span class="fc" id="L359">            d.pos = st + (int) len;</span>
+<span class="fc" id="L360">        }</span>
+<span class="fc" id="L361">        d.pos = end;</span>
+<span class="fc" id="L362">        return l;</span>
+    }
+
+    /// Reads one pattern library block and answers the pattern with the given id, for tests.
+    static Raster readPattern(byte[] block, String id) throws IOException {
+<span class="fc" id="L367">        PsdReader r = new PsdReader();</span>
+<span class="fc" id="L368">        r.readPatterns(new PsdData(block, 0, block.length));</span>
+<span class="fc" id="L369">        return r.patterns.get(id);</span>
+    }
+
+    private static boolean isPatternKey(String k) {
+<span class="pc bpc" id="L373" title="3 of 6 branches missed.">        return &quot;Patt&quot;.equals(k) || &quot;Pat2&quot;.equals(k) || &quot;Pat3&quot;.equals(k);</span>
+    }
+
+    /// Reads a pattern library block: each pattern's id, mode and pixels.
+    private void readPatterns(PsdData p) throws IOException {
+<span class="fc" id="L378">        int count = 0;</span>
+<span class="pc bpc" id="L379" title="1 of 4 branches missed.">        while (p.pos + 4 &lt;= p.end &amp;&amp; count++ &lt; 4096) {</span>
+<span class="fc" id="L380">            long len = p.u32();</span>
+<span class="fc" id="L381">            int st = p.pos;</span>
+<span class="pc bpc" id="L382" title="2 of 4 branches missed.">            if (len &lt;= 0 || st + len &gt; p.end) {</span>
+<span class="nc" id="L383">                break;</span>
+            }
+<span class="fc" id="L385">            PsdData q = new PsdData(p.b, st, st + (int) len);</span>
+<span class="fc" id="L386">            q.u32();</span>
+<span class="fc" id="L387">            int pm = (int) q.u32();</span>
+<span class="fc" id="L388">            q.u16();</span>
+<span class="fc" id="L389">            q.u16();</span>
+<span class="fc" id="L390">            q.unicode();</span>
+<span class="fc" id="L391">            String id = q.pascal(1);</span>
+<span class="fc" id="L392">            int[] table = null;</span>
+<span class="pc bpc" id="L393" title="1 of 2 branches missed.">            if (pm == 2) {</span>
+<span class="nc" id="L394">                table = new int[256];</span>
+<span class="nc bnc" id="L395" title="All 2 branches missed.">                for (int i = 0; i &lt; 256; i++) {</span>
+<span class="nc" id="L396">                    table[i] = 0xff000000 | (q.u8() &lt;&lt; 16) | (q.u8() &lt;&lt; 8) | q.u8();</span>
+                }
+            }
+<span class="fc" id="L399">            Raster tile = patternPixels(q, pm, table);</span>
+<span class="pc bpc" id="L400" title="1 of 2 branches missed.">            if (tile != null) {</span>
+<span class="fc" id="L401">                patterns.put(id, tile);</span>
+            }
+<span class="fc" id="L403">            p.pos = st + (int) ((len + 3) &amp; ~3L);</span>
+<span class="fc" id="L404">        }</span>
+<span class="fc" id="L405">    }</span>
+
+    /// The pixels of one pattern: a virtual memory array list of its channels, the user mask
+    /// and the sheet mask, each raw or RLE.
+    private Raster patternPixels(PsdData q, int pm, int[] table) throws IOException {
+<span class="fc" id="L410">        q.u32();</span>
+<span class="fc" id="L411">        q.u32();</span>
+<span class="fc" id="L412">        int top = q.s32();</span>
+<span class="fc" id="L413">        int left = q.s32();</span>
+<span class="fc" id="L414">        int bottom = q.s32();</span>
+<span class="fc" id="L415">        int right = q.s32();</span>
+<span class="fc" id="L416">        int w = right - left;</span>
+<span class="fc" id="L417">        int h = bottom - top;</span>
+<span class="pc bpc" id="L418" title="4 of 8 branches missed.">        if (w &lt;= 0 || h &lt;= 0 || w &gt; 4096 || h &gt; 4096) {</span>
+<span class="nc" id="L419">            return null;</span>
+        }
+<span class="fc" id="L421">        int nc = (int) q.u32();</span>
+<span class="pc bpc" id="L422" title="2 of 4 branches missed.">        if (nc &lt; 1 || nc &gt; 56) {</span>
+<span class="nc" id="L423">            return null;</span>
+        }
+<span class="fc" id="L425">        byte[][] ch = new byte[nc + 2][];</span>
+<span class="pc bpc" id="L426" title="1 of 4 branches missed.">        for (int c = 0; c &lt; nc + 2 &amp;&amp; q.pos + 8 &lt;= q.end; c++) {</span>
+<span class="pc bpc" id="L427" title="1 of 2 branches missed.">            if (q.u32() == 0) {</span>
+<span class="nc" id="L428">                continue;</span>
+            }
+<span class="fc" id="L430">            long alen = q.u32();</span>
+<span class="pc bpc" id="L431" title="1 of 2 branches missed.">            if (alen == 0) {</span>
+<span class="nc" id="L432">                continue;</span>
+            }
+<span class="fc" id="L434">            int ast = q.pos;</span>
+<span class="fc" id="L435">            int pd = (int) q.u32();</span>
+<span class="fc" id="L436">            q.skip(16);</span>
+<span class="fc" id="L437">            q.u16();</span>
+<span class="fc" id="L438">            int comp = q.u8();</span>
+<span class="pc bpc" id="L439" title="1 of 2 branches missed.">            if (pd == 8) {</span>
+<span class="fc" id="L440">                byte[] out = new byte[w * h];</span>
+<span class="pc bpc" id="L441" title="1 of 2 branches missed.">                if (comp == 0) {</span>
+<span class="fc" id="L442">                    q.need(out.length);</span>
+<span class="fc" id="L443">                    System.arraycopy(q.b, q.pos, out, 0, out.length);</span>
+                } else {
+<span class="nc" id="L445">                    int[] counts = new int[h];</span>
+<span class="nc" id="L446">                    int total = 0;</span>
+<span class="nc bnc" id="L447" title="All 2 branches missed.">                    for (int y = 0; y &lt; h; y++) {</span>
+<span class="nc" id="L448">                        counts[y] = q.u16();</span>
+<span class="nc" id="L449">                        total += counts[y];</span>
+                    }
+<span class="nc" id="L451">                    q.need(total);</span>
+<span class="nc" id="L452">                    int src = q.pos;</span>
+<span class="nc bnc" id="L453" title="All 2 branches missed.">                    for (int y = 0; y &lt; h; y++) {</span>
+<span class="nc" id="L454">                        packBits(q.b, src, src + counts[y], out, y * w, w);</span>
+<span class="nc" id="L455">                        src += counts[y];</span>
+                    }
+                }
+<span class="fc" id="L458">                ch[c] = out;</span>
+            }
+<span class="fc" id="L460">            q.pos = ast + (int) alen;</span>
+        }
+<span class="fc" id="L462">        int[] px = new int[w * h];</span>
+<span class="fc bfc" id="L463" title="All 2 branches covered.">        for (int i = 0; i &lt; px.length; i++) {</span>
+            int r;
+            int g;
+            int b;
+<span class="pc bpc" id="L467" title="3 of 4 branches missed.">            if (pm == 2 &amp;&amp; ch[0] != null) {</span>
+<span class="nc" id="L468">                int v = table[ch[0][i] &amp; 0xff];</span>
+<span class="nc" id="L469">                r = (v &gt;&gt; 16) &amp; 0xff;</span>
+<span class="nc" id="L470">                g = (v &gt;&gt; 8) &amp; 0xff;</span>
+<span class="nc" id="L471">                b = v &amp; 0xff;</span>
+<span class="pc bpc" id="L472" title="7 of 12 branches missed.">            } else if ((pm == 3 || pm == 4) &amp;&amp; nc &gt;= 3 &amp;&amp; ch[0] != null &amp;&amp; ch[1] != null &amp;&amp; ch[2] != null) {</span>
+<span class="fc" id="L473">                r = ch[0][i] &amp; 0xff;</span>
+<span class="fc" id="L474">                g = ch[1][i] &amp; 0xff;</span>
+<span class="fc" id="L475">                b = ch[2][i] &amp; 0xff;</span>
+<span class="pc bpc" id="L476" title="1 of 2 branches missed.">                if (pm == 4) {</span>
+                    // CMYK is stored inverted: 255 is no ink.
+<span class="nc bnc" id="L478" title="All 4 branches missed.">                    int k = nc &gt;= 4 &amp;&amp; ch[3] != null ? ch[3][i] &amp; 0xff : 255;</span>
+<span class="nc" id="L479">                    r = r * k / 255;</span>
+<span class="nc" id="L480">                    g = g * k / 255;</span>
+<span class="nc" id="L481">                    b = b * k / 255;</span>
+<span class="nc" id="L482">                }</span>
+<span class="nc bnc" id="L483" title="All 2 branches missed.">            } else if (ch[0] != null) {</span>
+<span class="nc" id="L484">                r = ch[0][i] &amp; 0xff;</span>
+<span class="nc" id="L485">                g = r;</span>
+<span class="nc" id="L486">                b = r;</span>
+            } else {
+<span class="nc" id="L488">                return null;</span>
+            }
+            // Transparency is kept in the last written array after the color channels.
+<span class="fc" id="L491">            int a = 255;</span>
+<span class="pc bpc" id="L492" title="1 of 2 branches missed.">            for (int c = nc + 1; c &gt;= colorChannels(pm); c--) {</span>
+<span class="fc bfc" id="L493" title="All 2 branches covered.">                if (ch[c] != null) {</span>
+<span class="fc" id="L494">                    a = ch[c][i] &amp; 0xff;</span>
+<span class="fc" id="L495">                    break;</span>
+                }
+            }
+<span class="fc" id="L498">            px[i] = (a &lt;&lt; 24) | (r &lt;&lt; 16) | (g &lt;&lt; 8) | b;</span>
+        }
+<span class="fc" id="L500">        return new Raster(0, 0, w, h, px);</span>
+    }
+
+    private static int colorChannels(int pm) {
+<span class="pc bpc" id="L504" title="2 of 4 branches missed.">        return pm == 4 ? 4 : (pm == 3 ? 3 : 1);</span>
+    }
+
+    private void info(Layer l, String k, PsdData p) throws IOException {
+<span class="pc bpc" id="L508" title="1 of 2 branches missed.">        if (isPatternKey(k)) {</span>
+<span class="nc" id="L509">            readPatterns(p);</span>
+<span class="nc" id="L510">            return;</span>
+        }
+<span class="fc bfc" id="L512" title="All 2 branches covered.">        if (&quot;luni&quot;.equals(k)) {</span>
+<span class="fc" id="L513">            l.name = p.unicode();</span>
+<span class="pc bpc" id="L514" title="1 of 4 branches missed.">        } else if (&quot;lsct&quot;.equals(k) || &quot;lsdk&quot;.equals(k)) {</span>
+<span class="fc" id="L515">            l.section = p.s32();</span>
+<span class="pc bpc" id="L516" title="1 of 2 branches missed.">            if (p.pos + 8 &lt;= p.end) {</span>
+<span class="fc" id="L517">                p.key();</span>
+<span class="fc" id="L518">                l.sectionBlend = p.key();</span>
+            }
+<span class="pc bpc" id="L520" title="1 of 2 branches missed.">        } else if (&quot;iOpa&quot;.equals(k)) {</span>
+<span class="nc" id="L521">            l.fillOpacity = p.u8() / 255f;</span>
+<span class="fc bfc" id="L522" title="All 2 branches covered.">        } else if (&quot;knko&quot;.equals(k)) {</span>
+<span class="pc bpc" id="L523" title="1 of 2 branches missed.">            l.knockout = p.u8() != 0;</span>
+<span class="pc bpc" id="L524" title="2 of 4 branches missed.">        } else if (&quot;lfx2&quot;.equals(k) || &quot;lmfx&quot;.equals(k)) {</span>
+<span class="nc" id="L525">            p.s32();</span>
+<span class="nc" id="L526">            p.s32();</span>
+<span class="nc" id="L527">            layerEffects(l, p.descriptor(0));</span>
+<span class="pc bpc" id="L528" title="2 of 4 branches missed.">        } else if (&quot;vmsk&quot;.equals(k) || &quot;vsms&quot;.equals(k)) {</span>
+<span class="nc" id="L529">            p.s32();</span>
+<span class="nc" id="L530">            int flags = p.s32();</span>
+<span class="nc bnc" id="L531" title="All 2 branches missed.">            if ((flags &amp; 2) == 0) {</span>
+<span class="nc" id="L532">                l.vectorMask = vectorPath(p);</span>
+            }
+<span class="pc bpc" id="L534" title="1 of 2 branches missed.">        } else if (&quot;TySh&quot;.equals(k)) {</span>
+<span class="nc" id="L535">            p.u16();</span>
+<span class="nc" id="L536">            p.skip(48);</span>
+<span class="nc" id="L537">            p.u16();</span>
+<span class="nc" id="L538">            p.s32();</span>
+<span class="nc" id="L539">            Map&lt;String, Object&gt; t = p.descriptor(0);</span>
+<span class="nc" id="L540">            l.text = PsdData.str(t, &quot;Txt &quot;);</span>
+<span class="pc bpc" id="L541" title="2 of 4 branches missed.">        } else if (&quot;SoLd&quot;.equals(k) || &quot;PlLd&quot;.equals(k)) {</span>
+<span class="nc" id="L542">            note(l.name, &quot;smart object shown as its stored pixels&quot;);</span>
+        } else {
+<span class="fc" id="L544">            Effect adj = adjustment(k, p, l);</span>
+<span class="pc bpc" id="L545" title="1 of 2 branches missed.">            if (adj != null) {</span>
+<span class="nc" id="L546">                l.adjustment = adj;</span>
+            }
+        }
+<span class="fc" id="L549">    }</span>
+
+    private Effect adjustment(String k, PsdData p, Layer l) throws IOException {
+<span class="pc bpc" id="L552" title="1 of 2 branches missed.">        if (&quot;nvrt&quot;.equals(k)) {</span>
+<span class="nc" id="L553">            return Effects.invert();</span>
+        }
+<span class="pc bpc" id="L555" title="1 of 2 branches missed.">        if (&quot;post&quot;.equals(k)) {</span>
+<span class="nc" id="L556">            return Effects.posterize(Math.max(2, p.u16()));</span>
+        }
+<span class="pc bpc" id="L558" title="1 of 2 branches missed.">        if (&quot;thrs&quot;.equals(k)) {</span>
+<span class="nc" id="L559">            return Effects.threshold(p.u16() / 255f);</span>
+        }
+<span class="pc bpc" id="L561" title="1 of 2 branches missed.">        if (&quot;brit&quot;.equals(k)) {</span>
+<span class="nc" id="L562">            int b = p.s16();</span>
+<span class="nc" id="L563">            int c = p.s16();</span>
+<span class="nc" id="L564">            return Effects.brightnessContrast(b / 150f, c / 100f);</span>
+        }
+<span class="pc bpc" id="L566" title="1 of 2 branches missed.">        if (&quot;CgEd&quot;.equals(k)) {</span>
+<span class="nc" id="L567">            p.s32();</span>
+<span class="nc" id="L568">            Map&lt;String, Object&gt; m = p.descriptor(0);</span>
+<span class="nc" id="L569">            return Effects.brightnessContrast((float) PsdData.num(m, &quot;Brgh&quot;, 0) / 150f,</span>
+<span class="nc" id="L570">                    (float) PsdData.num(m, &quot;Cntr&quot;, 0) / 100f);</span>
+        }
+<span class="pc bpc" id="L572" title="1 of 2 branches missed.">        if (&quot;levl&quot;.equals(k)) {</span>
+<span class="nc" id="L573">            p.u16();</span>
+<span class="nc" id="L574">            int ib = p.u16();</span>
+<span class="nc" id="L575">            int iw = p.u16();</span>
+<span class="nc" id="L576">            int ob = p.u16();</span>
+<span class="nc" id="L577">            int ow = p.u16();</span>
+<span class="nc" id="L578">            int g = p.u16();</span>
+<span class="nc bnc" id="L579" title="All 2 branches missed.">            Effect e = Effects.levels(ib / 255f, iw / 255f, g &lt;= 0 ? 1 : g / 100f, ob / 255f, ow / 255f);</span>
+<span class="nc" id="L580">            float[][] ch = new float[3][];</span>
+<span class="nc bnc" id="L581" title="All 4 branches missed.">            for (int c = 0; c &lt; 3 &amp;&amp; p.pos + 10 &lt;= p.end; c++) {</span>
+<span class="nc" id="L582">                int a = p.u16();</span>
+<span class="nc" id="L583">                int bb = p.u16();</span>
+<span class="nc" id="L584">                int cc = p.u16();</span>
+<span class="nc" id="L585">                int dd = p.u16();</span>
+<span class="nc" id="L586">                int gg = p.u16();</span>
+<span class="nc bnc" id="L587" title="All 2 branches missed.">                ch[c] = new float[]{a / 255f, bb / 255f, gg &lt;= 0 ? 1 : gg / 100f, cc / 255f, dd / 255f};</span>
+            }
+<span class="nc bnc" id="L589" title="All 2 branches missed.">            if (ch[2] != null) {</span>
+<span class="nc" id="L590">                e.set(&quot;red&quot;, ch[0]).set(&quot;green&quot;, ch[1]).set(&quot;blue&quot;, ch[2]);</span>
+            }
+<span class="nc" id="L592">            return e;</span>
+        }
+<span class="pc bpc" id="L594" title="1 of 2 branches missed.">        if (&quot;curv&quot;.equals(k)) {</span>
+<span class="nc" id="L595">            p.u8();</span>
+<span class="nc" id="L596">            p.u16();</span>
+<span class="nc" id="L597">            long bits = p.u32();</span>
+<span class="nc" id="L598">            float[][] curves = new float[4][];</span>
+<span class="nc bnc" id="L599" title="All 4 branches missed.">            for (int c = 0; c &lt; 16 &amp;&amp; p.pos &lt; p.end; c++) {</span>
+<span class="nc bnc" id="L600" title="All 2 branches missed.">                if ((bits &amp; (1L &lt;&lt; c)) == 0) {</span>
+<span class="nc" id="L601">                    continue;</span>
+                }
+<span class="nc" id="L603">                int n = p.u16();</span>
+<span class="nc bnc" id="L604" title="All 2 branches missed.">                if (n &gt; 19 * 4) {</span>
+<span class="nc" id="L605">                    break;</span>
+                }
+<span class="nc" id="L607">                float[] pts = new float[n * 2];</span>
+<span class="nc bnc" id="L608" title="All 2 branches missed.">                for (int i = 0; i &lt; n; i++) {</span>
+<span class="nc" id="L609">                    float out = p.u16() / 255f;</span>
+<span class="nc" id="L610">                    float in = p.u16() / 255f;</span>
+<span class="nc" id="L611">                    pts[i * 2] = in;</span>
+<span class="nc" id="L612">                    pts[i * 2 + 1] = out;</span>
+                }
+<span class="nc bnc" id="L614" title="All 2 branches missed.">                if (c &lt; 4) {</span>
+<span class="nc" id="L615">                    curves[c] = pts;</span>
+                }
+            }
+<span class="nc" id="L618">            return Effects.curves(curves[0], curves[1], curves[2], curves[3]);</span>
+        }
+<span class="pc bpc" id="L620" title="2 of 4 branches missed.">        if (&quot;hue2&quot;.equals(k) || &quot;hue &quot;.equals(k)) {</span>
+<span class="nc" id="L621">            p.u16();</span>
+<span class="nc bnc" id="L622" title="All 2 branches missed.">            boolean colorize = p.u8() != 0;</span>
+<span class="nc" id="L623">            p.u8();</span>
+<span class="nc" id="L624">            int ch = p.s16();</span>
+<span class="nc" id="L625">            int cs = p.s16();</span>
+<span class="nc" id="L626">            int cl = p.s16();</span>
+<span class="nc" id="L627">            int mh = p.s16();</span>
+<span class="nc" id="L628">            int ms = p.s16();</span>
+<span class="nc" id="L629">            int ml = p.s16();</span>
+<span class="nc bnc" id="L630" title="All 2 branches missed.">            if (colorize) {</span>
+<span class="nc" id="L631">                return Effects.hueSaturation(ch, cs / 100f, cl / 100f).set(&quot;colorize&quot;, 1);</span>
+            }
+<span class="nc" id="L633">            return Effects.hueSaturation(mh, ms / 100f, ml / 100f);</span>
+        }
+<span class="pc bpc" id="L635" title="1 of 2 branches missed.">        if (&quot;expA&quot;.equals(k)) {</span>
+<span class="nc" id="L636">            p.u16();</span>
+<span class="nc" id="L637">            return Effects.exposure(p.f32(), p.f32(), p.f32());</span>
+        }
+<span class="pc bpc" id="L639" title="1 of 2 branches missed.">        if (&quot;vibA&quot;.equals(k)) {</span>
+<span class="nc" id="L640">            p.s32();</span>
+<span class="nc" id="L641">            Map&lt;String, Object&gt; m = p.descriptor(0);</span>
+<span class="nc" id="L642">            float v = (float) PsdData.num(m, &quot;vibrance&quot;, 0) / 100f;</span>
+<span class="nc" id="L643">            float s = (float) PsdData.num(m, &quot;Strt&quot;, 0) / 100f;</span>
+<span class="nc" id="L644">            Effect e = Effects.vibrance(v);</span>
+<span class="nc bnc" id="L645" title="All 2 branches missed.">            if (s != 0) {</span>
+<span class="nc" id="L646">                e.set(&quot;saturation&quot;, s);</span>
+            }
+<span class="nc" id="L648">            return e;</span>
+        }
+<span class="pc bpc" id="L650" title="1 of 2 branches missed.">        if (&quot;phfl&quot;.equals(k)) {</span>
+<span class="nc" id="L651">            int ver = p.u16();</span>
+            int color;
+<span class="nc bnc" id="L653" title="All 2 branches missed.">            if (ver == 3) {</span>
+<span class="nc" id="L654">                double lab0 = p.s32() / 100.0;</span>
+<span class="nc" id="L655">                double lab1 = p.s32() / 100.0;</span>
+<span class="nc" id="L656">                double lab2 = p.s32() / 100.0;</span>
+<span class="nc" id="L657">                color = lab(lab0, lab1, lab2);</span>
+<span class="nc" id="L658">            } else {</span>
+<span class="nc" id="L659">                color = colorRecord(p);</span>
+            }
+<span class="nc" id="L661">            int density = p.s32();</span>
+<span class="nc bnc" id="L662" title="All 2 branches missed.">            boolean keep = p.u8() != 0;</span>
+<span class="nc bnc" id="L663" title="All 2 branches missed.">            return Effects.photoFilter(color, density / 100f).set(&quot;preserveLuminosity&quot;, keep ? 1 : 0);</span>
+        }
+<span class="pc bpc" id="L665" title="1 of 2 branches missed.">        if (&quot;mixr&quot;.equals(k)) {</span>
+<span class="nc" id="L666">            p.u16();</span>
+<span class="nc bnc" id="L667" title="All 2 branches missed.">            boolean mono = p.u16() != 0;</span>
+<span class="nc" id="L668">            float[] m = new float[12];</span>
+<span class="nc bnc" id="L669" title="All 2 branches missed.">            for (int r = 0; r &lt; 3; r++) {</span>
+<span class="nc bnc" id="L670" title="All 2 branches missed.">                for (int c = 0; c &lt; 4; c++) {</span>
+<span class="nc" id="L671">                    m[r * 4 + c] = p.s16() / 100f;</span>
+                }
+<span class="nc" id="L673">                p.s16();</span>
+            }
+<span class="nc bnc" id="L675" title="All 2 branches missed.">            if (mono) {</span>
+<span class="nc bnc" id="L676" title="All 2 branches missed.">                for (int c = 0; c &lt; 4; c++) {</span>
+<span class="nc" id="L677">                    m[4 + c] = m[c];</span>
+<span class="nc" id="L678">                    m[8 + c] = m[c];</span>
+                }
+            }
+<span class="nc" id="L681">            return Effects.channelMixer(m);</span>
+        }
+<span class="pc bpc" id="L683" title="1 of 2 branches missed.">        if (&quot;grdm&quot;.equals(k)) {</span>
+<span class="nc" id="L684">            p.u16();</span>
+<span class="nc bnc" id="L685" title="All 2 branches missed.">            boolean reverse = p.u8() != 0;</span>
+<span class="nc" id="L686">            p.u8();</span>
+<span class="nc" id="L687">            p.unicode();</span>
+<span class="nc" id="L688">            int n = p.u16();</span>
+<span class="nc bnc" id="L689" title="All 2 branches missed.">            if (n &gt; 1000) {</span>
+<span class="nc" id="L690">                throw new IOException(&quot;Too many gradient stops&quot;);</span>
+            }
+<span class="nc" id="L692">            float[] pos = new float[n];</span>
+<span class="nc" id="L693">            int[] cols = new int[n];</span>
+<span class="nc bnc" id="L694" title="All 2 branches missed.">            for (int i = 0; i &lt; n; i++) {</span>
+<span class="nc" id="L695">                pos[i] = p.s32() / 4096f;</span>
+<span class="nc" id="L696">                p.s32();</span>
+<span class="nc" id="L697">                cols[i] = colorRecord(p);</span>
+<span class="nc" id="L698">                p.u16();</span>
+            }
+<span class="nc bnc" id="L700" title="All 2 branches missed.">            if (reverse) {</span>
+<span class="nc bnc" id="L701" title="All 2 branches missed.">                for (int i = 0; i &lt; n; i++) {</span>
+<span class="nc" id="L702">                    pos[i] = 1 - pos[i];</span>
+                }
+<span class="nc bnc" id="L704" title="All 2 branches missed.">                for (int i = 0; i &lt; n / 2; i++) {</span>
+<span class="nc" id="L705">                    float tp = pos[i];</span>
+<span class="nc" id="L706">                    pos[i] = pos[n - 1 - i];</span>
+<span class="nc" id="L707">                    pos[n - 1 - i] = tp;</span>
+<span class="nc" id="L708">                    int tc = cols[i];</span>
+<span class="nc" id="L709">                    cols[i] = cols[n - 1 - i];</span>
+<span class="nc" id="L710">                    cols[n - 1 - i] = tc;</span>
+                }
+            }
+<span class="nc" id="L713">            return Effects.gradientMap(pos, cols);</span>
+        }
+<span class="pc bpc" id="L715" title="1 of 2 branches missed.">        if (&quot;blwh&quot;.equals(k)) {</span>
+<span class="nc" id="L716">            p.s32();</span>
+<span class="nc" id="L717">            Map&lt;String, Object&gt; m = p.descriptor(0);</span>
+<span class="nc" id="L718">            float[] w = {(float) PsdData.num(m, &quot;Rd  &quot;, 40) / 100f, (float) PsdData.num(m, &quot;Yllw&quot;, 60) / 100f,</span>
+<span class="nc" id="L719">                (float) PsdData.num(m, &quot;Grn &quot;, 40) / 100f, (float) PsdData.num(m, &quot;Cyn &quot;, 60) / 100f,</span>
+<span class="nc" id="L720">                (float) PsdData.num(m, &quot;Bl  &quot;, 20) / 100f, (float) PsdData.num(m, &quot;Mgnt&quot;, 80) / 100f};</span>
+<span class="nc" id="L721">            return Effects.blackAndWhite().set(&quot;weights&quot;, w);</span>
+        }
+<span class="pc bpc" id="L723" title="1 of 2 branches missed.">        if (&quot;blnc&quot;.equals(k)) {</span>
+<span class="nc" id="L724">            float[][] r = new float[3][3];</span>
+<span class="nc bnc" id="L725" title="All 2 branches missed.">            for (int t = 0; t &lt; 3; t++) {</span>
+<span class="nc bnc" id="L726" title="All 2 branches missed.">                for (int c = 0; c &lt; 3; c++) {</span>
+<span class="nc" id="L727">                    r[t][c] = p.s16() / 100f;</span>
+                }
+            }
+<span class="nc bnc" id="L730" title="All 2 branches missed.">            boolean keep = p.u8() != 0;</span>
+<span class="nc" id="L731">            return Effects.colorBalance(r[0], r[1], r[2], keep);</span>
+        }
+<span class="pc bpc" id="L733" title="1 of 2 branches missed.">        if (&quot;selc&quot;.equals(k)) {</span>
+<span class="nc" id="L734">            p.u16();</span>
+<span class="nc bnc" id="L735" title="All 2 branches missed.">            boolean abs = p.u16() != 0;</span>
+<span class="nc" id="L736">            float[] ranges = new float[36];</span>
+<span class="nc" id="L737">            p.skip(8);</span>
+<span class="nc bnc" id="L738" title="All 2 branches missed.">            for (int i = 0; i &lt; 9; i++) {</span>
+<span class="nc bnc" id="L739" title="All 2 branches missed.">                for (int c = 0; c &lt; 4; c++) {</span>
+<span class="nc" id="L740">                    ranges[i * 4 + c] = p.s16() / 100f;</span>
+                }
+            }
+<span class="nc" id="L743">            return Effects.selectiveColor(ranges, abs);</span>
+        }
+<span class="pc bpc" id="L745" title="1 of 2 branches missed.">        if (&quot;SoCo&quot;.equals(k)) {</span>
+<span class="nc" id="L746">            p.s32();</span>
+<span class="nc" id="L747">            Map&lt;String, Object&gt; m = p.descriptor(0);</span>
+<span class="nc" id="L748">            l.fillLayer = new SolidPaint(PsdData.color(PsdData.obj(m, &quot;Clr &quot;), 1));</span>
+<span class="nc" id="L749">            return null;</span>
+        }
+<span class="pc bpc" id="L751" title="1 of 2 branches missed.">        if (&quot;GdFl&quot;.equals(k)) {</span>
+<span class="nc" id="L752">            p.s32();</span>
+<span class="nc" id="L753">            Map&lt;String, Object&gt; m = p.descriptor(0);</span>
+<span class="nc" id="L754">            l.fillLayer = gradientPaint(m);</span>
+<span class="nc" id="L755">            return null;</span>
+        }
+<span class="pc bpc" id="L757" title="1 of 2 branches missed.">        if (&quot;PtFl&quot;.equals(k)) {</span>
+<span class="nc" id="L758">            p.s32();</span>
+<span class="nc" id="L759">            Map&lt;String, Object&gt; m = p.descriptor(0);</span>
+<span class="nc" id="L760">            l.patternId = PsdData.str(PsdData.obj(m, &quot;Ptrn&quot;), &quot;Idnt&quot;);</span>
+<span class="nc" id="L761">            l.patternScale = pct(m, &quot;Scl &quot;, 100);</span>
+<span class="nc" id="L762">            return null;</span>
+        }
+<span class="fc" id="L764">        return null;</span>
+    }
+
+    private int colorRecord(PsdData p) throws IOException {
+<span class="nc" id="L768">        int space = p.u16();</span>
+<span class="nc" id="L769">        int a = p.u16();</span>
+<span class="nc" id="L770">        int b = p.u16();</span>
+<span class="nc" id="L771">        int c = p.u16();</span>
+<span class="nc" id="L772">        int dd = p.u16();</span>
+<span class="nc bnc" id="L773" title="All 2 branches missed.">        if (space == 0) {</span>
+<span class="nc" id="L774">            return 0xff000000 | ((a &gt;&gt; 8) &lt;&lt; 16) | ((b &gt;&gt; 8) &lt;&lt; 8) | (c &gt;&gt; 8);</span>
+        }
+<span class="nc bnc" id="L776" title="All 2 branches missed.">        if (space == 8) {</span>
+<span class="nc" id="L777">            int g = 255 - a * 255 / 10000;</span>
+<span class="nc" id="L778">            return 0xff000000 | (g &lt;&lt; 16) | (g &lt;&lt; 8) | g;</span>
+        }
+<span class="nc bnc" id="L780" title="All 2 branches missed.">        if (space == 2) {</span>
+<span class="nc" id="L781">            double k = 1 - dd / 65535.0;</span>
+<span class="nc" id="L782">            int r = (int) (255 * (a / 65535.0) * k);</span>
+<span class="nc" id="L783">            int g = (int) (255 * (b / 65535.0) * k);</span>
+<span class="nc" id="L784">            int bl = (int) (255 * (c / 65535.0) * k);</span>
+<span class="nc" id="L785">            return 0xff000000 | (r &lt;&lt; 16) | (g &lt;&lt; 8) | bl;</span>
+        }
+<span class="nc bnc" id="L787" title="All 2 branches missed.">        if (space == 7) {</span>
+<span class="nc" id="L788">            return lab(a / 100.0, (short) b / 100.0, (short) c / 100.0);</span>
+        }
+<span class="nc" id="L790">        return 0xff000000 | ((a &gt;&gt; 8) &lt;&lt; 16) | ((b &gt;&gt; 8) &lt;&lt; 8) | (c &gt;&gt; 8);</span>
+    }
+
+    static int lab(double l, double a, double b) {
+<span class="nc" id="L794">        double fy = (l + 16) / 116;</span>
+<span class="nc" id="L795">        double fx = fy + a / 500;</span>
+<span class="nc" id="L796">        double fz = fy - b / 200;</span>
+<span class="nc" id="L797">        double x = 0.95047 * finv(fx);</span>
+<span class="nc" id="L798">        double y = finv(fy);</span>
+<span class="nc" id="L799">        double z = 1.08883 * finv(fz);</span>
+<span class="nc" id="L800">        double r = 3.2406 * x - 1.5372 * y - 0.4986 * z;</span>
+<span class="nc" id="L801">        double g = -0.9689 * x + 1.8758 * y + 0.0415 * z;</span>
+<span class="nc" id="L802">        double bl = 0.0557 * x - 0.2040 * y + 1.0570 * z;</span>
+<span class="nc" id="L803">        return 0xff000000 | (srgb(r) &lt;&lt; 16) | (srgb(g) &lt;&lt; 8) | srgb(bl);</span>
+    }
+
+    private static double finv(double t) {
+<span class="nc bnc" id="L807" title="All 2 branches missed.">        return t &gt; 6.0 / 29 ? t * t * t : 3 * (6.0 / 29) * (6.0 / 29) * (t - 4.0 / 29);</span>
+    }
+
+    private static int srgb(double v) {
+<span class="nc bnc" id="L811" title="All 2 branches missed.">        v = v &lt;= 0.0031308 ? 12.92 * v : 1.055 * MathUtil.pow(v, 1 / 2.4) - 0.055;</span>
+<span class="nc" id="L812">        int i = (int) Math.round(v * 255);</span>
+<span class="nc bnc" id="L813" title="All 4 branches missed.">        return i &lt; 0 ? 0 : (i &gt; 255 ? 255 : i);</span>
+    }
+
+    private GradientPaint gradientPaint(Map&lt;String, Object&gt; m) {
+<span class="nc" id="L817">        Map&lt;String, Object&gt; g = PsdData.obj(m, &quot;Grad&quot;);</span>
+<span class="nc" id="L818">        float[][] pos = new float[1][];</span>
+<span class="nc" id="L819">        int[][] cols = new int[1][];</span>
+<span class="nc" id="L820">        stops(g, pos, cols);</span>
+<span class="nc" id="L821">        double angle = Math.toRadians(PsdData.num(m, &quot;Angl&quot;, 90));</span>
+<span class="nc" id="L822">        String type = PsdData.str(m, &quot;Type&quot;);</span>
+<span class="nc" id="L823">        double cx = width / 2.0;</span>
+<span class="nc" id="L824">        double cy = height / 2.0;</span>
+<span class="nc" id="L825">        double half = Math.abs(Math.cos(angle)) * width / 2 + Math.abs(Math.sin(angle)) * height / 2;</span>
+<span class="nc" id="L826">        double dx = Math.cos(angle) * half;</span>
+<span class="nc" id="L827">        double dy = -Math.sin(angle) * half;</span>
+<span class="nc bnc" id="L828" title="All 2 branches missed.">        if (PsdData.bool(m, &quot;Rvrs&quot;, false)) {</span>
+<span class="nc" id="L829">            dx = -dx;</span>
+<span class="nc" id="L830">            dy = -dy;</span>
+        }
+        GradientPaint gp;
+<span class="nc bnc" id="L833" title="All 2 branches missed.">        if (&quot;Rdl &quot;.equals(type)) {</span>
+<span class="nc" id="L834">            gp = GradientPaint.radial(cx, cy, half, pos[0], cols[0]);</span>
+<span class="nc bnc" id="L835" title="All 2 branches missed.">        } else if (&quot;Angl&quot;.equals(type)) {</span>
+<span class="nc" id="L836">            gp = GradientPaint.conic(cx, cy, -angle, pos[0], cols[0]);</span>
+        } else {
+<span class="nc" id="L838">            gp = GradientPaint.linear(cx - dx, cy - dy, cx + dx, cy + dy, pos[0], cols[0]);</span>
+<span class="nc bnc" id="L839" title="All 2 branches missed.">            if (&quot;Rflc&quot;.equals(type)) {</span>
+<span class="nc" id="L840">                gp.setPoints(cx, cy, cx + dx, cy + dy);</span>
+<span class="nc" id="L841">                gp.setSpread(GradientPaint.SPREAD_REFLECT);</span>
+<span class="nc bnc" id="L842" title="All 2 branches missed.">            } else if (&quot;Dmnd&quot;.equals(type)) {</span>
+<span class="nc" id="L843">                gp = GradientPaint.diamond(cx, cy, half, pos[0], cols[0]);</span>
+            }
+        }
+<span class="nc" id="L846">        return gp;</span>
+    }
+
+    private static void stops(Map&lt;String, Object&gt; g, float[][] posOut, int[][] colsOut) {
+<span class="nc" id="L850">        List&lt;?&gt; clrs = PsdData.list(g, &quot;Clrs&quot;);</span>
+<span class="nc" id="L851">        List&lt;?&gt; trns = PsdData.list(g, &quot;Trns&quot;);</span>
+<span class="nc bnc" id="L852" title="All 2 branches missed.">        int n = clrs == null ? 0 : clrs.size();</span>
+<span class="nc bnc" id="L853" title="All 2 branches missed.">        if (n &lt; 1) {</span>
+<span class="nc" id="L854">            posOut[0] = new float[]{0, 1};</span>
+<span class="nc" id="L855">            colsOut[0] = new int[]{0xff000000, 0xffffffff};</span>
+<span class="nc" id="L856">            return;</span>
+        }
+<span class="nc" id="L858">        float[] pos = new float[n];</span>
+<span class="nc" id="L859">        int[] cols = new int[n];</span>
+<span class="nc bnc" id="L860" title="All 2 branches missed.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="nc" id="L861">            Object o = clrs.get(i);</span>
+            @SuppressWarnings(&quot;unchecked&quot;)
+<span class="nc bnc" id="L863" title="All 2 branches missed.">            Map&lt;String, Object&gt; c = o instanceof Map ? (Map&lt;String, Object&gt;) o : null;</span>
+<span class="nc" id="L864">            pos[i] = (float) PsdData.num(c, &quot;Lctn&quot;, 0) / 4096f;</span>
+<span class="nc" id="L865">            double a = 1;</span>
+<span class="nc bnc" id="L866" title="All 4 branches missed.">            if (trns != null &amp;&amp; !trns.isEmpty()) {</span>
+<span class="nc" id="L867">                a = opacityAt(trns, pos[i]);</span>
+            }
+<span class="nc" id="L869">            cols[i] = PsdData.color(PsdData.obj(c, &quot;Clr &quot;), (float) a);</span>
+        }
+<span class="nc" id="L871">        posOut[0] = pos;</span>
+<span class="nc" id="L872">        colsOut[0] = cols;</span>
+<span class="nc" id="L873">    }</span>
+
+    private static double opacityAt(List&lt;?&gt; trns, float at) {
+<span class="nc" id="L876">        double prevL = -1;</span>
+<span class="nc" id="L877">        double prevO = 1;</span>
+<span class="nc bnc" id="L878" title="All 2 branches missed.">        for (Object o : trns) {</span>
+<span class="nc bnc" id="L879" title="All 2 branches missed.">            if (!(o instanceof Map)) {</span>
+<span class="nc" id="L880">                continue;</span>
+            }
+            @SuppressWarnings(&quot;unchecked&quot;)
+<span class="nc" id="L883">            Map&lt;String, Object&gt; t = (Map&lt;String, Object&gt;) o;</span>
+<span class="nc" id="L884">            double l = PsdData.num(t, &quot;Lctn&quot;, 0) / 4096;</span>
+<span class="nc" id="L885">            double op = PsdData.num(t, &quot;Opct&quot;, 100) / 100;</span>
+<span class="nc bnc" id="L886" title="All 2 branches missed.">            if (l &gt;= at) {</span>
+<span class="nc bnc" id="L887" title="All 4 branches missed.">                if (prevL &lt; 0 || l == prevL) {</span>
+<span class="nc" id="L888">                    return op;</span>
+                }
+<span class="nc" id="L890">                return prevO + (op - prevO) * (at - prevL) / (l - prevL);</span>
+            }
+<span class="nc" id="L892">            prevL = l;</span>
+<span class="nc" id="L893">            prevO = op;</span>
+<span class="nc" id="L894">        }</span>
+<span class="nc" id="L895">        return prevO;</span>
+    }
+
+    private static float pct(Map&lt;String, Object&gt; m, String k, double def) {
+<span class="nc" id="L899">        return (float) (PsdData.num(m, k, def) / 100);</span>
+    }
+
+    private static BlendMode modeOf(Map&lt;String, Object&gt; m, BlendMode def) {
+<span class="nc" id="L903">        String md = PsdData.str(m, &quot;Md  &quot;);</span>
+<span class="nc bnc" id="L904" title="All 2 branches missed.">        return md == null ? def : descriptorBlend(md);</span>
+    }
+
+    private void layerEffects(Layer l, Map&lt;String, Object&gt; fx) {
+<span class="nc bnc" id="L908" title="All 2 branches missed.">        if (!PsdData.bool(fx, &quot;masterFXSwitch&quot;, true)) {</span>
+<span class="nc" id="L909">            return;</span>
+        }
+<span class="nc" id="L911">        double globalAngle = 120;</span>
+<span class="nc" id="L912">        java.util.Iterator&lt;Map.Entry&lt;String, Object&gt;&gt; it = fx.entrySet().iterator();</span>
+<span class="nc" id="L913">        List&lt;Object[]&gt; items = new ArrayList&lt;Object[]&gt;();</span>
+<span class="nc bnc" id="L914" title="All 2 branches missed.">        while (it.hasNext()) {</span>
+<span class="nc" id="L915">            Map.Entry&lt;String, Object&gt; en = it.next();</span>
+<span class="nc" id="L916">            Object v = en.getValue();</span>
+<span class="nc bnc" id="L917" title="All 2 branches missed.">            if (v instanceof Map) {</span>
+<span class="nc" id="L918">                items.add(new Object[]{en.getKey(), v});</span>
+<span class="nc bnc" id="L919" title="All 2 branches missed.">            } else if (v instanceof List) {</span>
+<span class="nc" id="L920">                List&lt;?&gt; lst = (List&lt;?&gt;) v;</span>
+<span class="nc" id="L921">                String key = en.getKey();</span>
+<span class="nc bnc" id="L922" title="All 2 branches missed.">                String single = key.endsWith(&quot;Multi&quot;) ? key.substring(0, key.length() - 5) : key;</span>
+<span class="nc bnc" id="L923" title="All 2 branches missed.">                for (int i = 0; i &lt; lst.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="nc" id="L924">                    items.add(new Object[]{single, lst.get(i)});</span>
+                }
+            }
+<span class="nc" id="L927">        }</span>
+        // Photoshop paints a layer's styles in a fixed order, not in the order it stores them.
+<span class="nc" id="L929">        String[] order = {&quot;DrSh&quot;, &quot;dropShadow&quot;, &quot;OrGl&quot;, &quot;IrSh&quot;, &quot;innerShadow&quot;, &quot;IrGl&quot;, &quot;ebbl&quot;, &quot;ChFX&quot;,</span>
+            &quot;SoFi&quot;, &quot;solidFill&quot;, &quot;GrFl&quot;, &quot;gradientFill&quot;, &quot;patternFill&quot;, &quot;FrFX&quot;, &quot;frameFX&quot;};
+<span class="nc bnc" id="L931" title="All 2 branches missed.">        for (int o = 0; o &lt; order.length; o++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="nc bnc" id="L932" title="All 2 branches missed.">            for (Object[] item : items) {</span>
+<span class="nc bnc" id="L933" title="All 4 branches missed.">                if (!order[o].equals(item[0]) || !(item[1] instanceof Map)) {</span>
+<span class="nc" id="L934">                    continue;</span>
+                }
+                @SuppressWarnings(&quot;unchecked&quot;)
+<span class="nc" id="L937">                Map&lt;String, Object&gt; e = (Map&lt;String, Object&gt;) item[1];</span>
+<span class="nc bnc" id="L938" title="All 2 branches missed.">                if (!PsdData.bool(e, &quot;enab&quot;, true)) {</span>
+<span class="nc" id="L939">                    continue;</span>
+                }
+<span class="nc" id="L941">                Effect ef = effect(order[o], e, globalAngle);</span>
+<span class="nc bnc" id="L942" title="All 2 branches missed.">                if (ef != null) {</span>
+<span class="nc" id="L943">                    l.effects.add(ef);</span>
+                }
+<span class="nc" id="L945">            }</span>
+        }
+        // A stroke emboss lights the stroke, so it runs after the stroke it lights.
+<span class="nc" id="L948">        Effect strokeFx = null;</span>
+<span class="nc" id="L949">        Effect emboss = null;</span>
+<span class="nc bnc" id="L950" title="All 2 branches missed.">        for (Effect ef : l.effects) {</span>
+<span class="nc bnc" id="L951" title="All 2 branches missed.">            if (Effect.STROKE.equals(ef.getKind())) {</span>
+<span class="nc" id="L952">                strokeFx = ef;</span>
+<span class="nc bnc" id="L953" title="All 4 branches missed.">            } else if (Effect.BEVEL.equals(ef.getKind()) &amp;&amp; &quot;stroke&quot;.equals(ef.getString(&quot;style&quot;, null))) {</span>
+<span class="nc" id="L954">                emboss = ef;</span>
+            }
+<span class="nc" id="L956">        }</span>
+<span class="nc bnc" id="L957" title="All 2 branches missed.">        if (emboss != null) {</span>
+<span class="nc bnc" id="L958" title="All 2 branches missed.">            if (strokeFx == null) {</span>
+                // Photoshop draws nothing for a stroke emboss on a layer without a stroke.
+<span class="nc" id="L960">                l.effects.remove(emboss);</span>
+            } else {
+<span class="nc" id="L962">                emboss.set(&quot;strokeWidth&quot;, strokeFx.getFloat(&quot;width&quot;, 3));</span>
+<span class="nc" id="L963">                l.effects.remove(emboss);</span>
+<span class="nc" id="L964">                l.effects.add(l.effects.indexOf(strokeFx) + 1, emboss);</span>
+            }
+        }
+<span class="nc" id="L967">    }</span>
+
+    private Effect effect(String k, Map&lt;String, Object&gt; e, double globalAngle) {
+<span class="nc" id="L970">        float op = pct(e, &quot;Opct&quot;, 100);</span>
+<span class="nc" id="L971">        int color = PsdData.color(PsdData.obj(e, &quot;Clr &quot;), op);</span>
+<span class="nc bnc" id="L972" title="All 2 branches missed.">        double ang = PsdData.bool(e, &quot;uglg&quot;, false) ? globalAngle : PsdData.num(e, &quot;lagl&quot;, globalAngle);</span>
+<span class="nc" id="L973">        float size = (float) PsdData.num(e, &quot;blur&quot;, 5);</span>
+<span class="nc" id="L974">        float spread = pct(e, &quot;Ckmt&quot;, 0);</span>
+<span class="nc" id="L975">        float dist = (float) PsdData.num(e, &quot;Dstn&quot;, 5);</span>
+<span class="nc" id="L976">        float dx = (float) (-Math.cos(Math.toRadians(ang)) * dist);</span>
+<span class="nc" id="L977">        float dy = (float) (Math.sin(Math.toRadians(ang)) * dist);</span>
+<span class="nc bnc" id="L978" title="All 4 branches missed.">        if (&quot;DrSh&quot;.equals(k) || &quot;dropShadow&quot;.equals(k)) {</span>
+<span class="nc" id="L979">            Effect ef = Effects.dropShadow(color, dx, dy, size, spread * size);</span>
+<span class="nc" id="L980">            ef.set(&quot;blend&quot;, modeOf(e, BlendMode.MULTIPLY));</span>
+<span class="nc bnc" id="L981" title="All 2 branches missed.">            if (!PsdData.bool(e, &quot;layerConceals&quot;, true)) {</span>
+<span class="nc" id="L982">                ef.set(&quot;knockout&quot;, 0);</span>
+            }
+<span class="nc" id="L984">            return ef;</span>
+        }
+<span class="nc bnc" id="L986" title="All 4 branches missed.">        if (&quot;IrSh&quot;.equals(k) || &quot;innerShadow&quot;.equals(k)) {</span>
+<span class="nc" id="L987">            return Effects.innerShadow(color, dx, dy, size, spread * size).set(&quot;blend&quot;, modeOf(e, BlendMode.MULTIPLY));</span>
+        }
+<span class="nc bnc" id="L989" title="All 2 branches missed.">        if (&quot;OrGl&quot;.equals(k)) {</span>
+<span class="nc" id="L990">            color = glowColor(e, op, color);</span>
+<span class="nc" id="L991">            return Effects.outerGlow(color, size, spread * size).set(&quot;blend&quot;, modeOf(e, BlendMode.SCREEN));</span>
+        }
+<span class="nc bnc" id="L993" title="All 2 branches missed.">        if (&quot;IrGl&quot;.equals(k)) {</span>
+<span class="nc" id="L994">            color = glowColor(e, op, color);</span>
+<span class="nc" id="L995">            boolean center = &quot;SrcC&quot;.equals(PsdData.str(e, &quot;glwS&quot;));</span>
+<span class="nc" id="L996">            return Effects.innerGlow(color, size, center).set(&quot;blend&quot;, modeOf(e, BlendMode.SCREEN))</span>
+<span class="nc" id="L997">                    .set(&quot;spread&quot;, spread * size);</span>
+        }
+<span class="nc bnc" id="L999" title="All 2 branches missed.">        if (&quot;ebbl&quot;.equals(k)) {</span>
+<span class="nc" id="L1000">            String st = PsdData.str(e, &quot;bvlS&quot;);</span>
+<span class="nc bnc" id="L1001" title="All 6 branches missed.">            String style = &quot;OtrB&quot;.equals(st) ? &quot;outer&quot; : &quot;Embs&quot;.equals(st) ? &quot;emboss&quot; : &quot;PlEb&quot;.equals(st) ? &quot;pillow&quot; : &quot;inner&quot;;</span>
+<span class="nc bnc" id="L1002" title="All 2 branches missed.">            if (&quot;strokeEmboss&quot;.equals(st)) {</span>
+<span class="nc" id="L1003">                style = &quot;stroke&quot;;</span>
+            }
+<span class="nc" id="L1005">            Effect ef = Effects.bevel(style, size, pct(e, &quot;srgR&quot;, 100), (float) ang, (float) PsdData.num(e, &quot;Lald&quot;, 30));</span>
+<span class="nc" id="L1006">            ef.setColor(&quot;highlight&quot;, PsdData.color(PsdData.obj(e, &quot;hglC&quot;), 1));</span>
+<span class="nc" id="L1007">            ef.setColor(&quot;shadow&quot;, PsdData.color(PsdData.obj(e, &quot;sdwC&quot;), 1));</span>
+<span class="nc" id="L1008">            ef.set(&quot;highlightOpacity&quot;, pct(e, &quot;hglO&quot;, 75));</span>
+<span class="nc" id="L1009">            ef.set(&quot;shadowOpacity&quot;, pct(e, &quot;sdwO&quot;, 75));</span>
+<span class="nc bnc" id="L1010" title="All 2 branches missed.">            ef.set(&quot;highlightBlend&quot;, modeOf(PsdData.obj(e, &quot;hglM&quot;) == null ? null : e, BlendMode.SCREEN));</span>
+<span class="nc bnc" id="L1011" title="All 2 branches missed.">            if (&quot;Dwn &quot;.equals(PsdData.str(e, &quot;bvlD&quot;))) {</span>
+<span class="nc" id="L1012">                ef.set(&quot;angle&quot;, (float) (ang + 180));</span>
+            }
+<span class="nc" id="L1014">            ef.set(&quot;soften&quot;, (float) PsdData.num(e, &quot;Sftn&quot;, 0));</span>
+<span class="nc" id="L1015">            return ef;</span>
+        }
+<span class="nc bnc" id="L1017" title="All 2 branches missed.">        if (&quot;ChFX&quot;.equals(k)) {</span>
+<span class="nc" id="L1018">            Effect ef = Effects.satin(color, (float) ang, dist, size).set(&quot;blend&quot;, modeOf(e, BlendMode.MULTIPLY));</span>
+<span class="nc bnc" id="L1019" title="All 2 branches missed.">            ef.set(&quot;invert&quot;, PsdData.bool(e, &quot;Invr&quot;, true) ? 1 : 0);</span>
+<span class="nc" id="L1020">            return ef;</span>
+        }
+<span class="nc bnc" id="L1022" title="All 4 branches missed.">        if (&quot;SoFi&quot;.equals(k) || &quot;solidFill&quot;.equals(k)) {</span>
+<span class="nc" id="L1023">            return Effects.colorOverlay(color).set(&quot;blend&quot;, modeOf(e, BlendMode.NORMAL));</span>
+        }
+<span class="nc bnc" id="L1025" title="All 4 branches missed.">        if (&quot;GrFl&quot;.equals(k) || &quot;gradientFill&quot;.equals(k)) {</span>
+<span class="nc" id="L1026">            float[][] pos = new float[1][];</span>
+<span class="nc" id="L1027">            int[][] cols = new int[1][];</span>
+<span class="nc" id="L1028">            stops(PsdData.obj(e, &quot;Grad&quot;), pos, cols);</span>
+<span class="nc" id="L1029">            String t = PsdData.str(e, &quot;Type&quot;);</span>
+<span class="nc bnc" id="L1030" title="All 6 branches missed.">            String style = &quot;Rdl &quot;.equals(t) ? &quot;radial&quot; : &quot;Angl&quot;.equals(t) ? &quot;angle&quot; : &quot;Rflc&quot;.equals(t) ? &quot;reflected&quot;</span>
+<span class="nc bnc" id="L1031" title="All 2 branches missed.">                    : &quot;Dmnd&quot;.equals(t) ? &quot;diamond&quot; : &quot;linear&quot;;</span>
+<span class="nc" id="L1032">            Effect ef = Effects.gradientOverlay(pos[0], cols[0], (float) PsdData.num(e, &quot;Angl&quot;, 90), style);</span>
+<span class="nc" id="L1033">            ef.set(&quot;opacity&quot;, op).set(&quot;blend&quot;, modeOf(e, BlendMode.NORMAL)).set(&quot;scale&quot;, pct(e, &quot;Scl &quot;, 100));</span>
+<span class="nc bnc" id="L1034" title="All 2 branches missed.">            if (PsdData.bool(e, &quot;Rvrs&quot;, false)) {</span>
+<span class="nc" id="L1035">                ef.set(&quot;reverse&quot;, 1);</span>
+            }
+<span class="nc" id="L1037">            return ef;</span>
+        }
+<span class="nc bnc" id="L1039" title="All 2 branches missed.">        if (&quot;patternFill&quot;.equals(k)) {</span>
+<span class="nc" id="L1040">            Effect ef = Effects.patternOverlay(null, pct(e, &quot;Scl &quot;, 100));</span>
+<span class="nc" id="L1041">            ef.set(&quot;opacity&quot;, op).set(&quot;blend&quot;, modeOf(e, BlendMode.NORMAL));</span>
+<span class="nc" id="L1042">            String id = PsdData.str(PsdData.obj(e, &quot;Ptrn&quot;), &quot;Idnt&quot;);</span>
+<span class="nc bnc" id="L1043" title="All 2 branches missed.">            if (id != null) {</span>
+<span class="nc" id="L1044">                patternUses.add(new Object[]{ef, id});</span>
+            }
+<span class="nc" id="L1046">            return ef;</span>
+        }
+<span class="nc bnc" id="L1048" title="All 4 branches missed.">        if (&quot;FrFX&quot;.equals(k) || &quot;frameFX&quot;.equals(k)) {</span>
+<span class="nc" id="L1049">            String st = PsdData.str(e, &quot;Styl&quot;);</span>
+<span class="nc bnc" id="L1050" title="All 4 branches missed.">            String pos = &quot;InsF&quot;.equals(st) ? &quot;inside&quot; : &quot;CtrF&quot;.equals(st) ? &quot;center&quot; : &quot;outside&quot;;</span>
+<span class="nc" id="L1051">            Effect ef = Effects.stroke(color, (float) PsdData.num(e, &quot;Sz  &quot;, 3), pos);</span>
+<span class="nc" id="L1052">            ef.set(&quot;blend&quot;, modeOf(e, BlendMode.NORMAL));</span>
+<span class="nc bnc" id="L1053" title="All 2 branches missed.">            if (&quot;GrFl&quot;.equals(PsdData.str(e, &quot;PntT&quot;))) {</span>
+<span class="nc" id="L1054">                float[][] gp = new float[1][];</span>
+<span class="nc" id="L1055">                int[][] gc = new int[1][];</span>
+<span class="nc" id="L1056">                stops(PsdData.obj(e, &quot;Grad&quot;), gp, gc);</span>
+<span class="nc" id="L1057">                ef.set(&quot;positions&quot;, gp[0]).set(&quot;colors&quot;, gc[0]).set(&quot;angle&quot;, (float) PsdData.num(e, &quot;Angl&quot;, 90));</span>
+            }
+<span class="nc" id="L1059">            return ef;</span>
+        }
+<span class="nc" id="L1061">        return null;</span>
+    }
+
+    private static int glowColor(Map&lt;String, Object&gt; e, float op, int color) {
+<span class="nc" id="L1065">        Map&lt;String, Object&gt; g = PsdData.obj(e, &quot;Grad&quot;);</span>
+<span class="nc bnc" id="L1066" title="All 4 branches missed.">        if (PsdData.obj(e, &quot;Clr &quot;) == null &amp;&amp; g != null) {</span>
+<span class="nc" id="L1067">            float[][] pos = new float[1][];</span>
+<span class="nc" id="L1068">            int[][] cols = new int[1][];</span>
+<span class="nc" id="L1069">            stops(g, pos, cols);</span>
+<span class="nc" id="L1070">            int c = cols[0][0];</span>
+<span class="nc" id="L1071">            return (Math.round((c &gt;&gt;&gt; 24) * op) &lt;&lt; 24) | (c &amp; 0xffffff);</span>
+        }
+<span class="nc" id="L1073">        return color;</span>
+    }
+
+    private GeneralPath vectorPath(PsdData p) throws IOException {
+<span class="nc" id="L1077">        GeneralPath path = new GeneralPath();</span>
+<span class="nc" id="L1078">        double[] first = null;</span>
+<span class="nc" id="L1079">        double[] prev = null;</span>
+<span class="nc" id="L1080">        int remaining = 0;</span>
+<span class="nc" id="L1081">        boolean closed = false;</span>
+<span class="nc bnc" id="L1082" title="All 2 branches missed.">        while (p.pos + 26 &lt;= p.end) {</span>
+<span class="nc" id="L1083">            int sel = p.u16();</span>
+<span class="nc" id="L1084">            int st = p.pos;</span>
+<span class="nc bnc" id="L1085" title="All 4 branches missed.">            if (sel == 0 || sel == 3) {</span>
+<span class="nc bnc" id="L1086" title="All 6 branches missed.">                if (first != null &amp;&amp; prev != null &amp;&amp; closed) {</span>
+<span class="nc" id="L1087">                    path.curveTo(prev[4], prev[5], first[0], first[1], first[2], first[3]);</span>
+<span class="nc" id="L1088">                    path.closePath();</span>
+                }
+<span class="nc" id="L1090">                remaining = p.u16();</span>
+<span class="nc bnc" id="L1091" title="All 2 branches missed.">                closed = sel == 0;</span>
+<span class="nc" id="L1092">                first = null;</span>
+<span class="nc" id="L1093">                prev = null;</span>
+<span class="nc bnc" id="L1094" title="All 8 branches missed.">            } else if (sel == 1 || sel == 2 || sel == 4 || sel == 5) {</span>
+<span class="nc" id="L1095">                double[] k = new double[6];</span>
+<span class="nc bnc" id="L1096" title="All 2 branches missed.">                for (int i = 0; i &lt; 3; i++) {</span>
+<span class="nc" id="L1097">                    double y = fixed(p.s32()) * height;</span>
+<span class="nc" id="L1098">                    double x = fixed(p.s32()) * width;</span>
+<span class="nc" id="L1099">                    k[i * 2] = x;</span>
+<span class="nc" id="L1100">                    k[i * 2 + 1] = y;</span>
+                }
+<span class="nc bnc" id="L1102" title="All 2 branches missed.">                if (prev == null) {</span>
+<span class="nc" id="L1103">                    path.moveTo(k[2], k[3]);</span>
+<span class="nc" id="L1104">                    first = k;</span>
+                } else {
+<span class="nc" id="L1106">                    path.curveTo(prev[4], prev[5], k[0], k[1], k[2], k[3]);</span>
+                }
+<span class="nc" id="L1108">                prev = k;</span>
+<span class="nc" id="L1109">                remaining--;</span>
+<span class="nc bnc" id="L1110" title="All 6 branches missed.">                if (remaining == 0 &amp;&amp; closed &amp;&amp; first != null) {</span>
+<span class="nc" id="L1111">                    path.curveTo(k[4], k[5], first[0], first[1], first[2], first[3]);</span>
+<span class="nc" id="L1112">                    path.closePath();</span>
+<span class="nc" id="L1113">                    first = null;</span>
+<span class="nc" id="L1114">                    prev = null;</span>
+                }
+            }
+<span class="nc" id="L1117">            p.pos = st + 24;</span>
+<span class="nc" id="L1118">        }</span>
+<span class="nc" id="L1119">        return path;</span>
+    }
+
+    private static double fixed(int v) {
+<span class="nc" id="L1123">        return v / 16777216.0;</span>
+    }
+
+    private void pixels(Layer l, byte[] data) throws IOException {
+<span class="fc" id="L1127">        int w = l.right - l.left;</span>
+<span class="fc" id="L1128">        int h = l.bottom - l.top;</span>
+<span class="pc bpc" id="L1129" title="1 of 10 branches missed.">        boolean hasImage = w &gt; 0 &amp;&amp; h &gt; 0 &amp;&amp; w &lt;= MAX_DIMENSION &amp;&amp; h &lt;= MAX_DIMENSION</span>
+                &amp;&amp; (long) w * h &lt;= Raster.MAX_PIXELS;
+<span class="fc" id="L1131">        int mw = l.maskRight - l.maskLeft;</span>
+<span class="fc" id="L1132">        int mh = l.maskBottom - l.maskTop;</span>
+<span class="fc" id="L1133">        byte[][] planes = new byte[5][];</span>
+<span class="fc" id="L1134">        int[] planeIndex = {-1, 0, 1, 2, 3};</span>
+<span class="fc" id="L1135">        byte[] alpha = null;</span>
+<span class="fc bfc" id="L1136" title="All 2 branches covered.">        for (int i = 0; i &lt; l.channels.length; i++) {</span>
+<span class="fc" id="L1137">            Channel c = l.channels[i];</span>
+<span class="fc" id="L1138">            int st = d.pos;</span>
+<span class="fc" id="L1139">            d.need(c.length);</span>
+<span class="fc" id="L1140">            int cw = w;</span>
+<span class="fc" id="L1141">            int ch = h;</span>
+<span class="pc bpc" id="L1142" title="2 of 4 branches missed.">            if (c.id == -2 || c.id == -3) {</span>
+<span class="nc" id="L1143">                cw = mw;</span>
+<span class="nc" id="L1144">                ch = mh;</span>
+            }
+<span class="fc" id="L1146">            byte[] plane = null;</span>
+<span class="pc bpc" id="L1147" title="2 of 12 branches missed.">            if (c.length &gt;= 2 &amp;&amp; cw &gt; 0 &amp;&amp; ch &gt; 0 &amp;&amp; (long) cw * ch &lt;= Raster.MAX_PIXELS</span>
+                    &amp;&amp; (hasImage || c.id &lt; -1)) {
+<span class="fc" id="L1149">                plane = channel(data, d.pos, d.pos + (int) c.length, cw, ch);</span>
+            }
+<span class="fc" id="L1151">            d.pos = st + (int) c.length;</span>
+<span class="fc bfc" id="L1152" title="All 2 branches covered.">            if (plane == null) {</span>
+<span class="fc" id="L1153">                continue;</span>
+            }
+<span class="fc bfc" id="L1155" title="All 2 branches covered.">            if (c.id == -1) {</span>
+<span class="fc" id="L1156">                alpha = plane;</span>
+<span class="pc bpc" id="L1157" title="1 of 2 branches missed.">            } else if (c.id == -2) {</span>
+<span class="nc bnc" id="L1158" title="All 2 branches missed.">                if (!l.maskDisabled) {</span>
+<span class="nc" id="L1159">                    l.mask = plane;</span>
+                }
+<span class="fc bfc" id="L1161" title="All 4 branches covered.">            } else if (c.id &gt;= 0 &amp;&amp; c.id &lt; 4) {</span>
+<span class="fc" id="L1162">                planes[c.id] = plane;</span>
+            }
+        }
+<span class="fc bfc" id="L1165" title="All 2 branches covered.">        if (!hasImage) {</span>
+<span class="fc" id="L1166">            return;</span>
+        }
+<span class="fc" id="L1168">        int n = w * h;</span>
+<span class="fc" id="L1169">        int[] px = new int[n];</span>
+<span class="fc" id="L1170">        toArgb(planes, alpha, n, px, planeIndex);</span>
+<span class="fc" id="L1171">        l.pixels = px;</span>
+<span class="fc" id="L1172">    }</span>
+
+    private void toArgb(byte[][] pl, byte[] alpha, int n, int[] px, int[] unused) {
+<span class="fc bfc" id="L1175" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc bfc" id="L1176" title="All 2 branches covered.">            int a = alpha == null ? 255 : alpha[i] &amp; 0xff;</span>
+            int r;
+            int g;
+            int b;
+<span class="pc bpc" id="L1180" title="1 of 2 branches missed.">            if (mode == MODE_RGB) {</span>
+<span class="fc bfc" id="L1181" title="All 2 branches covered.">                r = pl[0] == null ? 0 : pl[0][i] &amp; 0xff;</span>
+<span class="fc bfc" id="L1182" title="All 2 branches covered.">                g = pl[1] == null ? 0 : pl[1][i] &amp; 0xff;</span>
+<span class="fc bfc" id="L1183" title="All 2 branches covered.">                b = pl[2] == null ? 0 : pl[2][i] &amp; 0xff;</span>
+<span class="nc bnc" id="L1184" title="All 2 branches missed.">            } else if (mode == MODE_CMYK) {</span>
+<span class="nc bnc" id="L1185" title="All 2 branches missed.">                int c = pl[0] == null ? 255 : pl[0][i] &amp; 0xff;</span>
+<span class="nc bnc" id="L1186" title="All 2 branches missed.">                int m = pl[1] == null ? 255 : pl[1][i] &amp; 0xff;</span>
+<span class="nc bnc" id="L1187" title="All 2 branches missed.">                int y = pl[2] == null ? 255 : pl[2][i] &amp; 0xff;</span>
+<span class="nc bnc" id="L1188" title="All 2 branches missed.">                int k = pl[3] == null ? 255 : pl[3][i] &amp; 0xff;</span>
+                // PSD stores CMYK inverted: 255 is no ink.
+<span class="nc" id="L1190">                r = c * k / 255;</span>
+<span class="nc" id="L1191">                g = m * k / 255;</span>
+<span class="nc" id="L1192">                b = y * k / 255;</span>
+<span class="nc bnc" id="L1193" title="All 2 branches missed.">            } else if (mode == MODE_LAB) {</span>
+<span class="nc bnc" id="L1194" title="All 2 branches missed.">                double ll = (pl[0] == null ? 0 : pl[0][i] &amp; 0xff) * 100.0 / 255;</span>
+<span class="nc bnc" id="L1195" title="All 2 branches missed.">                double aa = (pl[1] == null ? 128 : pl[1][i] &amp; 0xff) - 128.0;</span>
+<span class="nc bnc" id="L1196" title="All 2 branches missed.">                double bb = (pl[2] == null ? 128 : pl[2][i] &amp; 0xff) - 128.0;</span>
+<span class="nc" id="L1197">                int rgb = lab(ll, aa, bb);</span>
+<span class="nc" id="L1198">                r = (rgb &gt;&gt; 16) &amp; 0xff;</span>
+<span class="nc" id="L1199">                g = (rgb &gt;&gt; 8) &amp; 0xff;</span>
+<span class="nc" id="L1200">                b = rgb &amp; 0xff;</span>
+<span class="nc bnc" id="L1201" title="All 4 branches missed.">            } else if (mode == MODE_INDEXED &amp;&amp; palette != null) {</span>
+<span class="nc bnc" id="L1202" title="All 2 branches missed.">                int idx = pl[0] == null ? 0 : pl[0][i] &amp; 0xff;</span>
+<span class="nc" id="L1203">                r = palette[idx] &amp; 0xff;</span>
+<span class="nc" id="L1204">                g = palette[256 + idx] &amp; 0xff;</span>
+<span class="nc" id="L1205">                b = palette[512 + idx] &amp; 0xff;</span>
+<span class="nc" id="L1206">            } else {</span>
+<span class="nc bnc" id="L1207" title="All 2 branches missed.">                r = pl[0] == null ? 0 : pl[0][i] &amp; 0xff;</span>
+<span class="nc" id="L1208">                g = r;</span>
+<span class="nc" id="L1209">                b = r;</span>
+            }
+<span class="fc" id="L1211">            px[i] = (a &lt;&lt; 24) | (r &lt;&lt; 16) | (g &lt;&lt; 8) | b;</span>
+        }
+<span class="fc" id="L1213">    }</span>
+
+    /// Decodes one channel to 8 bits per pixel.
+    private byte[] channel(byte[] data, int start, int end, int w, int h) throws IOException {
+<span class="fc" id="L1217">        PsdData p = new PsdData(data, start, end);</span>
+<span class="fc" id="L1218">        int comp = p.u16();</span>
+<span class="fc" id="L1219">        return decode(p, comp, w, h);</span>
+    }
+
+    private byte[] decode(PsdData p, int comp, int w, int h) throws IOException {
+<span class="pc bpc" id="L1223" title="1 of 2 branches missed.">        int bpr = depth == 1 ? (w + 7) / 8 : w * (depth / 8);</span>
+<span class="fc" id="L1224">        long rawLen = (long) bpr * h;</span>
+<span class="pc bpc" id="L1225" title="1 of 2 branches missed.">        if (rawLen &gt; Integer.MAX_VALUE / 2) {</span>
+<span class="nc" id="L1226">            throw new IOException(&quot;PSD channel is too large&quot;);</span>
+        }
+        byte[] raw;
+<span class="fc bfc" id="L1229" title="All 2 branches covered.">        if (comp == 0) {</span>
+<span class="nc" id="L1230">            p.need(rawLen);</span>
+<span class="nc" id="L1231">            raw = new byte[(int) rawLen];</span>
+<span class="nc" id="L1232">            System.arraycopy(p.b, p.pos, raw, 0, raw.length);</span>
+<span class="nc" id="L1233">            p.pos += raw.length;</span>
+<span class="fc bfc" id="L1234" title="All 2 branches covered.">        } else if (comp == 1) {</span>
+<span class="fc" id="L1235">            raw = new byte[(int) rawLen];</span>
+<span class="fc" id="L1236">            int[] counts = new int[h];</span>
+<span class="fc bfc" id="L1237" title="All 2 branches covered.">            for (int y = 0; y &lt; h; y++) {</span>
+<span class="pc bpc" id="L1238" title="1 of 2 branches missed.">                counts[y] = big ? p.s32() : p.u16();</span>
+            }
+<span class="fc bfc" id="L1240" title="All 2 branches covered.">            for (int y = 0; y &lt; h; y++) {</span>
+<span class="fc" id="L1241">                int rowEnd = p.pos + counts[y];</span>
+<span class="fc" id="L1242">                p.need(counts[y]);</span>
+<span class="fc" id="L1243">                packBits(p.b, p.pos, rowEnd, raw, y * bpr, bpr);</span>
+<span class="fc" id="L1244">                p.pos = rowEnd;</span>
+            }
+<span class="pc bpc" id="L1246" title="1 of 4 branches missed.">        } else if (comp == 2 || comp == 3) {</span>
+<span class="fc" id="L1247">            byte[] z = new byte[p.end - p.pos];</span>
+<span class="fc" id="L1248">            System.arraycopy(p.b, p.pos, z, 0, z.length);</span>
+            // Only rawLen bytes are kept, so inflating stops there: a small deflate bomb per
+            // channel must not cost the decoder's general limit each time.
+<span class="nc" id="L1251">            byte[] inf = PngDecoder.inflate(z, (int) rawLen);</span>
+<span class="nc" id="L1252">            raw = new byte[(int) rawLen];</span>
+<span class="nc" id="L1253">            System.arraycopy(inf, 0, raw, 0, Math.min(inf.length, raw.length));</span>
+<span class="nc bnc" id="L1254" title="All 2 branches missed.">            if (comp == 3) {</span>
+<span class="nc" id="L1255">                unpredict(raw, w, h, bpr);</span>
+            }
+<span class="nc" id="L1257">        } else {</span>
+<span class="fc" id="L1258">            throw new IOException(&quot;Unknown PSD compression &quot; + comp);</span>
+        }
+<span class="fc" id="L1260">        return to8(raw, w, h, bpr);</span>
+    }
+
+    private void unpredict(byte[] raw, int w, int h, int bpr) {
+<span class="nc bnc" id="L1264" title="All 2 branches missed.">        if (depth == 8) {</span>
+<span class="nc bnc" id="L1265" title="All 2 branches missed.">            for (int y = 0; y &lt; h; y++) {</span>
+<span class="nc" id="L1266">                int o = y * bpr;</span>
+<span class="nc bnc" id="L1267" title="All 2 branches missed.">                for (int x = 1; x &lt; w; x++) {</span>
+<span class="nc" id="L1268">                    raw[o + x] = (byte) (raw[o + x] + raw[o + x - 1]);</span>
+                }
+            }
+<span class="nc bnc" id="L1271" title="All 2 branches missed.">        } else if (depth == 16) {</span>
+<span class="nc bnc" id="L1272" title="All 2 branches missed.">            for (int y = 0; y &lt; h; y++) {</span>
+<span class="nc" id="L1273">                int o = y * bpr;</span>
+<span class="nc" id="L1274">                int prev = 0;</span>
+<span class="nc bnc" id="L1275" title="All 2 branches missed.">                for (int x = 0; x &lt; w; x++) {</span>
+<span class="nc" id="L1276">                    int v = (((raw[o + 2 * x] &amp; 0xff) &lt;&lt; 8) | (raw[o + 2 * x + 1] &amp; 0xff)) + prev;</span>
+<span class="nc" id="L1277">                    v &amp;= 0xffff;</span>
+<span class="nc" id="L1278">                    raw[o + 2 * x] = (byte) (v &gt;&gt; 8);</span>
+<span class="nc" id="L1279">                    raw[o + 2 * x + 1] = (byte) v;</span>
+<span class="nc" id="L1280">                    prev = v;</span>
+                }
+            }
+<span class="nc bnc" id="L1283" title="All 2 branches missed.">        } else if (depth == 32) {</span>
+            // 32-bit prediction: byte deltas over the row, then the bytes of each value are
+            // stored planar (all first bytes, then all second bytes...).
+<span class="nc" id="L1286">            byte[] row = new byte[bpr];</span>
+<span class="nc bnc" id="L1287" title="All 2 branches missed.">            for (int y = 0; y &lt; h; y++) {</span>
+<span class="nc" id="L1288">                int o = y * bpr;</span>
+<span class="nc bnc" id="L1289" title="All 2 branches missed.">                for (int i = 1; i &lt; bpr; i++) {</span>
+<span class="nc" id="L1290">                    raw[o + i] = (byte) (raw[o + i] + raw[o + i - 1]);</span>
+                }
+<span class="nc bnc" id="L1292" title="All 2 branches missed.">                for (int x = 0; x &lt; w; x++) {</span>
+<span class="nc bnc" id="L1293" title="All 2 branches missed.">                    for (int k = 0; k &lt; 4; k++) {</span>
+<span class="nc" id="L1294">                        row[x * 4 + k] = raw[o + k * w + x];</span>
+                    }
+                }
+<span class="nc" id="L1297">                System.arraycopy(row, 0, raw, o, bpr);</span>
+            }
+        }
+<span class="nc" id="L1300">    }</span>
+
+    private byte[] to8(byte[] raw, int w, int h, int bpr) {
+<span class="pc bpc" id="L1303" title="1 of 2 branches missed.">        if (depth == 8) {</span>
+<span class="fc" id="L1304">            return raw;</span>
+        }
+<span class="nc" id="L1306">        byte[] out = new byte[w * h];</span>
+<span class="nc bnc" id="L1307" title="All 2 branches missed.">        for (int y = 0; y &lt; h; y++) {</span>
+<span class="nc" id="L1308">            int o = y * bpr;</span>
+<span class="nc bnc" id="L1309" title="All 2 branches missed.">            for (int x = 0; x &lt; w; x++) {</span>
+                int v;
+<span class="nc bnc" id="L1311" title="All 2 branches missed.">                if (depth == 1) {</span>
+<span class="nc bnc" id="L1312" title="All 2 branches missed.">                    v = (raw[o + (x &gt;&gt; 3)] &gt;&gt; (7 - (x &amp; 7)) &amp; 1) != 0 ? 0 : 255;</span>
+<span class="nc bnc" id="L1313" title="All 2 branches missed.">                } else if (depth == 16) {</span>
+<span class="nc" id="L1314">                    v = raw[o + 2 * x] &amp; 0xff;</span>
+                } else {
+<span class="nc" id="L1316">                    int bits = ((raw[o + 4 * x] &amp; 0xff) &lt;&lt; 24) | ((raw[o + 4 * x + 1] &amp; 0xff) &lt;&lt; 16)</span>
+                            | ((raw[o + 4 * x + 2] &amp; 0xff) &lt;&lt; 8) | (raw[o + 4 * x + 3] &amp; 0xff);
+<span class="nc" id="L1318">                    float f = Float.intBitsToFloat(bits);</span>
+                    // 32-bit documents are linear light; show them through the sRGB curve.
+<span class="nc bnc" id="L1320" title="All 6 branches missed.">                    double s = f &lt;= 0 ? 0 : (f &gt;= 1 ? 1 : (f &lt;= 0.0031308 ? 12.92 * f : 1.055 * MathUtil.pow(f, 1 / 2.4) - 0.055));</span>
+<span class="nc" id="L1321">                    v = (int) Math.round(s * 255);</span>
+                }
+<span class="nc" id="L1323">                out[y * w + x] = (byte) v;</span>
+            }
+        }
+<span class="nc" id="L1326">        return out;</span>
+    }
+
+    /// Unpacks PackBits: a header n of 0..127 copies n+1 bytes, -1..-127 repeats the next
+    /// byte 1-n times, and -128 is skipped. Not shared with the PDF RunLengthDecode filter:
+    /// there -128 ends the data, and a PSD row is bounded by its stored byte count instead.
+    static void packBits(byte[] src, int pos, int end, byte[] dst, int off, int len) {
+<span class="fc" id="L1333">        int o = off;</span>
+<span class="fc" id="L1334">        int lim = off + len;</span>
+<span class="pc bpc" id="L1335" title="1 of 4 branches missed.">        while (pos &lt; end &amp;&amp; o &lt; lim) {</span>
+<span class="fc" id="L1336">            int n = src[pos++];</span>
+<span class="fc bfc" id="L1337" title="All 2 branches covered.">            if (n &gt;= 0) {</span>
+<span class="fc" id="L1338">                int c = Math.min(n + 1, Math.min(end - pos, lim - o));</span>
+<span class="fc" id="L1339">                System.arraycopy(src, pos, dst, o, c);</span>
+<span class="fc" id="L1340">                pos += n + 1;</span>
+<span class="fc" id="L1341">                o += c;</span>
+<span class="fc bfc" id="L1342" title="All 2 branches covered.">            } else if (n != -128) {</span>
+<span class="fc bfc" id="L1343" title="All 2 branches covered.">                if (pos &gt;= end) {</span>
+<span class="fc" id="L1344">                    return;</span>
+                }
+<span class="fc" id="L1346">                byte v = src[pos++];</span>
+<span class="fc" id="L1347">                int c = Math.min(1 - n, lim - o);</span>
+<span class="fc bfc" id="L1348" title="All 2 branches covered.">                for (int i = 0; i &lt; c; i++) {</span>
+<span class="fc" id="L1349">                    dst[o++] = v;</span>
+                }
+            }
+<span class="fc" id="L1352">        }</span>
+<span class="fc" id="L1353">    }</span>
+
+    private int[] readMerged(int channels) throws IOException {
+<span class="fc" id="L1356">        int comp = d.u16();</span>
+<span class="fc" id="L1357">        int n = width * height;</span>
+<span class="pc bpc" id="L1358" title="1 of 2 branches missed.">        int bpr = depth == 1 ? (width + 7) / 8 : width * (depth / 8);</span>
+<span class="fc" id="L1359">        byte[][] planes = new byte[5][];</span>
+<span class="fc" id="L1360">        byte[] alpha = null;</span>
+<span class="pc bpc" id="L1361" title="4 of 6 branches missed.">        int used = Math.min(channels, mode == MODE_CMYK ? 5 : (mode == MODE_RGB || mode == MODE_LAB ? 4 : 2));</span>
+<span class="pc bpc" id="L1362" title="1 of 2 branches missed.">        if (comp == 1) {</span>
+<span class="nc" id="L1363">            int[] counts = new int[channels * height];</span>
+<span class="nc bnc" id="L1364" title="All 2 branches missed.">            for (int i = 0; i &lt; counts.length; i++) {</span>
+<span class="nc bnc" id="L1365" title="All 2 branches missed.">                counts[i] = big ? d.s32() : d.u16();</span>
+            }
+<span class="nc bnc" id="L1367" title="All 2 branches missed.">            for (int c = 0; c &lt; channels; c++) {</span>
+<span class="nc" id="L1368">                byte[] raw = new byte[bpr * height];</span>
+<span class="nc bnc" id="L1369" title="All 2 branches missed.">                for (int y = 0; y &lt; height; y++) {</span>
+<span class="nc" id="L1370">                    int cnt = counts[c * height + y];</span>
+<span class="nc" id="L1371">                    d.need(cnt);</span>
+<span class="nc" id="L1372">                    packBits(d.b, d.pos, d.pos + cnt, raw, y * bpr, bpr);</span>
+<span class="nc" id="L1373">                    d.pos += cnt;</span>
+                }
+<span class="nc" id="L1375">                assign(planes, c, to8(raw, width, height, bpr));</span>
+            }
+<span class="pc bpc" id="L1377" title="1 of 2 branches missed.">        } else if (comp == 0) {</span>
+<span class="fc bfc" id="L1378" title="All 2 branches covered.">            for (int c = 0; c &lt; channels; c++) {</span>
+<span class="fc" id="L1379">                d.need((long) bpr * height);</span>
+<span class="fc" id="L1380">                byte[] raw = new byte[bpr * height];</span>
+<span class="fc" id="L1381">                System.arraycopy(d.b, d.pos, raw, 0, raw.length);</span>
+<span class="fc" id="L1382">                d.pos += raw.length;</span>
+<span class="fc" id="L1383">                assign(planes, c, to8(raw, width, height, bpr));</span>
+            }
+        } else {
+<span class="nc bnc" id="L1386" title="All 4 branches missed.">            for (int c = 0; c &lt; channels &amp;&amp; d.pos &lt; d.end; c++) {</span>
+<span class="nc" id="L1387">                assign(planes, c, decode(d, comp, width, height));</span>
+            }
+        }
+<span class="pc bpc" id="L1390" title="4 of 6 branches missed.">        int colorCh = mode == MODE_CMYK ? 4 : (mode == MODE_RGB || mode == MODE_LAB ? 3 : 1);</span>
+<span class="pc bpc" id="L1391" title="1 of 2 branches missed.">        if (used &gt; colorCh) {</span>
+<span class="fc" id="L1392">            alpha = planes[colorCh];</span>
+        }
+<span class="fc" id="L1394">        int[] px = new int[n];</span>
+<span class="pc bpc" id="L1395" title="3 of 4 branches missed.">        toArgb(planes, mode == MODE_RGB || mode == MODE_GRAY ? alpha : null, n, px, null);</span>
+<span class="fc" id="L1396">        return px;</span>
+    }
+
+    private static void assign(byte[][] planes, int c, byte[] v) {
+<span class="pc bpc" id="L1400" title="1 of 2 branches missed.">        if (c &lt; planes.length) {</span>
+<span class="fc" id="L1401">            planes[c] = v;</span>
+        }
+<span class="fc" id="L1403">    }</span>
+
+    private void build(List&lt;Layer&gt; layers, GroupNode root) {
+<span class="fc" id="L1406">        List&lt;GroupNode&gt; stack = new ArrayList&lt;GroupNode&gt;();</span>
+<span class="fc" id="L1407">        stack.add(root);</span>
+        // Records are stored bottom to top; a group is a divider (section 3), its children,
+        // then the folder record (section 1 or 2).
+<span class="fc bfc" id="L1410" title="All 2 branches covered.">        for (Layer l : layers) {</span>
+<span class="fc" id="L1411">            GroupNode parent = stack.get(stack.size() - 1);</span>
+<span class="fc bfc" id="L1412" title="All 2 branches covered.">            if (l.section == 3) {</span>
+<span class="fc" id="L1413">                GroupNode g = new GroupNode();</span>
+<span class="fc" id="L1414">                stack.add(g);</span>
+<span class="fc" id="L1415">                continue;</span>
+            }
+            ArtNode node;
+<span class="pc bpc" id="L1418" title="1 of 4 branches missed.">            if (l.section == 1 || l.section == 2) {</span>
+<span class="fc bfc" id="L1419" title="All 2 branches covered.">                if (stack.size() &gt; 1) {</span>
+<span class="fc" id="L1420">                    GroupNode g = stack.remove(stack.size() - 1);</span>
+<span class="fc" id="L1421">                    parent = stack.get(stack.size() - 1);</span>
+<span class="pc bpc" id="L1422" title="1 of 2 branches missed.">                    String bk = l.sectionBlend != null ? l.sectionBlend : l.blend;</span>
+<span class="fc" id="L1423">                    g.setPassThrough(&quot;pass&quot;.equals(bk));</span>
+<span class="fc bfc" id="L1424" title="All 2 branches covered.">                    if (!&quot;pass&quot;.equals(bk)) {</span>
+<span class="fc" id="L1425">                        g.setBlendMode(blend(bk));</span>
+                    }
+<span class="fc" id="L1427">                    g.setKnockout(l.knockout);</span>
+<span class="fc" id="L1428">                    node = g;</span>
+<span class="fc" id="L1429">                } else {</span>
+                    continue;
+                }
+            } else {
+<span class="fc" id="L1433">                node = leaf(l);</span>
+<span class="pc bpc" id="L1434" title="2 of 6 branches missed.">                if (!(node instanceof GroupNode) &amp;&amp; l.section != 1 &amp;&amp; l.section != 2) {</span>
+<span class="fc" id="L1435">                    node.setBlendMode(blend(l.blend));</span>
+                }
+<span class="fc" id="L1437">                node.setKnockout(l.knockout);</span>
+            }
+<span class="pc bpc" id="L1439" title="3 of 4 branches missed.">            node.setName(l.text != null &amp;&amp; l.name == null ? l.text : l.name);</span>
+<span class="fc" id="L1440">            node.setOpacity(l.opacity / 255f);</span>
+<span class="pc bpc" id="L1441" title="1 of 2 branches missed.">            node.setVisible((l.flags &amp; 2) == 0);</span>
+<span class="fc" id="L1442">            applyMasks(l, node);</span>
+<span class="fc" id="L1443">            node.getEffects().addAll(l.effects);</span>
+<span class="fc bfc" id="L1444" title="All 4 branches covered.">            if (l.clipping &amp;&amp; !parent.getChildren().isEmpty()) {</span>
+<span class="fc" id="L1445">                clipTo(parent, node);</span>
+            } else {
+<span class="fc" id="L1447">                parent.add(node);</span>
+            }
+<span class="fc" id="L1449">        }</span>
+<span class="fc bfc" id="L1450" title="All 2 branches covered.">        while (stack.size() &gt; 1) {</span>
+<span class="fc" id="L1451">            GroupNode g = stack.remove(stack.size() - 1);</span>
+<span class="fc" id="L1452">            stack.get(stack.size() - 1).add(g);</span>
+<span class="fc" id="L1453">        }</span>
+<span class="fc" id="L1454">    }</span>
+
+    /// A clipped layer is masked by the alpha of the layer below it: the base and every
+    /// clipped layer above it go into a group, and the clipped layers into an isolated
+    /// group masked by the base's alpha.
+    private static void clipTo(GroupNode parent, ArtNode node) {
+<span class="fc" id="L1460">        List&lt;ArtNode&gt; ch = parent.getChildren();</span>
+<span class="fc" id="L1461">        ArtNode last = ch.get(ch.size() - 1);</span>
+        GroupNode clipSet;
+<span class="pc bpc" id="L1463" title="3 of 4 branches missed.">        if (last instanceof GroupNode &amp;&amp; &quot;clipping&quot;.equals(last.getId())) {</span>
+<span class="nc" id="L1464">            clipSet = (GroupNode) last;</span>
+        } else {
+<span class="fc" id="L1466">            ch.remove(ch.size() - 1);</span>
+<span class="fc" id="L1467">            clipSet = new GroupNode();</span>
+<span class="fc" id="L1468">            clipSet.setId(&quot;clipping&quot;);</span>
+<span class="fc" id="L1469">            clipSet.setName(last.getName());</span>
+<span class="fc" id="L1470">            clipSet.add(last);</span>
+<span class="fc" id="L1471">            GroupNode clipped = new GroupNode();</span>
+<span class="fc" id="L1472">            clipped.setPassThrough(true);</span>
+<span class="fc" id="L1473">            ArtNode baseMask = last.copy();</span>
+<span class="fc" id="L1474">            baseMask.getEffects().clear();</span>
+<span class="fc" id="L1475">            baseMask.setOpacity(1);</span>
+<span class="fc" id="L1476">            baseMask.setBlendMode(BlendMode.NORMAL);</span>
+<span class="fc" id="L1477">            clipped.setMask(baseMask, false);</span>
+<span class="fc" id="L1478">            clipSet.add(clipped);</span>
+<span class="fc" id="L1479">            parent.add(clipSet);</span>
+        }
+<span class="fc" id="L1481">        GroupNode clipped = (GroupNode) clipSet.getChildren().get(clipSet.getChildren().size() - 1);</span>
+<span class="fc" id="L1482">        clipped.add(node);</span>
+<span class="fc" id="L1483">    }</span>
+
+    private ArtNode leaf(Layer l) {
+<span class="fc" id="L1486">        float fill = l.fillOpacity;</span>
+<span class="pc bpc" id="L1487" title="1 of 2 branches missed.">        if (l.adjustment != null) {</span>
+<span class="nc" id="L1488">            AdjustmentNode a = new AdjustmentNode(l.adjustment);</span>
+<span class="nc bnc" id="L1489" title="All 2 branches missed.">            if (fill &lt; 1) {</span>
+<span class="nc" id="L1490">                a.setOpacity(fill);</span>
+            }
+<span class="nc" id="L1492">            return a;</span>
+        }
+<span class="pc bpc" id="L1494" title="2 of 4 branches missed.">        if (l.fillLayer == null &amp;&amp; l.patternId != null) {</span>
+<span class="nc" id="L1495">            Raster tile = patterns.get(l.patternId);</span>
+<span class="nc bnc" id="L1496" title="All 2 branches missed.">            if (tile == null) {</span>
+<span class="nc" id="L1497">                note(l.name, &quot;pattern &quot; + l.patternId + &quot; is not in the file; shown as its stored pixels&quot;);</span>
+            } else {
+<span class="nc" id="L1499">                ImagePaint ip = new ImagePaint(tile);</span>
+<span class="nc" id="L1500">                ip.setTiled(true);</span>
+<span class="nc" id="L1501">                ip.setTransform(Matrix.scale(l.patternScale, l.patternScale));</span>
+<span class="nc" id="L1502">                l.fillLayer = ip;</span>
+            }
+        }
+<span class="pc bpc" id="L1505" title="1 of 2 branches missed.">        if (l.fillLayer != null) {</span>
+<span class="nc" id="L1506">            ShapeNode s = ShapeNode.rect(0, 0, width, height, 0);</span>
+<span class="nc" id="L1507">            l.fillLayer.setOpacity(fill);</span>
+<span class="nc" id="L1508">            s.fill(l.fillLayer);</span>
+<span class="nc" id="L1509">            return s;</span>
+        }
+<span class="fc bfc" id="L1511" title="All 2 branches covered.">        if (l.pixels == null) {</span>
+<span class="pc bpc" id="L1512" title="2 of 4 branches missed.">            if (l.text != null || l.vectorMask != null) {</span>
+<span class="nc" id="L1513">                return new GroupNode();</span>
+            }
+<span class="fc" id="L1515">            return new GroupNode();</span>
+        }
+<span class="fc" id="L1517">        Raster r = new Raster(l.left, l.top, l.right - l.left, l.bottom - l.top, l.pixels);</span>
+<span class="pc bpc" id="L1518" title="1 of 2 branches missed.">        if (fill &lt; 1) {</span>
+            // Fill opacity fades the pixels but not the layer's styles.
+<span class="nc" id="L1520">            int[] p = r.getPixels();</span>
+<span class="nc bnc" id="L1521" title="All 2 branches missed.">            for (int i = 0; i &lt; p.length; i++) {</span>
+<span class="nc" id="L1522">                int a = Math.round((p[i] &gt;&gt;&gt; 24) * fill);</span>
+<span class="nc" id="L1523">                p[i] = (a &lt;&lt; 24) | (p[i] &amp; 0xffffff);</span>
+            }
+        }
+<span class="fc" id="L1526">        RasterNode n = new RasterNode(r);</span>
+<span class="pc bpc" id="L1527" title="1 of 2 branches missed.">        if (l.text != null) {</span>
+<span class="nc" id="L1528">            n.setId(null);</span>
+<span class="nc bnc" id="L1529" title="All 2 branches missed.">            note(l.name == null ? &quot;text&quot; : l.name, &quot;text layer shown as its stored pixels&quot;);</span>
+        }
+<span class="fc" id="L1531">        return n;</span>
+    }
+
+    private void applyMasks(Layer l, ArtNode node) {
+<span class="pc bpc" id="L1535" title="1 of 2 branches missed.">        if (l.vectorMask != null) {</span>
+<span class="nc" id="L1536">            node.setClipPath(l.vectorMask);</span>
+        }
+<span class="pc bpc" id="L1538" title="1 of 2 branches missed.">        if (l.mask != null) {</span>
+<span class="nc" id="L1539">            int mw = l.maskRight - l.maskLeft;</span>
+<span class="nc" id="L1540">            int mh = l.maskBottom - l.maskTop;</span>
+<span class="nc" id="L1541">            int[] px = new int[mw * mh];</span>
+<span class="nc bnc" id="L1542" title="All 2 branches missed.">            for (int i = 0; i &lt; px.length; i++) {</span>
+<span class="nc" id="L1543">                int v = l.mask[i] &amp; 0xff;</span>
+<span class="nc" id="L1544">                px[i] = 0xff000000 | (v &lt;&lt; 16) | (v &lt;&lt; 8) | v;</span>
+            }
+<span class="nc" id="L1546">            GroupNode m = new GroupNode();</span>
+<span class="nc" id="L1547">            int dv = l.maskDefault;</span>
+<span class="nc" id="L1548">            ShapeNode bg = ShapeNode.rect(-MAX_DIMENSION, -MAX_DIMENSION, 3.0 * MAX_DIMENSION, 3.0 * MAX_DIMENSION, 0);</span>
+<span class="nc" id="L1549">            bg.fill(new SolidPaint(0xff000000 | (dv &lt;&lt; 16) | (dv &lt;&lt; 8) | dv));</span>
+<span class="nc" id="L1550">            m.add(bg);</span>
+<span class="nc" id="L1551">            m.add(new RasterNode(new Raster(l.maskLeft, l.maskTop, mw, mh, px)));</span>
+<span class="nc" id="L1552">            node.setMask(m, true);</span>
+        }
+<span class="fc" id="L1554">    }</span>
+
+    static BlendMode blend(String k) {
+<span class="fc" id="L1557">        String[] keys = {&quot;norm&quot;, &quot;diss&quot;, &quot;dark&quot;, &quot;mul &quot;, &quot;idiv&quot;, &quot;lbrn&quot;, &quot;dkCl&quot;, &quot;lite&quot;, &quot;scrn&quot;, &quot;div &quot;, &quot;lddg&quot;,</span>
+            &quot;lgCl&quot;, &quot;over&quot;, &quot;sLit&quot;, &quot;hLit&quot;, &quot;vLit&quot;, &quot;lLit&quot;, &quot;pLit&quot;, &quot;hMix&quot;, &quot;diff&quot;, &quot;smud&quot;, &quot;fsub&quot;, &quot;fdiv&quot;,
+            &quot;hue &quot;, &quot;sat &quot;, &quot;colr&quot;, &quot;lum &quot;};
+<span class="fc" id="L1560">        BlendMode[] modes = {BlendMode.NORMAL, BlendMode.DISSOLVE, BlendMode.DARKEN, BlendMode.MULTIPLY,</span>
+            BlendMode.COLOR_BURN, BlendMode.LINEAR_BURN, BlendMode.DARKER_COLOR, BlendMode.LIGHTEN, BlendMode.SCREEN,
+            BlendMode.COLOR_DODGE, BlendMode.LINEAR_DODGE, BlendMode.LIGHTER_COLOR, BlendMode.OVERLAY,
+            BlendMode.SOFT_LIGHT, BlendMode.HARD_LIGHT, BlendMode.VIVID_LIGHT, BlendMode.LINEAR_LIGHT,
+            BlendMode.PIN_LIGHT, BlendMode.HARD_MIX, BlendMode.DIFFERENCE, BlendMode.EXCLUSION, BlendMode.SUBTRACT,
+            BlendMode.DIVIDE, BlendMode.HUE, BlendMode.SATURATION, BlendMode.COLOR, BlendMode.LUMINOSITY};
+<span class="fc bfc" id="L1566" title="All 2 branches covered.">        for (int i = 0; i &lt; keys.length; i++) {</span>
+<span class="fc bfc" id="L1567" title="All 2 branches covered.">            if (keys[i].equals(k)) {</span>
+<span class="fc" id="L1568">                return modes[i];</span>
+            }
+        }
+<span class="fc" id="L1571">        return BlendMode.NORMAL;</span>
+    }
+
+    /// The blend key for a mode, for writing.
+    static String key(BlendMode m) {
+<span class="fc" id="L1576">        String[] keys = {&quot;norm&quot;, &quot;mul &quot;, &quot;scrn&quot;, &quot;over&quot;, &quot;dark&quot;, &quot;lite&quot;, &quot;div &quot;, &quot;idiv&quot;, &quot;hLit&quot;, &quot;sLit&quot;, &quot;diff&quot;,</span>
+            &quot;smud&quot;, &quot;hue &quot;, &quot;sat &quot;, &quot;colr&quot;, &quot;lum &quot;, &quot;lbrn&quot;, &quot;lddg&quot;, &quot;vLit&quot;, &quot;lLit&quot;, &quot;pLit&quot;, &quot;hMix&quot;, &quot;fsub&quot;, &quot;fdiv&quot;,
+            &quot;dkCl&quot;, &quot;lgCl&quot;, &quot;diss&quot;, &quot;lddg&quot;, &quot;mul &quot;};
+<span class="fc" id="L1579">        int i = m.ordinal();</span>
+<span class="pc bpc" id="L1580" title="1 of 2 branches missed.">        return i &lt; keys.length ? keys[i] : &quot;norm&quot;;</span>
+    }
+
+    static BlendMode descriptorBlend(String md) {
+<span class="nc" id="L1584">        String[] keys = {&quot;Nrml&quot;, &quot;Dslv&quot;, &quot;Drkn&quot;, &quot;Mltp&quot;, &quot;CBrn&quot;, &quot;linearBurn&quot;, &quot;darkerColor&quot;, &quot;Lghn&quot;, &quot;Scrn&quot;,</span>
+            &quot;CDdg&quot;, &quot;linearDodge&quot;, &quot;lighterColor&quot;, &quot;Ovrl&quot;, &quot;SftL&quot;, &quot;HrdL&quot;, &quot;vividLight&quot;, &quot;linearLight&quot;, &quot;pinLight&quot;,
+            &quot;hardMix&quot;, &quot;Dfrn&quot;, &quot;Xclu&quot;, &quot;blendSubtraction&quot;, &quot;blendDivide&quot;, &quot;H   &quot;, &quot;Strt&quot;, &quot;Clr &quot;, &quot;Lmns&quot;};
+<span class="nc" id="L1587">        BlendMode[] modes = {BlendMode.NORMAL, BlendMode.DISSOLVE, BlendMode.DARKEN, BlendMode.MULTIPLY,</span>
+            BlendMode.COLOR_BURN, BlendMode.LINEAR_BURN, BlendMode.DARKER_COLOR, BlendMode.LIGHTEN, BlendMode.SCREEN,
+            BlendMode.COLOR_DODGE, BlendMode.LINEAR_DODGE, BlendMode.LIGHTER_COLOR, BlendMode.OVERLAY,
+            BlendMode.SOFT_LIGHT, BlendMode.HARD_LIGHT, BlendMode.VIVID_LIGHT, BlendMode.LINEAR_LIGHT,
+            BlendMode.PIN_LIGHT, BlendMode.HARD_MIX, BlendMode.DIFFERENCE, BlendMode.EXCLUSION, BlendMode.SUBTRACT,
+            BlendMode.DIVIDE, BlendMode.HUE, BlendMode.SATURATION, BlendMode.COLOR, BlendMode.LUMINOSITY};
+<span class="nc bnc" id="L1593" title="All 2 branches missed.">        for (int i = 0; i &lt; keys.length; i++) {</span>
+<span class="nc bnc" id="L1594" title="All 2 branches missed.">            if (keys[i].equals(md)) {</span>
+<span class="nc" id="L1595">                return modes[i];</span>
+            }
+        }
+<span class="nc" id="L1598">        return BlendMode.NORMAL;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

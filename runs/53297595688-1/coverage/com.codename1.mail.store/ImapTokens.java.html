@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ImapTokens.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.mail.store</a> &gt; <span class="el_source">ImapTokens.java</span></div><h1>ImapTokens.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.mail.store;
+
+import com.codename1.mail.MailException;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// Splits an IMAP response into its values (RFC 3501 section 9): an atom or a
+/// number is a `String`, a quoted string is a `String`, `NIL` is null, a
+/// parenthesized list is a `List`, and a literal is the `byte[]` that was read
+/// for it, taken in order from the literals the line carried.
+///
+/// An atom may hold a bracketed section with spaces and parentheses inside it,
+/// as `BODY[HEADER.FIELDS (FROM TO)]` does; that is one value.
+@com.codename1.impl.SharedWithBackend
+final class ImapTokens {
+    private static final int MAX_DEPTH = 64;
+    private int depth;
+
+    private final String line;
+    private final List&lt;byte[]&gt; literals;
+    private int pos;
+    private int literal;
+
+<span class="fc" id="L47">    private ImapTokens(String line, List&lt;byte[]&gt; literals) {</span>
+<span class="fc" id="L48">        this.line = line;</span>
+<span class="fc" id="L49">        this.literals = literals;</span>
+<span class="fc" id="L50">    }</span>
+
+    /// The values of `line` from `from` to its end.
+    static List&lt;Object&gt; parse(String line, int from, List&lt;byte[]&gt; literals)
+            throws MailException {
+<span class="fc" id="L55">        ImapTokens t = new ImapTokens(line, literals);</span>
+<span class="fc" id="L56">        t.pos = from;</span>
+<span class="fc" id="L57">        List&lt;Object&gt; out = new ArrayList&lt;Object&gt;();</span>
+<span class="fc" id="L58">        t.values(out, false);</span>
+<span class="fc" id="L59">        return out;</span>
+    }
+
+    private void values(List&lt;Object&gt; out, boolean inList) throws MailException {
+        while (true) {
+<span class="fc bfc" id="L64" title="All 4 branches covered.">            while (pos &lt; line.length() &amp;&amp; line.charAt(pos) == ' ') {</span>
+<span class="fc" id="L65">                pos++;</span>
+            }
+<span class="fc bfc" id="L67" title="All 2 branches covered.">            if (pos &gt;= line.length()) {</span>
+<span class="pc bpc" id="L68" title="1 of 2 branches missed.">                if (inList) {</span>
+<span class="nc" id="L69">                    throw new MailException(&quot;Unbalanced parentheses from the mail server&quot;);</span>
+                }
+<span class="fc" id="L71">                return;</span>
+            }
+<span class="fc" id="L73">            char c = line.charAt(pos);</span>
+<span class="fc bfc" id="L74" title="All 2 branches covered.">            if (c == ')') {</span>
+<span class="pc bpc" id="L75" title="1 of 2 branches missed.">                if (!inList) {</span>
+<span class="nc" id="L76">                    throw new MailException(&quot;Unbalanced parentheses from the mail server&quot;);</span>
+                }
+<span class="fc" id="L78">                pos++;</span>
+<span class="fc" id="L79">                return;</span>
+            }
+<span class="fc bfc" id="L81" title="All 2 branches covered.">            if (c == '(') {</span>
+                // Real responses nest a handful of levels; a hostile server
+                // nesting thousands would overflow the stack.
+<span class="fc" id="L84">                depth++;</span>
+<span class="fc bfc" id="L85" title="All 2 branches covered.">                if (depth &gt; MAX_DEPTH) {</span>
+<span class="fc" id="L86">                    throw new MailException(&quot;The mail server nested a reply too deeply&quot;);</span>
+                }
+<span class="fc" id="L88">                pos++;</span>
+<span class="fc" id="L89">                List&lt;Object&gt; inner = new ArrayList&lt;Object&gt;();</span>
+<span class="fc" id="L90">                values(inner, true);</span>
+<span class="fc" id="L91">                depth--;</span>
+<span class="fc" id="L92">                out.add(inner);</span>
+<span class="fc bfc" id="L93" title="All 2 branches covered.">            } else if (c == '&quot;') {</span>
+<span class="fc" id="L94">                out.add(quoted());</span>
+<span class="fc bfc" id="L95" title="All 2 branches covered.">            } else if (c == '{') {</span>
+<span class="fc" id="L96">                out.add(literal());</span>
+            } else {
+<span class="fc" id="L98">                String a = atom();</span>
+<span class="pc bpc" id="L99" title="1 of 2 branches missed.">                out.add(&quot;NIL&quot;.equalsIgnoreCase(a) ? null : a);</span>
+            }
+<span class="fc" id="L101">        }</span>
+    }
+
+    private String quoted() throws MailException {
+<span class="fc" id="L105">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc" id="L106">        pos++;</span>
+<span class="pc bpc" id="L107" title="1 of 2 branches missed.">        while (pos &lt; line.length()) {</span>
+<span class="fc" id="L108">            char c = line.charAt(pos++);</span>
+<span class="fc bfc" id="L109" title="All 2 branches covered.">            if (c == '&quot;') {</span>
+<span class="fc" id="L110">                return sb.toString();</span>
+            }
+<span class="pc bpc" id="L112" title="3 of 4 branches missed.">            if (c == '\\' &amp;&amp; pos &lt; line.length()) {</span>
+<span class="nc" id="L113">                c = line.charAt(pos++);</span>
+            }
+<span class="fc" id="L115">            sb.append(c);</span>
+<span class="fc" id="L116">        }</span>
+<span class="nc" id="L117">        throw new MailException(&quot;Unterminated string from the mail server&quot;);</span>
+    }
+
+    private byte[] literal() throws MailException {
+<span class="fc" id="L121">        int close = line.indexOf('}', pos);</span>
+<span class="pc bpc" id="L122" title="1 of 2 branches missed.">        if (close &lt; 0) {</span>
+<span class="nc" id="L123">            throw new MailException(&quot;Malformed literal from the mail server&quot;);</span>
+        }
+<span class="fc" id="L125">        pos = close + 1;</span>
+<span class="pc bpc" id="L126" title="1 of 2 branches missed.">        if (literal &gt;= literals.size()) {</span>
+<span class="nc" id="L127">            throw new MailException(&quot;Malformed literal from the mail server&quot;);</span>
+        }
+<span class="fc" id="L129">        return literals.get(literal++);</span>
+    }
+
+    private String atom() {
+<span class="fc" id="L133">        int start = pos;</span>
+<span class="fc" id="L134">        int depth = 0;</span>
+<span class="fc bfc" id="L135" title="All 2 branches covered.">        while (pos &lt; line.length()) {</span>
+<span class="fc" id="L136">            char c = line.charAt(pos);</span>
+<span class="fc bfc" id="L137" title="All 2 branches covered.">            if (c == '[') {</span>
+<span class="fc" id="L138">                depth++;</span>
+<span class="fc bfc" id="L139" title="All 2 branches covered.">            } else if (c == ']') {</span>
+<span class="fc" id="L140">                depth--;</span>
+<span class="pc bpc" id="L141" title="1 of 8 branches missed.">            } else if (depth &lt;= 0 &amp;&amp; (c == ' ' || c == '(' || c == ')')) {</span>
+<span class="fc" id="L142">                break;</span>
+            }
+<span class="fc" id="L144">            pos++;</span>
+<span class="fc" id="L145">        }</span>
+<span class="fc" id="L146">        return line.substring(start, pos);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

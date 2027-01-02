@@ -1,0 +1,889 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SpanLabel.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.components</a> &gt; <span class="el_source">SpanLabel.java</span></div><h1>SpanLabel.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.Font;
+import com.codename1.ui.IconHolder;
+import com.codename1.ui.Image;
+import com.codename1.ui.Label;
+import com.codename1.ui.TextArea;
+import com.codename1.ui.TextHolder;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.layouts.FlowLayout;
+import com.codename1.ui.plaf.Style;
+import com.codename1.ui.plaf.UIManager;
+
+import static com.codename1.ui.CN.EAST;
+import static com.codename1.ui.CN.WEST;
+import static com.codename1.ui.ComponentSelector.$;
+
+/// A multi line label component that can be easily localized, this is simply based
+/// on a text area combined with a label.
+///
+/// ```java
+/// Form hi = new Form(&quot;Test SpanLabel&quot;, BoxLayout.y());
+///
+/// Image icon = FontImage.createMaterial(FontImage.MATERIAL_INFO, &quot;Label&quot;, 3.0f);
+///
+/// SpanLabel d = new SpanLabel(&quot;Default SpanLabel that can seamlessly line break when the text is really long.&quot;);
+/// d.setIcon(icon);
+/// SpanLabel l = new SpanLabel(&quot;NORTH Positioned Icon SpanLabel that can seamlessly line break when the text is really long.&quot;);
+/// l.setIcon(icon);
+/// l.setIconPosition(BorderLayout.NORTH);
+/// SpanLabel r = new SpanLabel(&quot;SOUTH Positioned Icon SpanLabel that can seamlessly line break when the text is really long.&quot;);
+/// r.setIcon(icon);
+/// r.setIconPosition(BorderLayout.SOUTH);
+/// SpanLabel c = new SpanLabel(&quot;EAST Positioned Icon SpanLabel that can seamlessly line break when the text is really long.&quot;);
+/// c.setIcon(icon);
+/// c.setIconPosition(BorderLayout.EAST);
+/// hi.add(d).add(l).add(r).add(c);
+/// hi.show();
+/// ```
+public class SpanLabel extends Container implements IconHolder, TextHolder {
+    private final Label icon;
+    private final Container iconWrapper;
+    private final TextArea text;
+    private ActionListener linkHandler;
+    private ActionListener linkListener;
+    private int gap;
+<span class="fc" id="L74">    private boolean shouldLocalize = true;</span>
+<span class="fc" id="L75">    private int preferredW = -1;</span>
+
+    /// Default constructor will be useful when adding this to the GUI builder
+    public SpanLabel() {
+<span class="fc" id="L79">        this(&quot;&quot;);</span>
+<span class="fc" id="L80">    }</span>
+
+    /// Constructor accepting default text and uiid for the text
+    ///
+    /// #### Parameters
+    ///
+    /// - `txt`: the text
+    ///
+    /// - `textUiid`: the new text UIID
+    public SpanLabel(String txt, String textUiid) {
+<span class="fc" id="L90">        this(txt);</span>
+<span class="fc" id="L91">        text.setUIID(textUiid);</span>
+
+<span class="fc" id="L93">        updateGap();</span>
+<span class="fc" id="L94">    }</span>
+
+    /// Constructor accepting default text
+<span class="fc" id="L97">    public SpanLabel(String txt) {</span>
+<span class="fc" id="L98">        setUIIDFinal(&quot;Container&quot;);</span>
+<span class="fc" id="L99">        super.setLayout(new BorderLayout());</span>
+<span class="fc" id="L100">        text = new TextArea(super.getUIManager().localize(txt, txt));</span>
+<span class="fc" id="L101">        text.setActAsLabel(true);</span>
+<span class="fc" id="L102">        text.setColumns(text.getText().length() + 1);</span>
+<span class="fc" id="L103">        text.setGrowByContent(true);</span>
+<span class="fc" id="L104">        text.setUIID(&quot;Label&quot;);</span>
+<span class="fc" id="L105">        text.setEditable(false);</span>
+<span class="fc" id="L106">        text.setFocusable(false);</span>
+<span class="fc" id="L107">        icon = new Label();</span>
+<span class="fc" id="L108">        icon.setUIID(&quot;icon&quot;);</span>
+<span class="fc" id="L109">        iconWrapper = new Container(new FlowLayout(CENTER, CENTER));</span>
+<span class="fc" id="L110">        iconWrapper.getAllStyles().stripMarginAndPadding();</span>
+<span class="fc" id="L111">        iconWrapper.add(icon);</span>
+<span class="fc" id="L112">        super.addComponent(BorderLayout.WEST, iconWrapper);</span>
+<span class="fc" id="L113">        super.addComponent(BorderLayout.CENTER, BoxLayout.encloseYCenter(text));</span>
+<span class="fc" id="L114">        updateGap();</span>
+<span class="fc" id="L115">    }</span>
+
+    @Override
+    public void styleChanged(String propertyName, Style source) {
+<span class="fc" id="L119">        super.styleChanged(propertyName, source);</span>
+<span class="pc bpc" id="L120" title="1 of 2 branches missed.">        if (Style.ICON_GAP.equals(propertyName)) {</span>
+<span class="nc" id="L121">            int gap = source.getIconGap();</span>
+<span class="nc bnc" id="L122" title="All 4 branches missed.">            if (gap &gt;= 0 &amp;&amp; gap != getGap()) {</span>
+<span class="nc" id="L123">                setGap(gap);</span>
+<span class="nc" id="L124">                updateGap();</span>
+            }
+        }
+<span class="fc" id="L127">    }</span>
+
+    @Override
+    protected void initUnselectedStyle(Style unselectedStyle) {
+<span class="fc" id="L131">        super.initUnselectedStyle(unselectedStyle);</span>
+<span class="pc bpc" id="L132" title="1 of 2 branches missed.">        if (unselectedStyle.getIconGap() &gt; 0) {</span>
+<span class="nc" id="L133">            int gap = unselectedStyle.getIconGap();</span>
+<span class="nc bnc" id="L134" title="All 2 branches missed.">            if (gap != getGap()) {</span>
+<span class="nc" id="L135">                setGap(unselectedStyle.getIconGap());</span>
+<span class="nc" id="L136">                updateGap();</span>
+            }
+        }
+<span class="fc" id="L139">    }</span>
+
+    /// A refresh without merging replaces every style with the theme's, which
+    /// also drops the margin and padding this label strips from its own
+    /// wrappers and the gap it sets on the icon. An empty icon then took the
+    /// theme's default margin, so the text moved right by it -- the whole
+    /// screen shifted the moment an app switched to dark mode. Re-apply them
+    /// after the children are refreshed.
+    @Override
+    public void refreshTheme(boolean merge) {
+<span class="fc" id="L149">        super.refreshTheme(merge);</span>
+<span class="fc" id="L150">        iconWrapper.getAllStyles().stripMarginAndPadding();</span>
+<span class="fc" id="L151">        Container textParent = text.getParent();</span>
+<span class="pc bpc" id="L152" title="2 of 4 branches missed.">        if (textParent != null &amp;&amp; textParent != this) { //NOPMD CompareObjectsWithEquals</span>
+<span class="fc" id="L153">            textParent.getAllStyles().stripMarginAndPadding();</span>
+        }
+<span class="fc" id="L155">        updateGap();</span>
+<span class="fc" id="L156">    }</span>
+
+    @Override
+    protected void initLaf(UIManager uim) {
+<span class="pc bpc" id="L160" title="2 of 4 branches missed.">        if (uim == getUIManager() &amp;&amp; isInitialized()) { //NOPMD CompareObjectsWithEquals</span>
+<span class="nc" id="L161">            return;</span>
+        }
+<span class="fc" id="L163">        super.initLaf(uim);</span>
+<span class="fc" id="L164">        String uiid = getUIID();</span>
+<span class="pc bpc" id="L165" title="1 of 4 branches missed.">        if (uiid != null &amp;&amp; uiid.length() &gt; 0) {</span>
+<span class="fc" id="L166">            String iconUiid = uim.getIconUIIDFor(uiid);</span>
+<span class="pc bpc" id="L167" title="1 of 2 branches missed.">            if (iconUiid != null) {</span>
+<span class="nc" id="L168">                setIconUIID(iconUiid);</span>
+
+            }
+        }
+<span class="fc" id="L172">    }</span>
+
+    /// {@inheritDoc }
+    @Override
+    public int getPreferredW() {
+<span class="fc bfc" id="L177" title="All 2 branches covered.">        if (preferredW != -1) {</span>
+<span class="fc" id="L178">            return preferredW;</span>
+        }
+<span class="fc" id="L180">        return super.getPreferredW();</span>
+    }
+
+    /// {@inheritDoc }
+    @Override
+    public void setPreferredW(int preferredW) {
+        //We need to override preferredW for this component because the default
+        // implementation will prevent calcPreferredSize() from ever being called,
+        // and we still want to calculate the preferred height based on this preferred width.
+<span class="fc" id="L189">        this.preferredW = preferredW;</span>
+<span class="fc" id="L190">        setShouldCalcPreferredSize(true);</span>
+<span class="fc" id="L191">    }</span>
+
+    /// {@inheritDoc }
+    @Override
+    protected com.codename1.ui.geom.Dimension calcPreferredSize() {
+        // Honor the setPreferredW contract: the preferred HEIGHT must account
+        // for the text wrapping at the capped width. A TextArea wraps its rows
+        // to its CURRENT width and derives its preferred height from those
+        // rows, so run the REAL layout at the capped width and let it decide
+        // the text's wrap width. Reconstructing that width arithmetically
+        // misses width consumers (the WEST icon cell exists even with no
+        // icon, the text has margins) and measures a wider wrap than layout
+        // delivers -- the granted height then comes up one row short and the
+        // last row clips on any port whose font metrics cross a row boundary
+        // (the JavaScript port's dialog body dropped its final word this way).
+<span class="fc bfc" id="L206" title="All 2 branches covered.">        if (preferredW &gt; getStyle().getHorizontalPadding()) {</span>
+<span class="fc" id="L207">            int ow = getWidth();</span>
+<span class="fc" id="L208">            int oh = getHeight();</span>
+<span class="fc" id="L209">            setWidth(preferredW);</span>
+<span class="fc bfc" id="L210" title="All 2 branches covered.">            if (oh &lt;= 0) {</span>
+<span class="fc" id="L211">                setHeight(1);</span>
+            }
+<span class="fc" id="L213">            layoutContainer();</span>
+<span class="fc" id="L214">            text.setShouldCalcPreferredSize(true);</span>
+<span class="fc" id="L215">            com.codename1.ui.geom.Dimension d = super.calcPreferredSize();</span>
+<span class="fc" id="L216">            setWidth(ow);</span>
+<span class="fc" id="L217">            setHeight(oh);</span>
+<span class="fc" id="L218">            return d;</span>
+        }
+<span class="fc" id="L220">        return super.calcPreferredSize();</span>
+    }
+
+    /// Gets the component used for styling font icons on this SpanLabel.
+    ///
+    /// #### Returns
+    ///
+    /// The component used for styling font icons on this SpanLabel.
+    ///
+    @Override
+    public Component getIconStyleComponent() {
+<span class="fc" id="L231">        return icon.getIconStyleComponent();</span>
+    }
+
+    /// Makes the web addresses, email addresses and phone numbers in the
+    /// text tappable, as `Linkify` finds them. Tapping the label opens its
+    /// link, or offers its links in an action `Sheet` when it has several. A
+    /// link listener, when set, is called instead of opening the link; the
+    /// event's source is the `Linkify.Link`.
+    ///
+    /// ```java
+    /// SpanLabel about = new SpanLabel(&quot;Questions? Write to help@example.com&quot;);
+    /// about.setAutoLink(true);
+    /// ```
+    ///
+    /// #### Parameters
+    ///
+    /// - `autoLink`: true to make links tappable
+    public void setAutoLink(boolean autoLink) {
+<span class="pc bpc" id="L249" title="1 of 4 branches missed.">        if (autoLink &amp;&amp; linkHandler == null) {</span>
+<span class="fc" id="L250">            linkHandler = new AutoLink(this);</span>
+<span class="fc" id="L251">            text.addPointerReleasedListener(linkHandler);</span>
+<span class="fc" id="L252">            addPointerReleasedListener(linkHandler);</span>
+<span class="pc bpc" id="L253" title="2 of 4 branches missed.">        } else if (!autoLink &amp;&amp; linkHandler != null) {</span>
+<span class="fc" id="L254">            text.removePointerReleasedListener(linkHandler);</span>
+<span class="fc" id="L255">            removePointerReleasedListener(linkHandler);</span>
+<span class="fc" id="L256">            linkHandler = null;</span>
+        }
+<span class="fc" id="L258">    }</span>
+
+    /// True when links in the text are tappable.
+    public boolean isAutoLink() {
+<span class="fc bfc" id="L262" title="All 2 branches covered.">        return linkHandler != null;</span>
+    }
+
+    /// Sets the listener called with a tapped link instead of opening it; its
+    /// event's source is the `com.codename1.util.Linkify.Link`. Null opens
+    /// links with `Display.execute`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener, or null
+    public void setLinkListener(ActionListener l) {
+<span class="fc" id="L273">        linkListener = l;</span>
+<span class="fc" id="L274">    }</span>
+
+    // Opens a link: through the listener when there is one.
+    void openLink(com.codename1.util.Linkify.Link link) {
+<span class="pc bpc" id="L278" title="1 of 2 branches missed.">        if (linkListener != null) {</span>
+<span class="fc" id="L279">            linkListener.actionPerformed(new ActionEvent(link));</span>
+        } else {
+<span class="nc" id="L281">            link.open();</span>
+        }
+<span class="fc" id="L283">    }</span>
+
+    // The links in the text, for a tap on the label.
+    void linkTapped() {
+<span class="fc" id="L287">        java.util.List&lt;com.codename1.util.Linkify.Link&gt; links = com.codename1.util.Linkify.find(getText());</span>
+<span class="pc bpc" id="L288" title="1 of 2 branches missed.">        if (links.isEmpty()) {</span>
+<span class="nc" id="L289">            return;</span>
+        }
+<span class="pc bpc" id="L291" title="1 of 2 branches missed.">        if (links.size() == 1) {</span>
+<span class="fc" id="L292">            openLink(links.get(0));</span>
+<span class="fc" id="L293">            return;</span>
+        }
+<span class="nc" id="L295">        com.codename1.ui.Sheet sheet = new com.codename1.ui.Sheet(null, &quot;&quot;);</span>
+<span class="nc bnc" id="L296" title="All 2 branches missed.">        for (int i = 0; i &lt; links.size(); i++) {</span>
+<span class="nc" id="L297">            sheet.addAction(links.get(i).getText(), new OpenLink(this, links.get(i)));</span>
+        }
+<span class="nc" id="L299">        sheet.show();</span>
+<span class="nc" id="L300">    }</span>
+
+    private static final class AutoLink implements ActionListener {
+        private final SpanLabel owner;
+
+<span class="fc" id="L305">        AutoLink(SpanLabel owner) {</span>
+<span class="fc" id="L306">            this.owner = owner;</span>
+<span class="fc" id="L307">        }</span>
+
+        @Override
+        public void actionPerformed(ActionEvent evt) {
+<span class="nc bnc" id="L311" title="All 2 branches missed.">            if (!evt.isConsumed()) {</span>
+<span class="nc" id="L312">                evt.consume();</span>
+<span class="nc" id="L313">                owner.linkTapped();</span>
+            }
+<span class="nc" id="L315">        }</span>
+    }
+
+    private static final class OpenLink implements ActionListener {
+        private final SpanLabel owner;
+        private final com.codename1.util.Linkify.Link link;
+
+<span class="nc" id="L322">        OpenLink(SpanLabel owner, com.codename1.util.Linkify.Link link) {</span>
+<span class="nc" id="L323">            this.owner = owner;</span>
+<span class="nc" id="L324">            this.link = link;</span>
+<span class="nc" id="L325">        }</span>
+
+        @Override
+        public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L329">            owner.openLink(link);</span>
+<span class="nc" id="L330">        }</span>
+    }
+
+    /// Returns the TextArea holding the actual text
+    ///
+    /// #### Returns
+    ///
+    /// the component
+    public TextArea getTextComponent() {
+<span class="fc" id="L339">        return text;</span>
+    }
+
+    @Override
+    public void setUIID(String id) {
+<span class="fc" id="L344">        super.setUIID(id);</span>
+<span class="pc bpc" id="L345" title="2 of 4 branches missed.">        if (id != null &amp;&amp; id.length() &gt; 0) {</span>
+<span class="fc" id="L346">            String iconUIID = getUIManager().getIconUIIDFor(id);</span>
+<span class="pc bpc" id="L347" title="1 of 2 branches missed.">            if (iconUIID != null) {</span>
+<span class="nc" id="L348">                setIconUIID(iconUIID);</span>
+            }
+        }
+<span class="fc" id="L351">    }</span>
+
+    /// Returns the uiid of the actual text
+    ///
+    /// #### Returns
+    ///
+    /// the uiid
+    public String getTextUIID() {
+<span class="fc" id="L359">        return text.getUIID();</span>
+    }
+
+    /// Sets the UIID for the actual text
+    ///
+    /// #### Parameters
+    ///
+    /// - `uiid`: the uiid
+    public void setTextUIID(String uiid) {
+<span class="fc" id="L368">        text.setUIID(uiid);</span>
+<span class="fc" id="L369">    }</span>
+
+    /// Returns the Style proxy object for the text of this span button.
+    ///
+    /// #### Returns
+    ///
+    /// The Style object for the text of this span button.
+    public Style getTextAllStyles() {
+<span class="fc" id="L377">        return text.getAllStyles();</span>
+    }
+
+    /// Returns the text elements style object
+    ///
+    /// #### Returns
+    ///
+    /// the style object
+    public Style getTextUnselectedStyle() {
+<span class="fc" id="L386">        return text.getUnselectedStyle();</span>
+    }
+
+    /// The text elements style object
+    ///
+    /// #### Parameters
+    ///
+    /// - `t`: the style object
+    public void setTextUnselectedStyle(Style t) {
+<span class="nc" id="L395">        text.setUnselectedStyle(t);</span>
+<span class="nc" id="L396">    }</span>
+
+    /// Returns the text elements style object
+    ///
+    /// #### Returns
+    ///
+    /// the style object
+    public Style getTextSelectedStyle() {
+<span class="fc" id="L404">        return text.getSelectedStyle();</span>
+    }
+
+    /// The text elements style object
+    ///
+    /// #### Parameters
+    ///
+    /// - `t`: the style object
+    public void setTextSelectedStyle(Style t) {
+<span class="nc" id="L413">        text.setSelectedStyle(t);</span>
+<span class="nc" id="L414">    }</span>
+
+    /// Returns the UIID for the icon
+    ///
+    /// #### Returns
+    ///
+    /// the uiid
+    @Override
+    public String getIconUIID() {
+<span class="fc" id="L423">        return icon.getUIID();</span>
+    }
+
+    /// Sets the uiid for the icon if present
+    ///
+    /// #### Parameters
+    ///
+    /// - `uiid`: the uiid for the icon
+    @Override
+    public void setIconUIID(String uiid) {
+<span class="fc" id="L433">        icon.setUIID(uiid);</span>
+<span class="fc" id="L434">        updateGap();</span>
+<span class="fc" id="L435">    }</span>
+
+    /// Gets the vertical alignment of the icon with respect to the text of the span label.
+    ///
+    /// #### Returns
+    ///
+    /// The alignment.  One of `#TOP`, `#BOTTOM`, or `#CENTER`.
+    ///
+    public int getIconValign() {
+<span class="fc" id="L444">        return ((FlowLayout) iconWrapper.getLayout()).getValign();</span>
+    }
+
+    /// Sets the vertical alignment of the icon with respect to the text of the span label.  Default value is `#CENTER`
+    ///
+    /// #### Parameters
+    ///
+    /// - `align`: One of `#TOP`, `#BOTTOM`, or `#CENTER`.
+    ///
+    public void setIconValign(int align) {
+<span class="fc" id="L454">        ((FlowLayout) iconWrapper.getLayout()).setValign(align);</span>
+<span class="fc" id="L455">    }</span>
+
+    /// Returns the text of the label
+    ///
+    /// #### Returns
+    ///
+    /// the text
+    @Override
+    public String getText() {
+<span class="fc" id="L464">        return text.getText();</span>
+    }
+
+    /// Set the text of the label
+    ///
+    /// #### Parameters
+    ///
+    /// - `t`: text of the label
+    @Override
+    public void setText(String t) {
+<span class="pc bpc" id="L474" title="1 of 2 branches missed.">        t = shouldLocalize ? getUIManager().localize(t, t) : t;</span>
+<span class="fc" id="L475">        text.setText(t);</span>
+
+        // We need to update the columns for rendering, otherwise it will still wrap at the old number of columns.
+<span class="fc" id="L478">        text.setColumns(text.getText().length() + 1);</span>
+<span class="fc" id="L479">    }</span>
+
+    /// Returns the alignment of the whole text block and not the text within it!
+    ///
+    /// #### Returns
+    ///
+    /// -1 for unaligned otherwise one of Component.LEFT/RIGHT/CENTER
+    public int getTextBlockAlign() {
+<span class="nc bnc" id="L487" title="All 2 branches missed.">        if (text.getParent() == this) { //NOPMD CompareObjectsWithEquals</span>
+<span class="nc" id="L488">            return -1;</span>
+        }
+<span class="nc" id="L490">        return ((FlowLayout) text.getParent().getLayout()).getAlign();</span>
+    }
+
+    /// Indicates the alignment of the whole text block, this is different from setting the alignment of the text within
+    /// the block since the UIID might have a border or other design element that won't be affected by such alignment.
+    /// The default is none (-1) which means no alignment takes place and the text block takes the whole width.
+    ///
+    /// #### Parameters
+    ///
+    /// - `align`: @param align valid values are Component.LEFT, Component.RIGHT, Component.CENTER. Anything else will
+    /// stretch the text block
+    public void setTextBlockAlign(int align) {
+<span class="pc bpc" id="L502" title="1 of 2 branches missed.">        switch (align) {</span>
+            case LEFT:
+            case RIGHT:
+            case CENTER:
+<span class="fc" id="L506">                wrapText(align);</span>
+<span class="fc" id="L507">                return;</span>
+            default:
+<span class="nc bnc" id="L509" title="All 2 branches missed.">                if (text.getParent() != this) { //NOPMD CompareObjectsWithEquals</span>
+<span class="nc" id="L510">                    removeComponent(text.getParent());</span>
+<span class="nc" id="L511">                    text.getParent().removeAll();</span>
+<span class="nc" id="L512">                    addComponent(BorderLayout.CENTER, BoxLayout.encloseYCenter(text));</span>
+                }
+        }
+<span class="nc" id="L515">    }</span>
+
+    private void wrapText(int alignment) {
+<span class="fc" id="L518">        Container parent = text.getParent();</span>
+<span class="pc bpc" id="L519" title="1 of 2 branches missed.">        if (parent == this) { //NOPMD CompareObjectsWithEquals</span>
+<span class="nc" id="L520">            parent.removeComponent(text);</span>
+<span class="nc" id="L521">            parent = new Container(new FlowLayout(alignment, CENTER));</span>
+<span class="nc" id="L522">            parent.getAllStyles().stripMarginAndPadding();</span>
+<span class="nc" id="L523">            parent.addComponent(text);</span>
+<span class="nc" id="L524">            addComponent(BorderLayout.CENTER, parent);</span>
+<span class="pc bpc" id="L525" title="1 of 2 branches missed.">        } else if (parent.getLayout() instanceof BoxLayout) {</span>
+<span class="fc" id="L526">            removeComponent(parent);</span>
+<span class="fc" id="L527">            parent.removeComponent(text);</span>
+<span class="fc" id="L528">            parent = new Container(new FlowLayout(alignment, CENTER));</span>
+<span class="fc" id="L529">            parent.getAllStyles().stripMarginAndPadding();</span>
+<span class="fc" id="L530">            parent.addComponent(text);</span>
+<span class="fc" id="L531">            addComponent(BorderLayout.CENTER, parent);</span>
+        } else {
+<span class="nc" id="L533">            ((FlowLayout) parent.getLayout()).setAlign(alignment);</span>
+        }
+<span class="fc" id="L535">    }</span>
+
+    /// Returns the image of the icon
+    ///
+    /// #### Returns
+    ///
+    /// the icon
+    @Override
+    public Image getIcon() {
+<span class="fc" id="L544">        return icon.getIcon();</span>
+    }
+
+    /// Sets the icon for the label
+    ///
+    /// #### Parameters
+    ///
+    /// - `i`: the icon
+    @Override
+    public void setIcon(Image i) {
+<span class="fc" id="L554">        icon.setIcon(i);</span>
+<span class="fc" id="L555">        updateGap();</span>
+<span class="fc" id="L556">    }</span>
+
+    /// Returns the icon position based on border layout constraints
+    ///
+    /// #### Returns
+    ///
+    /// position either North/South/East/West
+    public String getIconPosition() {
+<span class="fc" id="L564">        return (String) getLayout().getComponentConstraint(iconWrapper);</span>
+    }
+
+    /// Sets the icon position based on border layout constraints
+    ///
+    /// #### Parameters
+    ///
+    /// - `t`: position either North/South/East/West
+    public void setIconPosition(String t) {
+<span class="fc" id="L573">        removeComponent(iconWrapper);</span>
+<span class="fc" id="L574">        addComponent(t, iconWrapper);</span>
+<span class="fc" id="L575">        updateGap();</span>
+<span class="fc" id="L576">        revalidateLater();</span>
+
+<span class="fc" id="L578">    }</span>
+
+    /// {@inheritDoc}
+    @Override
+    public String[] getPropertyNames() {
+<span class="fc" id="L583">        return new String[]{</span>
+                &quot;text&quot;, &quot;icon&quot;, &quot;iconPosition&quot;, &quot;textUiid&quot;, &quot;iconUiid&quot;
+        };
+    }
+
+    /// {@inheritDoc}
+    @Override
+    public Class[] getPropertyTypes() {
+<span class="fc" id="L591">        return new Class[]{</span>
+                String.class, // text
+                Image.class, // icon
+                String.class, // iconPosition
+                String.class,
+                String.class
+        };
+    }
+
+    /// {@inheritDoc}
+    @Override
+    public String[] getPropertyTypeNames() {
+<span class="nc" id="L603">        return new String[]{&quot;String&quot;, &quot;Image&quot;, &quot;String&quot;, &quot;String&quot;, &quot;String&quot;};</span>
+    }
+
+    /// {@inheritDoc}
+    @Override
+    public Object getPropertyValue(String name) {
+<span class="pc bpc" id="L609" title="1 of 2 branches missed.">        if (&quot;text&quot;.equals(name)) {</span>
+<span class="fc" id="L610">            return getText();</span>
+        }
+<span class="nc bnc" id="L612" title="All 2 branches missed.">        if (&quot;icon&quot;.equals(name)) {</span>
+<span class="nc" id="L613">            return getIcon();</span>
+        }
+<span class="nc bnc" id="L615" title="All 2 branches missed.">        if (&quot;iconPosition&quot;.equals(name)) {</span>
+<span class="nc" id="L616">            return getIconPosition();</span>
+        }
+<span class="nc bnc" id="L618" title="All 2 branches missed.">        if (&quot;textUiid&quot;.equals(name)) {</span>
+<span class="nc" id="L619">            return getTextUIID();</span>
+        }
+<span class="nc bnc" id="L621" title="All 2 branches missed.">        if (&quot;iconUiid&quot;.equals(name)) {</span>
+<span class="nc" id="L622">            return getIconUIID();</span>
+        }
+<span class="nc" id="L624">        return null;</span>
+    }
+
+    /// {@inheritDoc}
+    @Override
+    public String setPropertyValue(String name, Object value) {
+<span class="pc bpc" id="L630" title="1 of 2 branches missed.">        if (&quot;text&quot;.equals(name)) {</span>
+<span class="fc" id="L631">            setText((String) value);</span>
+<span class="fc" id="L632">            return null;</span>
+        }
+<span class="nc bnc" id="L634" title="All 2 branches missed.">        if (&quot;icon&quot;.equals(name)) {</span>
+<span class="nc" id="L635">            setIcon((Image) value);</span>
+<span class="nc" id="L636">            return null;</span>
+        }
+<span class="nc bnc" id="L638" title="All 2 branches missed.">        if (&quot;iconPosition&quot;.equals(name)) {</span>
+<span class="nc" id="L639">            setIconPosition((String) value);</span>
+<span class="nc" id="L640">            return null;</span>
+        }
+<span class="nc bnc" id="L642" title="All 2 branches missed.">        if (&quot;textUiid&quot;.equals(name)) {</span>
+<span class="nc" id="L643">            setTextUIID((String) value);</span>
+<span class="nc" id="L644">            return null;</span>
+        }
+<span class="nc bnc" id="L646" title="All 2 branches missed.">        if (&quot;iconUiid&quot;.equals(name)) {</span>
+<span class="nc" id="L647">            setIconUIID((String) value);</span>
+<span class="nc" id="L648">            return null;</span>
+        }
+<span class="nc" id="L650">        return super.setPropertyValue(name, value);</span>
+    }
+
+    /// Indicates if text should be localized when set to the component, by default
+    /// all text is localized so this allows disabling automatic localization for
+    /// a specific component.
+    ///
+    /// #### Returns
+    ///
+    /// the shouldLocalize value
+    public boolean isShouldLocalize() {
+<span class="fc" id="L661">        return shouldLocalize;</span>
+    }
+
+    /// Indicates if text should be localized when set to the component, by default
+    /// all text is localized so this allows disabling automatic localization for
+    /// a specific component.
+    ///
+    /// #### Parameters
+    ///
+    /// - `shouldLocalize`: the shouldLocalize to set
+    public void setShouldLocalize(boolean shouldLocalize) {
+<span class="fc" id="L672">        this.shouldLocalize = shouldLocalize;</span>
+<span class="fc" id="L673">    }</span>
+
+    /// Checks if text selection is enabled on this SpanLabel.  Note that the Form must also have text selection enabled
+    /// for text selection to work.
+    ///
+    /// #### Returns
+    ///
+    /// True if text selection is enabled on this element.
+    ///
+    /// #### See also
+    ///
+    /// - Form#getTextSelection()
+    ///
+    /// - TextSelection#setEnabled(boolean)
+    public boolean isTextSelectionEnabled() {
+<span class="fc" id="L688">        return text.isTextSelectionEnabled();</span>
+    }
+
+    /// Enables or disables text selection on this span label.  Default is off.
+    ///
+    /// #### Parameters
+    ///
+    /// - `enabled`: True to enable text selection on this label.
+    ///
+    public void setTextSelectionEnabled(boolean enabled) {
+<span class="fc" id="L698">        text.setTextSelectionEnabled(enabled);</span>
+<span class="fc" id="L699">    }</span>
+
+    /// {@inheritDoc }
+    @Override
+    public void setWidth(int width) {
+<span class="fc" id="L704">        int w = getWidth();</span>
+<span class="fc bfc" id="L705" title="All 2 branches covered.">        if (w != width) {</span>
+
+            // We need to update the textarea width whenever we set the width
+            // so that preferred height will be calculated correctly.
+<span class="fc" id="L709">            int newTextW = width;</span>
+<span class="fc" id="L710">            String iconPos = getIconPosition();</span>
+<span class="pc bpc" id="L711" title="2 of 6 branches missed.">            if (getIcon() != null &amp;&amp; EAST.equals(iconPos) || WEST.equals(iconPos)) {</span>
+<span class="fc" id="L712">                newTextW -= iconWrapper.getOuterWidth();</span>
+            }
+<span class="fc" id="L714">            newTextW -= getStyle().getHorizontalPadding();</span>
+<span class="fc" id="L715">            newTextW -= text.getStyle().getHorizontalMargins();</span>
+<span class="fc" id="L716">            text.setWidth(newTextW);</span>
+
+<span class="fc" id="L718">            super.setWidth(width);</span>
+<span class="fc" id="L719">            setShouldCalcPreferredSize(true);</span>
+        }
+
+<span class="fc" id="L722">    }</span>
+
+    /// {@inheritDoc }
+    ///
+    @Override
+    public int getGap() {
+<span class="fc" id="L728">        return gap;</span>
+    }
+
+    /// {@inheritDoc }
+    ///
+    @Override
+    public void setGap(int gap) {
+<span class="pc bpc" id="L735" title="1 of 2 branches missed.">        if (gap != this.gap) {</span>
+<span class="fc" id="L736">            this.gap = gap;</span>
+<span class="fc" id="L737">            updateGap();</span>
+        }
+<span class="fc" id="L739">    }</span>
+
+    /// {@inheritDoc }
+    ///
+    @Override
+    public int getTextPosition() {
+<span class="fc" id="L745">        String iconPosition = getIconPosition();</span>
+<span class="pc bpc" id="L746" title="1 of 2 branches missed.">        if (BorderLayout.NORTH.equals(iconPosition)) {</span>
+<span class="nc" id="L747">            return Component.BOTTOM;</span>
+        }
+<span class="pc bpc" id="L749" title="1 of 2 branches missed.">        if (BorderLayout.SOUTH.equals(iconPosition)) {</span>
+<span class="nc" id="L750">            return Component.TOP;</span>
+        }
+<span class="fc bfc" id="L752" title="All 2 branches covered.">        if (BorderLayout.EAST.equals(iconPosition)) {</span>
+<span class="fc" id="L753">            return Component.LEFT;</span>
+        }
+<span class="pc bpc" id="L755" title="1 of 2 branches missed.">        if (BorderLayout.WEST.equals(iconPosition)) {</span>
+<span class="fc" id="L756">            return Component.RIGHT;</span>
+        }
+<span class="nc" id="L758">        return Component.LEFT;</span>
+
+    }
+
+    /// {@inheritDoc }
+    ///
+    @Override
+    public void setTextPosition(int textPosition) {
+<span class="pc bpc" id="L766" title="3 of 5 branches missed.">        switch (textPosition) {</span>
+            case Component.TOP:
+<span class="nc" id="L768">                setIconPosition(BorderLayout.SOUTH);</span>
+<span class="nc" id="L769">                break;</span>
+            case Component.BOTTOM:
+<span class="nc" id="L771">                setIconPosition(BorderLayout.NORTH);</span>
+<span class="nc" id="L772">                break;</span>
+            case Component.LEFT:
+<span class="fc" id="L774">                setIconPosition(BorderLayout.EAST);</span>
+<span class="fc" id="L775">                break;</span>
+            case Component.RIGHT:
+<span class="fc" id="L777">                setIconPosition(BorderLayout.WEST);</span>
+<span class="fc" id="L778">                break;</span>
+            default:
+<span class="nc" id="L780">                setIconPosition(BorderLayout.EAST);</span>
+        }
+
+<span class="fc" id="L783">    }</span>
+
+    private void updateGap() {
+<span class="fc bfc" id="L786" title="All 2 branches covered.">        if (getIcon() == null) {</span>
+<span class="fc" id="L787">            $(icon).setMargin(0);</span>
+<span class="pc bpc" id="L788" title="1 of 2 branches missed.">        } else if (BorderLayout.NORTH.equals(getIconPosition())) {</span>
+<span class="nc" id="L789">            $(icon).selectAllStyles().setMargin(0, 0, gap, 0);</span>
+<span class="pc bpc" id="L790" title="1 of 2 branches missed.">        } else if (BorderLayout.SOUTH.equals(getIconPosition())) {</span>
+<span class="nc" id="L791">            $(icon).selectAllStyles().setMargin(gap, 0, 0, 0);</span>
+<span class="pc bpc" id="L792" title="1 of 2 branches missed.">        } else if (BorderLayout.EAST.equals(getIconPosition())) {</span>
+<span class="nc" id="L793">            $(icon).selectAllStyles().setMargin(0, 0, 0, gap);</span>
+<span class="pc bpc" id="L794" title="1 of 2 branches missed.">        } else if (BorderLayout.WEST.equals(getIconPosition())) {</span>
+<span class="fc" id="L795">            $(icon).selectAllStyles().setMargin(0, gap, 0, 0);</span>
+        }
+<span class="fc" id="L797">    }</span>
+
+    /// This method is shorthand for `com.codename1.ui.Font, char)`
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: one of the constants from the font
+    public void setFontIcon(Font font, char c) {
+<span class="nc" id="L805">        icon.setFontIcon(font, c);</span>
+<span class="nc" id="L806">    }</span>
+
+    /// This method is shorthand for `char, float)`
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: one of the constants from `com.codename1.ui.FontImage`
+    ///
+    /// - `size`: the size of the icon in millimeters
+    @Override
+    public void setMaterialIcon(char c, float size) {
+<span class="fc" id="L817">        icon.setMaterialIcon(c, size);</span>
+<span class="fc" id="L818">    }</span>
+
+    /// This method is shorthand for `com.codename1.ui.Font, char, float)`
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: one of the constants from the font
+    ///
+    /// - `size`: the size of the icon in millimeters
+    @Override
+    public void setFontIcon(Font font, char c, float size) {
+<span class="nc" id="L829">        icon.setFontIcon(font, c, size);</span>
+<span class="nc" id="L830">    }</span>
+
+    /// Returns the material icon assigned to this component or 0 if not applicable
+    ///
+    /// #### Returns
+    ///
+    /// the material icon
+    public char getMaterialIcon() {
+<span class="fc" id="L838">        return icon.getMaterialIcon();</span>
+    }
+
+    /// This method is shorthand for `char)`
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: one of the constants from `com.codename1.ui.FontImage`
+    public void setMaterialIcon(char c) {
+<span class="fc" id="L847">        icon.setMaterialIcon(c);</span>
+<span class="fc" id="L848">    }</span>
+
+    /// Returns the font icon assigned to this component or 0 if not applicable
+    ///
+    /// #### Returns
+    ///
+    /// the material icon
+    public char getFontIcon() {
+<span class="fc" id="L856">        return icon.getFontIcon();</span>
+    }
+
+    /// Returns the material icon size assigned to this component or 0/-1 if
+    /// not applicable
+    ///
+    /// #### Returns
+    ///
+    /// the material icon size
+    public float getMaterialIconSize() {
+<span class="fc" id="L866">        return icon.getMaterialIconSize();</span>
+    }
+
+    /// Returns the icon size assigned to this component or 0/-1 if
+    /// not applicable
+    ///
+    /// #### Returns
+    ///
+    /// the icon size
+    public float getFontIconSize() {
+<span class="nc" id="L876">        return icon.getFontIconSize();</span>
+    }
+
+    /// Returns the font for the icon font or null if not font set
+    ///
+    /// #### Returns
+    ///
+    /// the material icon size
+    public Font getIconFont() {
+<span class="nc" id="L885">        return icon.getIconFont();</span>
+    }
+
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

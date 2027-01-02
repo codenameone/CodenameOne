@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Fill.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.presentation</a> &gt; <span class="el_source">Fill.java</span></div><h1>Fill.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+import com.codename1.wordprocessing.Picture;
+
+/// How the inside of a shape or a slide's background is painted: nothing, one color, a
+/// two-color linear gradient, or a picture stretched over the area.
+public final class Fill {
+    /// Nothing is painted; whatever is behind shows through.
+    public static final int NONE = 0;
+
+    /// One color.
+    public static final int SOLID = 1;
+
+    /// A linear gradient from `color` to `color2` along `angle`.
+    public static final int GRADIENT = 2;
+
+    /// A picture stretched over the area.
+    public static final int PICTURE = 3;
+
+    /// No fill.
+<span class="fc" id="L43">    public static final Fill NO_FILL = new Fill(NONE, 0, 0, 0, 1, null);</span>
+
+    /// The kind: `NONE`, `SOLID`, `GRADIENT` or `PICTURE`.
+    public final int kind;
+
+    /// The color as 0xRRGGBB, the gradient's start.
+    public final int color;
+
+    /// The gradient's end color as 0xRRGGBB.
+    public final int color2;
+
+    /// The gradient's direction in degrees: 0 runs left to right, 90 top to bottom.
+    public final float angle;
+
+    /// The opacity, from 0 (invisible) to 1 (opaque).
+    public final float alpha;
+
+    /// The picture of a `PICTURE` fill, or null.
+    public final Picture picture;
+
+<span class="fc" id="L63">    private Fill(int kind, int color, int color2, float angle, float alpha, Picture picture) {</span>
+<span class="fc" id="L64">        this.kind = kind;</span>
+<span class="fc" id="L65">        this.color = color &amp; 0xffffff;</span>
+<span class="fc" id="L66">        this.color2 = color2 &amp; 0xffffff;</span>
+<span class="fc" id="L67">        this.angle = angle;</span>
+<span class="pc bpc" id="L68" title="2 of 4 branches missed.">        this.alpha = alpha &lt; 0 ? 0 : alpha &gt; 1 ? 1 : alpha;</span>
+<span class="fc" id="L69">        this.picture = picture;</span>
+<span class="fc" id="L70">    }</span>
+
+    /// An opaque solid fill.
+    ///
+    /// #### Parameters
+    ///
+    /// - `color`: 0xRRGGBB
+    ///
+    /// #### Returns
+    ///
+    /// the fill
+    public static Fill solid(int color) {
+<span class="fc" id="L82">        return new Fill(SOLID, color, color, 0, 1, null);</span>
+    }
+
+    /// A linear gradient.
+    ///
+    /// #### Parameters
+    ///
+    /// - `from`: the start color, 0xRRGGBB
+    ///
+    /// - `to`: the end color
+    ///
+    /// - `angle`: degrees; 0 runs left to right, 90 top to bottom
+    ///
+    /// #### Returns
+    ///
+    /// the fill
+    public static Fill gradient(int from, int to, float angle) {
+<span class="fc" id="L99">        return new Fill(GRADIENT, from, to, angle, 1, null);</span>
+    }
+
+    /// A picture fill.
+    ///
+    /// #### Parameters
+    ///
+    /// - `picture`: the picture, not null
+    ///
+    /// #### Returns
+    ///
+    /// the fill
+    public static Fill picture(Picture picture) {
+<span class="nc bnc" id="L112" title="All 2 branches missed.">        if (picture == null) {</span>
+<span class="nc" id="L113">            throw new IllegalArgumentException(&quot;A picture fill needs a picture&quot;);</span>
+        }
+<span class="nc" id="L115">        return new Fill(PICTURE, 0xffffff, 0xffffff, 0, 1, picture);</span>
+    }
+
+    /// This fill at another opacity.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: 0 to 1
+    ///
+    /// #### Returns
+    ///
+    /// the fill
+    public Fill withAlpha(float value) {
+<span class="fc" id="L128">        return new Fill(kind, color, color2, angle, value, picture);</span>
+    }
+
+    /// True when the fill paints something.
+    ///
+    /// #### Returns
+    ///
+    /// true unless the fill is `NONE` or fully transparent
+    public boolean isVisible() {
+<span class="pc bpc" id="L137" title="1 of 4 branches missed.">        return kind != NONE &amp;&amp; alpha &gt; 0;</span>
+    }
+
+    @Override
+    public boolean equals(Object o) {
+<span class="pc bpc" id="L142" title="1 of 2 branches missed.">        if (!(o instanceof Fill)) {</span>
+<span class="nc" id="L143">            return false;</span>
+        }
+<span class="fc" id="L145">        Fill f = (Fill) o;</span>
+<span class="pc bpc" id="L146" title="4 of 8 branches missed.">        return kind == f.kind &amp;&amp; color == f.color &amp;&amp; color2 == f.color2 &amp;&amp; Float.floatToIntBits(angle) == Float.floatToIntBits(f.angle)</span>
+<span class="pc bpc" id="L147" title="3 of 6 branches missed.">                &amp;&amp; Float.floatToIntBits(alpha) == Float.floatToIntBits(f.alpha) &amp;&amp; (picture == null ? f.picture == null</span>
+<span class="pc bnc" id="L148" title="All 2 branches missed.">                : picture.equals(f.picture));</span>
+    }
+
+    @Override
+    public int hashCode() {
+<span class="nc" id="L153">        return ((kind * 31 + color) * 31 + color2) * 31 + Float.floatToIntBits(angle)</span>
+<span class="nc bnc" id="L154" title="All 2 branches missed.">                + 31 * Float.floatToIntBits(alpha)</span>
+<span class="nc" id="L155">                + (picture == null ? 0 : picture.hashCode());</span>
+    }
+
+    @Override
+    public String toString() {
+<span class="nc" id="L160">        return &quot;Fill[&quot; + kind + &quot; #&quot; + Integer.toHexString(color) + &quot;]&quot;;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

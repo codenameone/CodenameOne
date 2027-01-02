@@ -1,0 +1,279 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TextAnalyzer.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.search</a> &gt; <span class="el_source">TextAnalyzer.java</span></div><h1>TextAnalyzer.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.search;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// Turns text into the terms a search index stores, without regular expressions or the
+/// locale sensitive `toLowerCase()`. The client's `SearchIndex` and the knowledge base of
+/// `com.codename1.ai.rag` both read words with it, on a device and on a server alike.
+///
+/// A token is a run of letters and digits. Each is folded: ASCII by hand, the Latin-1 and
+/// Latin Extended-A letters to their unaccented base letter (an e with an acute accent searches
+/// as `e`, a sharp s as `ss`), and any other letter through `Character.toLowerCase(char)`,
+/// which does not consult a locale. A folded term is then stemmed with a small English stemmer,
+/// so `running`, `runs` and `run` meet.
+@com.codename1.impl.SharedWithBackend
+public final class TextAnalyzer {
+    // base letter of every code point from U+0100 to U+017F, in runs of one base letter
+    private static final String LATIN_A = &quot;aaaaaa&quot; + &quot;cccccccc&quot; + &quot;dddd&quot; + &quot;eeeeeeeeee&quot; + &quot;gggggggg&quot;
+            + &quot;hhhh&quot; + &quot;iiiiiiiiii&quot; + &quot;ii&quot; + &quot;jj&quot; + &quot;kkk&quot; + &quot;llllllllll&quot; + &quot;nnnnnnnnn&quot; + &quot;oooooo&quot; + &quot;oo&quot;
+            + &quot;rrrrrr&quot; + &quot;ssssssss&quot; + &quot;tttttt&quot; + &quot;uuuuuuuuuuuu&quot; + &quot;ww&quot; + &quot;yyy&quot; + &quot;zzzzzz&quot; + &quot;s&quot;;
+    // base letters of U+00C0 to U+00FF; '*' marks a non-letter, '#' a two letter fold
+    private static final String LATIN_1 = &quot;aaaaaa#ceeeeiiiidnooooo*ouuuuy##&quot;
+            + &quot;aaaaaa#ceeeeiiiidnooooo*ouuuuy#y&quot;;
+
+    // punctuation outside the Latin blocks, as pairs of first and last character: Greek,
+    // Armenian, Hebrew, Arabic, Devanagari, Thai, Myanmar, Ethiopic, Khmer, CJK and the
+    // presentation and full width forms
+    private static final String PUNCTUATION = &quot;\u037e\u037e\u0387\u0387\u055a\u055f\u0589\u058a&quot;
+            + &quot;\u05be\u05be\u05c0\u05c0\u05c3\u05c3\u05c6\u05c6\u05f3\u05f4\u0609\u060d\u061b\u061f&quot;
+            + &quot;\u066a\u066d\u06d4\u06d4\u0964\u0965\u0e4f\u0e4f\u0e5a\u0e5b\u104a\u104f\u1360\u1368&quot;
+            + &quot;\u17d4\u17da\u3000\u3004\u3008\u3020\u3030\u3030\u303d\u303f\u30a0\u30a0\u30fb\u30fb&quot;
+            + &quot;\ufe10\ufe19\ufe30\ufe6b\uff01\uff0f\uff1a\uff20\uff3b\uff40\uff5b\uff65\uffe0\uffff&quot;;
+
+    private TextAnalyzer() {
+    }
+
+    /// One token of a text.
+    public static final class Token {
+        /// The folded, unstemmed form.
+        public final String surface;
+        /// The stemmed form the index ranks by.
+        public final String term;
+        /// Offset of the first character in the analyzed text.
+        public final int start;
+        /// Offset after the last character in the analyzed text.
+        public final int end;
+
+<span class="fc" id="L70">        Token(String surface, String term, int start, int end) {</span>
+<span class="fc" id="L71">            this.surface = surface;</span>
+<span class="fc" id="L72">            this.term = term;</span>
+<span class="fc" id="L73">            this.start = start;</span>
+<span class="fc" id="L74">            this.end = end;</span>
+<span class="fc" id="L75">        }</span>
+    }
+
+    /// Whether a character is part of a token.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the character
+    ///
+    /// #### Returns
+    ///
+    /// true for letters and digits
+    public static boolean isWordChar(char c) {
+<span class="fc bfc" id="L88" title="All 2 branches covered.">        if (c &lt; 0x80) {</span>
+<span class="pc bpc" id="L89" title="2 of 12 branches missed.">            return (c &gt;= 'a' &amp;&amp; c &lt;= 'z') || (c &gt;= 'A' &amp;&amp; c &lt;= 'Z') || (c &gt;= '0' &amp;&amp; c &lt;= '9');</span>
+        }
+<span class="pc bpc" id="L91" title="2 of 6 branches missed.">        if (c &lt; 0xC0 || c == 0xD7 || c == 0xF7) {</span>
+<span class="fc" id="L92">            return false;</span>
+        }
+        // general punctuation and symbols
+<span class="pc bpc" id="L95" title="1 of 6 branches missed.">        if (c &lt; 0x37E || c &gt;= 0x2000 &amp;&amp; c &lt;= 0x2BFF) {</span>
+<span class="pc bpc" id="L96" title="1 of 2 branches missed.">            return c &lt; 0x37E;</span>
+        }
+<span class="pc bpc" id="L98" title="1 of 2 branches missed.">        for (int i = 0; i &lt; PUNCTUATION.length(); i += 2) {</span>
+<span class="fc bfc" id="L99" title="All 2 branches covered.">            if (c &lt;= PUNCTUATION.charAt(i + 1)) {</span>
+<span class="fc bfc" id="L100" title="All 2 branches covered.">                return c &lt; PUNCTUATION.charAt(i);</span>
+            }
+        }
+<span class="nc" id="L103">        return true;</span>
+    }
+
+    private static void fold(char c, StringBuilder out) {
+<span class="fc bfc" id="L107" title="All 2 branches covered.">        if (c &lt; 0x80) {</span>
+<span class="fc bfc" id="L108" title="All 4 branches covered.">            out.append(c &gt;= 'A' &amp;&amp; c &lt;= 'Z' ? (char) (c + 32) : c);</span>
+<span class="pc bpc" id="L109" title="1 of 4 branches missed.">        } else if (c &gt;= 0xC0 &amp;&amp; c &lt;= 0xFF) {</span>
+<span class="fc" id="L110">            char b = LATIN_1.charAt(c - 0xC0);</span>
+<span class="pc bpc" id="L111" title="1 of 2 branches missed.">            if (b == '#') {</span>
+<span class="nc bnc" id="L112" title="All 4 branches missed.">                if (c == 0xC6 || c == 0xE6) {</span>
+<span class="nc" id="L113">                    out.append(&quot;ae&quot;);</span>
+<span class="nc bnc" id="L114" title="All 4 branches missed.">                } else if (c == 0xDE || c == 0xFE) {</span>
+<span class="nc" id="L115">                    out.append(&quot;th&quot;);</span>
+                } else {
+<span class="nc" id="L117">                    out.append(&quot;ss&quot;);</span>
+                }
+<span class="pc bpc" id="L119" title="1 of 2 branches missed.">            } else if (b != '*') {</span>
+<span class="fc" id="L120">                out.append(b);</span>
+            }
+<span class="pc bpc" id="L122" title="2 of 4 branches missed.">        } else if (c &gt;= 0x100 &amp;&amp; c &lt;= 0x17F) {</span>
+<span class="nc" id="L123">            out.append(LATIN_A.charAt(c - 0x100));</span>
+<span class="pc bpc" id="L124" title="2 of 4 branches missed.">        } else if (c &lt; 0x300 || c &gt; 0x36F) {</span>
+            // the range left out holds combining accents: `e` and U+0301 is the accented letter
+<span class="nc" id="L126">            out.append(Character.toLowerCase(c));</span>
+        }
+<span class="fc" id="L128">    }</span>
+
+    /// Folds a word the way the index stores it, without stemming.
+    ///
+    /// #### Parameters
+    ///
+    /// - `word`: the text
+    ///
+    /// #### Returns
+    ///
+    /// the folded form of every word character in it
+    public static String fold(String word) {
+<span class="fc" id="L140">        StringBuilder sb = new StringBuilder(word.length());</span>
+<span class="fc" id="L141">        int n = word.length();</span>
+<span class="fc bfc" id="L142" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L143">            char c = word.charAt(i);</span>
+<span class="pc bpc" id="L144" title="1 of 2 branches missed.">            if (isWordChar(c)) {</span>
+<span class="fc" id="L145">                fold(c, sb);</span>
+            }
+        }
+<span class="fc" id="L148">        return sb.toString();</span>
+    }
+
+    /// Splits a text into folded and stemmed tokens.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text, or null
+    ///
+    /// #### Returns
+    ///
+    /// the tokens in order
+    public static List&lt;Token&gt; tokenize(String text) {
+<span class="fc" id="L161">        List&lt;Token&gt; out = new ArrayList&lt;Token&gt;();</span>
+<span class="pc bpc" id="L162" title="1 of 2 branches missed.">        if (text == null) {</span>
+<span class="nc" id="L163">            return out;</span>
+        }
+<span class="fc" id="L165">        int n = text.length();</span>
+<span class="fc" id="L166">        int i = 0;</span>
+<span class="fc" id="L167">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc bfc" id="L168" title="All 2 branches covered.">        while (i &lt; n) {</span>
+<span class="fc bfc" id="L169" title="All 4 branches covered.">            while (i &lt; n &amp;&amp; !isWordChar(text.charAt(i))) {</span>
+<span class="fc" id="L170">                i++;</span>
+            }
+<span class="fc" id="L172">            int start = i;</span>
+<span class="fc" id="L173">            sb.setLength(0);</span>
+<span class="fc bfc" id="L174" title="All 4 branches covered.">            while (i &lt; n &amp;&amp; isWordChar(text.charAt(i))) {</span>
+<span class="fc" id="L175">                fold(text.charAt(i), sb);</span>
+<span class="fc" id="L176">                i++;</span>
+            }
+<span class="fc bfc" id="L178" title="All 2 branches covered.">            if (sb.length() &gt; 0) {</span>
+<span class="fc" id="L179">                String s = sb.toString();</span>
+<span class="fc" id="L180">                out.add(new Token(s, stem(s), start, i));</span>
+            }
+<span class="fc" id="L182">        }</span>
+<span class="fc" id="L183">        return out;</span>
+    }
+
+    /// Reduces an English word to a stem: plurals, `-ing`, `-ed` and `-ly`. A word that is not
+    /// plain ASCII letters is returned as it is.
+    ///
+    /// #### Parameters
+    ///
+    /// - `w`: a folded word
+    ///
+    /// #### Returns
+    ///
+    /// the stem
+    public static String stem(String w) {
+<span class="fc" id="L197">        int n = w.length();</span>
+<span class="fc bfc" id="L198" title="All 2 branches covered.">        if (n &lt; 4) {</span>
+<span class="fc" id="L199">            return w;</span>
+        }
+<span class="fc bfc" id="L201" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L202">            char c = w.charAt(i);</span>
+<span class="pc bpc" id="L203" title="1 of 4 branches missed.">            if (c &lt; 'a' || c &gt; 'z') {</span>
+<span class="fc" id="L204">                return w;</span>
+            }
+        }
+        // the plural first, so that &quot;settings&quot; goes on to lose its &quot;ing&quot; as &quot;setting&quot; does
+<span class="fc" id="L208">        String s = w;</span>
+<span class="pc bpc" id="L209" title="1 of 2 branches missed.">        if (w.endsWith(&quot;sses&quot;)) {</span>
+<span class="nc" id="L210">            s = w.substring(0, n - 2);</span>
+<span class="pc bpc" id="L211" title="1 of 4 branches missed.">        } else if (w.endsWith(&quot;ies&quot;) &amp;&amp; n &gt; 4) {</span>
+<span class="fc" id="L212">            s = w.substring(0, n - 3) + &quot;y&quot;;</span>
+<span class="pc bpc" id="L213" title="2 of 8 branches missed.">        } else if (w.charAt(n - 1) == 's' &amp;&amp; !w.endsWith(&quot;ss&quot;) &amp;&amp; !w.endsWith(&quot;us&quot;) &amp;&amp; !w.endsWith(&quot;is&quot;)) {</span>
+<span class="fc" id="L214">            s = w.substring(0, n - 1);</span>
+        }
+<span class="fc" id="L216">        n = s.length();</span>
+<span class="pc bpc" id="L217" title="1 of 4 branches missed.">        if (s.endsWith(&quot;ied&quot;) &amp;&amp; n &gt; 4) {</span>
+<span class="fc" id="L218">            return s.substring(0, n - 3) + &quot;y&quot;;</span>
+        }
+<span class="pc bpc" id="L220" title="1 of 4 branches missed.">        if (s.endsWith(&quot;ie&quot;) &amp;&amp; n &gt; 4) {</span>
+            // &quot;movies&quot; reads as the plural of &quot;movy&quot;, as &quot;studies&quot; is of &quot;study&quot;
+<span class="fc" id="L222">            return s.substring(0, n - 2) + &quot;y&quot;;</span>
+        }
+<span class="fc bfc" id="L224" title="All 6 branches covered.">        if (s.endsWith(&quot;ing&quot;) &amp;&amp; n &gt; 5 &amp;&amp; hasVowel(s, n - 3)) {</span>
+<span class="fc" id="L225">            return dropE(undouble(s.substring(0, n - 3)));</span>
+        }
+<span class="fc bfc" id="L227" title="All 6 branches covered.">        if (s.endsWith(&quot;eed&quot;) &amp;&amp; hasVowel(s, n - 3) &amp;&amp; !isBaseEed(s)) {</span>
+            // &quot;agreed&quot;, of &quot;agree&quot;
+<span class="fc" id="L229">            return dropE(s.substring(0, n - 1));</span>
+        }
+<span class="pc bpc" id="L231" title="2 of 8 branches missed.">        if (s.endsWith(&quot;ed&quot;) &amp;&amp; !s.endsWith(&quot;eed&quot;) &amp;&amp; n &gt; 4 &amp;&amp; hasVowel(s, n - 2)) {</span>
+<span class="fc" id="L232">            return dropE(undouble(s.substring(0, n - 2)));</span>
+        }
+<span class="pc bpc" id="L234" title="1 of 4 branches missed.">        if (s.endsWith(&quot;ly&quot;) &amp;&amp; n &gt; 4) {</span>
+<span class="fc" id="L235">            return dropE(s.substring(0, n - 2));</span>
+        }
+<span class="fc" id="L237">        return dropE(s);</span>
+    }
+
+    /// Whether the word is `proceed`, `linseed` or the like, whose last letters are no ending.
+    private static boolean isBaseEed(String s) {
+<span class="fc bfc" id="L242" title="All 2 branches covered.">        for (String w : new String[] {&quot;ceed&quot;, &quot;seed&quot;, &quot;feed&quot;, &quot;need&quot;, &quot;weed&quot;, &quot;heed&quot;, &quot;deed&quot;, &quot;breed&quot;,</span>
+                &quot;bleed&quot;, &quot;speed&quot;}) {
+<span class="fc bfc" id="L244" title="All 2 branches covered.">            if (s.endsWith(w)) {</span>
+<span class="fc" id="L245">                return true;</span>
+            }
+        }
+<span class="fc" id="L248">        return false;</span>
+    }
+
+    /// Whether one of the first `n` letters is a vowel: &quot;string&quot; is not a form of &quot;str&quot;.
+    private static boolean hasVowel(String s, int n) {
+<span class="fc bfc" id="L253" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc bfc" id="L254" title="All 2 branches covered.">            if (&quot;aeiouy&quot;.indexOf(s.charAt(i)) &gt;= 0) {</span>
+<span class="fc" id="L255">                return true;</span>
+            }
+        }
+<span class="fc" id="L258">        return false;</span>
+    }
+
+    /// Without a final silent e, which endings replace: &quot;making&quot;, &quot;makes&quot; and &quot;make&quot; meet at
+    /// &quot;mak&quot;, and &quot;boxes&quot; at &quot;box&quot;.
+    private static String dropE(String s) {
+<span class="fc" id="L264">        int n = s.length();</span>
+<span class="fc bfc" id="L265" title="All 4 branches covered.">        return n &gt; 3 &amp;&amp; s.charAt(n - 1) == 'e' ? s.substring(0, n - 1) : s;</span>
+    }
+
+    private static String undouble(String s) {
+<span class="fc" id="L269">        int n = s.length();</span>
+<span class="fc bfc" id="L270" title="All 4 branches covered.">        if (n &gt; 3 &amp;&amp; s.charAt(n - 1) == s.charAt(n - 2)) {</span>
+<span class="fc" id="L271">            char c = s.charAt(n - 1);</span>
+<span class="pc bpc" id="L272" title="2 of 8 branches missed.">            if (c != 'l' &amp;&amp; c != 's' &amp;&amp; c != 'z' &amp;&amp; &quot;aeiou&quot;.indexOf(c) &lt; 0) {</span>
+<span class="fc" id="L273">                return s.substring(0, n - 1);</span>
+            }
+        }
+<span class="fc" id="L276">        return s;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

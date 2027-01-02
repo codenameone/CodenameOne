@@ -1,0 +1,377 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ShapeGeometry.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.presentation</a> &gt; <span class="el_source">ShapeGeometry.java</span></div><h1>ShapeGeometry.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+import com.codename1.ui.geom.GeneralPath;
+import com.codename1.util.MathUtil;
+
+/// The outlines of the preset shapes, as `com.codename1.ui.geom.GeneralPath`s.
+///
+/// Names are OOXML's preset geometry names (ECMA-376 part 1, 20.1.10.56), which every reader
+/// maps its own shapes to. The same path fills and strokes on the screen and in PDF export,
+/// so a shape looks identical on both. Unknown names draw as a rectangle.
+public final class ShapeGeometry {
+<span class="fc" id="L34">    private static final String[] PRESETS = {&quot;rect&quot;, &quot;roundRect&quot;, &quot;ellipse&quot;, &quot;triangle&quot;,</span>
+        &quot;rtTriangle&quot;, &quot;diamond&quot;, &quot;parallelogram&quot;, &quot;trapezoid&quot;, &quot;pentagon&quot;, &quot;hexagon&quot;, &quot;octagon&quot;,
+        &quot;star4&quot;, &quot;star5&quot;, &quot;star6&quot;, &quot;rightArrow&quot;, &quot;leftArrow&quot;, &quot;upArrow&quot;, &quot;downArrow&quot;,
+        &quot;leftRightArrow&quot;, &quot;chevron&quot;, &quot;homePlate&quot;, &quot;plus&quot;, &quot;can&quot;, &quot;heart&quot;, &quot;foldedCorner&quot;,
+        &quot;flowChartProcess&quot;, &quot;flowChartDecision&quot;, &quot;flowChartTerminator&quot;, &quot;flowChartDocument&quot;,
+        &quot;flowChartPredefinedProcess&quot;, &quot;wedgeRectCallout&quot;, &quot;wedgeRoundRectCallout&quot;, &quot;cloud&quot;,
+        &quot;donut&quot;, &quot;line&quot;, &quot;straightConnector1&quot;, &quot;bentConnector3&quot;, &quot;curvedConnector3&quot;};
+
+    private ShapeGeometry() {
+    }
+
+    /// The preset names drawn exactly; any other name is drawn as a rectangle.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the names
+    public static String[] presets() {
+<span class="fc" id="L51">        String[] c = new String[PRESETS.length];</span>
+<span class="fc" id="L52">        System.arraycopy(PRESETS, 0, c, 0, c.length);</span>
+<span class="fc" id="L53">        return c;</span>
+    }
+
+    /// True when the name is one of the presets drawn exactly.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: a preset name
+    ///
+    /// #### Returns
+    ///
+    /// true when known
+    public static boolean isKnown(String name) {
+<span class="fc bfc" id="L66" title="All 2 branches covered.">        for (String p : PRESETS) {</span>
+<span class="fc bfc" id="L67" title="All 2 branches covered.">            if (p.equals(name)) {</span>
+<span class="fc" id="L68">                return true;</span>
+            }
+        }
+<span class="fc" id="L71">        return false;</span>
+    }
+
+    /// True for the line and connector presets, which are stroked and never filled.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: a preset name
+    ///
+    /// #### Returns
+    ///
+    /// true for a line
+    public static boolean isLine(String name) {
+<span class="pc bpc" id="L84" title="2 of 8 branches missed.">        return &quot;line&quot;.equals(name) || name != null &amp;&amp; name.endsWith(&quot;Connector1&quot;)</span>
+<span class="pc bpc" id="L85" title="1 of 2 branches missed.">                || name != null &amp;&amp; (name.startsWith(&quot;bentConnector&quot;)</span>
+<span class="pc bpc" id="L86" title="1 of 2 branches missed.">                || name.startsWith(&quot;curvedConnector&quot;));</span>
+    }
+
+    /// The outline of a shape in its own box, from (0, 0) to (`w`, `h`), before rotation and
+    /// flipping.
+    ///
+    /// #### Parameters
+    ///
+    /// - `shape`: the shape
+    ///
+    /// - `w`: the box width in any unit
+    ///
+    /// - `h`: the box height in the same unit
+    ///
+    /// #### Returns
+    ///
+    /// the path
+    public static GeneralPath path(ShapeElement shape, float w, float h) {
+<span class="fc" id="L104">        return path(shape.geometry, w, h, shape);</span>
+    }
+
+    /// The outline of a preset with its default adjustments.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the preset name
+    ///
+    /// - `w`: the box width
+    ///
+    /// - `h`: the box height
+    ///
+    /// #### Returns
+    ///
+    /// the path
+    public static GeneralPath path(String name, float w, float h) {
+<span class="fc" id="L121">        return path(name, w, h, null);</span>
+    }
+
+    private static float adj(ShapeElement s, int i, float fallback) {
+<span class="fc bfc" id="L125" title="All 2 branches covered.">        float v = s == null ? fallback : s.adjust(i, fallback);</span>
+        // whatever a file says, a path stays finite: no preset reads an adjustment as more
+        // than twice the size it scales
+<span class="pc bpc" id="L128" title="2 of 4 branches missed.">        return Float.isNaN(v) || Float.isInfinite(v) ? fallback : Math.max(0, Math.min(2, v));</span>
+    }
+
+    private static GeneralPath path(String name, float w, float h, ShapeElement s) {
+<span class="fc" id="L132">        GeneralPath p = new GeneralPath();</span>
+<span class="fc" id="L133">        float m = Math.min(w, h);</span>
+<span class="pc bpc" id="L134" title="1 of 2 branches missed.">        String n = name == null ? &quot;rect&quot; : name;</span>
+<span class="fc bfc" id="L135" title="All 4 branches covered.">        if (&quot;roundRect&quot;.equals(n) || &quot;wedgeRoundRectCallout&quot;.equals(n)) {</span>
+<span class="fc" id="L136">            float r = Math.min(m / 2, m * adj(s, 0, 0.1667f));</span>
+<span class="fc" id="L137">            roundRect(p, 0, 0, w, h, r);</span>
+<span class="fc bfc" id="L138" title="All 2 branches covered.">            if (&quot;wedgeRoundRectCallout&quot;.equals(n)) {</span>
+<span class="fc" id="L139">                callout(p, w, h);</span>
+            }
+<span class="fc bfc" id="L141" title="All 4 branches covered.">        } else if (&quot;ellipse&quot;.equals(n) || &quot;cloud&quot;.equals(n)) {</span>
+<span class="fc" id="L142">            p.arc(0, 0, w, h, 0, Math.PI * 2);</span>
+<span class="fc" id="L143">            p.closePath();</span>
+<span class="fc bfc" id="L144" title="All 2 branches covered.">        } else if (&quot;donut&quot;.equals(n)) {</span>
+<span class="fc" id="L145">            p.setWindingRule(GeneralPath.WIND_EVEN_ODD);</span>
+<span class="fc" id="L146">            p.arc(0, 0, w, h, 0, Math.PI * 2);</span>
+<span class="fc" id="L147">            p.closePath();</span>
+<span class="fc" id="L148">            float d = m * adj(s, 0, 0.25f);</span>
+<span class="fc" id="L149">            p.arc(d, d, w - 2 * d, h - 2 * d, 0, Math.PI * 2);</span>
+<span class="fc" id="L150">            p.closePath();</span>
+<span class="fc bfc" id="L151" title="All 2 branches covered.">        } else if (&quot;triangle&quot;.equals(n)) {</span>
+<span class="fc" id="L152">            poly(p, w * adj(s, 0, 0.5f), 0, w, h, 0, h);</span>
+<span class="fc bfc" id="L153" title="All 2 branches covered.">        } else if (&quot;rtTriangle&quot;.equals(n)) {</span>
+<span class="fc" id="L154">            poly(p, 0, 0, w, h, 0, h);</span>
+<span class="fc bfc" id="L155" title="All 4 branches covered.">        } else if (&quot;diamond&quot;.equals(n) || &quot;flowChartDecision&quot;.equals(n)) {</span>
+<span class="fc" id="L156">            poly(p, w / 2, 0, w, h / 2, w / 2, h, 0, h / 2);</span>
+<span class="fc bfc" id="L157" title="All 2 branches covered.">        } else if (&quot;parallelogram&quot;.equals(n)) {</span>
+<span class="fc" id="L158">            float o = m * adj(s, 0, 0.25f);</span>
+<span class="fc" id="L159">            poly(p, o, 0, w, 0, w - o, h, 0, h);</span>
+<span class="fc bfc" id="L160" title="All 2 branches covered.">        } else if (&quot;trapezoid&quot;.equals(n)) {</span>
+<span class="fc" id="L161">            float o = m * adj(s, 0, 0.25f);</span>
+<span class="fc" id="L162">            poly(p, o, 0, w - o, 0, w, h, 0, h);</span>
+<span class="fc bfc" id="L163" title="All 2 branches covered.">        } else if (&quot;pentagon&quot;.equals(n)) {</span>
+<span class="fc" id="L164">            regular(p, w, h, 5, 0);</span>
+<span class="fc bfc" id="L165" title="All 2 branches covered.">        } else if (&quot;hexagon&quot;.equals(n)) {</span>
+<span class="fc" id="L166">            float o = m * adj(s, 0, 0.25f);</span>
+<span class="fc" id="L167">            poly(p, o, 0, w - o, 0, w, h / 2, w - o, h, o, h, 0, h / 2);</span>
+<span class="fc bfc" id="L168" title="All 2 branches covered.">        } else if (&quot;octagon&quot;.equals(n)) {</span>
+<span class="fc" id="L169">            float o = m * adj(s, 0, 0.2929f);</span>
+<span class="fc" id="L170">            poly(p, o, 0, w - o, 0, w, o, w, h - o, w - o, h, o, h, 0, h - o, 0, o);</span>
+<span class="fc bfc" id="L171" title="All 2 branches covered.">        } else if (&quot;star4&quot;.equals(n)) {</span>
+<span class="fc" id="L172">            star(p, w, h, 4, adj(s, 0, 0.25f));</span>
+<span class="fc bfc" id="L173" title="All 2 branches covered.">        } else if (&quot;star5&quot;.equals(n)) {</span>
+<span class="fc" id="L174">            star(p, w, h, 5, adj(s, 0, 0.382f));</span>
+<span class="fc bfc" id="L175" title="All 2 branches covered.">        } else if (&quot;star6&quot;.equals(n)) {</span>
+<span class="fc" id="L176">            star(p, w, h, 6, adj(s, 0, 0.5f));</span>
+<span class="fc bfc" id="L177" title="All 2 branches covered.">        } else if (&quot;rightArrow&quot;.equals(n)) {</span>
+<span class="fc" id="L178">            float t = h * adj(s, 0, 0.5f) / 2;</span>
+<span class="fc" id="L179">            float head = Math.min(w, m * adj(s, 1, 0.5f));</span>
+<span class="fc" id="L180">            poly(p, 0, h / 2 - t, w - head, h / 2 - t, w - head, 0, w, h / 2, w - head, h,</span>
+                    w - head, h / 2 + t, 0, h / 2 + t);
+<span class="fc bfc" id="L182" title="All 2 branches covered.">        } else if (&quot;leftArrow&quot;.equals(n)) {</span>
+<span class="fc" id="L183">            float t = h * adj(s, 0, 0.5f) / 2;</span>
+<span class="fc" id="L184">            float head = Math.min(w, m * adj(s, 1, 0.5f));</span>
+<span class="fc" id="L185">            poly(p, w, h / 2 - t, head, h / 2 - t, head, 0, 0, h / 2, head, h, head, h / 2 + t,</span>
+                    w, h / 2 + t);
+<span class="fc bfc" id="L187" title="All 2 branches covered.">        } else if (&quot;upArrow&quot;.equals(n)) {</span>
+<span class="fc" id="L188">            float t = w * adj(s, 0, 0.5f) / 2;</span>
+<span class="fc" id="L189">            float head = Math.min(h, m * adj(s, 1, 0.5f));</span>
+<span class="fc" id="L190">            poly(p, w / 2 - t, h, w / 2 - t, head, 0, head, w / 2, 0, w, head, w / 2 + t, head,</span>
+                    w / 2 + t, h);
+<span class="fc bfc" id="L192" title="All 2 branches covered.">        } else if (&quot;downArrow&quot;.equals(n)) {</span>
+<span class="fc" id="L193">            float t = w * adj(s, 0, 0.5f) / 2;</span>
+<span class="fc" id="L194">            float head = Math.min(h, m * adj(s, 1, 0.5f));</span>
+<span class="fc" id="L195">            poly(p, w / 2 - t, 0, w / 2 + t, 0, w / 2 + t, h - head, w, h - head, w / 2, h, 0,</span>
+                    h - head, w / 2 - t, h - head);
+<span class="fc bfc" id="L197" title="All 2 branches covered.">        } else if (&quot;leftRightArrow&quot;.equals(n)) {</span>
+<span class="fc" id="L198">            float t = h * adj(s, 0, 0.5f) / 2;</span>
+<span class="fc" id="L199">            float head = Math.min(w / 2, m * adj(s, 1, 0.5f));</span>
+<span class="fc" id="L200">            poly(p, 0, h / 2, head, 0, head, h / 2 - t, w - head, h / 2 - t, w - head, 0, w,</span>
+                    h / 2, w - head, h, w - head, h / 2 + t, head, h / 2 + t, head, h);
+<span class="fc bfc" id="L202" title="All 2 branches covered.">        } else if (&quot;chevron&quot;.equals(n)) {</span>
+<span class="fc" id="L203">            float o = Math.min(w, m * adj(s, 0, 0.5f));</span>
+<span class="fc" id="L204">            poly(p, 0, 0, w - o, 0, w, h / 2, w - o, h, 0, h, o, h / 2);</span>
+<span class="fc bfc" id="L205" title="All 2 branches covered.">        } else if (&quot;homePlate&quot;.equals(n)) {</span>
+<span class="fc" id="L206">            float o = Math.min(w, m * adj(s, 0, 0.5f));</span>
+<span class="fc" id="L207">            poly(p, 0, 0, w - o, 0, w, h / 2, w - o, h, 0, h);</span>
+<span class="fc bfc" id="L208" title="All 2 branches covered.">        } else if (&quot;plus&quot;.equals(n)) {</span>
+<span class="fc" id="L209">            float o = m * adj(s, 0, 0.25f);</span>
+<span class="fc" id="L210">            poly(p, o, 0, w - o, 0, w - o, o, w, o, w, h - o, w - o, h - o, w - o, h, o, h, o,</span>
+                    h - o, 0, h - o, 0, o, o, o);
+<span class="fc bfc" id="L212" title="All 2 branches covered.">        } else if (&quot;can&quot;.equals(n)) {</span>
+<span class="fc" id="L213">            float e = Math.min(h / 2, m * adj(s, 0, 0.25f));</span>
+<span class="fc" id="L214">            p.moveTo(0, e / 2);</span>
+<span class="fc" id="L215">            p.arc(0, 0, w, e, Math.PI, -Math.PI, true);</span>
+<span class="fc" id="L216">            p.lineTo(w, h - e / 2);</span>
+<span class="fc" id="L217">            p.arc(0, h - e, w, e, 0, -Math.PI, true);</span>
+<span class="fc" id="L218">            p.closePath();</span>
+<span class="fc" id="L219">            p.moveTo(0, e / 2);</span>
+<span class="fc" id="L220">            p.arc(0, 0, w, e, Math.PI, Math.PI, true);</span>
+<span class="fc bfc" id="L221" title="All 2 branches covered.">        } else if (&quot;heart&quot;.equals(n)) {</span>
+<span class="fc" id="L222">            p.moveTo(w / 2, h * 0.25f);</span>
+<span class="fc" id="L223">            p.curveTo(w / 2, 0, 0, 0, 0, h * 0.3f);</span>
+<span class="fc" id="L224">            p.curveTo(0, h * 0.6f, w / 2, h * 0.75f, w / 2, h);</span>
+<span class="fc" id="L225">            p.curveTo(w / 2, h * 0.75f, w, h * 0.6f, w, h * 0.3f);</span>
+<span class="fc" id="L226">            p.curveTo(w, 0, w / 2, 0, w / 2, h * 0.25f);</span>
+<span class="fc" id="L227">            p.closePath();</span>
+<span class="fc bfc" id="L228" title="All 2 branches covered.">        } else if (&quot;foldedCorner&quot;.equals(n)) {</span>
+<span class="fc" id="L229">            float f = m * adj(s, 0, 0.1667f);</span>
+<span class="fc" id="L230">            poly(p, 0, 0, w, 0, w, h - f, w - f, h, 0, h);</span>
+<span class="fc" id="L231">            p.moveTo(w, h - f);</span>
+<span class="fc" id="L232">            p.lineTo(w - f, h - f * 0.8f);</span>
+<span class="fc" id="L233">            p.lineTo(w - f, h);</span>
+<span class="fc bfc" id="L234" title="All 2 branches covered.">        } else if (&quot;flowChartTerminator&quot;.equals(n)) {</span>
+<span class="fc" id="L235">            roundRect(p, 0, 0, w, h, h / 2);</span>
+<span class="fc bfc" id="L236" title="All 2 branches covered.">        } else if (&quot;flowChartDocument&quot;.equals(n)) {</span>
+<span class="fc" id="L237">            p.moveTo(0, 0);</span>
+<span class="fc" id="L238">            p.lineTo(w, 0);</span>
+<span class="fc" id="L239">            p.lineTo(w, h * 0.83f);</span>
+<span class="fc" id="L240">            p.curveTo(w * 0.75f, h * 0.7f, w * 0.5f, h * 1.05f, 0, h * 0.9f);</span>
+<span class="fc" id="L241">            p.closePath();</span>
+<span class="fc bfc" id="L242" title="All 2 branches covered.">        } else if (&quot;flowChartPredefinedProcess&quot;.equals(n)) {</span>
+<span class="fc" id="L243">            poly(p, 0, 0, w, 0, w, h, 0, h);</span>
+<span class="fc" id="L244">            float i = w / 8;</span>
+<span class="fc" id="L245">            p.moveTo(i, 0);</span>
+<span class="fc" id="L246">            p.lineTo(i, h);</span>
+<span class="fc" id="L247">            p.moveTo(w - i, 0);</span>
+<span class="fc" id="L248">            p.lineTo(w - i, h);</span>
+<span class="fc bfc" id="L249" title="All 2 branches covered.">        } else if (&quot;wedgeRectCallout&quot;.equals(n)) {</span>
+<span class="fc" id="L250">            poly(p, 0, 0, w, 0, w, h, 0, h);</span>
+<span class="fc" id="L251">            callout(p, w, h);</span>
+<span class="fc bfc" id="L252" title="All 2 branches covered.">        } else if (&quot;bentConnector3&quot;.equals(n)) {</span>
+<span class="fc" id="L253">            p.moveTo(0, 0);</span>
+<span class="fc" id="L254">            p.lineTo(w / 2, 0);</span>
+<span class="fc" id="L255">            p.lineTo(w / 2, h);</span>
+<span class="fc" id="L256">            p.lineTo(w, h);</span>
+<span class="fc bfc" id="L257" title="All 2 branches covered.">        } else if (&quot;curvedConnector3&quot;.equals(n)) {</span>
+<span class="fc" id="L258">            p.moveTo(0, 0);</span>
+<span class="fc" id="L259">            p.curveTo(w / 2, 0, w / 2, h, w, h);</span>
+<span class="fc bfc" id="L260" title="All 2 branches covered.">        } else if (isLine(n)) {</span>
+<span class="fc" id="L261">            p.moveTo(0, 0);</span>
+<span class="fc" id="L262">            p.lineTo(w, h);</span>
+        } else {
+<span class="fc" id="L264">            poly(p, 0, 0, w, 0, w, h, 0, h);</span>
+        }
+<span class="fc" id="L266">        return p;</span>
+    }
+
+    private static void callout(GeneralPath p, float w, float h) {
+<span class="fc" id="L270">        p.moveTo(w * 0.2f, h);</span>
+<span class="fc" id="L271">        p.lineTo(w * 0.1f, h * 1.3f);</span>
+<span class="fc" id="L272">        p.lineTo(w * 0.4f, h);</span>
+<span class="fc" id="L273">        p.closePath();</span>
+<span class="fc" id="L274">    }</span>
+
+    private static void roundRect(GeneralPath p, float x, float y, float w, float h, float r) {
+<span class="pc bpc" id="L277" title="1 of 2 branches missed.">        if (r &lt;= 0) {</span>
+<span class="nc" id="L278">            poly(p, x, y, x + w, y, x + w, y + h, x, y + h);</span>
+<span class="nc" id="L279">            return;</span>
+        }
+<span class="fc" id="L281">        float k = r * 0.5523f;</span>
+<span class="fc" id="L282">        p.moveTo(x + r, y);</span>
+<span class="fc" id="L283">        p.lineTo(x + w - r, y);</span>
+<span class="fc" id="L284">        p.curveTo(x + w - r + k, y, x + w, y + r - k, x + w, y + r);</span>
+<span class="fc" id="L285">        p.lineTo(x + w, y + h - r);</span>
+<span class="fc" id="L286">        p.curveTo(x + w, y + h - r + k, x + w - r + k, y + h, x + w - r, y + h);</span>
+<span class="fc" id="L287">        p.lineTo(x + r, y + h);</span>
+<span class="fc" id="L288">        p.curveTo(x + r - k, y + h, x, y + h - r + k, x, y + h - r);</span>
+<span class="fc" id="L289">        p.lineTo(x, y + r);</span>
+<span class="fc" id="L290">        p.curveTo(x, y + r - k, x + r - k, y, x + r, y);</span>
+<span class="fc" id="L291">        p.closePath();</span>
+<span class="fc" id="L292">    }</span>
+
+    private static void poly(GeneralPath p, float... xy) {
+<span class="fc" id="L295">        p.moveTo(xy[0], xy[1]);</span>
+<span class="fc bfc" id="L296" title="All 2 branches covered.">        for (int i = 2; i + 1 &lt; xy.length; i += 2) {</span>
+<span class="fc" id="L297">            p.lineTo(xy[i], xy[i + 1]);</span>
+        }
+<span class="fc" id="L299">        p.closePath();</span>
+<span class="fc" id="L300">    }</span>
+
+    private static void regular(GeneralPath p, float w, float h, int sides, double start) {
+<span class="fc bfc" id="L303" title="All 2 branches covered.">        for (int i = 0; i &lt; sides; i++) {</span>
+<span class="fc" id="L304">            double a = -Math.PI / 2 + start + 2 * Math.PI * i / sides;</span>
+<span class="fc" id="L305">            float px = (float) (w / 2 + w / 2 * Math.cos(a));</span>
+<span class="fc" id="L306">            float py = (float) (h / 2 + h / 2 * Math.sin(a));</span>
+<span class="fc bfc" id="L307" title="All 2 branches covered.">            if (i == 0) {</span>
+<span class="fc" id="L308">                p.moveTo(px, py);</span>
+            } else {
+<span class="fc" id="L310">                p.lineTo(px, py);</span>
+            }
+        }
+<span class="fc" id="L313">        p.closePath();</span>
+<span class="fc" id="L314">    }</span>
+
+    private static void star(GeneralPath p, float w, float h, int points, float inner) {
+<span class="fc bfc" id="L317" title="All 2 branches covered.">        for (int i = 0; i &lt; points * 2; i++) {</span>
+<span class="fc" id="L318">            double a = -Math.PI / 2 + Math.PI * i / points;</span>
+<span class="fc bfc" id="L319" title="All 2 branches covered.">            float r = i % 2 == 0 ? 1 : Math.max(0.05f, Math.min(1, inner));</span>
+<span class="fc" id="L320">            float px = (float) (w / 2 + w / 2 * r * Math.cos(a));</span>
+<span class="fc" id="L321">            float py = (float) (h / 2 + h / 2 * r * Math.sin(a));</span>
+<span class="fc bfc" id="L322" title="All 2 branches covered.">            if (i == 0) {</span>
+<span class="fc" id="L323">                p.moveTo(px, py);</span>
+            } else {
+<span class="fc" id="L325">                p.lineTo(px, py);</span>
+            }
+        }
+<span class="fc" id="L328">        p.closePath();</span>
+<span class="fc" id="L329">    }</span>
+
+    /// The outline of an arrowhead at the end of a line, for drawing `LineStyle` heads and
+    /// tails.
+    ///
+    /// #### Parameters
+    ///
+    /// - `kind`: a `LineStyle.ARROW_` constant
+    ///
+    /// - `tipX`: the tip
+    ///
+    /// - `tipY`: the tip
+    ///
+    /// - `fromX`: a point the line comes from
+    ///
+    /// - `fromY`: a point the line comes from
+    ///
+    /// - `size`: the head's length
+    ///
+    /// #### Returns
+    ///
+    /// the path, or null for no head
+    public static GeneralPath arrowHead(String kind, float tipX, float tipY, float fromX,
+            float fromY, float size) {
+<span class="pc bpc" id="L353" title="1 of 4 branches missed.">        if (kind == null || LineStyle.ARROW_NONE.equals(kind)) {</span>
+<span class="fc" id="L354">            return null;</span>
+        }
+<span class="fc" id="L356">        double a = MathUtil.atan2(tipY - fromY, tipX - fromX);</span>
+<span class="fc" id="L357">        GeneralPath p = new GeneralPath();</span>
+<span class="pc bpc" id="L358" title="1 of 2 branches missed.">        if (LineStyle.ARROW_OVAL.equals(kind)) {</span>
+<span class="nc" id="L359">            p.arc(tipX - size / 2, tipY - size / 2, size, size, 0, Math.PI * 2);</span>
+<span class="nc" id="L360">            p.closePath();</span>
+<span class="nc" id="L361">            return p;</span>
+        }
+<span class="fc" id="L363">        double spread = 0.45;</span>
+<span class="fc" id="L364">        float lx = (float) (tipX - size * Math.cos(a - spread));</span>
+<span class="fc" id="L365">        float ly = (float) (tipY - size * Math.sin(a - spread));</span>
+<span class="fc" id="L366">        float rx = (float) (tipX - size * Math.cos(a + spread));</span>
+<span class="fc" id="L367">        float ry = (float) (tipY - size * Math.sin(a + spread));</span>
+<span class="fc" id="L368">        p.moveTo(lx, ly);</span>
+<span class="fc" id="L369">        p.lineTo(tipX, tipY);</span>
+<span class="fc" id="L370">        p.lineTo(rx, ry);</span>
+<span class="pc bpc" id="L371" title="1 of 2 branches missed.">        if (LineStyle.ARROW_TRIANGLE.equals(kind)) {</span>
+<span class="fc" id="L372">            p.closePath();</span>
+        }
+<span class="fc" id="L374">        return p;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

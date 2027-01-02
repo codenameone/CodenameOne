@@ -1,0 +1,558 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PdfParagraph.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.pdf</a> &gt; <span class="el_source">PdfParagraph.java</span></div><h1>PdfParagraph.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.pdf;
+
+import com.codename1.impl.TextClusters;
+import com.codename1.util.Bidi;
+import java.util.ArrayList;
+import java.util.List;
+
+/// A block of text for [PdfLayout], wrapped to the available width. It is
+/// made of runs, each with its own font, size, color and optional link:
+///
+/// ```java
+/// PdfDocument doc = new PdfDocument();
+/// PdfLayout layout = new PdfLayout(doc, PdfPageSize.A4, 54);
+/// layout.add(new PdfParagraph()
+///         .append(&quot;Total due: &quot;, PdfFont.HELVETICA, 11)
+///         .append(&quot;$1,240.00&quot;, PdfFont.HELVETICA_BOLD, 11)
+///         .setAlignment(PdfParagraph.ALIGN_RIGHT));
+/// ```
+///
+/// Lines break at spaces and after hyphens; a word wider than the line is
+/// broken between characters. A `\n` in the text forces a line break.
+///
+/// Text is given in reading order. Each line is ordered for display by the
+/// Unicode bidirectional algorithm, so Hebrew and Arabic read right to left
+/// with numbers and Latin words inside them kept left to right, and Arabic
+/// letters are joined. The paragraph direction comes from its first strong
+/// character unless set with [#setDirection(int)]; it decides which side
+/// lines start from when no alignment is set and which side the first-line
+/// indent is on.
+@com.codename1.impl.SharedWithBackend
+public final class PdfParagraph {
+    /// Lines start at the left edge.
+    public static final int ALIGN_LEFT = 0;
+    /// Lines are centered.
+    public static final int ALIGN_CENTER = 1;
+    /// Lines end at the right edge.
+    public static final int ALIGN_RIGHT = 2;
+    /// Lines fill the width by widening the spaces, except the last.
+    public static final int ALIGN_JUSTIFY = 3;
+    /// Lines start at the side the paragraph direction reads from: the
+    /// left for left-to-right text, the right for right-to-left. The
+    /// default.
+    public static final int ALIGN_START = 4;
+
+    /// The direction comes from the first strong character. The default.
+    public static final int DIRECTION_AUTO = -1;
+    /// Left to right.
+    public static final int DIRECTION_LTR = 0;
+    /// Right to left.
+    public static final int DIRECTION_RTL = 1;
+
+<span class="pc" id="L74">    final List&lt;Run&gt; runs = new ArrayList&lt;Run&gt;();</span>
+<span class="pc" id="L75">    int alignment = ALIGN_START;</span>
+<span class="pc" id="L76">    int direction = DIRECTION_AUTO;</span>
+<span class="pc" id="L77">    float lineSpacing = 1.15f;</span>
+    float spaceBefore;
+<span class="pc" id="L79">    float spaceAfter = 6;</span>
+    float indent;
+    private boolean endsWithReturn;
+
+    /// An empty paragraph; add text with the `append` methods.
+<span class="nc" id="L84">    public PdfParagraph() {</span>
+<span class="nc" id="L85">    }</span>
+
+    /// A paragraph of `text` in one font.
+<span class="fc" id="L88">    public PdfParagraph(String text, PdfFont font, float size) {</span>
+<span class="fc" id="L89">        append(text, font, size);</span>
+<span class="fc" id="L90">    }</span>
+
+    /// Adds black text.
+    public PdfParagraph append(String text, PdfFont font, float size) {
+<span class="fc" id="L94">        return append(text, font, size, 0);</span>
+    }
+
+    /// Adds text in color `rgb` (`0xRRGGBB`).
+    public PdfParagraph append(String text, PdfFont font, float size, int rgb) {
+<span class="fc" id="L99">        return add(text, font, size, rgb, null);</span>
+    }
+
+    /// Adds text that opens `uri` when clicked, in color `rgb`.
+    public PdfParagraph appendLink(String text, String uri, PdfFont font, float size, int rgb) {
+<span class="fc" id="L104">        return add(text, font, size, rgb, uri);</span>
+    }
+
+    private PdfParagraph add(String text, PdfFont font, float size, int rgb, String uri) {
+<span class="fc" id="L108">        String rest = text;</span>
+<span class="pc bpc" id="L109" title="1 of 4 branches missed.">        if (text != null &amp;&amp; text.length() &gt; 0) {</span>
+<span class="pc bpc" id="L110" title="1 of 4 branches missed.">            if (endsWithReturn &amp;&amp; text.charAt(0) == '\n') {</span>
+<span class="fc" id="L111">                rest = text.substring(1);       // CR and LF are one end of a line, also in two runs</span>
+            }
+<span class="fc bfc" id="L113" title="All 2 branches covered.">            endsWithReturn = text.charAt(text.length() - 1) == '\r';</span>
+        }
+<span class="fc" id="L115">        runs.add(new Run(rest, font, size, rgb, uri));</span>
+<span class="fc" id="L116">        return this;</span>
+    }
+
+    /// Sets the alignment, one of the `ALIGN_` constants.
+    public PdfParagraph setAlignment(int alignment) {
+<span class="nc" id="L121">        this.alignment = alignment;</span>
+<span class="nc" id="L122">        return this;</span>
+    }
+
+    /// Sets the paragraph direction, one of the `DIRECTION_` constants.
+    public PdfParagraph setDirection(int direction) {
+<span class="nc" id="L127">        this.direction = direction;</span>
+<span class="nc" id="L128">        return this;</span>
+    }
+
+    /// The direction the paragraph resolves to, [#DIRECTION_LTR] or
+    /// [#DIRECTION_RTL].
+    int resolvedDirection() {
+<span class="pc bpc" id="L134" title="1 of 2 branches missed.">        if (direction != DIRECTION_AUTO) {</span>
+<span class="nc" id="L135">            return direction;</span>
+        }
+<span class="fc bfc" id="L137" title="All 2 branches covered.">        for (int i = 0; i &lt; runs.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed like the surrounding decoder loops</span>
+<span class="fc" id="L138">            int d = Bidi.direction(runs.get(i).text);</span>
+<span class="fc bfc" id="L139" title="All 2 branches covered.">            if (d &gt;= 0) {</span>
+<span class="fc" id="L140">                return d;</span>
+            }
+        }
+<span class="fc" id="L143">        return DIRECTION_LTR;</span>
+    }
+
+    /// Sets the distance between baselines as a multiple of the largest
+    /// font's natural line height; 1.15 by default.
+    public PdfParagraph setLineSpacing(float multiple) {
+<span class="nc" id="L149">        this.lineSpacing = multiple;</span>
+<span class="nc" id="L150">        return this;</span>
+    }
+
+    /// Sets the space above the paragraph in points; 0 by default.
+    public PdfParagraph setSpaceBefore(float points) {
+<span class="nc" id="L155">        this.spaceBefore = points;</span>
+<span class="nc" id="L156">        return this;</span>
+    }
+
+    /// Sets the space below the paragraph in points; 6 by default.
+    public PdfParagraph setSpaceAfter(float points) {
+<span class="fc" id="L161">        this.spaceAfter = points;</span>
+<span class="fc" id="L162">        return this;</span>
+    }
+
+    /// Indents the first line by `points`.
+    public PdfParagraph setFirstLineIndent(float points) {
+<span class="fc" id="L167">        this.indent = points;</span>
+<span class="fc" id="L168">        return this;</span>
+    }
+
+    static final class Run {
+        final String text;
+        final PdfFont font;
+        final float size;
+        final int rgb;
+        final String uri;
+
+<span class="fc" id="L178">        Run(String text, PdfFont font, float size, int rgb, String uri) {</span>
+<span class="pc bpc" id="L179" title="1 of 2 branches missed.">            this.text = text == null ? &quot;&quot; : font.composed(printable(text, font.hasOwnCodes()));</span>
+<span class="fc" id="L180">            this.font = font;</span>
+<span class="fc" id="L181">            this.size = size;</span>
+<span class="fc" id="L182">            this.rgb = rgb;</span>
+<span class="fc" id="L183">            this.uri = uri;</span>
+<span class="fc" id="L184">        }</span>
+    }
+
+    /// `text` with `\n` for every end of a line, U+0085 included, and a space for any other control character,
+    /// which has no glyph. With `ownCodes` the characters from 0x80 are codes of the font.
+    private static String printable(String text, boolean ownCodes) {
+<span class="fc" id="L190">        StringBuilder out = null;</span>
+<span class="fc bfc" id="L191" title="All 2 branches covered.">        for (int i = 0; i &lt; text.length(); i++) {</span>
+<span class="fc" id="L192">            char c = text.charAt(i);</span>
+<span class="pc bpc" id="L193" title="1 of 12 branches missed.">            boolean control = c &lt; ' ' &amp;&amp; c != '\n' || c == 0x7f || c &gt; 0x7f &amp;&amp; c &lt; 0xa0 &amp;&amp; !ownCodes;</span>
+<span class="fc bfc" id="L194" title="All 4 branches covered.">            if (control &amp;&amp; out == null) {</span>
+<span class="fc" id="L195">                out = new StringBuilder(text.length()).append(text, 0, i);</span>
+            }
+<span class="fc bfc" id="L197" title="All 2 branches covered.">            if (out == null) {</span>
+<span class="fc" id="L198">                continue;</span>
+            }
+<span class="fc bfc" id="L200" title="All 2 branches covered.">            if (c == '\r') {</span>
+<span class="fc bfc" id="L201" title="All 4 branches covered.">                if (i + 1 == text.length() || text.charAt(i + 1) != '\n') {</span>
+<span class="fc" id="L202">                    out.append('\n');</span>
+                }
+<span class="pc bpc" id="L204" title="1 of 4 branches missed.">            } else if (c == 0x85 &amp;&amp; !ownCodes) {</span>
+<span class="fc" id="L205">                out.append('\n');</span>
+            } else {
+<span class="fc bfc" id="L207" title="All 2 branches covered.">                out.append(control ? ' ' : c);</span>
+            }
+        }
+<span class="fc bfc" id="L210" title="All 2 branches covered.">        return out == null ? text : out.toString();</span>
+    }
+
+    /// The width that the paragraph needs to break only where its text does.
+    float longestLine() {
+<span class="fc" id="L215">        float longest = 0;</span>
+<span class="fc" id="L216">        float line = indent;</span>
+<span class="fc bfc" id="L217" title="All 2 branches covered.">        for (Run run : runs) {</span>
+<span class="fc" id="L218">            int start = 0;</span>
+<span class="fc bfc" id="L219" title="All 2 branches covered.">            while (start &lt;= run.text.length()) {</span>
+<span class="fc" id="L220">                int end = run.text.indexOf('\n', start);</span>
+<span class="fc bfc" id="L221" title="All 2 branches covered.">                boolean broken = end &gt;= 0;</span>
+<span class="fc bfc" id="L222" title="All 2 branches covered.">                if (!broken) {</span>
+<span class="fc" id="L223">                    end = run.text.length();</span>
+                }
+<span class="fc" id="L225">                line += run.font.getStringWidth(run.text.substring(start, end), run.size);</span>
+<span class="fc" id="L226">                longest = Math.max(longest, line);</span>
+<span class="fc bfc" id="L227" title="All 2 branches covered.">                if (broken) {</span>
+<span class="fc" id="L228">                    line = 0;</span>
+                }
+<span class="fc" id="L230">                start = end + 1;</span>
+<span class="fc" id="L231">            }</span>
+<span class="fc" id="L232">        }</span>
+        // More than the rounding of the sums that place a column.
+<span class="fc" id="L234">        return longest + 0.1f;</span>
+    }
+
+    /// The height of the lines at `width`.
+    float height(float width) {
+<span class="fc" id="L239">        float height = 0;</span>
+<span class="fc bfc" id="L240" title="All 2 branches covered.">        for (Line line : lines(width)) {</span>
+<span class="fc" id="L241">            height += line.height;</span>
+<span class="fc" id="L242">        }</span>
+<span class="fc" id="L243">        return height;</span>
+    }
+
+    /// A piece of one run on one line.
+    static final class Fragment {
+        final Run run;
+        final String text;
+        final float width;
+        final int spaces;
+
+<span class="fc" id="L253">        Fragment(Run run, String text) {</span>
+<span class="fc" id="L254">            this.run = run;</span>
+<span class="fc" id="L255">            this.text = text;</span>
+<span class="fc" id="L256">            this.width = run.font.getStringWidth(text, run.size);</span>
+<span class="fc" id="L257">            int n = 0;</span>
+<span class="fc bfc" id="L258" title="All 2 branches covered.">            for (int i = 0; i &lt; text.length(); i++) {</span>
+<span class="fc bfc" id="L259" title="All 2 branches covered.">                if (text.charAt(i) == ' ') {</span>
+<span class="fc" id="L260">                    n++;</span>
+                }
+            }
+<span class="fc" id="L263">            this.spaces = n;</span>
+<span class="fc" id="L264">        }</span>
+    }
+
+<span class="fc" id="L267">    static final class Line {</span>
+<span class="fc" id="L268">        final List&lt;Fragment&gt; fragments = new ArrayList&lt;Fragment&gt;();</span>
+        float width;
+        float ascent;
+        float height;
+        boolean last;
+        float offset;
+    }
+
+    /// Breaks the paragraph into lines no wider than `width`.
+    List&lt;Line&gt; lines(float width) {
+<span class="fc" id="L278">        List&lt;Line&gt; lines = new ArrayList&lt;Line&gt;();</span>
+<span class="fc" id="L279">        Line line = new Line();</span>
+<span class="fc" id="L280">        line.offset = indent;</span>
+<span class="fc" id="L281">        float avail = width - indent;</span>
+<span class="fc bfc" id="L282" title="All 2 branches covered.">        for (int r = 0; r &lt; runs.size(); r++) { // NOPMD ForLoopCanBeForeach - indexed like the surrounding decoder loops</span>
+<span class="fc" id="L283">            Run run = runs.get(r);</span>
+<span class="fc" id="L284">            String t = run.text;</span>
+<span class="fc" id="L285">            int pos = 0;</span>
+<span class="fc bfc" id="L286" title="All 2 branches covered.">            while (pos &lt; t.length()) {</span>
+<span class="fc" id="L287">                char c = t.charAt(pos);</span>
+<span class="fc bfc" id="L288" title="All 2 branches covered.">                if (c == '\n') {</span>
+<span class="fc" id="L289">                    line.last = true;</span>
+<span class="fc" id="L290">                    finish(lines, line, run);</span>
+<span class="fc" id="L291">                    line = new Line();</span>
+<span class="fc" id="L292">                    avail = width;</span>
+<span class="fc" id="L293">                    pos++;</span>
+<span class="fc" id="L294">                    continue;</span>
+                }
+<span class="fc" id="L296">                int end = pos;</span>
+<span class="fc bfc" id="L297" title="All 8 branches covered.">                while (end &lt; t.length() &amp;&amp; t.charAt(end) != ' ' &amp;&amp; t.charAt(end) != '\n'</span>
+<span class="pc bpc" id="L298" title="1 of 2 branches missed.">                        &amp;&amp; !(end &gt; pos &amp;&amp; t.charAt(end - 1) == '-')) {</span>
+<span class="fc" id="L299">                    end++;</span>
+                }
+<span class="fc" id="L301">                int withSpace = end;</span>
+<span class="fc bfc" id="L302" title="All 4 branches covered.">                while (withSpace &lt; t.length() &amp;&amp; t.charAt(withSpace) == ' ') {</span>
+<span class="fc" id="L303">                    withSpace++;</span>
+                }
+<span class="fc" id="L305">                String word = t.substring(pos, end);</span>
+<span class="fc" id="L306">                float ww = run.font.getStringWidth(word, run.size);</span>
+<span class="fc bfc" id="L307" title="All 4 branches covered.">                if (line.width + ww &gt; avail &amp;&amp; !line.fragments.isEmpty()) {</span>
+<span class="fc" id="L308">                    trimTrailingSpace(line);</span>
+<span class="fc" id="L309">                    finish(lines, line, run);</span>
+<span class="fc" id="L310">                    line = new Line();</span>
+<span class="fc" id="L311">                    avail = width;</span>
+                }
+<span class="fc bfc" id="L313" title="All 2 branches covered.">                if (ww &gt; avail) {</span>
+                    // A word wider than a whole line: break between characters.
+                    // Breaks fall only between clusters (never inside a
+                    // surrogate pair or before a combining mark), and the
+                    // width is summed cluster by cluster so a 100k character
+                    // token costs linear time.
+<span class="fc" id="L319">                    int start = pos;</span>
+<span class="fc" id="L320">                    float w = 0;</span>
+<span class="fc" id="L321">                    int i = pos;</span>
+<span class="fc" id="L322">                    int last = pos;</span>
+<span class="fc bfc" id="L323" title="All 2 branches covered.">                    while (i &lt; end) {</span>
+<span class="fc" id="L324">                        int next = TextClusters.next(t, i, end);</span>
+<span class="fc" id="L325">                        float cw = run.font.getStringWidth(t.substring(i, next), run.size);</span>
+<span class="pc bpc" id="L326" title="1 of 4 branches missed.">                        if (w + cw &gt; avail - line.width &amp;&amp; i &gt; start) {</span>
+                            // The sum leaves out kerning and joined forms;
+                            // the fragment as drawn is measured once, and
+                            // gives back a cluster when it is wider.
+<span class="pc bpc" id="L330" title="2 of 4 branches missed.">                            if (last &gt; start &amp;&amp; run.font.getStringWidth(t.substring(start, i), run.size)</span>
+                                    &gt; avail - line.width) {
+<span class="nc" id="L332">                                i = last;</span>
+                            }
+<span class="fc" id="L334">                            add(line, run, t.substring(start, i));</span>
+<span class="fc" id="L335">                            finish(lines, line, run);</span>
+<span class="fc" id="L336">                            line = new Line();</span>
+<span class="fc" id="L337">                            avail = width;</span>
+<span class="fc" id="L338">                            start = i;</span>
+<span class="fc" id="L339">                            last = i;</span>
+<span class="fc" id="L340">                            w = 0;</span>
+                            // Measure the cluster at i again on the new line.
+<span class="fc" id="L342">                            continue;</span>
+                        }
+<span class="fc" id="L344">                        w += cw;</span>
+<span class="fc" id="L345">                        last = i;</span>
+<span class="fc" id="L346">                        i = next;</span>
+<span class="fc" id="L347">                    }</span>
+<span class="fc" id="L348">                    add(line, run, t.substring(start, withSpace));</span>
+<span class="fc" id="L349">                } else {</span>
+<span class="fc" id="L350">                    add(line, run, t.substring(pos, withSpace));</span>
+                }
+<span class="fc" id="L352">                pos = withSpace;</span>
+<span class="fc" id="L353">            }</span>
+        }
+<span class="pc bpc" id="L355" title="3 of 4 branches missed.">        if (!line.fragments.isEmpty() || lines.isEmpty()) {</span>
+<span class="fc" id="L356">            line.last = true;</span>
+<span class="pc bpc" id="L357" title="1 of 2 branches missed.">            finish(lines, line, runs.isEmpty() ? null : runs.get(runs.size() - 1));</span>
+<span class="nc bnc" id="L358" title="All 2 branches missed.">        } else if (!lines.isEmpty()) {</span>
+<span class="nc" id="L359">            lines.get(lines.size() - 1).last = true;</span>
+        }
+<span class="fc" id="L361">        return lines;</span>
+    }
+
+    private static void add(Line line, Run run, String text) {
+<span class="pc bpc" id="L365" title="1 of 2 branches missed.">        if (text.length() == 0) {</span>
+<span class="nc" id="L366">            return;</span>
+        }
+<span class="fc" id="L368">        int n = line.fragments.size();</span>
+<span class="pc bpc" id="L369" title="1 of 4 branches missed.">        if (n &gt; 0 &amp;&amp; line.fragments.get(n - 1).run == run) { // NOPMD CompareObjectsWithEquals - identity of a sentinel object is intended</span>
+<span class="fc" id="L370">            Fragment prev = line.fragments.remove(n - 1);</span>
+<span class="fc" id="L371">            line.width -= prev.width;</span>
+<span class="fc" id="L372">            text = prev.text + text;</span>
+        }
+<span class="fc" id="L374">        Fragment f = new Fragment(run, text);</span>
+<span class="fc" id="L375">        line.fragments.add(f);</span>
+<span class="fc" id="L376">        line.width += f.width;</span>
+<span class="fc" id="L377">    }</span>
+
+    private static void trimTrailingSpace(Line line) {
+<span class="fc" id="L380">        int n = line.fragments.size();</span>
+<span class="pc bpc" id="L381" title="1 of 2 branches missed.">        if (n == 0) {</span>
+<span class="nc" id="L382">            return;</span>
+        }
+<span class="fc" id="L384">        Fragment f = line.fragments.get(n - 1);</span>
+<span class="fc" id="L385">        String t = f.text;</span>
+<span class="fc" id="L386">        int end = t.length();</span>
+<span class="pc bpc" id="L387" title="1 of 4 branches missed.">        while (end &gt; 0 &amp;&amp; t.charAt(end - 1) == ' ') {</span>
+<span class="fc" id="L388">            end--;</span>
+        }
+<span class="pc bpc" id="L390" title="1 of 2 branches missed.">        if (end != t.length()) {</span>
+<span class="fc" id="L391">            line.fragments.remove(n - 1);</span>
+<span class="fc" id="L392">            line.width -= f.width;</span>
+<span class="pc bpc" id="L393" title="1 of 2 branches missed.">            if (end &gt; 0) {</span>
+<span class="fc" id="L394">                Fragment g = new Fragment(f.run, t.substring(0, end));</span>
+<span class="fc" id="L395">                line.fragments.add(g);</span>
+<span class="fc" id="L396">                line.width += g.width;</span>
+            }
+        }
+<span class="fc" id="L399">    }</span>
+
+    private void finish(List&lt;Line&gt; lines, Line line, Run fallback) {
+<span class="fc" id="L402">        float asc = 0;</span>
+<span class="fc" id="L403">        float h = 0;</span>
+<span class="fc bfc" id="L404" title="All 2 branches covered.">        for (int i = 0; i &lt; line.fragments.size(); i++) {</span>
+<span class="fc" id="L405">            Run r = line.fragments.get(i).run;</span>
+<span class="fc" id="L406">            asc = Math.max(asc, r.font.getAscent(r.size));</span>
+<span class="fc" id="L407">            h = Math.max(h, r.font.getLineHeight(r.size) / 1.15f * lineSpacing);</span>
+        }
+<span class="pc bpc" id="L409" title="1 of 4 branches missed.">        if (line.fragments.isEmpty() &amp;&amp; fallback != null) {</span>
+<span class="fc" id="L410">            asc = fallback.font.getAscent(fallback.size);</span>
+<span class="fc" id="L411">            h = fallback.font.getLineHeight(fallback.size) / 1.15f * lineSpacing;</span>
+        }
+<span class="fc" id="L413">        line.ascent = asc;</span>
+<span class="fc" id="L414">        line.height = h;</span>
+<span class="fc" id="L415">        lines.add(line);</span>
+<span class="fc" id="L416">    }</span>
+
+    /// A piece of a line in one run and one direction.
+    private static final class Piece {
+        Run run;
+        String text;
+        boolean rtl;
+    }
+
+    /// The pieces of `line` from left to right.
+    private static List&lt;Piece&gt; visual(Line line, int dir) {
+<span class="fc" id="L427">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc bfc" id="L428" title="All 2 branches covered.">        for (int i = 0; i &lt; line.fragments.size(); i++) {</span>
+<span class="fc" id="L429">            sb.append(line.fragments.get(i).text);</span>
+        }
+<span class="fc" id="L431">        String text = sb.toString();</span>
+<span class="fc" id="L432">        List&lt;Piece&gt; out = new ArrayList&lt;Piece&gt;();</span>
+<span class="pc bpc" id="L433" title="1 of 4 branches missed.">        if (dir == DIRECTION_LTR &amp;&amp; Bidi.isLeftToRight(text, false)) {</span>
+<span class="fc bfc" id="L434" title="All 2 branches covered.">            for (int i = 0; i &lt; line.fragments.size(); i++) {</span>
+<span class="fc" id="L435">                Piece p = new Piece();</span>
+<span class="fc" id="L436">                p.run = line.fragments.get(i).run;</span>
+<span class="fc" id="L437">                p.text = line.fragments.get(i).text;</span>
+<span class="fc" id="L438">                out.add(p);</span>
+            }
+<span class="fc" id="L440">            return out;</span>
+        }
+<span class="pc bpc" id="L442" title="1 of 2 branches missed.">        byte[] levels = Bidi.levels(text, dir == DIRECTION_RTL);</span>
+<span class="fc" id="L443">        int[] frag = new int[text.length()];</span>
+<span class="fc" id="L444">        int pos = 0;</span>
+<span class="fc bfc" id="L445" title="All 2 branches covered.">        for (int i = 0; i &lt; line.fragments.size(); i++) {</span>
+<span class="fc" id="L446">            int len = line.fragments.get(i).text.length();</span>
+<span class="fc bfc" id="L447" title="All 2 branches covered.">            for (int k = 0; k &lt; len; k++) {</span>
+<span class="fc" id="L448">                frag[pos++] = i;</span>
+            }
+        }
+        // Split into runs of one fragment and one level, then order them.
+<span class="fc" id="L452">        List&lt;int[]&gt; spans = new ArrayList&lt;int[]&gt;();</span>
+<span class="fc" id="L453">        int start = 0;</span>
+<span class="fc bfc" id="L454" title="All 2 branches covered.">        for (int i = 1; i &lt;= text.length(); i++) {</span>
+<span class="pc bpc" id="L455" title="1 of 6 branches missed.">            if (i == text.length() || levels[i] != levels[start] || frag[i] != frag[start]) {</span>
+<span class="fc" id="L456">                spans.add(new int[] {start, i});</span>
+<span class="fc" id="L457">                start = i;</span>
+            }
+        }
+<span class="fc" id="L460">        byte[] sl = new byte[spans.size()];</span>
+<span class="fc bfc" id="L461" title="All 2 branches covered.">        for (int i = 0; i &lt; sl.length; i++) {</span>
+<span class="fc" id="L462">            sl[i] = levels[spans.get(i)[0]];</span>
+        }
+<span class="fc" id="L464">        int[] order = Bidi.visualOrder(sl);</span>
+<span class="fc bfc" id="L465" title="All 2 branches covered.">        for (int i = 0; i &lt; order.length; i++) { // NOPMD ForLoopCanBeForeach - indexed like the surrounding decoder loops</span>
+<span class="fc" id="L466">            int[] sp = spans.get(order[i]);</span>
+<span class="fc" id="L467">            Piece p = new Piece();</span>
+<span class="fc" id="L468">            p.run = line.fragments.get(frag[sp[0]]).run;</span>
+<span class="fc" id="L469">            p.text = text.substring(sp[0], sp[1]);</span>
+<span class="fc bfc" id="L470" title="All 2 branches covered.">            p.rtl = (levels[sp[0]] &amp; 1) != 0;</span>
+<span class="fc" id="L471">            out.add(p);</span>
+        }
+<span class="fc" id="L473">        return out;</span>
+    }
+
+    /// Draws `line` with its top at `y` inside `[x, x + width]`.
+    void draw(PdfPage page, Line line, float x, float y, float width) {
+<span class="fc" id="L478">        PdfCanvas c = page.getCanvas();</span>
+<span class="fc" id="L479">        int dir = resolvedDirection();</span>
+<span class="fc bfc" id="L480" title="All 2 branches covered.">        boolean rtlPara = dir == DIRECTION_RTL;</span>
+<span class="fc" id="L481">        float slack = width - line.offset - line.width;</span>
+<span class="fc bfc" id="L482" title="All 2 branches covered.">        float cx = rtlPara ? x : x + line.offset;</span>
+<span class="fc" id="L483">        float wordSpace = 0;</span>
+<span class="fc" id="L484">        int align = alignment;</span>
+<span class="pc bpc" id="L485" title="5 of 6 branches missed.">        if (align == ALIGN_START || align == ALIGN_JUSTIFY &amp;&amp; line.last) {</span>
+<span class="fc bfc" id="L486" title="All 2 branches covered.">            align = rtlPara ? ALIGN_RIGHT : ALIGN_LEFT;</span>
+        }
+<span class="pc bpc" id="L488" title="1 of 2 branches missed.">        if (align == ALIGN_CENTER) {</span>
+<span class="nc" id="L489">            cx += slack / 2;</span>
+<span class="fc bfc" id="L490" title="All 2 branches covered.">        } else if (align == ALIGN_RIGHT) {</span>
+<span class="fc" id="L491">            cx += slack;</span>
+<span class="pc bpc" id="L492" title="3 of 4 branches missed.">        } else if (align == ALIGN_JUSTIFY &amp;&amp; slack &gt; 0) {</span>
+<span class="nc" id="L493">            int spaces = 0;</span>
+<span class="nc bnc" id="L494" title="All 2 branches missed.">            for (int i = 0; i &lt; line.fragments.size(); i++) {</span>
+<span class="nc" id="L495">                spaces += line.fragments.get(i).spaces;</span>
+            }
+<span class="nc bnc" id="L497" title="All 2 branches missed.">            if (spaces &gt; 0) {</span>
+<span class="nc" id="L498">                wordSpace = slack / spaces;</span>
+<span class="nc bnc" id="L499" title="All 2 branches missed.">            } else if (rtlPara) {</span>
+<span class="nc" id="L500">                cx += slack;</span>
+            }
+        }
+<span class="fc" id="L503">        float baseline = y + line.ascent + (line.height - line.ascent - descent(line)) / 2;</span>
+<span class="fc" id="L504">        List&lt;Piece&gt; pieces = visual(line, dir);</span>
+<span class="fc bfc" id="L505" title="All 2 branches covered.">        for (int i = 0; i &lt; pieces.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed like the surrounding decoder loops</span>
+<span class="fc" id="L506">            Piece f = pieces.get(i);</span>
+<span class="fc" id="L507">            c.setFillColor(f.run.rgb);</span>
+<span class="fc" id="L508">            c.setFont(f.run.font, f.run.size);</span>
+            float w;
+<span class="pc bpc" id="L510" title="1 of 2 branches missed.">            if (wordSpace &gt; 0) {</span>
+                // Draw word by word so justification works with any font
+                // encoding (Tw only applies to single-byte code 32). A
+                // right-to-left piece places its words from the right.
+<span class="nc" id="L514">                List&lt;String&gt; words = new ArrayList&lt;String&gt;();</span>
+<span class="nc" id="L515">                String t = f.text;</span>
+<span class="nc" id="L516">                int start = 0;</span>
+<span class="nc bnc" id="L517" title="All 2 branches missed.">                for (int k = 0; k &lt;= t.length(); k++) {</span>
+<span class="nc bnc" id="L518" title="All 4 branches missed.">                    if (k == t.length() || t.charAt(k) == ' ') {</span>
+<span class="nc" id="L519">                        words.add(t.substring(start, k));</span>
+<span class="nc bnc" id="L520" title="All 2 branches missed.">                        if (k &lt; t.length()) {</span>
+<span class="nc" id="L521">                            words.add(&quot; &quot;);</span>
+                        }
+<span class="nc" id="L523">                        start = k + 1;</span>
+                    }
+                }
+<span class="nc" id="L526">                float wx = cx;</span>
+<span class="nc" id="L527">                float space = f.run.font.getStringWidth(&quot; &quot;, f.run.size);</span>
+<span class="nc bnc" id="L528" title="All 2 branches missed.">                for (int k = 0; k &lt; words.size(); k++) { // NOPMD ForLoopCanBeForeach - indexed like the surrounding decoder loops</span>
+<span class="nc bnc" id="L529" title="All 2 branches missed.">                    String word = words.get(f.rtl ? words.size() - 1 - k : k);</span>
+<span class="nc bnc" id="L530" title="All 2 branches missed.">                    if (&quot; &quot;.equals(word)) {</span>
+<span class="nc" id="L531">                        wx += space + wordSpace;</span>
+<span class="nc bnc" id="L532" title="All 2 branches missed.">                    } else if (word.length() &gt; 0) {</span>
+<span class="nc" id="L533">                        c.drawRun(word, wx, baseline, f.rtl);</span>
+<span class="nc" id="L534">                        wx += f.run.font.getStringWidth(word, f.run.size);</span>
+                    }
+                }
+<span class="nc" id="L537">                w = wx - cx;</span>
+<span class="nc" id="L538">            } else {</span>
+<span class="fc" id="L539">                c.drawRun(f.text, cx, baseline, f.rtl);</span>
+<span class="fc" id="L540">                w = f.run.font.getStringWidth(f.text, f.run.size);</span>
+            }
+<span class="pc bpc" id="L542" title="1 of 2 branches missed.">            if (f.run.uri != null) {</span>
+<span class="nc" id="L543">                page.addLink(cx, y, w, line.height, f.run.uri);</span>
+            }
+<span class="fc" id="L545">            cx += w;</span>
+        }
+<span class="fc" id="L547">    }</span>
+
+    private static float descent(Line line) {
+<span class="fc" id="L550">        float d = 0;</span>
+<span class="fc bfc" id="L551" title="All 2 branches covered.">        for (int i = 0; i &lt; line.fragments.size(); i++) {</span>
+<span class="fc" id="L552">            Run r = line.fragments.get(i).run;</span>
+<span class="fc" id="L553">            d = Math.max(d, r.font.getDescent(r.size));</span>
+        }
+<span class="fc" id="L555">        return d;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,671 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>NexoTerminal.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.payment.terminal.nexo</a> &gt; <span class="el_source">NexoTerminal.java</span></div><h1>NexoTerminal.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.payment.terminal.nexo;
+
+import com.codename1.io.Log;
+import com.codename1.payment.terminal.HttpTerminalTransport;
+import com.codename1.payment.terminal.PaymentTerminal;
+import com.codename1.payment.terminal.TerminalOperation;
+import com.codename1.payment.terminal.TerminalOutcomeUnknownException;
+import com.codename1.payment.terminal.TerminalPaymentRequest;
+import com.codename1.payment.terminal.TerminalRefundRequest;
+import com.codename1.payment.terminal.TerminalResult;
+import com.codename1.payment.terminal.TerminalTransport;
+import com.codename1.ui.CN;
+import com.codename1.util.AsyncResource;
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
+import com.codename1.payment.terminal.ProviderSupport;
+
+/// A terminal that speaks nexo Retailer over HTTP request/response: the
+/// POS posts each request and the terminal answers it in the HTTP response.
+/// The vendor subclasses supply the dialect (JSON or XML), the endpoint and
+/// the login message, and say whether the terminal offers
+/// `TransactionStatusRequest` and `AbortRequest`.
+///
+/// A login session is opened with a `LoginRequest` before the first
+/// operation, and again after the terminal reports `LoggedOut`. Payments
+/// (`PaymentType` Normal) and card-present refunds (`PaymentType` Refund)
+/// are `PaymentRequest`s; reversals are `ReversalRequest`s and need the
+/// time stamp of the original POI transaction, so only transactions this
+/// object approved can be reversed.
+///
+/// When the answer to a payment is lost, a terminal with
+/// `TransactionStatusRequest` is asked what became of it until it knows;
+/// without one, or when it never finds out, the operation fails with
+/// [TerminalOutcomeUnknownException] -- never DECLINED, since the card may
+/// have been charged.
+public abstract class NexoTerminal extends PaymentTerminal {
+    private static final int STATUS_ATTEMPTS = 24;
+    private static final int STATUS_RETRY_DELAY = 5000;
+
+    private final String saleId;
+    private final String poiId;
+<span class="fc" id="L65">    private TerminalTransport transport = new HttpTerminalTransport();</span>
+    private boolean loggedIn;
+    private AsyncResource&lt;TerminalResult&gt; pending;
+    private String pendingServiceId;
+    private String pendingCategory;
+    private boolean cancelRequested;
+<span class="fc" id="L71">    private final Map&lt;String, String&gt; serviceIds = new HashMap&lt;String, String&gt;();</span>
+<span class="fc" id="L72">    private final Map&lt;String, String&gt; timeStamps = new HashMap&lt;String, String&gt;();</span>
+
+    /// Creates the terminal.
+    ///
+    /// #### Parameters
+    ///
+    /// - `saleId`: this POS's SaleID, or null when the dialect has none
+    ///
+    /// - `poiId`: the terminal's POIID
+<span class="fc" id="L81">    protected NexoTerminal(String saleId, String poiId) {</span>
+<span class="fc" id="L82">        this.saleId = saleId;</span>
+<span class="fc" id="L83">        this.poiId = poiId;</span>
+<span class="fc" id="L84">    }</span>
+
+    /// Replaces the HTTP transport, for tests or a custom stack.
+    ///
+    /// #### Parameters
+    ///
+    /// - `transport`: the transport
+    public void setTransport(TerminalTransport transport) {
+<span class="fc" id="L92">        this.transport = transport;</span>
+<span class="fc" id="L93">    }</span>
+
+    /// The URL every request is posted to.
+    ///
+    /// #### Returns
+    ///
+    /// the endpoint
+    protected abstract String endpoint();
+
+    /// The content type of a request body.
+    ///
+    /// #### Returns
+    ///
+    /// such as application/json
+    protected abstract String contentType();
+
+    /// Renders a message tree in this terminal's dialect.
+    ///
+    /// #### Parameters
+    ///
+    /// - `message`: the tree built by [NexoMessages#request(String, String, String, String, String, String, Map)]
+    ///
+    /// #### Returns
+    ///
+    /// the request body
+    protected abstract String render(Map&lt;String, Object&gt; message);
+
+    /// Parses an answer in this terminal's dialect.
+    ///
+    /// #### Parameters
+    ///
+    /// - `body`: the HTTP response body
+    ///
+    /// #### Returns
+    ///
+    /// the message tree
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the body is not a message
+    protected abstract Map&lt;String, Object&gt; parse(String body) throws IOException;
+
+    /// The body of the `LoginRequest` that opens a session.
+    ///
+    /// #### Returns
+    ///
+    /// the LoginRequest node
+    protected abstract Map&lt;String, Object&gt; loginRequest();
+
+    /// Whether the terminal answers `TransactionStatusRequest`.
+    ///
+    /// #### Returns
+    ///
+    /// true when a lost answer can be recovered
+    protected abstract boolean hasTransactionStatus();
+
+    /// Whether the terminal accepts `AbortRequest`.
+    ///
+    /// #### Returns
+    ///
+    /// true when [#cancel()] can reach it
+    protected abstract boolean hasAbort();
+
+    /// HTTP headers sent with every request; none by default.
+    ///
+    /// #### Returns
+    ///
+    /// the headers
+    protected Map&lt;String, String&gt; headers() {
+<span class="fc" id="L162">        return new HashMap&lt;String, String&gt;();</span>
+    }
+
+    /// Builds the `PaymentRequest` body. Subclasses add vendor fields.
+    ///
+    /// #### Parameters
+    ///
+    /// - `reference`: the SaleTransactionID
+    ///
+    /// - `paymentType`: Normal or Refund
+    ///
+    /// - `amount`: the amount the card is charged, in minor units,
+    ///   cashback included
+    ///
+    /// - `currency`: the ISO 4217 code
+    ///
+    /// - `cashback`: the cashback in minor units, zero for none
+    ///
+    /// - `request`: the payment request, or null for a refund
+    ///
+    /// #### Returns
+    ///
+    /// the PaymentRequest node
+    protected Map&lt;String, Object&gt; paymentRequest(String reference, String paymentType, long amount,
+            String currency, long cashback, TerminalPaymentRequest request) {
+<span class="fc" id="L187">        String code = ProviderSupport.asciiUpper(currency);</span>
+<span class="fc" id="L188">        Map&lt;String, Object&gt; saleTx = NexoMessages.node();</span>
+<span class="fc" id="L189">        saleTx.put(&quot;TransactionID&quot;, reference);</span>
+<span class="fc" id="L190">        saleTx.put(&quot;TimeStamp&quot;, NexoMessages.timestamp());</span>
+<span class="fc" id="L191">        Map&lt;String, Object&gt; saleData = NexoMessages.node();</span>
+<span class="fc" id="L192">        saleData.put(&quot;SaleTransactionID&quot;, saleTx);</span>
+<span class="fc" id="L193">        Map&lt;String, Object&gt; amounts = NexoMessages.node();</span>
+<span class="fc" id="L194">        amounts.put(&quot;Currency&quot;, code);</span>
+<span class="fc" id="L195">        amounts.put(&quot;RequestedAmount&quot;, ProviderSupport.toDecimal(amount, code));</span>
+<span class="pc bpc" id="L196" title="1 of 2 branches missed.">        if (cashback &gt; 0) {</span>
+<span class="nc" id="L197">            amounts.put(&quot;CashBackAmount&quot;, ProviderSupport.toDecimal(cashback, code));</span>
+        }
+<span class="fc" id="L199">        Map&lt;String, Object&gt; tx = NexoMessages.node();</span>
+<span class="fc" id="L200">        tx.put(&quot;AmountsReq&quot;, amounts);</span>
+<span class="fc" id="L201">        Map&lt;String, Object&gt; data = NexoMessages.node();</span>
+<span class="fc" id="L202">        data.put(&quot;PaymentType&quot;, paymentType);</span>
+<span class="fc" id="L203">        Map&lt;String, Object&gt; body = NexoMessages.node();</span>
+<span class="fc" id="L204">        body.put(&quot;SaleData&quot;, saleData);</span>
+<span class="fc" id="L205">        body.put(&quot;PaymentTransaction&quot;, tx);</span>
+<span class="fc" id="L206">        body.put(&quot;PaymentData&quot;, data);</span>
+<span class="fc" id="L207">        return body;</span>
+    }
+
+    /// Adjusts a parsed result before it is delivered; returns it as it is
+    /// by default.
+    ///
+    /// #### Parameters
+    ///
+    /// - `result`: the result
+    ///
+    /// #### Returns
+    ///
+    /// the result to deliver
+    protected TerminalResult adjust(TerminalResult result) {
+<span class="fc" id="L221">        return result;</span>
+    }
+
+    @Override
+    public boolean supports(TerminalOperation operation) {
+<span class="fc bfc" id="L226" title="All 3 branches covered.">        switch (operation) {</span>
+            case SALE:
+            case CASHBACK:
+            case UNLINKED_REFUND:
+            case REVERSAL:
+<span class="fc" id="L231">                return true;</span>
+            case LOOKUP:
+<span class="fc" id="L233">                return hasTransactionStatus();</span>
+            default:
+<span class="fc" id="L235">                return false;</span>
+        }
+    }
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; collect(TerminalPaymentRequest request) {
+<span class="fc" id="L241">        TerminalOperation missing = missingCapability(request);</span>
+<span class="pc bpc" id="L242" title="1 of 2 branches missed.">        if (missing != null) {</span>
+<span class="nc" id="L243">            return unsupported(missing);</span>
+        }
+<span class="fc" id="L245">        String serviceId = NexoMessages.nextServiceId();</span>
+<span class="fc bfc" id="L246" title="All 2 branches covered.">        String reference = request.getReference() != null ? request.getReference() : serviceId;</span>
+<span class="fc" id="L247">        long cashback = request.getCashbackAmount();</span>
+<span class="fc" id="L248">        Map&lt;String, Object&gt; body = paymentRequest(reference, &quot;Normal&quot;, request.getAmount() + cashback,</span>
+<span class="fc" id="L249">                request.getCurrency(), cashback, request);</span>
+<span class="fc" id="L250">        return run(&quot;Payment&quot;, serviceId, reference, &quot;PaymentRequest&quot;, body);</span>
+    }
+
+    /// A card-present refund (`PaymentType` Refund) to whichever card is
+    /// presented. The vendors' public docs describe no refund by reference,
+    /// so a linked refund is unsupported; reverse a payment instead.
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; refund(TerminalRefundRequest request) {
+<span class="fc bfc" id="L258" title="All 2 branches covered.">        if (!request.isUnlinked()) {</span>
+<span class="fc" id="L259">            return unsupported(TerminalOperation.REFUND);</span>
+        }
+<span class="fc" id="L261">        String serviceId = NexoMessages.nextServiceId();</span>
+<span class="pc bpc" id="L262" title="1 of 2 branches missed.">        String reference = request.getReference() != null ? request.getReference() : serviceId;</span>
+<span class="fc" id="L263">        Map&lt;String, Object&gt; body = paymentRequest(reference, &quot;Refund&quot;, request.getAmount(),</span>
+<span class="fc" id="L264">                request.getCurrency(), 0, null);</span>
+<span class="fc" id="L265">        return run(&quot;Payment&quot;, serviceId, reference, &quot;PaymentRequest&quot;, body);</span>
+    }
+
+    /// Reverses a payment this object approved, by its POI transaction ID.
+    /// The request must quote the original transaction's time stamp, which
+    /// only the approving answer carried.
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; reverse(String transactionId) {
+<span class="pc bpc" id="L273" title="1 of 2 branches missed.">        String ts = transactionId == null ? null : timeStamps.get(transactionId);</span>
+<span class="fc bfc" id="L274" title="All 2 branches covered.">        if (ts == null) {</span>
+<span class="fc" id="L275">            return failed(new IllegalArgumentException(&quot;Only a transaction approved by this terminal object&quot;</span>
+                    + &quot; can be reversed: &quot; + transactionId));
+        }
+<span class="fc" id="L278">        Map&lt;String, Object&gt; poiTx = NexoMessages.node();</span>
+<span class="fc" id="L279">        poiTx.put(&quot;TransactionID&quot;, transactionId);</span>
+<span class="fc" id="L280">        poiTx.put(&quot;TimeStamp&quot;, ts);</span>
+<span class="fc" id="L281">        Map&lt;String, Object&gt; original = NexoMessages.node();</span>
+<span class="fc bfc" id="L282" title="All 2 branches covered.">        if (saleId != null) {</span>
+<span class="fc" id="L283">            original.put(&quot;SaleID&quot;, saleId);</span>
+        }
+<span class="fc" id="L285">        original.put(&quot;POIID&quot;, poiId);</span>
+<span class="fc" id="L286">        original.put(&quot;POITransactionID&quot;, poiTx);</span>
+<span class="fc" id="L287">        Map&lt;String, Object&gt; body = NexoMessages.node();</span>
+<span class="fc" id="L288">        body.put(&quot;ReversalReason&quot;, &quot;MerchantCancel&quot;);</span>
+<span class="fc" id="L289">        body.put(&quot;OriginalPOITransaction&quot;, original);</span>
+<span class="fc" id="L290">        return run(&quot;Reversal&quot;, NexoMessages.nextServiceId(), null, &quot;ReversalRequest&quot;, body);</span>
+    }
+
+    /// Asks the terminal what became of a payment this object started, by
+    /// the reference it was started with.
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; lookup(String reference) {
+<span class="nc bnc" id="L297" title="All 2 branches missed.">        if (!hasTransactionStatus()) {</span>
+<span class="nc" id="L298">            return unsupported(TerminalOperation.LOOKUP);</span>
+        }
+<span class="nc" id="L300">        AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="nc bnc" id="L301" title="All 2 branches missed.">        String serviceId = reference == null ? null : serviceIds.get(reference);</span>
+<span class="nc bnc" id="L302" title="All 2 branches missed.">        if (serviceId == null) {</span>
+<span class="nc" id="L303">            out.error(new IOException(&quot;No payment with reference &quot; + reference + &quot; was started here&quot;));</span>
+<span class="nc" id="L304">            return out;</span>
+        }
+<span class="nc" id="L306">        transport.send(&quot;POST&quot;, endpoint(), headers(), contentType(), statusRequest(&quot;Payment&quot;, serviceId),</span>
+                new LookupCallback(this, out));
+<span class="nc" id="L308">        return out;</span>
+    }
+
+    /// Sends an `AbortRequest` for the operation in flight, when the
+    /// terminal accepts one; the operation then completes with its own
+    /// answer. Does nothing on a terminal without `AbortRequest`.
+    @Override
+    public void cancel() {
+<span class="pc bpc" id="L316" title="2 of 6 branches missed.">        if (pending == null || cancelRequested || !hasAbort()) {</span>
+<span class="fc" id="L317">            return;</span>
+        }
+<span class="fc" id="L319">        cancelRequested = true;</span>
+<span class="fc" id="L320">        sendAbort(pendingServiceId, pendingCategory);</span>
+<span class="fc" id="L321">    }</span>
+
+    private void sendAbort(String serviceId, String category) {
+<span class="fc" id="L324">        Map&lt;String, Object&gt; body = NexoMessages.node();</span>
+<span class="fc" id="L325">        body.put(&quot;MessageReference&quot;, reference(category, serviceId));</span>
+<span class="fc" id="L326">        body.put(&quot;AbortReason&quot;, &quot;MerchantAbort&quot;);</span>
+<span class="fc" id="L327">        transport.send(&quot;POST&quot;, endpoint(), headers(), contentType(),</span>
+<span class="fc" id="L328">                render(NexoMessages.request(null, &quot;Abort&quot;, saleId, NexoMessages.nextServiceId(), poiId,</span>
+                        &quot;AbortRequest&quot;, body)), TerminalTransport.IGNORE);
+<span class="fc" id="L330">    }</span>
+
+    private Map&lt;String, Object&gt; reference(String category, String serviceId) {
+<span class="fc" id="L333">        Map&lt;String, Object&gt; ref = NexoMessages.node();</span>
+<span class="fc" id="L334">        ref.put(&quot;MessageCategory&quot;, category);</span>
+<span class="pc bpc" id="L335" title="1 of 2 branches missed.">        if (saleId != null) {</span>
+<span class="fc" id="L336">            ref.put(&quot;SaleID&quot;, saleId);</span>
+        }
+<span class="fc" id="L338">        ref.put(&quot;ServiceID&quot;, serviceId);</span>
+<span class="fc" id="L339">        ref.put(&quot;POIID&quot;, poiId);</span>
+<span class="fc" id="L340">        return ref;</span>
+    }
+
+    private String statusRequest(String category, String serviceId) {
+<span class="fc" id="L344">        Map&lt;String, Object&gt; body = NexoMessages.node();</span>
+<span class="fc" id="L345">        body.put(&quot;MessageReference&quot;, reference(category, serviceId));</span>
+<span class="fc" id="L346">        return render(NexoMessages.request(&quot;3.1&quot;, &quot;TransactionStatus&quot;, saleId, NexoMessages.nextServiceId(),</span>
+                poiId, &quot;TransactionStatusRequest&quot;, body));
+    }
+
+    private AsyncResource&lt;TerminalResult&gt; run(String category, String serviceId, String reference,
+            String bodyName, Map&lt;String, Object&gt; body) {
+<span class="fc" id="L352">        AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="pc bpc" id="L353" title="1 of 2 branches missed.">        if (pending != null) {</span>
+<span class="nc" id="L354">            out.error(new IllegalStateException(&quot;An operation is already in progress on &quot; + poiId));</span>
+<span class="nc" id="L355">            return out;</span>
+        }
+<span class="fc" id="L357">        pending = out;</span>
+<span class="fc" id="L358">        pendingServiceId = serviceId;</span>
+<span class="fc" id="L359">        pendingCategory = category;</span>
+<span class="fc" id="L360">        cancelRequested = false;</span>
+<span class="fc bfc" id="L361" title="All 2 branches covered.">        if (reference != null) {</span>
+<span class="fc" id="L362">            serviceIds.put(reference, serviceId);</span>
+        }
+<span class="fc" id="L364">        String message = render(NexoMessages.request(&quot;3.1&quot;, category, saleId, serviceId, poiId, bodyName, body));</span>
+<span class="fc bfc" id="L365" title="All 2 branches covered.">        if (loggedIn) {</span>
+<span class="fc" id="L366">            send(out, message);</span>
+        } else {
+<span class="fc" id="L368">            String login = render(NexoMessages.request(&quot;3.1&quot;, &quot;Login&quot;, saleId, NexoMessages.nextServiceId(),</span>
+<span class="fc" id="L369">                    poiId, &quot;LoginRequest&quot;, loginRequest()));</span>
+<span class="fc" id="L370">            transport.send(&quot;POST&quot;, endpoint(), headers(), contentType(), login,</span>
+                    new LoginCallback(this, out, message));
+        }
+<span class="fc" id="L373">        return out;</span>
+    }
+
+    void loginAnswered(AsyncResource&lt;TerminalResult&gt; out, String message, int status, String body,
+            Throwable error) {
+<span class="pc bpc" id="L378" title="1 of 2 branches missed.">        if (pending != out) { //NOPMD CompareObjectsWithEquals - identity: is this still the operation in flight</span>
+<span class="nc" id="L379">            return;</span>
+        }
+<span class="fc" id="L381">        String problem = null;</span>
+<span class="pc bpc" id="L382" title="1 of 6 branches missed.">        if (error != null || status &lt; 200 || status &gt;= 300) {</span>
+<span class="fc" id="L383">            problem = &quot;The terminal did not answer the login (HTTP &quot; + status + &quot;)&quot;;</span>
+        } else {
+            try {
+<span class="fc" id="L386">                Map&lt;String, Object&gt; r = NexoResponse.path(parse(body), &quot;SaleToPOIResponse&quot;, &quot;LoginResponse&quot;,</span>
+                        &quot;Response&quot;);
+<span class="pc bpc" id="L388" title="2 of 4 branches missed.">                if (r == null || !NexoResponse.isSuccess(ProviderSupport.string(r.get(&quot;Result&quot;)))) {</span>
+<span class="nc bnc" id="L389" title="All 2 branches missed.">                    String detail = r == null ? null : ProviderSupport.string(r.get(&quot;AdditionalResponse&quot;));</span>
+<span class="nc bnc" id="L390" title="All 2 branches missed.">                    problem = &quot;The terminal refused the login&quot; + (detail != null ? &quot;: &quot; + detail : &quot;&quot;);</span>
+                }
+<span class="nc" id="L392">            } catch (IOException e) {</span>
+<span class="nc" id="L393">                problem = &quot;The terminal answered the login with no LoginResponse&quot;;</span>
+<span class="fc" id="L394">            }</span>
+        }
+<span class="fc bfc" id="L396" title="All 2 branches covered.">        if (problem != null) {</span>
+            // Nothing was sent to the card reader yet.
+<span class="fc" id="L398">            IOException e = new IOException(problem);</span>
+<span class="fc bfc" id="L399" title="All 2 branches covered.">            if (error != null) {</span>
+<span class="fc" id="L400">                e.initCause(error);</span>
+            }
+<span class="fc" id="L402">            fail(e);</span>
+<span class="fc" id="L403">            return;</span>
+        }
+<span class="fc" id="L405">        loggedIn = true;</span>
+<span class="fc" id="L406">        send(out, message);</span>
+<span class="fc" id="L407">    }</span>
+
+    private void send(AsyncResource&lt;TerminalResult&gt; out, String message) {
+<span class="pc bpc" id="L410" title="1 of 2 branches missed.">        if (transport instanceof HttpTerminalTransport</span>
+<span class="nc bnc" id="L411" title="All 2 branches missed.">                &amp;&amp; !((HttpTerminalTransport) transport).prepareForLongRequest()) {</span>
+<span class="nc" id="L412">            Log.p(&quot;NexoTerminal: one network thread is busy; cancel() will reach the terminal&quot;</span>
+                    + &quot; only after the request ends&quot;, Log.WARNING);
+        }
+<span class="fc" id="L415">        transport.send(&quot;POST&quot;, endpoint(), headers(), contentType(), message, new RequestCallback(this, out));</span>
+<span class="fc" id="L416">    }</span>
+
+    void requestAnswered(AsyncResource&lt;TerminalResult&gt; out, int status, String body, Throwable error) {
+<span class="pc bpc" id="L419" title="1 of 2 branches missed.">        if (pending != out) { //NOPMD CompareObjectsWithEquals - identity: is this still the operation in flight</span>
+<span class="nc" id="L420">            return;</span>
+        }
+<span class="pc bpc" id="L422" title="3 of 10 branches missed.">        if (error != null || status == 429 || status &gt;= 500 || status == 204</span>
+<span class="pc bpc" id="L423" title="1 of 2 branches missed.">                || body == null || body.trim().length() == 0) {</span>
+            // A dropped connection or an empty answer says nothing about
+            // the payment, which may have been charged: ask.
+<span class="fc" id="L426">            checkStatus(out, 0);</span>
+<span class="fc" id="L427">            return;</span>
+        }
+<span class="pc bpc" id="L429" title="3 of 6 branches missed.">        if (status == 400 || status == 401 || status == 403) {</span>
+            // The request itself was refused: malformed or not authorized, so
+            // it never reached the card reader.
+<span class="nc" id="L432">            fail(new IOException(&quot;The terminal answered HTTP &quot; + status + &quot;: &quot; + body));</span>
+<span class="nc" id="L433">            return;</span>
+        }
+<span class="pc bpc" id="L435" title="2 of 4 branches missed.">        if (status &lt; 200 || status &gt;= 300) {</span>
+            // A timeout or a gateway error can arrive after the terminal took
+            // the request; it says nothing about the payment: ask.
+<span class="nc" id="L438">            checkStatus(out, 0);</span>
+<span class="nc" id="L439">            return;</span>
+        }
+        Map&lt;String, Object&gt; root;
+        try {
+<span class="fc" id="L443">            root = parse(body);</span>
+<span class="nc" id="L444">        } catch (IOException e) {</span>
+<span class="nc" id="L445">            checkStatus(out, 0);</span>
+<span class="nc" id="L446">            return;</span>
+<span class="fc" id="L447">        }</span>
+<span class="fc" id="L448">        Map&lt;String, Object&gt; payment = NexoResponse.paymentBody(root);</span>
+<span class="pc bpc" id="L449" title="1 of 2 branches missed.">        if (payment == null) {</span>
+<span class="nc" id="L450">            String event = NexoResponse.eventText(root);</span>
+<span class="nc bnc" id="L451" title="All 2 branches missed.">            if (event == null) {</span>
+<span class="nc" id="L452">                checkStatus(out, 0);</span>
+<span class="nc" id="L453">                return;</span>
+            }
+<span class="nc bnc" id="L455" title="All 2 branches missed.">            if (!&quot;Reject&quot;.equals(NexoResponse.eventKind(root))) {</span>
+                // Any other event (shutdown, maintenance) can arrive while a
+                // payment is under way and settles nothing: ask.
+<span class="nc" id="L458">                checkStatus(out, 0);</span>
+<span class="nc" id="L459">                return;</span>
+            }
+            // The terminal rejected the request outright.
+<span class="nc" id="L462">            finish(new TerminalResult(TerminalResult.Status.FAILED, null, event));</span>
+<span class="nc" id="L463">            return;</span>
+        }
+<span class="pc bpc" id="L465" title="1 of 2 branches missed.">        if (!deliver(payment)) {</span>
+<span class="nc" id="L466">            checkStatus(out, 0);</span>
+        }
+<span class="fc" id="L468">    }</span>
+
+    // False when the answer carries no verdict yet; the caller asks again.
+    private boolean deliver(Map&lt;String, Object&gt; payment) {
+<span class="fc" id="L472">        Map&lt;String, Object&gt; response = ProviderSupport.map(payment.get(&quot;Response&quot;));</span>
+<span class="pc bpc" id="L473" title="2 of 4 branches missed.">        if (response != null &amp;&amp; &quot;LoggedOut&quot;.equals(ProviderSupport.string(response.get(&quot;ErrorCondition&quot;)))) {</span>
+<span class="nc" id="L474">            loggedIn = false;</span>
+        }
+<span class="pc bpc" id="L476" title="1 of 2 branches missed.">        String result = response == null ? null : ProviderSupport.string(response.get(&quot;Result&quot;));</span>
+<span class="pc bpc" id="L477" title="2 of 4 branches missed.">        if (result == null || &quot;InProgress&quot;.equals(ProviderSupport.string(response.get(&quot;ErrorCondition&quot;)))) {</span>
+            // No verdict, or the terminal is still working on it: the payment
+            // may yet be charged, so it is never reported failed or canceled.
+<span class="nc" id="L480">            return false;</span>
+        }
+<span class="fc" id="L482">        TerminalResult r = NexoResponse.parsePayment(payment, cancelRequested);</span>
+<span class="fc" id="L483">        String ts = NexoResponse.poiTimeStamp(payment);</span>
+<span class="fc bfc" id="L484" title="All 6 branches covered.">        if (r.isApproved() &amp;&amp; r.getTransactionId() != null &amp;&amp; ts != null) {</span>
+<span class="fc" id="L485">            timeStamps.put(r.getTransactionId(), ts);</span>
+        }
+<span class="fc" id="L487">        finish(adjust(r));</span>
+<span class="fc" id="L488">        return true;</span>
+    }
+
+    private void checkStatus(AsyncResource&lt;TerminalResult&gt; out, int attempt) {
+<span class="pc bpc" id="L492" title="1 of 2 branches missed.">        if (pending != out) { //NOPMD CompareObjectsWithEquals - identity: is this still the operation in flight</span>
+<span class="nc" id="L493">            return;</span>
+        }
+<span class="fc bfc" id="L495" title="All 4 branches covered.">        if (!hasTransactionStatus() || attempt &gt;= STATUS_ATTEMPTS) {</span>
+<span class="fc bfc" id="L496" title="All 2 branches covered.">            if (hasAbort()) {</span>
+                // Stop the terminal from finishing an operation nobody is
+                // waiting for any more; it may have charged already.
+<span class="fc" id="L499">                sendAbort(pendingServiceId, pendingCategory);</span>
+            }
+<span class="fc" id="L501">            fail(new TerminalOutcomeUnknownException(&quot;The answer from the terminal was lost and the outcome is&quot;</span>
+                    + &quot; unknown; check service &quot; + pendingServiceId + &quot; on the terminal before charging again&quot;,
+                    pendingServiceId));
+<span class="fc" id="L504">            return;</span>
+        }
+<span class="fc" id="L506">        transport.send(&quot;POST&quot;, endpoint(), headers(), contentType(),</span>
+<span class="fc" id="L507">                statusRequest(pendingCategory, pendingServiceId), new StatusCallback(this, out, attempt));</span>
+<span class="fc" id="L508">    }</span>
+
+    void statusAnswered(AsyncResource&lt;TerminalResult&gt; out, int attempt, int status, String body) {
+<span class="pc bpc" id="L511" title="1 of 2 branches missed.">        if (pending != out) { //NOPMD CompareObjectsWithEquals - identity: is this still the operation in flight</span>
+<span class="nc" id="L512">            return;</span>
+        }
+<span class="fc" id="L514">        Map&lt;String, Object&gt; payment = null;</span>
+<span class="pc bpc" id="L515" title="1 of 4 branches missed.">        if (status &gt;= 200 &amp;&amp; status &lt; 300) {</span>
+            try {
+<span class="fc" id="L517">                payment = NexoResponse.repeatedPaymentBody(parse(body));</span>
+<span class="nc" id="L518">            } catch (IOException e) {</span>
+<span class="nc" id="L519">                payment = null;</span>
+<span class="fc" id="L520">            }</span>
+        }
+<span class="pc bpc" id="L522" title="1 of 4 branches missed.">        if (payment == null || !deliver(payment)) {</span>
+            // Busy (still in progress) or not found yet: ask again.
+<span class="fc" id="L524">            schedule(STATUS_RETRY_DELAY, new Retry(this, out, attempt + 1));</span>
+        }
+<span class="fc" id="L526">    }</span>
+
+    TerminalResult lookupAnswer(int status, String body) {
+<span class="nc bnc" id="L529" title="All 4 branches missed.">        if (status &lt; 200 || status &gt;= 300) {</span>
+<span class="nc" id="L530">            return null;</span>
+        }
+        try {
+<span class="nc" id="L533">            Map&lt;String, Object&gt; payment = NexoResponse.repeatedPaymentBody(parse(body));</span>
+<span class="nc bnc" id="L534" title="All 2 branches missed.">            return payment == null ? null : adjust(NexoResponse.parsePayment(payment, false));</span>
+<span class="nc" id="L535">        } catch (IOException e) {</span>
+<span class="nc" id="L536">            return null;</span>
+        }
+    }
+
+    /// Runs `task` on the EDT after `delay` milliseconds. Overridable so a
+    /// subclass can drive the retries from its own clock.
+    ///
+    /// #### Parameters
+    ///
+    /// - `delay`: the delay in milliseconds
+    ///
+    /// - `task`: what to run
+    protected void schedule(int delay, Runnable task) {
+<span class="nc" id="L549">        CN.setTimeout(delay, task);</span>
+<span class="nc" id="L550">    }</span>
+
+    private void finish(TerminalResult r) {
+<span class="fc" id="L553">        AsyncResource&lt;TerminalResult&gt; out = pending;</span>
+<span class="fc" id="L554">        pending = null;</span>
+<span class="fc" id="L555">        out.complete(r);</span>
+<span class="fc" id="L556">    }</span>
+
+    private void fail(Throwable t) {
+<span class="fc" id="L559">        AsyncResource&lt;TerminalResult&gt; out = pending;</span>
+<span class="fc" id="L560">        pending = null;</span>
+<span class="fc" id="L561">        out.error(t);</span>
+<span class="fc" id="L562">    }</span>
+
+    private static final class LoginCallback implements TerminalTransport.Callback {
+        private final NexoTerminal t;
+        private final AsyncResource&lt;TerminalResult&gt; out;
+        private final String message;
+
+<span class="fc" id="L569">        LoginCallback(NexoTerminal t, AsyncResource&lt;TerminalResult&gt; out, String message) {</span>
+<span class="fc" id="L570">            this.t = t;</span>
+<span class="fc" id="L571">            this.out = out;</span>
+<span class="fc" id="L572">            this.message = message;</span>
+<span class="fc" id="L573">        }</span>
+
+        @Override
+        public void onResponse(int status, String body) {
+<span class="fc" id="L577">            t.loginAnswered(out, message, status, body, null);</span>
+<span class="fc" id="L578">        }</span>
+
+        @Override
+        public void onError(Throwable error) {
+<span class="fc" id="L582">            t.loginAnswered(out, message, 0, null, error);</span>
+<span class="fc" id="L583">        }</span>
+    }
+
+    private static final class RequestCallback implements TerminalTransport.Callback {
+        private final NexoTerminal t;
+        private final AsyncResource&lt;TerminalResult&gt; out;
+
+<span class="fc" id="L590">        RequestCallback(NexoTerminal t, AsyncResource&lt;TerminalResult&gt; out) {</span>
+<span class="fc" id="L591">            this.t = t;</span>
+<span class="fc" id="L592">            this.out = out;</span>
+<span class="fc" id="L593">        }</span>
+
+        @Override
+        public void onResponse(int status, String body) {
+<span class="fc" id="L597">            t.requestAnswered(out, status, body, null);</span>
+<span class="fc" id="L598">        }</span>
+
+        @Override
+        public void onError(Throwable error) {
+<span class="fc" id="L602">            t.requestAnswered(out, 0, null, error);</span>
+<span class="fc" id="L603">        }</span>
+    }
+
+    private static final class StatusCallback implements TerminalTransport.Callback {
+        private final NexoTerminal t;
+        private final AsyncResource&lt;TerminalResult&gt; out;
+        private final int attempt;
+
+<span class="fc" id="L611">        StatusCallback(NexoTerminal t, AsyncResource&lt;TerminalResult&gt; out, int attempt) {</span>
+<span class="fc" id="L612">            this.t = t;</span>
+<span class="fc" id="L613">            this.out = out;</span>
+<span class="fc" id="L614">            this.attempt = attempt;</span>
+<span class="fc" id="L615">        }</span>
+
+        @Override
+        public void onResponse(int status, String body) {
+<span class="fc" id="L619">            t.statusAnswered(out, attempt, status, body);</span>
+<span class="fc" id="L620">        }</span>
+
+        @Override
+        public void onError(Throwable error) {
+<span class="nc" id="L624">            t.statusAnswered(out, attempt, 0, null);</span>
+<span class="nc" id="L625">        }</span>
+    }
+
+    private static final class Retry implements Runnable {
+        private final NexoTerminal t;
+        private final AsyncResource&lt;TerminalResult&gt; out;
+        private final int attempt;
+
+<span class="fc" id="L633">        Retry(NexoTerminal t, AsyncResource&lt;TerminalResult&gt; out, int attempt) {</span>
+<span class="fc" id="L634">            this.t = t;</span>
+<span class="fc" id="L635">            this.out = out;</span>
+<span class="fc" id="L636">            this.attempt = attempt;</span>
+<span class="fc" id="L637">        }</span>
+
+        @Override
+        public void run() {
+<span class="fc" id="L641">            t.checkStatus(out, attempt);</span>
+<span class="fc" id="L642">        }</span>
+    }
+
+    private static final class LookupCallback implements TerminalTransport.Callback {
+        private final NexoTerminal t;
+        private final AsyncResource&lt;TerminalResult&gt; out;
+
+<span class="nc" id="L649">        LookupCallback(NexoTerminal t, AsyncResource&lt;TerminalResult&gt; out) {</span>
+<span class="nc" id="L650">            this.t = t;</span>
+<span class="nc" id="L651">            this.out = out;</span>
+<span class="nc" id="L652">        }</span>
+
+        @Override
+        public void onResponse(int status, String body) {
+<span class="nc" id="L656">            TerminalResult r = t.lookupAnswer(status, body);</span>
+<span class="nc bnc" id="L657" title="All 2 branches missed.">            if (r != null) {</span>
+<span class="nc" id="L658">                out.complete(r);</span>
+            } else {
+<span class="nc" id="L660">                out.error(new TerminalOutcomeUnknownException(&quot;The terminal could not report the&quot;</span>
+                        + &quot; payment yet; ask again shortly&quot;, null));
+            }
+<span class="nc" id="L663">        }</span>
+
+        @Override
+        public void onError(Throwable error) {
+<span class="nc" id="L667">            out.error(error);</span>
+<span class="nc" id="L668">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

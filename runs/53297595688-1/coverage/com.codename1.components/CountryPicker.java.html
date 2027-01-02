@@ -1,0 +1,293 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CountryPicker.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.components</a> &gt; <span class="el_source">CountryPicker.java</span></div><h1>CountryPicker.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.spinner.Picker;
+import com.codename1.ui.events.ActionListener;
+
+/// A searchable `Picker` (`Picker#setSearchable(boolean)`) of countries: each row shows the flag, the English
+/// name and the international dialing code, and typing filters on any of them.
+///
+/// ```java
+/// CountryPicker country = new CountryPicker();
+/// country.setSelectedCountryCode(&quot;FR&quot;);
+/// country.addActionListener(e -&gt; Log.p(country.getSelectedCountryCode() + &quot; &quot; + country.getDialingCode()));
+/// ```
+///
+/// Countries are identified by their ISO 3166-1 alpha-2 code. Flags are
+/// Unicode regional indicator pairs, so they show where the platform font has
+/// flag emoji and read as two letters elsewhere. The UIIDs are those of a
+/// searchable `Picker`. The table is the one `PhoneNumberField` uses
+/// (`PhoneNumberField#getAllCountries()`), and `#getSelectedCountry()` answers
+/// its `PhoneNumberField.Country`.
+public class CountryPicker extends Picker {
+    // The country table is PhoneNumberField's: one list of ISO codes, dialing
+    // codes and names for the whole framework, never a second copy here.
+<span class="fc" id="L47">    private static final PhoneNumberField.Country[] COUNTRIES = PhoneNumberField.allCountries();</span>
+<span class="fc" id="L48">    private static final String[] LABELS = labels();</span>
+
+    /// A country picker with the hint &quot;Country&quot;.
+    public CountryPicker() {
+<span class="fc" id="L52">        this(&quot;Country&quot;);</span>
+<span class="fc" id="L53">    }</span>
+
+    /// A country picker.
+    ///
+    /// #### Parameters
+    ///
+    /// - `hint`: the text shown while nothing is picked, and the sheet's title
+<span class="fc" id="L60">    public CountryPicker(String hint) {</span>
+<span class="fc" id="L61">        String[] labels = new String[LABELS.length];</span>
+<span class="fc" id="L62">        System.arraycopy(LABELS, 0, labels, 0, labels.length);</span>
+<span class="fc" id="L63">        setStrings(labels);</span>
+<span class="fc" id="L64">        setSearchable(true);</span>
+<span class="fc" id="L65">        setHint(hint);</span>
+<span class="fc" id="L66">    }</span>
+
+    private static String[] labels() {
+<span class="fc" id="L69">        String[] out = new String[COUNTRIES.length];</span>
+<span class="fc bfc" id="L70" title="All 2 branches covered.">        for (int i = 0; i &lt; out.length; i++) {</span>
+<span class="fc" id="L71">            PhoneNumberField.Country c = COUNTRIES[i];</span>
+<span class="fc" id="L72">            out[i] = getFlag(c.getIsoCode()) + &quot; &quot; + c.getName() + &quot; +&quot; + c.getDialCode();</span>
+        }
+<span class="fc" id="L74">        return out;</span>
+    }
+
+    private static int indexOf(String code) {
+<span class="fc bfc" id="L78" title="All 2 branches covered.">        if (code == null) {</span>
+<span class="fc" id="L79">            return -1;</span>
+        }
+<span class="fc bfc" id="L81" title="All 2 branches covered.">        for (int i = 0; i &lt; COUNTRIES.length; i++) {</span>
+<span class="fc bfc" id="L82" title="All 2 branches covered.">            if (COUNTRIES[i].getIsoCode().equalsIgnoreCase(code)) {</span>
+<span class="fc" id="L83">                return i;</span>
+            }
+        }
+<span class="fc" id="L86">        return -1;</span>
+    }
+
+    /// Every country code the picker lists, in the order of the English names.
+    ///
+    /// #### Returns
+    ///
+    /// a new array of ISO 3166-1 alpha-2 codes
+    public static String[] getCountryCodes() {
+<span class="fc" id="L95">        String[] codes = new String[COUNTRIES.length];</span>
+<span class="fc bfc" id="L96" title="All 2 branches covered.">        for (int i = 0; i &lt; codes.length; i++) {</span>
+<span class="fc" id="L97">            codes[i] = COUNTRIES[i].getIsoCode();</span>
+        }
+<span class="fc" id="L99">        return codes;</span>
+    }
+
+    /// The English name of a country.
+    ///
+    /// #### Parameters
+    ///
+    /// - `code`: an ISO 3166-1 alpha-2 code, in either case
+    ///
+    /// #### Returns
+    ///
+    /// the name, or null for a code the picker does not list
+    public static String getCountryName(String code) {
+<span class="fc" id="L112">        int i = indexOf(code);</span>
+<span class="fc bfc" id="L113" title="All 2 branches covered.">        return i &lt; 0 ? null : COUNTRIES[i].getName();</span>
+    }
+
+    /// The international dialing code of a country, such as `+44`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `code`: an ISO 3166-1 alpha-2 code, in either case
+    ///
+    /// #### Returns
+    ///
+    /// the dialing code with its plus sign, or null for an unknown code
+    public static String getDialingCode(String code) {
+<span class="fc" id="L126">        int i = indexOf(code);</span>
+<span class="fc bfc" id="L127" title="All 2 branches covered.">        return i &lt; 0 ? null : &quot;+&quot; + COUNTRIES[i].getDialCode();</span>
+    }
+
+    /// The flag emoji of a country: its two regional indicator symbols.
+    ///
+    /// #### Parameters
+    ///
+    /// - `code`: a two letter code
+    ///
+    /// #### Returns
+    ///
+    /// the flag as a string of two surrogate pairs, or an empty string when
+    /// `code` is not two ASCII letters
+    public static String getFlag(String code) {
+<span class="pc bpc" id="L141" title="2 of 4 branches missed.">        if (code == null || code.length() != 2) {</span>
+<span class="nc" id="L142">            return &quot;&quot;;</span>
+        }
+<span class="fc" id="L144">        StringBuilder sb = new StringBuilder(4);</span>
+<span class="fc bfc" id="L145" title="All 2 branches covered.">        for (int i = 0; i &lt; 2; i++) {</span>
+<span class="fc" id="L146">            char ch = code.charAt(i);</span>
+<span class="pc bpc" id="L147" title="1 of 4 branches missed.">            if (ch &gt;= 'a' &amp;&amp; ch &lt;= 'z') {</span>
+<span class="fc" id="L148">                ch = (char) (ch - 'a' + 'A');</span>
+            }
+<span class="pc bpc" id="L150" title="1 of 4 branches missed.">            if (ch &lt; 'A' || ch &gt; 'Z') {</span>
+<span class="fc" id="L151">                return &quot;&quot;;</span>
+            }
+            // U+1F1E6 REGIONAL INDICATOR SYMBOL LETTER A, as a surrogate pair
+<span class="fc" id="L154">            sb.append((char) 0xD83C).append((char) (0xDDE6 + ch - 'A'));</span>
+        }
+<span class="fc" id="L156">        return sb.toString();</span>
+    }
+
+    /// The selected country as an entry of the shared country table.
+    ///
+    /// #### Returns
+    ///
+    /// the selected country, or null when none is selected
+    public PhoneNumberField.Country getSelectedCountry() {
+<span class="nc" id="L165">        return PhoneNumberField.findCountry(getSelectedCountryCode());</span>
+    }
+
+    /// The picked country.
+    ///
+    /// #### Returns
+    ///
+    /// its ISO 3166-1 alpha-2 code, or null when nothing is picked
+    public String getSelectedCountryCode() {
+<span class="fc" id="L174">        String sel = getSelectedString();</span>
+<span class="fc bfc" id="L175" title="All 2 branches covered.">        if (sel == null) {</span>
+<span class="fc" id="L176">            return null;</span>
+        }
+<span class="fc bfc" id="L178" title="All 2 branches covered.">        for (int i = 0; i &lt; LABELS.length; i++) {</span>
+<span class="fc bfc" id="L179" title="All 2 branches covered.">            if (LABELS[i].equals(sel)) {</span>
+<span class="fc" id="L180">                return COUNTRIES[i].getIsoCode();</span>
+            }
+        }
+<span class="fc" id="L183">        return null;</span>
+    }
+
+    /// Picks a country without notifying listeners.
+    ///
+    /// #### Parameters
+    ///
+    /// - `code`: an ISO 3166-1 alpha-2 code, or null to clear
+    public void setSelectedCountryCode(String code) {
+<span class="fc" id="L192">        int i = indexOf(code);</span>
+<span class="fc" id="L193">        String label = null;</span>
+<span class="fc bfc" id="L194" title="All 2 branches covered.">        if (i &gt;= 0) {</span>
+<span class="fc" id="L195">            String[] shown = getStrings();</span>
+<span class="fc bfc" id="L196" title="All 2 branches covered.">            for (String e : shown) {</span>
+<span class="fc bfc" id="L197" title="All 2 branches covered.">                if (LABELS[i].equals(e)) {</span>
+<span class="fc" id="L198">                    label = LABELS[i];</span>
+<span class="fc" id="L199">                    break;</span>
+                }
+            }
+        }
+<span class="fc" id="L203">        setSelectedString(label);</span>
+<span class="fc" id="L204">    }</span>
+
+    /// The dialing code of the picked country, such as `+33`.
+    ///
+    /// #### Returns
+    ///
+    /// the code with its plus sign, or null when nothing is picked
+    public String getDialingCode() {
+<span class="fc" id="L212">        return getDialingCode(getSelectedCountryCode());</span>
+    }
+
+    /// Fills `phone` with the picked country's dialing code and a space each
+    /// time the user picks a country, so the user types only the local part.
+    ///
+    /// #### Parameters
+    ///
+    /// - `phone`: the phone number field to keep in step
+    public void bindPhoneField(com.codename1.ui.TextField phone) {
+<span class="fc" id="L222">        addActionListener(new PhonePrefix(this, phone));</span>
+<span class="fc" id="L223">    }</span>
+
+    private static final class PhonePrefix implements ActionListener {
+        private final CountryPicker picker;
+        private final com.codename1.ui.TextField phone;
+
+<span class="fc" id="L229">        PhonePrefix(CountryPicker picker, com.codename1.ui.TextField phone) {</span>
+<span class="fc" id="L230">            this.picker = picker;</span>
+<span class="fc" id="L231">            this.phone = phone;</span>
+<span class="fc" id="L232">        }</span>
+
+        @Override
+        public void actionPerformed(ActionEvent evt) {
+<span class="fc" id="L236">            String dial = picker.getDialingCode();</span>
+<span class="pc bpc" id="L237" title="1 of 2 branches missed.">            if (dial == null) {</span>
+<span class="nc" id="L238">                return;</span>
+            }
+<span class="fc" id="L240">            String text = phone.getText();</span>
+<span class="pc bpc" id="L241" title="1 of 2 branches missed.">            String rest = text == null ? &quot;&quot; : text.trim();</span>
+<span class="pc bpc" id="L242" title="1 of 2 branches missed.">            if (rest.startsWith(&quot;+&quot;)) {</span>
+<span class="fc" id="L243">                int sp = rest.indexOf(' ');</span>
+<span class="fc bfc" id="L244" title="All 2 branches covered.">                if (sp &gt;= 0) {</span>
+<span class="fc" id="L245">                    rest = rest.substring(sp + 1);</span>
+                } else {
+                    // no space: strip only the longest known dialing code
+<span class="fc" id="L248">                    int best = 0;</span>
+<span class="fc bfc" id="L249" title="All 2 branches covered.">                    for (PhoneNumberField.Country e : COUNTRIES) {</span>
+<span class="fc" id="L250">                        String d = e.getDialCode();</span>
+<span class="fc bfc" id="L251" title="All 4 branches covered.">                        if (d.length() &gt; best &amp;&amp; rest.startsWith(d, 1)) {</span>
+<span class="fc" id="L252">                            best = d.length();</span>
+                        }
+                    }
+<span class="fc" id="L255">                    rest = rest.substring(1 + best);</span>
+                }
+            }
+<span class="fc" id="L258">            phone.setText(dial + &quot; &quot; + rest);</span>
+<span class="fc" id="L259">        }</span>
+    }
+
+    /// Replaces the shown countries, for instance to offer only the countries
+    /// an app ships to. The selection maps back to a code by its label, so pass
+    /// labels as `#getCountryLabel(String)` returns them; a label that is not a
+    /// country's makes `#getSelectedCountryCode()` answer null when picked.
+    ///
+    /// #### Parameters
+    ///
+    /// - `options`: the country labels to show
+    public void setOptions(String... options) {
+<span class="pc bpc" id="L271" title="1 of 2 branches missed.">        String[] copy = new String[options == null ? 0 : options.length];</span>
+<span class="pc bpc" id="L272" title="1 of 2 branches missed.">        if (options != null) {</span>
+<span class="fc" id="L273">            System.arraycopy(options, 0, copy, 0, copy.length);</span>
+        }
+<span class="fc" id="L275">        setStrings(copy);</span>
+<span class="fc" id="L276">    }</span>
+
+    /// The label the picker shows for a country: its flag, English name and
+    /// dialing code.
+    ///
+    /// #### Parameters
+    ///
+    /// - `code`: an ISO 3166-1 alpha-2 code, in either case
+    ///
+    /// #### Returns
+    ///
+    /// the label, or null for a code the picker does not list
+    public static String getCountryLabel(String code) {
+<span class="fc" id="L289">        int i = indexOf(code);</span>
+<span class="pc bpc" id="L290" title="1 of 2 branches missed.">        return i &lt; 0 ? null : LABELS[i];</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MeshMatcapMaterial.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">MeshMatcapMaterial.java</span></div><h1>MeshMatcapMaterial.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import com.codename1.gpu.GraphicsDevice;
+import com.codename1.gpu.Material;
+import com.codename1.gpu.Texture;
+import com.codename1.gpu.shader.ShaderMaterial;
+import com.codename1.gpu.shader.ShaderNode;
+import com.codename1.ui.Image;
+
+/// Takes its shading from a &quot;material capture&quot; image of a lit sphere, looked
+/// up by the view space normal, as three.js `MeshMatcapMaterial`. No lights
+/// are needed. Without a matcap it shades from grey below to light above.
+public class MeshMatcapMaterial extends NodeMaterial {
+    private static final String MATCAP = &quot;cn1Matcap&quot;;
+    /// The matcap texture.
+    public Texture matcap;
+    /// A matcap image, uploaded on first draw.
+    public Image matcapImage;
+    private Texture ownedMatcap;
+    private Image uploaded;
+
+    /// Creates the material.
+    public MeshMatcapMaterial() {
+<span class="fc" id="L46">        super(Material.Type.UNLIT);</span>
+<span class="fc" id="L47">    }</span>
+
+    @Override
+    String graphKey() {
+<span class="pc bpc" id="L51" title="1 of 2 branches missed.">        return matcap == null ? &quot;plain&quot; : &quot;map&quot;;</span>
+    }
+
+    @Override
+    protected void prepare(GraphicsDevice device) {
+<span class="nc" id="L56">        super.prepare(device);</span>
+<span class="nc bnc" id="L57" title="All 4 branches missed.">        if (matcapImage != null &amp;&amp; matcapImage != uploaded) { // NOPMD CompareObjectsWithEquals - identity is the intent</span>
+<span class="nc" id="L58">            uploaded = matcapImage;</span>
+<span class="nc" id="L59">            Texture old = ownedMatcap;</span>
+<span class="nc" id="L60">            matcap = device.createTexture(matcapImage);</span>
+<span class="nc" id="L61">            ownedMatcap = matcap;</span>
+<span class="nc bnc" id="L62" title="All 2 branches missed.">            if (old != null) {</span>
+<span class="nc" id="L63">                device.dispose(old);</span>
+            }
+        }
+<span class="nc" id="L66">    }</span>
+
+    @Override
+    protected void moveTextures(GraphicsDevice oldDevice) {
+<span class="nc" id="L70">        super.moveTextures(oldDevice);</span>
+<span class="nc bnc" id="L71" title="All 2 branches missed.">        if (ownedMatcap != null) {</span>
+<span class="nc" id="L72">            BufferGeometry.retireTexture(oldDevice, ownedMatcap);</span>
+<span class="nc bnc" id="L73" title="All 2 branches missed.">            if (matcap == ownedMatcap) { // NOPMD CompareObjectsWithEquals - identity is the intent</span>
+<span class="nc" id="L74">                matcap = null;</span>
+            }
+<span class="nc" id="L76">            ownedMatcap = null;</span>
+<span class="nc" id="L77">            uploaded = null;</span>
+        }
+<span class="nc" id="L79">    }</span>
+
+    @Override
+    protected void releaseTextures(GraphicsDevice device) {
+<span class="nc" id="L83">        super.releaseTextures(device);</span>
+<span class="nc bnc" id="L84" title="All 2 branches missed.">        if (ownedMatcap != null) {</span>
+<span class="nc bnc" id="L85" title="All 2 branches missed.">            if (matcap == ownedMatcap) { // NOPMD CompareObjectsWithEquals - identity is the intent</span>
+<span class="nc" id="L86">                matcap = null;</span>
+            }
+<span class="nc" id="L88">            device.dispose(ownedMatcap);</span>
+<span class="nc" id="L89">            ownedMatcap = null;</span>
+<span class="nc" id="L90">            uploaded = null;</span>
+        }
+<span class="nc" id="L92">    }</span>
+
+    @Override
+    ShaderMaterial build() {
+<span class="fc" id="L96">        ShaderMaterial s = withCameraBasis(new ShaderMaterial());</span>
+<span class="fc" id="L97">        ShaderNode uv = viewNormal().xy().mul(0.495f).add(0.5f);</span>
+        ShaderNode shade;
+<span class="pc bpc" id="L99" title="1 of 2 branches missed.">        if (matcap != null) {</span>
+<span class="nc" id="L100">            s.declareTexture(MATCAP, matcap);</span>
+<span class="nc" id="L101">            shade = ShaderNode.sample(MATCAP, uv).rgb();</span>
+        } else {
+<span class="fc" id="L103">            ShaderNode g = uv.y().mul(0.6f).add(0.2f);</span>
+<span class="fc" id="L104">            shade = ShaderNode.vec(g, g, g);</span>
+        }
+<span class="fc" id="L106">        ShaderNode base = ShaderNode.baseColor();</span>
+<span class="fc" id="L107">        return s.set(ShaderMaterial.Hook.BASE_COLOR, ShaderNode.vec(base.rgb().mul(shade), base.w()));</span>
+    }
+
+    @Override
+    protected void configure(Material m) {
+<span class="fc" id="L112">        super.configure(m);</span>
+<span class="pc bpc" id="L113" title="1 of 2 branches missed.">        if (matcap != null) {</span>
+<span class="nc" id="L114">            shader().setTexture(MATCAP, matcap);</span>
+        }
+<span class="fc" id="L116">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

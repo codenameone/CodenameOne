@@ -1,0 +1,338 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>HtmlText.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.mail</a> &gt; <span class="el_source">HtmlText.java</span></div><h1>HtmlText.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.mail;
+
+/// Derives the plain text alternative of an HTML body.
+///
+/// Not a renderer: it drops markup, keeps the words, breaks lines where a
+/// block ends and writes a link's address after its text -- a password reset
+/// mail whose plain part has no link in it is of no use to the reader who
+/// sees that part. A mail whose plain text matters is given one with
+/// `Mail.Builder#text`.
+@com.codename1.impl.SharedWithBackend
+public final class HtmlText {
+    private HtmlText() {
+    }
+
+    /// Whether the `&lt;` at `at` begins a tag, a comment or a declaration, as
+    /// an HTML parser decides it: by the character after it.
+    private static boolean opensTag(String html, int at) {
+<span class="nc bnc" id="L40" title="All 2 branches missed.">        if (at + 1 &gt;= html.length()) {</span>
+<span class="nc" id="L41">            return false;</span>
+        }
+<span class="nc" id="L43">        char c = html.charAt(at + 1);</span>
+<span class="nc bnc" id="L44" title="All 14 branches missed.">        return c &gt;= 'a' &amp;&amp; c &lt;= 'z' || c &gt;= 'A' &amp;&amp; c &lt;= 'Z' || c == '/' || c == '!' || c == '?';</span>
+    }
+
+    public static String strip(String html) {
+<span class="nc" id="L48">        StringBuilder out = new StringBuilder(html.length() / 2 + 16);</span>
+<span class="nc" id="L49">        int n = html.length();</span>
+<span class="nc" id="L50">        int i = 0;</span>
+<span class="nc" id="L51">        String href = null;</span>
+<span class="nc" id="L52">        int linkStart = 0;</span>
+<span class="nc bnc" id="L53" title="All 2 branches missed.">        while (i &lt; n) {</span>
+<span class="nc" id="L54">            char c = html.charAt(i);</span>
+<span class="nc bnc" id="L55" title="All 4 branches missed.">            if (c == '&lt;' &amp;&amp; !opensTag(html, i)) {</span>
+                // &quot;a &lt; b&quot;: a sign, not markup. Read as a tag it would take
+                // the text after it along, to the next &gt; or to the end.
+<span class="nc" id="L58">                out.append(c);</span>
+<span class="nc" id="L59">                i++;</span>
+<span class="nc bnc" id="L60" title="All 2 branches missed.">            } else if (c == '&lt;') {</span>
+<span class="nc" id="L61">                int end = html.indexOf('&gt;', i);</span>
+<span class="nc bnc" id="L62" title="All 2 branches missed.">                if (end &lt; 0) {</span>
+                    // A tag cut short: nothing of it is text.
+<span class="nc" id="L64">                    break;</span>
+                }
+<span class="nc bnc" id="L66" title="All 2 branches missed.">                if (html.startsWith(&quot;&lt;!--&quot;, i)) {</span>
+<span class="nc" id="L67">                    int close = html.indexOf(&quot;--&gt;&quot;, i + 4);</span>
+<span class="nc bnc" id="L68" title="All 2 branches missed.">                    i = close &lt; 0 ? n : close + 3;</span>
+<span class="nc" id="L69">                    continue;</span>
+                }
+<span class="nc bnc" id="L71" title="All 4 branches missed.">                boolean closing = i + 1 &lt; n &amp;&amp; html.charAt(i + 1) == '/';</span>
+<span class="nc bnc" id="L72" title="All 2 branches missed.">                String tag = tagName(html, closing ? i + 2 : i + 1, end);</span>
+<span class="nc bnc" id="L73" title="All 6 branches missed.">                if (!closing &amp;&amp; (&quot;script&quot;.equals(tag) || &quot;style&quot;.equals(tag)</span>
+<span class="nc bnc" id="L74" title="All 4 branches missed.">                        || &quot;head&quot;.equals(tag) || &quot;title&quot;.equals(tag))) {</span>
+<span class="nc" id="L75">                    int close = indexOfClose(html, tag, end);</span>
+<span class="nc bnc" id="L76" title="All 2 branches missed.">                    i = close &lt; 0 ? n : close;</span>
+<span class="nc" id="L77">                    continue;</span>
+                }
+<span class="nc bnc" id="L79" title="All 2 branches missed.">                if (&quot;a&quot;.equals(tag)) {</span>
+<span class="nc bnc" id="L80" title="All 2 branches missed.">                    if (closing) {</span>
+<span class="nc bnc" id="L81" title="All 2 branches missed.">                        if (href != null) {</span>
+<span class="nc" id="L82">                            String shown = out.substring(linkStart).trim();</span>
+<span class="nc bnc" id="L83" title="All 2 branches missed.">                            if (!shown.equals(href)) {</span>
+<span class="nc" id="L84">                                out.append(&quot; (&quot;).append(href).append(')');</span>
+                            }
+<span class="nc" id="L86">                            href = null;</span>
+<span class="nc" id="L87">                        }</span>
+                    } else {
+<span class="nc" id="L89">                        href = attribute(html, i, end, &quot;href&quot;);</span>
+<span class="nc" id="L90">                        linkStart = out.length();</span>
+                    }
+<span class="nc bnc" id="L92" title="All 6 branches missed.">                } else if (&quot;br&quot;.equals(tag) || closing &amp;&amp; isBlock(tag)) {</span>
+<span class="nc" id="L93">                    out.append('\n');</span>
+<span class="nc bnc" id="L94" title="All 8 branches missed.">                    if (closing &amp;&amp; (&quot;p&quot;.equals(tag) || tag.length() == 2 &amp;&amp; tag.charAt(0) == 'h')) {</span>
+                        // A paragraph is set off by a blank line.
+<span class="nc" id="L96">                        out.append('\n');</span>
+                    }
+<span class="nc bnc" id="L98" title="All 4 branches missed.">                } else if (!closing &amp;&amp; &quot;li&quot;.equals(tag)) {</span>
+<span class="nc" id="L99">                    out.append(&quot;- &quot;);</span>
+                }
+<span class="nc" id="L101">                i = end + 1;</span>
+<span class="nc bnc" id="L102" title="All 2 branches missed.">            } else if (c == '&amp;') {</span>
+<span class="nc" id="L103">                i = entity(html, i, out);</span>
+<span class="nc bnc" id="L104" title="All 6 branches missed.">            } else if (c == '\n' || c == '\r' || c == '\t') {</span>
+<span class="nc" id="L105">                out.append(' ');</span>
+<span class="nc" id="L106">                i++;</span>
+            } else {
+<span class="nc" id="L108">                out.append(c);</span>
+<span class="nc" id="L109">                i++;</span>
+            }
+<span class="nc" id="L111">        }</span>
+<span class="nc" id="L112">        return tidy(out);</span>
+    }
+
+    private static boolean isBlock(String tag) {
+<span class="nc bnc" id="L116" title="All 8 branches missed.">        return &quot;p&quot;.equals(tag) || &quot;div&quot;.equals(tag) || &quot;tr&quot;.equals(tag) || &quot;li&quot;.equals(tag)</span>
+<span class="nc bnc" id="L117" title="All 6 branches missed.">                || &quot;table&quot;.equals(tag) || &quot;ul&quot;.equals(tag) || &quot;ol&quot;.equals(tag)</span>
+<span class="nc bnc" id="L118" title="All 6 branches missed.">                || &quot;blockquote&quot;.equals(tag) || &quot;section&quot;.equals(tag) || &quot;header&quot;.equals(tag)</span>
+<span class="nc bnc" id="L119" title="All 6 branches missed.">                || &quot;footer&quot;.equals(tag) || tag.length() == 2 &amp;&amp; tag.charAt(0) == 'h'</span>
+<span class="nc bnc" id="L120" title="All 4 branches missed.">                &amp;&amp; tag.charAt(1) &gt;= '1' &amp;&amp; tag.charAt(1) &lt;= '6';</span>
+    }
+
+    /// The tag's name in lower case; ASCII folded by hand, as a device set to
+    /// Turkish folds `TITLE` to something that is not `title`.
+    private static String tagName(String html, int from, int end) {
+<span class="nc" id="L126">        StringBuilder sb = new StringBuilder(8);</span>
+<span class="nc bnc" id="L127" title="All 2 branches missed.">        for (int i = from; i &lt; end; i++) {</span>
+<span class="nc" id="L128">            char c = html.charAt(i);</span>
+<span class="nc bnc" id="L129" title="All 4 branches missed.">            if (c &gt;= 'A' &amp;&amp; c &lt;= 'Z') {</span>
+<span class="nc" id="L130">                c = (char) (c + 32);</span>
+            }
+<span class="nc bnc" id="L132" title="All 8 branches missed.">            if (!(c &gt;= 'a' &amp;&amp; c &lt;= 'z' || c &gt;= '0' &amp;&amp; c &lt;= '9')) {</span>
+<span class="nc" id="L133">                break;</span>
+            }
+<span class="nc" id="L135">            sb.append(c);</span>
+        }
+<span class="nc" id="L137">        return sb.toString();</span>
+    }
+
+    private static int indexOfClose(String html, String tag, int from) {
+<span class="nc" id="L141">        int n = html.length();</span>
+<span class="nc" id="L142">        int i = from;</span>
+        while (true) {
+<span class="nc" id="L144">            i = html.indexOf(&quot;&lt;/&quot;, i);</span>
+<span class="nc bnc" id="L145" title="All 2 branches missed.">            if (i &lt; 0) {</span>
+<span class="nc" id="L146">                return -1;</span>
+            }
+<span class="nc bnc" id="L148" title="All 2 branches missed.">            if (html.regionMatches(true, i + 2, tag, 0, tag.length())) {</span>
+<span class="nc" id="L149">                int end = html.indexOf('&gt;', i);</span>
+<span class="nc bnc" id="L150" title="All 2 branches missed.">                return end &lt; 0 ? n : end + 1;</span>
+            }
+<span class="nc" id="L152">            i += 2;</span>
+        }
+    }
+
+    private static String attribute(String html, int from, int end, String name) {
+<span class="nc" id="L157">        int i = from;</span>
+<span class="nc bnc" id="L158" title="All 2 branches missed.">        while (i &lt; end) {</span>
+<span class="nc" id="L159">            int at = indexOfIgnoreCase(html, name, i, end);</span>
+<span class="nc bnc" id="L160" title="All 2 branches missed.">            if (at &lt; 0) {</span>
+<span class="nc" id="L161">                return null;</span>
+            }
+<span class="nc" id="L163">            int p = at + name.length();</span>
+<span class="nc" id="L164">            char before = html.charAt(at - 1);</span>
+<span class="nc bnc" id="L165" title="All 4 branches missed.">            while (p &lt; end &amp;&amp; html.charAt(p) == ' ') {</span>
+<span class="nc" id="L166">                p++;</span>
+            }
+<span class="nc bnc" id="L168" title="All 6 branches missed.">            if (before &lt;= ' ' &amp;&amp; p &lt; end &amp;&amp; html.charAt(p) == '=') {</span>
+<span class="nc" id="L169">                p++;</span>
+<span class="nc bnc" id="L170" title="All 4 branches missed.">                while (p &lt; end &amp;&amp; html.charAt(p) == ' ') {</span>
+<span class="nc" id="L171">                    p++;</span>
+                }
+<span class="nc bnc" id="L173" title="All 2 branches missed.">                if (p &gt;= end) {</span>
+<span class="nc" id="L174">                    return null;</span>
+                }
+<span class="nc" id="L176">                char q = html.charAt(p);</span>
+<span class="nc bnc" id="L177" title="All 4 branches missed.">                if (q == '&quot;' || q == '\'') {</span>
+<span class="nc" id="L178">                    int close = html.indexOf(q, p + 1);</span>
+<span class="nc bnc" id="L179" title="All 4 branches missed.">                    if (close &lt; 0 || close &gt; end) {</span>
+<span class="nc" id="L180">                        return null;</span>
+                    }
+<span class="nc" id="L182">                    return unescape(html.substring(p + 1, close));</span>
+                }
+<span class="nc" id="L184">                int stop = p;</span>
+<span class="nc bnc" id="L185" title="All 4 branches missed.">                while (stop &lt; end &amp;&amp; html.charAt(stop) &gt; ' ') {</span>
+<span class="nc" id="L186">                    stop++;</span>
+                }
+<span class="nc" id="L188">                return unescape(html.substring(p, stop));</span>
+            }
+<span class="nc" id="L190">            i = at + name.length();</span>
+<span class="nc" id="L191">        }</span>
+<span class="nc" id="L192">        return null;</span>
+    }
+
+    private static int indexOfIgnoreCase(String html, String name, int from, int end) {
+<span class="nc bnc" id="L196" title="All 2 branches missed.">        for (int i = Math.max(from, 1); i + name.length() &lt;= end; i++) {</span>
+<span class="nc bnc" id="L197" title="All 2 branches missed.">            if (html.regionMatches(true, i, name, 0, name.length())) {</span>
+<span class="nc" id="L198">                return i;</span>
+            }
+        }
+<span class="nc" id="L201">        return -1;</span>
+    }
+
+    private static String unescape(String value) {
+<span class="nc bnc" id="L205" title="All 2 branches missed.">        if (value.indexOf('&amp;') &lt; 0) {</span>
+<span class="nc" id="L206">            return value;</span>
+        }
+<span class="nc" id="L208">        StringBuilder sb = new StringBuilder(value.length());</span>
+<span class="nc" id="L209">        int i = 0;</span>
+<span class="nc bnc" id="L210" title="All 2 branches missed.">        while (i &lt; value.length()) {</span>
+<span class="nc bnc" id="L211" title="All 2 branches missed.">            if (value.charAt(i) == '&amp;') {</span>
+<span class="nc" id="L212">                i = entity(value, i, sb);</span>
+            } else {
+<span class="nc" id="L214">                sb.append(value.charAt(i++));</span>
+            }
+        }
+<span class="nc" id="L217">        return sb.toString();</span>
+    }
+
+    /// Appends the character the entity at `i` stands for and answers the
+    /// index after it; an entity it does not know is copied as it is.
+    private static int entity(String html, int i, StringBuilder out) {
+<span class="nc" id="L223">        int semi = html.indexOf(';', i);</span>
+<span class="nc bnc" id="L224" title="All 4 branches missed.">        if (semi &lt; 0 || semi - i &gt; 9) {</span>
+<span class="nc" id="L225">            out.append('&amp;');</span>
+<span class="nc" id="L226">            return i + 1;</span>
+        }
+<span class="nc" id="L228">        String name = html.substring(i + 1, semi);</span>
+<span class="nc bnc" id="L229" title="All 2 branches missed.">        if (&quot;amp&quot;.equals(name)) {</span>
+<span class="nc" id="L230">            out.append('&amp;');</span>
+<span class="nc bnc" id="L231" title="All 2 branches missed.">        } else if (&quot;lt&quot;.equals(name)) {</span>
+<span class="nc" id="L232">            out.append('&lt;');</span>
+<span class="nc bnc" id="L233" title="All 2 branches missed.">        } else if (&quot;gt&quot;.equals(name)) {</span>
+<span class="nc" id="L234">            out.append('&gt;');</span>
+<span class="nc bnc" id="L235" title="All 2 branches missed.">        } else if (&quot;quot&quot;.equals(name)) {</span>
+<span class="nc" id="L236">            out.append('&quot;');</span>
+<span class="nc bnc" id="L237" title="All 2 branches missed.">        } else if (&quot;apos&quot;.equals(name)) {</span>
+<span class="nc" id="L238">            out.append('\'');</span>
+<span class="nc bnc" id="L239" title="All 2 branches missed.">        } else if (&quot;nbsp&quot;.equals(name)) {</span>
+<span class="nc" id="L240">            out.append(' ');</span>
+<span class="nc bnc" id="L241" title="All 4 branches missed.">        } else if (name.length() &gt; 1 &amp;&amp; name.charAt(0) == '#') {</span>
+<span class="nc" id="L242">            int code = number(name);</span>
+<span class="nc bnc" id="L243" title="All 8 branches missed.">            if (code &lt;= 0 || code &gt; 0x10FFFF || code &gt;= 0xD800 &amp;&amp; code &lt;= 0xDFFF) {</span>
+<span class="nc" id="L244">                out.append('&amp;');</span>
+<span class="nc" id="L245">                return i + 1;</span>
+            }
+<span class="nc bnc" id="L247" title="All 2 branches missed.">            if (code &gt;= 0x10000) {</span>
+<span class="nc" id="L248">                int v = code - 0x10000;</span>
+<span class="nc" id="L249">                out.append((char) (0xD800 + (v &gt;&gt; 10))).append((char) (0xDC00 + (v &amp; 0x3FF)));</span>
+<span class="nc" id="L250">            } else {</span>
+<span class="nc" id="L251">                out.append((char) code);</span>
+            }
+<span class="nc" id="L253">        } else {</span>
+<span class="nc" id="L254">            out.append('&amp;');</span>
+<span class="nc" id="L255">            return i + 1;</span>
+        }
+<span class="nc" id="L257">        return semi + 1;</span>
+    }
+
+    private static int number(String name) {
+<span class="nc bnc" id="L261" title="All 6 branches missed.">        boolean hex = name.length() &gt; 2 &amp;&amp; (name.charAt(1) == 'x' || name.charAt(1) == 'X');</span>
+<span class="nc" id="L262">        int value = 0;</span>
+<span class="nc bnc" id="L263" title="All 4 branches missed.">        for (int i = hex ? 2 : 1; i &lt; name.length(); i++) {</span>
+<span class="nc" id="L264">            char c = name.charAt(i);</span>
+            int d;
+<span class="nc bnc" id="L266" title="All 4 branches missed.">            if (c &gt;= '0' &amp;&amp; c &lt;= '9') {</span>
+<span class="nc" id="L267">                d = c - '0';</span>
+<span class="nc bnc" id="L268" title="All 6 branches missed.">            } else if (hex &amp;&amp; c &gt;= 'a' &amp;&amp; c &lt;= 'f') {</span>
+<span class="nc" id="L269">                d = c - 'a' + 10;</span>
+<span class="nc bnc" id="L270" title="All 6 branches missed.">            } else if (hex &amp;&amp; c &gt;= 'A' &amp;&amp; c &lt;= 'F') {</span>
+<span class="nc" id="L271">                d = c - 'A' + 10;</span>
+            } else {
+<span class="nc" id="L273">                return -1;</span>
+            }
+<span class="nc bnc" id="L275" title="All 2 branches missed.">            value = value * (hex ? 16 : 10) + d;</span>
+<span class="nc bnc" id="L276" title="All 2 branches missed.">            if (value &gt; 0x10FFFF) {</span>
+<span class="nc" id="L277">                return -1;</span>
+            }
+        }
+<span class="nc" id="L280">        return value;</span>
+    }
+
+    /// Runs of spaces become one, spaces around a line break go, and more
+    /// than one blank line in a row becomes one.
+    private static String tidy(StringBuilder raw) {
+<span class="nc" id="L286">        StringBuilder out = new StringBuilder(raw.length());</span>
+<span class="nc" id="L287">        int blank = 2;</span>
+<span class="nc" id="L288">        int n = raw.length();</span>
+<span class="nc" id="L289">        int i = 0;</span>
+<span class="nc bnc" id="L290" title="All 2 branches missed.">        while (i &lt; n) {</span>
+<span class="nc" id="L291">            int eol = i;</span>
+<span class="nc bnc" id="L292" title="All 4 branches missed.">            while (eol &lt; n &amp;&amp; raw.charAt(eol) != '\n') {</span>
+<span class="nc" id="L293">                eol++;</span>
+            }
+<span class="nc" id="L295">            int from = i;</span>
+<span class="nc" id="L296">            int to = eol;</span>
+<span class="nc bnc" id="L297" title="All 4 branches missed.">            while (from &lt; to &amp;&amp; raw.charAt(from) == ' ') {</span>
+<span class="nc" id="L298">                from++;</span>
+            }
+<span class="nc bnc" id="L300" title="All 4 branches missed.">            while (to &gt; from &amp;&amp; raw.charAt(to - 1) == ' ') {</span>
+<span class="nc" id="L301">                to--;</span>
+            }
+<span class="nc bnc" id="L303" title="All 2 branches missed.">            if (from == to) {</span>
+<span class="nc bnc" id="L304" title="All 2 branches missed.">                if (blank == 0) {</span>
+<span class="nc" id="L305">                    out.append('\n');</span>
+                }
+<span class="nc" id="L307">                blank++;</span>
+            } else {
+<span class="nc" id="L309">                boolean space = false;</span>
+<span class="nc bnc" id="L310" title="All 2 branches missed.">                for (int p = from; p &lt; to; p++) {</span>
+<span class="nc" id="L311">                    char c = raw.charAt(p);</span>
+<span class="nc bnc" id="L312" title="All 2 branches missed.">                    if (c == ' ') {</span>
+<span class="nc" id="L313">                        space = true;</span>
+                    } else {
+<span class="nc bnc" id="L315" title="All 2 branches missed.">                        if (space) {</span>
+<span class="nc" id="L316">                            out.append(' ');</span>
+<span class="nc" id="L317">                            space = false;</span>
+                        }
+<span class="nc" id="L319">                        out.append(c);</span>
+                    }
+                }
+<span class="nc" id="L322">                out.append('\n');</span>
+<span class="nc" id="L323">                blank = 0;</span>
+            }
+<span class="nc" id="L325">            i = eol + 1;</span>
+<span class="nc" id="L326">        }</span>
+<span class="nc" id="L327">        int end = out.length();</span>
+<span class="nc bnc" id="L328" title="All 4 branches missed.">        while (end &gt; 0 &amp;&amp; out.charAt(end - 1) == '\n') {</span>
+<span class="nc" id="L329">            end--;</span>
+        }
+<span class="nc" id="L331">        out.setLength(end);</span>
+<span class="nc bnc" id="L332" title="All 2 branches missed.">        if (end &gt; 0) {</span>
+<span class="nc" id="L333">            out.append('\n');</span>
+        }
+<span class="nc" id="L335">        return out.toString();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

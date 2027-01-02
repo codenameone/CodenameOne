@@ -1,0 +1,851 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ZvtTerminal.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.payment.terminal.zvt</a> &gt; <span class="el_source">ZvtTerminal.java</span></div><h1>ZvtTerminal.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.payment.terminal.zvt;
+
+import com.codename1.io.link.ByteLink;
+import com.codename1.io.link.TcpLink;
+import com.codename1.payment.terminal.CardReceipt;
+import com.codename1.payment.terminal.PaymentTerminal;
+import com.codename1.payment.terminal.TerminalOperation;
+import com.codename1.payment.terminal.TerminalOutcomeUnknownException;
+import com.codename1.payment.terminal.TerminalPaymentRequest;
+import com.codename1.payment.terminal.TerminalReconciliation;
+import com.codename1.payment.terminal.TerminalRefundRequest;
+import com.codename1.payment.terminal.TerminalResult;
+import com.codename1.payment.terminal.zvt.ZvtCodec.Apdu;
+import com.codename1.ui.CN;
+import com.codename1.util.AsyncResource;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/// A card terminal that speaks ZVT, the till protocol of the German-speaking
+/// markets, over a serial cable, USB or the local network.
+///
+/// ```java
+/// ZvtTerminal terminal = new ZvtTerminal(new TcpLink(&quot;192.168.1.80&quot;, 20007), 0);
+/// terminal.collect(new TerminalPaymentRequest(1250, &quot;EUR&quot;)).ready(result -&gt; {
+///     if (result.isApproved()) {
+///         System.out.println(&quot;Keep &quot; + result.getTransactionId() + &quot; to reverse it&quot;);
+///     }
+/// });
+/// ```
+///
+/// The terminal handles the card and the bank; the app sends an amount and
+/// gets the outcome. Over TCP the APDUs go as they are (20007 is the usual
+/// port); over a serial line or USB they are framed with DLE/STX and a CRC,
+/// and each frame is acknowledged. [#setSerialFraming(boolean)] chooses,
+/// and defaults to framing on every link but a [TcpLink].
+///
+/// Supported: sale, pre-authorisation and its booking (capture), reversal,
+/// unlinked refund and the end-of-day. ZVT has no refund of a given payment;
+/// reverse it the same day, or refund an amount. With
+/// [#setReceiptsToApp(boolean)] the terminal sends its receipts to the app
+/// instead of printing them, and the app must then print them.
+///
+/// The transaction ID is the terminal's receipt number, with what booking a
+/// pre-authorisation needs; keep it as an opaque string.
+public class ZvtTerminal extends PaymentTerminal {
+    private static final int RESULT_ABORTED = 0x6c;
+<span class="fc" id="L72">    private static final int[] OK = {0x80, 0x00, 0x00};</span>
+
+    private final ByteLink link;
+    private final int password;
+    private boolean serialFraming;
+    private boolean receiptsToApp;
+<span class="fc" id="L78">    private int cardTimeout = 180000;</span>
+    private boolean registered;
+<span class="fc" id="L80">    private final AtomicBoolean busy = new AtomicBoolean();</span>
+<span class="fc" id="L81">    private final AtomicBoolean abortRequested = new AtomicBoolean();</span>
+
+    /// #### Parameters
+    ///
+    /// - `link`: the connection to the terminal; it is opened when needed
+    ///
+    /// - `password`: the terminal's six digit till password, often 0 or
+    ///   123456
+<span class="fc" id="L89">    public ZvtTerminal(ByteLink link, int password) {</span>
+<span class="fc" id="L90">        this.link = link;</span>
+<span class="fc" id="L91">        this.password = password;</span>
+<span class="fc bfc" id="L92" title="All 2 branches covered.">        this.serialFraming = !(link instanceof TcpLink);</span>
+<span class="fc" id="L93">    }</span>
+
+    /// Whether APDUs go in DLE/STX frames with a CRC and acknowledgement, as
+    /// on a serial line, or as they are, as over TCP.
+    ///
+    /// #### Parameters
+    ///
+    /// - `serialFraming`: true to frame
+    public void setSerialFraming(boolean serialFraming) {
+<span class="fc" id="L102">        this.serialFraming = serialFraming;</span>
+<span class="fc" id="L103">    }</span>
+
+    /// Asks the terminal to send its receipts to the app, in
+    /// [TerminalResult#getReceipt()], rather than print them. The app is
+    /// then responsible for printing; a cardholder is entitled to one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `receiptsToApp`: true to receive the receipts
+    public void setReceiptsToApp(boolean receiptsToApp) {
+<span class="fc bfc" id="L113" title="All 2 branches covered.">        if (this.receiptsToApp != receiptsToApp) {</span>
+<span class="fc" id="L114">            this.receiptsToApp = receiptsToApp;</span>
+<span class="fc" id="L115">            registered = false;</span>
+        }
+<span class="fc" id="L117">    }</span>
+
+    /// The longest the terminal may stay silent during an operation before
+    /// the outcome is reported unknown. Defaults to three minutes; a
+    /// terminal sends intermediate status while it waits for the card.
+    ///
+    /// #### Parameters
+    ///
+    /// - `cardTimeout`: the limit in milliseconds
+    public void setCardTimeout(int cardTimeout) {
+<span class="fc" id="L127">        this.cardTimeout = cardTimeout;</span>
+<span class="fc" id="L128">    }</span>
+
+    @Override
+    public boolean supports(TerminalOperation operation) {
+<span class="pc bpc" id="L132" title="2 of 3 branches missed.">        switch (operation) {</span>
+            case SALE:
+            case PRE_AUTHORIZATION:
+            case CAPTURE:
+            case REVERSAL:
+            case UNLINKED_REFUND:
+            case RECONCILIATION:
+<span class="fc" id="L139">                return true;</span>
+            case RECEIPT_DATA:
+<span class="nc" id="L141">                return receiptsToApp;</span>
+            default:
+<span class="nc" id="L143">                return false;</span>
+        }
+    }
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; collect(TerminalPaymentRequest request) {
+<span class="fc" id="L149">        TerminalOperation missing = missingCapability(request);</span>
+<span class="pc bpc" id="L150" title="1 of 2 branches missed.">        if (missing != null) {</span>
+<span class="nc" id="L151">            return unsupported(missing);</span>
+        }
+<span class="fc" id="L153">        int cc = ZvtCodec.currencyNumber(request.getCurrency());</span>
+<span class="pc bpc" id="L154" title="1 of 2 branches missed.">        if (cc &lt; 0) {</span>
+<span class="nc" id="L155">            return failed(new IllegalArgumentException(&quot;Unsupported currency &quot; + request.getCurrency()));</span>
+        }
+<span class="fc" id="L157">        ByteArrayOutputStream data = new ByteArrayOutputStream();</span>
+<span class="fc" id="L158">        put(data, 0x04, ZvtCodec.bcd(request.getAmount(), 6));</span>
+<span class="fc" id="L159">        put(data, 0x49, ZvtCodec.bcd(cc, 2));</span>
+<span class="fc" id="L160">        boolean pre = request.isPreAuthorization();</span>
+<span class="pc bpc" id="L161" title="1 of 2 branches missed.">        return money(new Apdu(0x06, pre ? 0x22 : 0x01, data.toByteArray()), pre, request.getReference());</span>
+    }
+
+    /// Books a pre-authorisation (Book Total, 06 24) for `amount`.
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; capture(String transactionId, long amount, String currency) {
+<span class="fc" id="L167">        TxId id = TxId.parse(transactionId);</span>
+<span class="fc" id="L168">        int cc = ZvtCodec.currencyNumber(currency);</span>
+<span class="pc bpc" id="L169" title="2 of 4 branches missed.">        if (id == null || cc &lt; 0) {</span>
+<span class="nc" id="L170">            return failed(new IllegalArgumentException(&quot;Not a ZVT pre-authorisation, or unsupported currency&quot;));</span>
+        }
+<span class="fc" id="L172">        ByteArrayOutputStream data = new ByteArrayOutputStream();</span>
+<span class="fc" id="L173">        put(data, 0x87, ZvtCodec.bcd(id.receipt, 2));</span>
+<span class="fc" id="L174">        put(data, 0x04, ZvtCodec.bcd(amount, 6));</span>
+<span class="fc" id="L175">        put(data, 0x49, ZvtCodec.bcd(cc, 2));</span>
+<span class="pc bpc" id="L176" title="1 of 2 branches missed.">        if (id.trace &gt;= 0) {</span>
+<span class="fc" id="L177">            put(data, 0x0B, ZvtCodec.bcd(id.trace, 3));</span>
+        }
+<span class="pc bpc" id="L179" title="1 of 2 branches missed.">        if (id.aid != null) {</span>
+<span class="fc" id="L180">            put(data, 0x3B, id.aid);</span>
+        }
+<span class="fc" id="L182">        return money(new Apdu(0x06, 0x24, data.toByteArray()), false, null);</span>
+    }
+
+    /// Reverses a payment of the current batch (06 30), or releases a
+    /// pre-authorisation (06 25).
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; reverse(String transactionId) {
+<span class="fc" id="L189">        TxId id = TxId.parse(transactionId);</span>
+<span class="pc bpc" id="L190" title="1 of 2 branches missed.">        if (id == null) {</span>
+<span class="nc" id="L191">            return failed(new IllegalArgumentException(&quot;Not a ZVT transaction ID: &quot; + transactionId));</span>
+        }
+<span class="fc" id="L193">        ByteArrayOutputStream data = new ByteArrayOutputStream();</span>
+<span class="fc bfc" id="L194" title="All 2 branches covered.">        if (!id.preAuthorization) {</span>
+<span class="fc" id="L195">            data.write(ZvtCodec.bcd(password, 3), 0, 3);</span>
+        }
+<span class="fc" id="L197">        put(data, 0x87, ZvtCodec.bcd(id.receipt, 2));</span>
+<span class="fc bfc" id="L198" title="All 2 branches covered.">        return money(new Apdu(0x06, id.preAuthorization ? 0x25 : 0x30, data.toByteArray()), false, null);</span>
+    }
+
+    /// Refunds an amount (06 31). ZVT cannot refund a given payment, so a
+    /// request naming one is refused; reverse it instead.
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; refund(TerminalRefundRequest request) {
+<span class="fc bfc" id="L205" title="All 2 branches covered.">        if (!request.isUnlinked()) {</span>
+<span class="fc" id="L206">            return unsupported(TerminalOperation.REFUND);</span>
+        }
+<span class="fc" id="L208">        int cc = ZvtCodec.currencyNumber(request.getCurrency());</span>
+<span class="pc bpc" id="L209" title="1 of 2 branches missed.">        if (cc &lt; 0) {</span>
+<span class="nc" id="L210">            return failed(new IllegalArgumentException(&quot;Unsupported currency &quot; + request.getCurrency()));</span>
+        }
+<span class="fc" id="L212">        ByteArrayOutputStream data = new ByteArrayOutputStream();</span>
+<span class="fc" id="L213">        data.write(ZvtCodec.bcd(password, 3), 0, 3);</span>
+<span class="fc" id="L214">        put(data, 0x04, ZvtCodec.bcd(request.getAmount(), 6));</span>
+<span class="fc" id="L215">        put(data, 0x49, ZvtCodec.bcd(cc, 2));</span>
+<span class="fc" id="L216">        return money(new Apdu(0x06, 0x31, data.toByteArray()), false, request.getReference());</span>
+    }
+
+    /// Runs the end-of-day (06 50), which closes the batch and sends it to
+    /// the acquirer.
+    @Override
+    public AsyncResource&lt;TerminalReconciliation&gt; reconcile() {
+<span class="fc" id="L223">        final AsyncResource&lt;TerminalReconciliation&gt; out = new AsyncResource&lt;TerminalReconciliation&gt;();</span>
+<span class="pc bpc" id="L224" title="1 of 2 branches missed.">        if (!busy.compareAndSet(false, true)) {</span>
+<span class="nc" id="L225">            out.error(new IllegalStateException(&quot;The terminal is busy&quot;));</span>
+<span class="nc" id="L226">            return out;</span>
+        }
+<span class="fc" id="L228">        final Apdu cmd = new Apdu(0x06, 0x50, ZvtCodec.bcd(password, 3));</span>
+<span class="fc" id="L229">        abortRequested.set(false);</span>
+<span class="fc" id="L230">        start(new EndOfDay(cmd, out));</span>
+<span class="fc" id="L231">        return out;</span>
+    }
+
+    /// Asks the terminal to abort (06 B0). Terminals honour it while waiting
+    /// for the card; once the card is read the operation usually completes.
+    @Override
+    public void cancel() {
+<span class="nc bnc" id="L238" title="All 2 branches missed.">        if (!busy.get()) {</span>
+<span class="nc" id="L239">            return;</span>
+        }
+        // Only the operation's own thread touches the link: an abort written
+        // from here could interleave with its ACKs and replies. It sends 06 B0
+        // at its next wait, or skips the command when it has not sent it yet.
+<span class="nc" id="L244">        abortRequested.set(true);</span>
+<span class="nc" id="L245">    }</span>
+
+    /// Runs `task` on a thread of its own; tests override it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `task`: the blocking work
+    protected void start(Runnable task) {
+<span class="fc" id="L253">        new Thread(task, &quot;ZVT&quot;).start();</span>
+<span class="fc" id="L254">    }</span>
+
+    /// Hands a result to the app on the EDT; tests override it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `task`: the delivery
+    protected void deliver(Runnable task) {
+<span class="nc" id="L262">        CN.callSerially(task);</span>
+<span class="nc" id="L263">    }</span>
+
+    private AsyncResource&lt;TerminalResult&gt; money(Apdu cmd, boolean preAuthorization, String reference) {
+<span class="fc" id="L266">        AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="pc bpc" id="L267" title="1 of 2 branches missed.">        if (!busy.compareAndSet(false, true)) {</span>
+<span class="nc" id="L268">            out.error(new IllegalStateException(&quot;The terminal is busy&quot;));</span>
+<span class="nc" id="L269">            return out;</span>
+        }
+<span class="fc" id="L271">        abortRequested.set(false);</span>
+<span class="fc" id="L272">        start(new Money(cmd, preAuthorization, reference, out));</span>
+<span class="fc" id="L273">        return out;</span>
+    }
+
+    private static void put(ByteArrayOutputStream out, int bmp, byte[] value) {
+<span class="fc" id="L277">        out.write(bmp);</span>
+<span class="fc" id="L278">        out.write(value, 0, value.length);</span>
+<span class="fc" id="L279">    }</span>
+
+    private void complete(final AsyncResource&lt;TerminalResult&gt; out, final TerminalResult result, final Throwable error) {
+<span class="fc" id="L282">        busy.set(false);</span>
+<span class="fc" id="L283">        deliver(new Deliver(out, result, error));</span>
+<span class="fc" id="L284">    }</span>
+
+    private static final class Deliver implements Runnable {
+        private final AsyncResource&lt;TerminalResult&gt; out;
+        private final TerminalResult result;
+        private final Throwable error;
+
+<span class="fc" id="L291">        Deliver(AsyncResource&lt;TerminalResult&gt; out, TerminalResult result, Throwable error) {</span>
+<span class="fc" id="L292">            this.out = out;</span>
+<span class="fc" id="L293">            this.result = result;</span>
+<span class="fc" id="L294">            this.error = error;</span>
+<span class="fc" id="L295">        }</span>
+
+        @Override
+        public void run() {
+<span class="fc bfc" id="L299" title="All 2 branches covered.">            if (error != null) {</span>
+<span class="fc" id="L300">                out.error(error);</span>
+            } else {
+<span class="fc" id="L302">                out.complete(result);</span>
+            }
+<span class="fc" id="L304">        }</span>
+    }
+
+    /// What the terminal said during one command.
+<span class="fc" id="L308">    private static final class Exchange {</span>
+        boolean accepted;
+<span class="fc" id="L310">        int refusal = -1;</span>
+        boolean completed;
+<span class="fc" id="L312">        int abortCode = -1;</span>
+        byte[][] status;
+<span class="fc" id="L314">        final List&lt;String&gt; merchant = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L315">        final List&lt;String&gt; customer = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L316">        final List&lt;String&gt; pending = new ArrayList&lt;String&gt;();</span>
+        int receiptsClosed;
+    }
+
+    /// Opens and registers as needed, sends `cmd` and follows the terminal
+    /// until it completes or aborts.
+    private Exchange execute(Apdu cmd) throws IOException {
+<span class="fc" id="L323">        link.open();</span>
+<span class="pc bpc" id="L324" title="1 of 2 branches missed.">        if (abortRequested.getAndSet(false)) {</span>
+<span class="nc" id="L325">            return canceledBeforeSending();</span>
+        }
+<span class="fc bfc" id="L327" title="All 2 branches covered.">        if (!registered) {</span>
+<span class="fc" id="L328">            int config = 0x08;</span>
+<span class="fc bfc" id="L329" title="All 2 branches covered.">            if (receiptsToApp) {</span>
+<span class="fc" id="L330">                config |= 0x02 | 0x04 | 0x80;</span>
+            }
+<span class="fc" id="L332">            ByteArrayOutputStream reg = new ByteArrayOutputStream();</span>
+<span class="fc" id="L333">            reg.write(ZvtCodec.bcd(password, 3), 0, 3);</span>
+<span class="fc" id="L334">            reg.write(config);</span>
+<span class="fc" id="L335">            reg.write(ZvtCodec.bcd(978, 2), 0, 2);</span>
+<span class="fc" id="L336">            Exchange r = dialog(new Apdu(0x06, 0x00, reg.toByteArray()), false);</span>
+<span class="pc bpc" id="L337" title="1 of 2 branches missed.">            if (!r.completed) {</span>
+<span class="nc bnc" id="L338" title="All 2 branches missed.">                throw new IOException(&quot;The terminal refused registration&quot;</span>
+<span class="nc" id="L339">                        + (r.abortCode &gt;= 0 ? &quot; (&quot; + describe(r.abortCode) + &quot;)&quot; : &quot;&quot;));</span>
+            }
+<span class="fc" id="L341">            registered = true;</span>
+        }
+<span class="pc bpc" id="L343" title="1 of 2 branches missed.">        if (abortRequested.getAndSet(false)) {</span>
+<span class="nc" id="L344">            return canceledBeforeSending();</span>
+        }
+<span class="fc" id="L346">        return dialog(cmd, true);</span>
+    }
+
+    private static Exchange canceledBeforeSending() {
+<span class="nc" id="L350">        Exchange ex = new Exchange();</span>
+<span class="nc" id="L351">        ex.accepted = true;</span>
+<span class="nc" id="L352">        ex.abortCode = RESULT_ABORTED;</span>
+<span class="nc" id="L353">        return ex;</span>
+    }
+
+    /// Once a money command may have reached the terminal, a missing or odd
+    /// answer is an unknown outcome, never a plain error: the terminal can be
+    /// charging the card while its 80 00 is late or lost.
+    private TerminalOutcomeUnknownException unknown(String message, Throwable cause) {
+<span class="nc" id="L360">        TerminalOutcomeUnknownException e = new TerminalOutcomeUnknownException(message, null);</span>
+<span class="nc bnc" id="L361" title="All 2 branches missed.">        if (cause != null) {</span>
+<span class="nc" id="L362">            e.initCause(cause);</span>
+        }
+<span class="nc" id="L364">        return e;</span>
+    }
+
+    private Exchange dialog(Apdu cmd, boolean money) throws IOException {
+<span class="fc" id="L368">        Exchange ex = new Exchange();</span>
+        Apdu first;
+        try {
+<span class="fc" id="L371">            send(cmd, true);</span>
+<span class="fc" id="L372">            first = receive(10000);</span>
+<span class="nc" id="L373">        } catch (IOException e) {</span>
+<span class="nc bnc" id="L374" title="All 2 branches missed.">            if (money) {</span>
+<span class="nc" id="L375">                throw unknown(&quot;The terminal may have taken the command: &quot; + e.getMessage(), e);</span>
+            }
+<span class="nc" id="L377">            throw e;</span>
+<span class="fc" id="L378">        }</span>
+<span class="pc bpc" id="L379" title="1 of 2 branches missed.">        if (first == null) {</span>
+<span class="nc bnc" id="L380" title="All 2 branches missed.">            if (money) {</span>
+<span class="nc" id="L381">                throw unknown(&quot;The terminal did not confirm the command&quot;, null);</span>
+            }
+<span class="nc" id="L383">            throw new IOException(&quot;The terminal did not answer&quot;);</span>
+        }
+<span class="fc bfc" id="L385" title="All 2 branches covered.">        if (first.cls == 0x84) {</span>
+<span class="fc" id="L386">            ex.refusal = first.instr;</span>
+<span class="fc" id="L387">            return ex;</span>
+        }
+<span class="pc bpc" id="L389" title="1 of 2 branches missed.">        if (first.cls != 0x80) {</span>
+<span class="nc bnc" id="L390" title="All 2 branches missed.">            if (money) {</span>
+<span class="nc" id="L391">                throw unknown(&quot;Unexpected answer &quot; + first, null);</span>
+            }
+<span class="nc" id="L393">            throw new IOException(&quot;Unexpected answer &quot; + first);</span>
+        }
+<span class="fc" id="L395">        ex.accepted = true;</span>
+        try {
+<span class="fc" id="L397">            return follow(ex);</span>
+<span class="fc" id="L398">        } catch (TerminalOutcomeUnknownException e) {</span>
+<span class="fc" id="L399">            throw e;</span>
+<span class="nc" id="L400">        } catch (IOException e) {</span>
+            // Accepted and then lost: the terminal may have charged the card.
+<span class="nc" id="L402">            throw unknown(&quot;Lost the terminal mid-operation: &quot; + e.getMessage(), e);</span>
+        }
+    }
+
+    private Exchange follow(Exchange ex) throws IOException {
+<span class="fc" id="L407">        long deadline = System.currentTimeMillis() + cardTimeout;</span>
+        while (true) {
+<span class="pc bpc" id="L409" title="1 of 2 branches missed.">            if (abortRequested.getAndSet(false)) {</span>
+                // No ACK wait: the terminal may be sending an APDU (the 06 0F
+                // completion) right now, and waiting would swallow it. The
+                // ACK is skipped by the frame reader like any stray byte.
+<span class="nc" id="L413">                send(new Apdu(0x06, 0xB0, null), false);</span>
+            }
+<span class="fc" id="L415">            Apdu m = receive(500);</span>
+<span class="fc bfc" id="L416" title="All 2 branches covered.">            if (m == null) {</span>
+<span class="pc bpc" id="L417" title="1 of 2 branches missed.">                if (System.currentTimeMillis() &gt; deadline) {</span>
+<span class="fc" id="L418">                    throw new TerminalOutcomeUnknownException(&quot;The terminal went silent mid-operation&quot;, null);</span>
+                }
+                continue;
+            }
+<span class="fc" id="L422">            deadline = System.currentTimeMillis() + cardTimeout;</span>
+<span class="pc bpc" id="L423" title="2 of 4 branches missed.">            if (m.cls == 0x80 || m.cls == 0x84) {</span>
+                // our abort's acknowledgement
+<span class="nc" id="L425">                continue;</span>
+            }
+<span class="fc bfc" id="L427" title="All 2 branches covered.">            if (m.is(0x04, 0xFF)) {</span>
+<span class="fc" id="L428">                reply(OK);</span>
+<span class="fc bfc" id="L429" title="All 2 branches covered.">            } else if (m.is(0x04, 0x0F)) {</span>
+<span class="fc" id="L430">                ex.status = ZvtCodec.bitmaps(m.data, 0);</span>
+<span class="fc" id="L431">                reply(OK);</span>
+<span class="fc bfc" id="L432" title="All 2 branches covered.">            } else if (m.is(0x06, 0xD1)) {</span>
+<span class="fc" id="L433">                printLine(ex, m.data);</span>
+<span class="fc" id="L434">                reply(OK);</span>
+<span class="pc bpc" id="L435" title="1 of 2 branches missed.">            } else if (m.is(0x06, 0xD3)) {</span>
+<span class="nc" id="L436">                printBlock(ex, m.data);</span>
+<span class="nc" id="L437">                reply(OK);</span>
+<span class="fc bfc" id="L438" title="All 2 branches covered.">            } else if (m.is(0x06, 0x0F)) {</span>
+<span class="fc" id="L439">                reply(OK);</span>
+<span class="fc" id="L440">                ex.completed = true;</span>
+<span class="fc" id="L441">                return ex;</span>
+<span class="pc bpc" id="L442" title="1 of 2 branches missed.">            } else if (m.is(0x06, 0x1E)) {</span>
+<span class="fc" id="L443">                reply(OK);</span>
+<span class="pc bpc" id="L444" title="1 of 2 branches missed.">                ex.abortCode = m.data.length &gt; 0 ? m.data[0] &amp; 0xff : 0xff;</span>
+<span class="fc" id="L445">                return ex;</span>
+            } else {
+<span class="nc" id="L447">                reply(new int[] {0x84, 0x83, 0x00});</span>
+            }
+<span class="fc" id="L449">        }</span>
+    }
+
+    private void reply(int[] bytes) throws IOException {
+<span class="fc" id="L453">        byte[] b = new byte[bytes.length];</span>
+<span class="fc bfc" id="L454" title="All 2 branches covered.">        for (int i = 0; i &lt; b.length; i++) {</span>
+<span class="fc" id="L455">            b[i] = (byte) bytes[i];</span>
+        }
+<span class="fc" id="L457">        writeApdu(b, true);</span>
+<span class="fc" id="L458">    }</span>
+
+    private void send(Apdu a, boolean waitForAck) throws IOException {
+<span class="fc" id="L461">        writeApdu(ZvtCodec.encode(a), waitForAck);</span>
+<span class="fc" id="L462">    }</span>
+
+    private void writeApdu(byte[] apdu, boolean waitForAck) throws IOException {
+<span class="fc bfc" id="L465" title="All 2 branches covered.">        if (!serialFraming) {</span>
+<span class="fc" id="L466">            link.write(apdu);</span>
+<span class="fc" id="L467">            return;</span>
+        }
+<span class="fc" id="L469">        byte[] frame = ZvtCodec.frame(apdu);</span>
+<span class="pc bpc" id="L470" title="1 of 2 branches missed.">        for (int attempt = 0; attempt &lt; 3; attempt++) {</span>
+<span class="fc" id="L471">            link.write(frame);</span>
+<span class="pc bpc" id="L472" title="1 of 2 branches missed.">            if (!waitForAck) {</span>
+<span class="nc" id="L473">                return;</span>
+            }
+<span class="fc" id="L475">            int b = link.readByte(5000);</span>
+<span class="pc bpc" id="L476" title="1 of 2 branches missed.">            if (b == ZvtCodec.ACK) {</span>
+<span class="fc" id="L477">                return;</span>
+            }
+        }
+<span class="nc" id="L480">        throw new IOException(&quot;The terminal did not acknowledge&quot;);</span>
+    }
+
+    private Apdu receive(int timeout) throws IOException {
+<span class="fc bfc" id="L484" title="All 2 branches covered.">        if (!serialFraming) {</span>
+<span class="fc" id="L485">            return ZvtCodec.readApdu(link, timeout);</span>
+        }
+<span class="pc bpc" id="L487" title="1 of 2 branches missed.">        for (int attempt = 0; attempt &lt; 3; attempt++) {</span>
+            try {
+<span class="fc" id="L489">                byte[] apdu = ZvtCodec.readFrame(link, timeout);</span>
+<span class="pc bpc" id="L490" title="1 of 2 branches missed.">                if (apdu == null) {</span>
+<span class="nc" id="L491">                    return null;</span>
+                }
+<span class="fc" id="L493">                link.write(new byte[] {ZvtCodec.ACK});</span>
+<span class="fc" id="L494">                return ZvtCodec.parse(apdu);</span>
+<span class="fc" id="L495">            } catch (ZvtCodec.BadFrame e) {</span>
+<span class="fc" id="L496">                link.write(new byte[] {ZvtCodec.NAK});</span>
+            }
+        }
+<span class="nc" id="L499">        throw new IOException(&quot;Repeated bad frames from the terminal&quot;);</span>
+    }
+
+    private static void printLine(Exchange ex, byte[] data) {
+<span class="pc bpc" id="L503" title="1 of 2 branches missed.">        if (data.length == 0) {</span>
+<span class="nc" id="L504">            return;</span>
+        }
+<span class="fc" id="L506">        int attr = data[0] &amp; 0xff;</span>
+<span class="pc bpc" id="L507" title="1 of 2 branches missed.">        if (attr == 0xff) {</span>
+<span class="nc" id="L508">            ex.pending.add(&quot;&quot;);</span>
+<span class="nc" id="L509">            return;</span>
+        }
+<span class="fc" id="L511">        ex.pending.add(text(data, 1, data.length - 1));</span>
+<span class="pc bpc" id="L512" title="1 of 4 branches missed.">        if ((attr &amp; 0x80) != 0 &amp;&amp; attr != 0x80) {</span>
+<span class="fc" id="L513">            closeReceipt(ex, 0);</span>
+        }
+<span class="fc" id="L515">    }</span>
+
+    private static void printBlock(Exchange ex, byte[] data) {
+<span class="nc" id="L518">        int type = 0;</span>
+<span class="nc" id="L519">        boolean last = false;</span>
+<span class="nc bnc" id="L520" title="All 4 branches missed.">        int i = data.length &gt; 0 &amp;&amp; (data[0] &amp; 0xff) == 0x06 ? 1 : 0;</span>
+<span class="nc" id="L521">        int[] tl = ZvtCodec.tlvLength(data, i);</span>
+<span class="nc bnc" id="L522" title="All 2 branches missed.">        int end = tl == null ? data.length : Math.min(data.length, tl[0] + tl[1]);</span>
+<span class="nc bnc" id="L523" title="All 2 branches missed.">        i = tl == null ? i : tl[0];</span>
+<span class="nc" id="L524">        List&lt;String&gt; lines = new ArrayList&lt;String&gt;();</span>
+<span class="nc bnc" id="L525" title="All 2 branches missed.">        while (i &lt; end) {</span>
+<span class="nc" id="L526">            int tag = data[i++] &amp; 0xff;</span>
+<span class="nc bnc" id="L527" title="All 4 branches missed.">            if ((tag &amp; 0x1f) == 0x1f &amp;&amp; i &lt; end) {</span>
+<span class="nc" id="L528">                tag = (tag &lt;&lt; 8) | (data[i++] &amp; 0xff);</span>
+            }
+<span class="nc" id="L530">            tl = ZvtCodec.tlvLength(data, i);</span>
+<span class="nc bnc" id="L531" title="All 2 branches missed.">            if (tl == null) {</span>
+<span class="nc" id="L532">                break;</span>
+            }
+<span class="nc" id="L534">            int vs = tl[0];</span>
+<span class="nc" id="L535">            int vl = Math.min(tl[1], end - vs);</span>
+<span class="nc bnc" id="L536" title="All 2 branches missed.">            if (tag == 0x25) {</span>
+                // print texts: walk inside it
+<span class="nc" id="L538">                end = vs + vl;</span>
+<span class="nc" id="L539">                i = vs;</span>
+<span class="nc" id="L540">                continue;</span>
+            }
+<span class="nc bnc" id="L542" title="All 2 branches missed.">            if (tag == 0x07) {</span>
+<span class="nc" id="L543">                lines.add(text(data, vs, vl));</span>
+<span class="nc bnc" id="L544" title="All 4 branches missed.">            } else if (tag == 0x09 &amp;&amp; vl &gt; 0) {</span>
+<span class="nc" id="L545">                int a = data[vs] &amp; 0xff;</span>
+<span class="nc bnc" id="L546" title="All 4 branches missed.">                last = (a &amp; 0x80) != 0 &amp;&amp; a != 0x80;</span>
+<span class="nc bnc" id="L547" title="All 4 branches missed.">            } else if (tag == 0x1F07 &amp;&amp; vl &gt; 0) {</span>
+<span class="nc" id="L548">                type = data[vs] &amp; 0xff;</span>
+            }
+<span class="nc" id="L550">            i = vs + vl;</span>
+<span class="nc" id="L551">        }</span>
+<span class="nc" id="L552">        ex.pending.addAll(lines);</span>
+<span class="nc bnc" id="L553" title="All 4 branches missed.">        if (last || type != 0) {</span>
+<span class="nc" id="L554">            closeReceipt(ex, type);</span>
+        }
+<span class="nc" id="L556">    }</span>
+
+    /// Files the collected lines: by the terminal's receipt type when it
+    /// gives one, else the first receipt is the merchant's and the next the
+    /// cardholder's, the order German terminals print them.
+    private static void closeReceipt(Exchange ex, int type) {
+<span class="fc bfc" id="L562" title="All 2 branches covered.">        if (ex.pending.isEmpty()) {</span>
+<span class="fc" id="L563">            return;</span>
+        }
+<span class="pc bpc" id="L565" title="2 of 6 branches missed.">        boolean merchant = type == 1 || (type == 0 &amp;&amp; ex.receiptsClosed == 0);</span>
+<span class="fc bfc" id="L566" title="All 2 branches covered.">        (merchant ? ex.merchant : ex.customer).addAll(ex.pending);</span>
+<span class="fc" id="L567">        ex.pending.clear();</span>
+<span class="fc" id="L568">        ex.receiptsClosed++;</span>
+<span class="fc" id="L569">    }</span>
+
+    private static String text(byte[] data, int offset, int length) {
+<span class="fc" id="L572">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc bfc" id="L573" title="All 2 branches covered.">        for (int i = offset; i &lt; offset + length; i++) {</span>
+<span class="fc" id="L574">            int c = data[i] &amp; 0xff;</span>
+<span class="fc bfc" id="L575" title="All 2 branches covered.">            if (c == 0) {</span>
+<span class="fc" id="L576">                break;</span>
+            }
+<span class="fc" id="L578">            sb.append((char) c);</span>
+        }
+<span class="fc" id="L580">        return sb.toString();</span>
+    }
+
+    static String describe(int code) {
+<span class="pc bpc" id="L584" title="8 of 9 branches missed.">        switch (code) {</span>
+<span class="nc" id="L585">            case 0x64: return &quot;card not readable&quot;;</span>
+<span class="nc" id="L586">            case 0x65: return &quot;card data not present&quot;;</span>
+<span class="nc" id="L587">            case 0x6a: return &quot;card rejected&quot;;</span>
+<span class="fc" id="L588">            case RESULT_ABORTED: return &quot;aborted by timeout or the abort key&quot;;</span>
+<span class="nc" id="L589">            case 0x9a: return &quot;ZVT protocol error&quot;;</span>
+<span class="nc" id="L590">            case 0xc5: return &quot;payment method not supported&quot;;</span>
+<span class="nc" id="L591">            case 0xc6: return &quot;currency not applicable&quot;;</span>
+<span class="nc" id="L592">            case 0xcd: return &quot;cashback not possible&quot;;</span>
+<span class="nc" id="L593">            default: return &quot;ZVT error 0x&quot; + ZvtCodec.hex(code);</span>
+        }
+    }
+
+    private TerminalResult result(Exchange ex, boolean preAuthorization, String reference) {
+<span class="fc" id="L598">        byte[][] s = ex.status;</span>
+        // 06 1E's code wins over an earlier status; a completion (06 0F)
+        // without a status, from a terminal that sends none, is a success.
+        int code;
+<span class="fc bfc" id="L602" title="All 2 branches covered.">        if (ex.abortCode &gt;= 0) {</span>
+<span class="pc bpc" id="L603" title="1 of 2 branches missed.">            code = ex.abortCode == 0 ? 0xff : ex.abortCode;</span>
+<span class="pc bpc" id="L604" title="2 of 6 branches missed.">        } else if (s != null &amp;&amp; s[0x27] != null &amp;&amp; s[0x27].length &gt; 0) {</span>
+<span class="fc" id="L605">            code = s[0x27][0] &amp; 0xff;</span>
+        } else {
+<span class="pc bpc" id="L607" title="1 of 2 branches missed.">            code = ex.completed ? 0 : -1;</span>
+        }
+<span class="fc bfc" id="L609" title="All 2 branches covered.">        if (!ex.accepted) {</span>
+<span class="fc" id="L610">            return new TerminalResult.Builder(TerminalResult.Status.DECLINED)</span>
+<span class="fc" id="L611">                    .message(&quot;The terminal refused the command (84 &quot; + ZvtCodec.hex(ex.refusal) + &quot;)&quot;)</span>
+<span class="fc" id="L612">                    .reference(reference).build();</span>
+        }
+        TerminalResult.Status st;
+<span class="pc bpc" id="L615" title="1 of 4 branches missed.">        if (code == 0 &amp;&amp; ex.completed) {</span>
+<span class="fc" id="L616">            st = TerminalResult.Status.APPROVED;</span>
+<span class="pc bpc" id="L617" title="1 of 2 branches missed.">        } else if (code == RESULT_ABORTED) {</span>
+<span class="fc" id="L618">            st = TerminalResult.Status.CANCELED;</span>
+        } else {
+<span class="nc" id="L620">            st = TerminalResult.Status.DECLINED;</span>
+        }
+<span class="fc" id="L622">        closeReceipt(ex, 0);</span>
+<span class="pc bpc" id="L623" title="1 of 4 branches missed.">        TerminalResult.Builder b = new TerminalResult.Builder(st)</span>
+<span class="fc" id="L624">                .message(st == TerminalResult.Status.APPROVED ? null : describe(code &lt; 0 ? 0xff : code))</span>
+<span class="fc" id="L625">                .reference(reference);</span>
+<span class="fc bfc" id="L626" title="All 2 branches covered.">        if (s != null) {</span>
+<span class="fc bfc" id="L627" title="All 2 branches covered.">            String cur = s[0x49] == null ? null : ZvtCodec.currencyCode((int) ZvtCodec.number(s[0x49], 0, 2));</span>
+<span class="fc bfc" id="L628" title="All 2 branches covered.">            if (s[0x04] != null) {</span>
+<span class="fc" id="L629">                b.amount(ZvtCodec.number(s[0x04], 0, 6), cur);</span>
+            }
+<span class="fc bfc" id="L631" title="All 2 branches covered.">            if (s[0x87] != null) {</span>
+<span class="fc" id="L632">                TxId id = new TxId();</span>
+<span class="fc" id="L633">                id.receipt = (int) ZvtCodec.number(s[0x87], 0, 2);</span>
+<span class="fc bfc" id="L634" title="All 2 branches covered.">                id.trace = s[0x0B] == null ? -1 : (int) ZvtCodec.number(s[0x0B], 0, 3);</span>
+<span class="fc" id="L635">                id.aid = s[0x3B];</span>
+<span class="fc" id="L636">                id.preAuthorization = preAuthorization;</span>
+<span class="fc" id="L637">                b.transactionId(id.toString());</span>
+            }
+<span class="fc" id="L639">            CardReceipt r = new CardReceipt();</span>
+<span class="fc bfc" id="L640" title="All 2 branches covered.">            if (s[0x8B] != null) {</span>
+<span class="fc" id="L641">                r.setBrand(text(s[0x8B], 0, s[0x8B].length));</span>
+            }
+<span class="fc bfc" id="L643" title="All 2 branches covered.">            if (s[0x22] != null) {</span>
+<span class="fc" id="L644">                r.setMaskedPan(ZvtCodec.digits(s[0x22], 0, s[0x22].length));</span>
+            }
+<span class="fc bfc" id="L646" title="All 2 branches covered.">            if (s[0x3B] != null) {</span>
+<span class="fc" id="L647">                r.setAuthorizationCode(text(s[0x3B], 0, s[0x3B].length).trim());</span>
+            }
+<span class="fc bfc" id="L649" title="All 2 branches covered.">            if (s[0x29] != null) {</span>
+<span class="fc" id="L650">                r.setTerminalId(ZvtCodec.digits(s[0x29], 0, 4));</span>
+            }
+<span class="pc bpc" id="L652" title="1 of 2 branches missed.">            if (s[0x2A] != null) {</span>
+<span class="nc" id="L653">                r.setMerchantId(text(s[0x2A], 0, s[0x2A].length).trim());</span>
+            }
+<span class="fc bfc" id="L655" title="All 2 branches covered.">            if (!ex.merchant.isEmpty()) {</span>
+<span class="fc" id="L656">                r.setMerchantReceipt(ex.merchant.toArray(new String[ex.merchant.size()]));</span>
+            }
+<span class="fc bfc" id="L658" title="All 2 branches covered.">            if (!ex.customer.isEmpty()) {</span>
+<span class="fc" id="L659">                r.setCustomerReceipt(ex.customer.toArray(new String[ex.customer.size()]));</span>
+            }
+<span class="fc" id="L661">            b.receipt(r);</span>
+        }
+<span class="fc" id="L663">        return b.build();</span>
+    }
+
+    /// The end-of-day receipt lines, or null; copied by hand so no cast sits
+    /// under the caller's catch (ParparVM does not check casts).
+    private static String[] report(Exchange ex) {
+<span class="fc" id="L669">        int n = ex.merchant.size() + ex.customer.size();</span>
+<span class="pc bpc" id="L670" title="1 of 2 branches missed.">        if (n == 0) {</span>
+<span class="fc" id="L671">            return null;</span>
+        }
+<span class="nc" id="L673">        String[] out = new String[n];</span>
+<span class="nc" id="L674">        int i = 0;</span>
+<span class="nc bnc" id="L675" title="All 2 branches missed.">        for (String s : ex.merchant) {</span>
+<span class="nc" id="L676">            out[i++] = s;</span>
+<span class="nc" id="L677">        }</span>
+<span class="nc bnc" id="L678" title="All 2 branches missed.">        for (String s : ex.customer) {</span>
+<span class="nc" id="L679">            out[i++] = s;</span>
+<span class="nc" id="L680">        }</span>
+<span class="nc" id="L681">        return out;</span>
+    }
+
+    private void dropLink() {
+<span class="fc" id="L685">        registered = false;</span>
+<span class="fc" id="L686">        link.close();</span>
+<span class="fc" id="L687">    }</span>
+
+    /// The pieces of a ZVT payment the follow-up commands need, as one
+    /// string: `receipt:trace:aid[:P]`.
+<span class="fc" id="L691">    static final class TxId {</span>
+        int receipt;
+<span class="fc" id="L693">        int trace = -1;</span>
+        byte[] aid;
+        boolean preAuthorization;
+
+        @Override
+        public String toString() {
+<span class="fc" id="L699">            StringBuilder sb = new StringBuilder();</span>
+<span class="fc" id="L700">            sb.append(receipt).append(':');</span>
+<span class="fc bfc" id="L701" title="All 2 branches covered.">            if (trace &gt;= 0) {</span>
+<span class="fc" id="L702">                sb.append(trace);</span>
+            }
+<span class="fc" id="L704">            sb.append(':');</span>
+<span class="fc bfc" id="L705" title="All 2 branches covered.">            if (aid != null) {</span>
+<span class="fc" id="L706">                sb.append(ZvtCodec.hex(aid));</span>
+            }
+<span class="pc bpc" id="L708" title="1 of 2 branches missed.">            if (preAuthorization) {</span>
+<span class="nc" id="L709">                sb.append(&quot;:P&quot;);</span>
+            }
+<span class="fc" id="L711">            return sb.toString();</span>
+        }
+
+        static TxId parse(String s) {
+<span class="pc bpc" id="L715" title="1 of 2 branches missed.">            if (s == null) {</span>
+<span class="nc" id="L716">                return null;</span>
+            }
+<span class="fc" id="L718">            String[] parts = split(s);</span>
+            try {
+<span class="fc" id="L720">                TxId id = new TxId();</span>
+<span class="fc" id="L721">                id.receipt = Integer.parseInt(parts[0]);</span>
+<span class="pc bpc" id="L722" title="1 of 4 branches missed.">                if (parts.length &gt; 1 &amp;&amp; parts[1].length() &gt; 0) {</span>
+<span class="fc" id="L723">                    id.trace = Integer.parseInt(parts[1]);</span>
+                }
+<span class="pc bpc" id="L725" title="1 of 4 branches missed.">                if (parts.length &gt; 2 &amp;&amp; parts[2].length() &gt; 0) {</span>
+<span class="fc" id="L726">                    id.aid = ZvtCodec.unhex(parts[2]);</span>
+                }
+<span class="pc bpc" id="L728" title="1 of 4 branches missed.">                id.preAuthorization = parts.length &gt; 3 &amp;&amp; &quot;P&quot;.equals(parts[3]);</span>
+<span class="fc" id="L729">                return id;</span>
+<span class="nc" id="L730">            } catch (NumberFormatException e) {</span>
+<span class="nc" id="L731">                return null;</span>
+            }
+        }
+
+        private static String[] split(String s) {
+<span class="fc" id="L736">            List&lt;String&gt; out = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L737">            int start = 0;</span>
+<span class="fc" id="L738">            int i = s.indexOf(':');</span>
+<span class="fc bfc" id="L739" title="All 2 branches covered.">            while (i &gt;= 0) {</span>
+<span class="fc" id="L740">                out.add(s.substring(start, i));</span>
+<span class="fc" id="L741">                start = i + 1;</span>
+<span class="fc" id="L742">                i = s.indexOf(':', start);</span>
+            }
+<span class="fc" id="L744">            out.add(s.substring(start));</span>
+<span class="fc" id="L745">            return out.toArray(new String[out.size()]);</span>
+        }
+    }
+
+    private final class Money implements Runnable {
+        private final Apdu cmd;
+        private final boolean preAuthorization;
+        private final String reference;
+        private final AsyncResource&lt;TerminalResult&gt; out;
+
+<span class="fc" id="L755">        Money(Apdu cmd, boolean preAuthorization, String reference, AsyncResource&lt;TerminalResult&gt; out) {</span>
+<span class="fc" id="L756">            this.cmd = cmd;</span>
+<span class="fc" id="L757">            this.preAuthorization = preAuthorization;</span>
+<span class="fc" id="L758">            this.reference = reference;</span>
+<span class="fc" id="L759">            this.out = out;</span>
+<span class="fc" id="L760">        }</span>
+
+        @Override
+        public void run() {
+            try {
+<span class="fc" id="L765">                Exchange ex = execute(cmd);</span>
+<span class="fc" id="L766">                complete(out, result(ex, preAuthorization, reference), null);</span>
+<span class="fc" id="L767">            } catch (IOException e) {</span>
+<span class="fc" id="L768">                dropLink();</span>
+<span class="fc" id="L769">                complete(out, null, e);</span>
+<span class="nc" id="L770">            } catch (RuntimeException e) {</span>
+<span class="nc" id="L771">                dropLink();</span>
+<span class="nc" id="L772">                complete(out, null, e);</span>
+<span class="fc" id="L773">            }</span>
+<span class="fc" id="L774">        }</span>
+    }
+
+    private final class EndOfDay implements Runnable {
+        private final Apdu cmd;
+        private final AsyncResource&lt;TerminalReconciliation&gt; out;
+
+<span class="fc" id="L781">        EndOfDay(Apdu cmd, AsyncResource&lt;TerminalReconciliation&gt; out) {</span>
+<span class="fc" id="L782">            this.cmd = cmd;</span>
+<span class="fc" id="L783">            this.out = out;</span>
+<span class="fc" id="L784">        }</span>
+
+        @Override
+        public void run() {
+<span class="fc" id="L788">            TerminalReconciliation rec = null;</span>
+<span class="fc" id="L789">            Throwable err = null;</span>
+            try {
+<span class="fc" id="L791">                Exchange ex = execute(cmd);</span>
+<span class="fc" id="L792">                byte[][] s = ex.status;</span>
+<span class="pc bpc" id="L793" title="2 of 4 branches missed.">                long total = s != null &amp;&amp; s[0x04] != null ? ZvtCodec.number(s[0x04], 0, 6) : -1;</span>
+<span class="pc bpc" id="L794" title="2 of 4 branches missed.">                String cur = s != null &amp;&amp; s[0x49] != null</span>
+<span class="pc" id="L795">                        ? ZvtCodec.currencyCode((int) ZvtCodec.number(s[0x49], 0, 2)) : null;</span>
+<span class="fc" id="L796">                closeReceipt(ex, 0);</span>
+<span class="pc bpc" id="L797" title="3 of 4 branches missed.">                rec = new TerminalReconciliation(ex.completed, -1, total, cur,</span>
+<span class="pc" id="L798">                        ex.completed ? null : describe(ex.abortCode &lt; 0 ? 0xff : ex.abortCode),</span>
+<span class="fc" id="L799">                        report(ex));</span>
+<span class="nc" id="L800">            } catch (IOException e) {</span>
+<span class="nc" id="L801">                dropLink();</span>
+<span class="nc" id="L802">                err = e;</span>
+<span class="nc" id="L803">            } catch (RuntimeException e) {</span>
+<span class="nc" id="L804">                dropLink();</span>
+<span class="nc" id="L805">                err = e;</span>
+<span class="pc" id="L806">            }</span>
+<span class="fc" id="L807">            busy.set(false);</span>
+<span class="fc" id="L808">            final TerminalReconciliation r = rec;</span>
+<span class="fc" id="L809">            final Throwable e = err;</span>
+<span class="fc" id="L810">            deliver(new Runnable() {</span>
+                @Override
+                public void run() {
+<span class="pc bpc" id="L813" title="1 of 2 branches missed.">                    if (e != null) {</span>
+<span class="nc" id="L814">                        out.error(e);</span>
+                    } else {
+<span class="fc" id="L816">                        out.complete(r);</span>
+                    }
+<span class="fc" id="L818">                }</span>
+            });
+<span class="fc" id="L820">        }</span>
+    }
+
+    /// Registers this provider with [com.codename1.payment.terminal.TerminalRegistry] as &quot;zvt&quot;.
+    /// Its settings:
+    ///
+    /// - `host`: the terminal's address, for a network connection
+    /// - `port`: its port, default 20007
+    /// - `serial`: the serial device, such as COM3, instead of host
+    /// - `baud`: the serial speed, default 9600
+    /// - `password`: the till password, default 0
+    /// - `receiptsToApp`: &quot;true&quot; to print receipts in the app
+    public static void register() {
+<span class="fc" id="L833">        com.codename1.payment.terminal.TerminalRegistry.register(&quot;zvt&quot;, new Factory());</span>
+<span class="fc" id="L834">    }</span>
+
+    private static final class Factory implements com.codename1.payment.terminal.TerminalFactory {
+        @Override
+        public PaymentTerminal create(com.codename1.payment.terminal.TerminalSettings s) {
+            ByteLink link;
+<span class="pc bpc" id="L840" title="1 of 2 branches missed.">            if (s.get(&quot;serial&quot;) != null) {</span>
+<span class="nc" id="L841">                link = new com.codename1.io.link.SerialLink(s.get(&quot;serial&quot;), s.getInt(&quot;baud&quot;, 9600));</span>
+            } else {
+<span class="fc" id="L843">                link = new TcpLink(s.require(&quot;host&quot;), s.getInt(&quot;port&quot;, 20007));</span>
+            }
+<span class="fc" id="L845">            ZvtTerminal t = new ZvtTerminal(link, s.getInt(&quot;password&quot;, 0));</span>
+<span class="fc" id="L846">            t.setReceiptsToApp(s.getBoolean(&quot;receiptsToApp&quot;, false));</span>
+<span class="fc" id="L847">            return t;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

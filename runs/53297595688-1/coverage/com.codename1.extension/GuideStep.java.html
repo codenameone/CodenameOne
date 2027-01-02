@@ -1,0 +1,370 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GuideStep.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.extension</a> &gt; <span class="el_source">GuideStep.java</span></div><h1>GuideStep.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.extension;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/// One step of a `Guide`: what to tell the user, what to point at, and which values the step
+/// collects.
+///
+/// A step that collects nothing and waits for nothing is finished when the user presses Next.
+/// Otherwise it finishes, and the guide moves on by itself, once every value it extracts has been
+/// found, every required input and file has been given, and the element of `setWaitFor(Locator)`
+/// is on the page. Values the guide reads stay editable in the extension's panel until the user
+/// sends them on the final review.
+///
+/// ```java
+/// new GuideStep(&quot;create&quot;, &quot;Create the key&quot;)
+///         .setText(&quot;Name the key, pick the Developer role and press Generate.&quot;)
+///         .setHighlight(Locator.role(&quot;button&quot;, &quot;Generate&quot;))
+///         .addExtract(&quot;keyId&quot;, Locator.label(&quot;Key ID&quot;))
+///         .addFile(&quot;privateKey&quot;, &quot;Drop the downloaded .p8 file here&quot;, &quot;.p8&quot;)
+/// ```
+public final class GuideStep {
+    private final String id;
+    private final String title;
+    private String text;
+    private String urlPattern;
+    private Locator highlight;
+    private Locator waitFor;
+<span class="fc" id="L53">    private final List&lt;Map&lt;String, Object&gt;&gt; values = new ArrayList&lt;Map&lt;String, Object&gt;&gt;();</span>
+
+    /// Creates a step.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: an id unique within the guide
+    /// - `title`: the title shown in the extension's panel
+<span class="fc" id="L61">    public GuideStep(String id, String title) {</span>
+<span class="pc bpc" id="L62" title="2 of 4 branches missed.">        if (id == null || id.length() == 0) {</span>
+<span class="nc" id="L63">            throw new IllegalArgumentException(&quot;A guide step needs an id&quot;);</span>
+        }
+<span class="fc" id="L65">        this.id = id;</span>
+<span class="pc bpc" id="L66" title="1 of 2 branches missed.">        this.title = title == null ? id : title;</span>
+<span class="fc" id="L67">    }</span>
+
+    /// Sets the instructions shown under the title.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the instructions
+    ///
+    /// #### Returns
+    ///
+    /// this step
+    public GuideStep setText(String text) {
+<span class="fc" id="L79">        this.text = text;</span>
+<span class="fc" id="L80">        return this;</span>
+    }
+
+    /// Restricts the step to pages whose address matches `pattern`, where `*` matches any run of
+    /// characters. On any other page the panel tells the user to go back to the step's page.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pattern`: the address pattern, or null for any page of the guide's sites
+    ///
+    /// #### Returns
+    ///
+    /// this step
+    public GuideStep setUrlPattern(String pattern) {
+<span class="fc" id="L94">        this.urlPattern = pattern;</span>
+<span class="fc" id="L95">        return this;</span>
+    }
+
+    /// Sets the element to outline for the user.
+    ///
+    /// #### Parameters
+    ///
+    /// - `locator`: the element, or null for none
+    ///
+    /// #### Returns
+    ///
+    /// this step
+    public GuideStep setHighlight(Locator locator) {
+<span class="fc" id="L108">        this.highlight = locator;</span>
+<span class="fc" id="L109">        return this;</span>
+    }
+
+    /// Makes the step wait until an element is on the page, typically what the user's action
+    /// reveals: the dialog a button opens, or the row a form adds.
+    ///
+    /// #### Parameters
+    ///
+    /// - `locator`: the element, or null to wait for nothing
+    ///
+    /// #### Returns
+    ///
+    /// this step
+    public GuideStep setWaitFor(Locator locator) {
+<span class="fc" id="L123">        this.waitFor = locator;</span>
+<span class="fc" id="L124">        return this;</span>
+    }
+
+    /// Reads a value off the page: the value of a form field, otherwise the element's text.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the name the value is returned under
+    /// - `locator`: the element holding the value
+    ///
+    /// #### Returns
+    ///
+    /// this step
+    public GuideStep addExtract(String name, Locator locator) {
+<span class="nc" id="L138">        return addExtract(name, locator, null, null);</span>
+    }
+
+    /// Reads a value off the page.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the name the value is returned under
+    /// - `locator`: the element holding the value
+    /// - `attribute`: the attribute to read instead of the text, or null
+    /// - `pattern`: a JavaScript regular expression the value must match; when it has a group,
+    ///   the first group is the value. Null accepts any non-empty value
+    ///
+    /// #### Returns
+    ///
+    /// this step
+    public GuideStep addExtract(String name, Locator locator, String attribute, String pattern) {
+<span class="pc bpc" id="L155" title="1 of 2 branches missed.">        if (locator == null) {</span>
+<span class="nc" id="L156">            throw new IllegalArgumentException(&quot;An extracted value needs a locator&quot;);</span>
+        }
+<span class="fc" id="L158">        Map&lt;String, Object&gt; m = field(&quot;extract&quot;, name, null);</span>
+<span class="fc" id="L159">        m.put(&quot;locator&quot;, locator.toMap());</span>
+<span class="pc bpc" id="L160" title="1 of 2 branches missed.">        if (attribute != null) {</span>
+<span class="nc" id="L161">            m.put(&quot;attribute&quot;, attribute);</span>
+        }
+<span class="pc bpc" id="L163" title="1 of 2 branches missed.">        if (pattern != null) {</span>
+<span class="fc" id="L164">            m.put(&quot;pattern&quot;, pattern);</span>
+        }
+<span class="fc" id="L166">        values.add(m);</span>
+<span class="fc" id="L167">        return this;</span>
+    }
+
+    /// Asks the user to type a value into the extension's panel.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the name the value is returned under
+    /// - `label`: the prompt shown next to the field
+    /// - `required`: true to keep the step open until the field has a value
+    ///
+    /// #### Returns
+    ///
+    /// this step
+    public GuideStep addInput(String name, String label, boolean required) {
+<span class="fc" id="L182">        Map&lt;String, Object&gt; m = field(&quot;input&quot;, name, label);</span>
+<span class="fc" id="L183">        m.put(&quot;required&quot;, Boolean.valueOf(required));</span>
+<span class="fc" id="L184">        values.add(m);</span>
+<span class="fc" id="L185">        return this;</span>
+    }
+
+    /// Asks the user for a file, typically one the site just downloaded, which they drop on or
+    /// pick in the extension's panel. The value is the file's content in Base64. Files are limited
+    /// to 1 MB.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the name the value is returned under
+    /// - `label`: the prompt shown on the drop area
+    /// - `accept`: the extensions or MIME types to accept, as in an HTML `accept` attribute, or
+    ///   null for any file
+    ///
+    /// #### Returns
+    ///
+    /// this step
+    public GuideStep addFile(String name, String label, String accept) {
+<span class="fc" id="L203">        Map&lt;String, Object&gt; m = field(&quot;file&quot;, name, label);</span>
+<span class="pc bpc" id="L204" title="1 of 2 branches missed.">        if (accept != null) {</span>
+<span class="fc" id="L205">            m.put(&quot;accept&quot;, accept);</span>
+        }
+<span class="fc" id="L207">        m.put(&quot;required&quot;, Boolean.TRUE);</span>
+<span class="fc" id="L208">        values.add(m);</span>
+<span class="fc" id="L209">        return this;</span>
+    }
+
+    private static Map&lt;String, Object&gt; field(String kind, String name, String label) {
+<span class="pc bpc" id="L213" title="2 of 4 branches missed.">        if (name == null || name.length() == 0) {</span>
+<span class="nc" id="L214">            throw new IllegalArgumentException(&quot;A guide value needs a name&quot;);</span>
+        }
+<span class="fc" id="L216">        Map&lt;String, Object&gt; m = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="fc" id="L217">        m.put(&quot;kind&quot;, kind);</span>
+<span class="fc" id="L218">        m.put(&quot;name&quot;, name);</span>
+<span class="fc bfc" id="L219" title="All 2 branches covered.">        if (label != null) {</span>
+<span class="fc" id="L220">            m.put(&quot;label&quot;, label);</span>
+        }
+<span class="fc" id="L222">        return m;</span>
+    }
+
+    /// Returns the step id.
+    ///
+    /// #### Returns
+    ///
+    /// the id
+    public String getId() {
+<span class="fc" id="L231">        return id;</span>
+    }
+
+    /// Returns the title.
+    ///
+    /// #### Returns
+    ///
+    /// the title
+    public String getTitle() {
+<span class="nc" id="L240">        return title;</span>
+    }
+
+    /// Returns the instructions.
+    ///
+    /// #### Returns
+    ///
+    /// the instructions, or null
+    public String getText() {
+<span class="nc" id="L249">        return text;</span>
+    }
+
+    /// Returns the address pattern the step is restricted to.
+    ///
+    /// #### Returns
+    ///
+    /// the pattern, or null
+    public String getUrlPattern() {
+<span class="nc" id="L258">        return urlPattern;</span>
+    }
+
+    /// Returns the element the step outlines.
+    ///
+    /// #### Returns
+    ///
+    /// the locator, or null
+    public Locator getHighlight() {
+<span class="fc" id="L267">        return highlight;</span>
+    }
+
+    /// Returns the element the step waits for.
+    ///
+    /// #### Returns
+    ///
+    /// the locator, or null
+    public Locator getWaitFor() {
+<span class="fc" id="L276">        return waitFor;</span>
+    }
+
+    /// Returns the names of the values the step collects, in the order they were added.
+    ///
+    /// #### Returns
+    ///
+    /// the value names
+    public List&lt;String&gt; getValueNames() {
+<span class="fc" id="L285">        List&lt;String&gt; out = new ArrayList&lt;String&gt;(values.size());</span>
+<span class="fc bfc" id="L286" title="All 2 branches covered.">        for (Map&lt;String, Object&gt; m : values) {</span>
+<span class="fc" id="L287">            out.add((String) m.get(&quot;name&quot;));</span>
+<span class="fc" id="L288">        }</span>
+<span class="fc" id="L289">        return out;</span>
+    }
+
+    Map&lt;String, Object&gt; toMap() {
+<span class="fc" id="L293">        Map&lt;String, Object&gt; out = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="fc" id="L294">        out.put(&quot;id&quot;, id);</span>
+<span class="fc" id="L295">        out.put(&quot;title&quot;, title);</span>
+<span class="fc bfc" id="L296" title="All 2 branches covered.">        if (text != null) {</span>
+<span class="fc" id="L297">            out.put(&quot;text&quot;, text);</span>
+        }
+<span class="fc bfc" id="L299" title="All 2 branches covered.">        if (urlPattern != null) {</span>
+<span class="fc" id="L300">            out.put(&quot;url&quot;, urlPattern);</span>
+        }
+<span class="fc bfc" id="L302" title="All 2 branches covered.">        if (highlight != null) {</span>
+<span class="fc" id="L303">            out.put(&quot;highlight&quot;, highlight.toMap());</span>
+        }
+<span class="fc bfc" id="L305" title="All 2 branches covered.">        if (waitFor != null) {</span>
+<span class="fc" id="L306">            out.put(&quot;waitFor&quot;, waitFor.toMap());</span>
+        }
+<span class="fc" id="L308">        List&lt;Object&gt; list = new ArrayList&lt;Object&gt;(values.size());</span>
+<span class="fc bfc" id="L309" title="All 2 branches covered.">        for (Map&lt;String, Object&gt; m : values) {</span>
+<span class="fc" id="L310">            list.add(new LinkedHashMap&lt;String, Object&gt;(m));</span>
+<span class="fc" id="L311">        }</span>
+<span class="fc" id="L312">        out.put(&quot;values&quot;, list);</span>
+<span class="fc" id="L313">        return out;</span>
+    }
+
+    static GuideStep fromMap(Object o) {
+<span class="pc bpc" id="L317" title="1 of 2 branches missed.">        if (!(o instanceof Map)) {</span>
+<span class="nc" id="L318">            throw new IllegalArgumentException(&quot;A guide step must be an object&quot;);</span>
+        }
+<span class="fc" id="L320">        Map&lt;?, ?&gt; m = (Map&lt;?, ?&gt;) o;</span>
+<span class="fc" id="L321">        GuideStep s = new GuideStep(string(m.get(&quot;id&quot;)), string(m.get(&quot;title&quot;)));</span>
+<span class="fc" id="L322">        s.text = string(m.get(&quot;text&quot;));</span>
+<span class="fc" id="L323">        s.urlPattern = string(m.get(&quot;url&quot;));</span>
+<span class="fc" id="L324">        s.highlight = Locator.fromMap(m.get(&quot;highlight&quot;));</span>
+<span class="fc" id="L325">        s.waitFor = Locator.fromMap(m.get(&quot;waitFor&quot;));</span>
+<span class="fc" id="L326">        Object list = m.get(&quot;values&quot;);</span>
+<span class="pc bpc" id="L327" title="1 of 2 branches missed.">        if (list instanceof List) {</span>
+<span class="fc bfc" id="L328" title="All 2 branches covered.">            for (Object item : (List&lt;?&gt;) list) {</span>
+<span class="pc bpc" id="L329" title="1 of 2 branches missed.">                if (!(item instanceof Map)) {</span>
+<span class="nc" id="L330">                    continue;</span>
+                }
+<span class="fc" id="L332">                Map&lt;?, ?&gt; f = (Map&lt;?, ?&gt;) item;</span>
+<span class="fc" id="L333">                String kind = string(f.get(&quot;kind&quot;));</span>
+<span class="fc" id="L334">                String name = string(f.get(&quot;name&quot;));</span>
+<span class="fc" id="L335">                String label = string(f.get(&quot;label&quot;));</span>
+<span class="fc bfc" id="L336" title="All 2 branches covered.">                if (&quot;extract&quot;.equals(kind)) {</span>
+<span class="fc" id="L337">                    Locator l = Locator.fromMap(f.get(&quot;locator&quot;));</span>
+<span class="fc" id="L338">                    s.addExtract(name, l, string(f.get(&quot;attribute&quot;)), string(f.get(&quot;pattern&quot;)));</span>
+<span class="fc bfc" id="L339" title="All 2 branches covered.">                } else if (&quot;input&quot;.equals(kind)) {</span>
+<span class="pc bpc" id="L340" title="1 of 2 branches missed.">                    s.addInput(name, label, Boolean.TRUE.equals(f.get(&quot;required&quot;))</span>
+<span class="pc bpc" id="L341" title="1 of 2 branches missed.">                            || &quot;true&quot;.equals(string(f.get(&quot;required&quot;))));</span>
+<span class="pc bpc" id="L342" title="1 of 2 branches missed.">                } else if (&quot;file&quot;.equals(kind)) {</span>
+<span class="fc" id="L343">                    s.addFile(name, label, string(f.get(&quot;accept&quot;)));</span>
+                } else {
+<span class="nc" id="L345">                    throw new IllegalArgumentException(&quot;Unknown guide value kind &quot; + kind);</span>
+                }
+<span class="fc" id="L347">            }</span>
+        }
+<span class="fc" id="L349">        return s;</span>
+    }
+
+    static String string(Object o) {
+<span class="fc bfc" id="L353" title="All 2 branches covered.">        return o == null ? null : o.toString();</span>
+    }
+
+    static int integer(Object o) {
+<span class="fc bfc" id="L357" title="All 2 branches covered.">        if (o instanceof Number) {</span>
+<span class="fc" id="L358">            return ((Number) o).intValue();</span>
+        }
+<span class="pc bpc" id="L360" title="1 of 2 branches missed.">        if (o instanceof String) {</span>
+            try {
+<span class="nc" id="L362">                return Integer.parseInt((String) o);</span>
+<span class="nc" id="L363">            } catch (NumberFormatException e) {</span>
+<span class="nc" id="L364">                return 0;</span>
+            }
+        }
+<span class="fc" id="L367">        return 0;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

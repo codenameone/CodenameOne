@@ -1,0 +1,581 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Tokenizer.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.editor</a> &gt; <span class="el_source">Tokenizer.java</span></div><h1>Tokenizer.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.ui.editor;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// A small, allocation light, stateful lexer for the pure code editor. It tokenizes a single line at a
+/// time given the lexer state carried over from the previous line, and returns the state to carry into
+/// the next line. This makes rehighlighting incremental: after an edit only the changed line and any
+/// following lines whose entry state changed need to be retokenized.
+///
+/// Only the spans that carry color (keyword, string, comment, number) are emitted; the gaps between them
+/// are drawn in the default text color.
+public class Tokenizer implements SyntaxHighlighter {
+    /// Token kind: a language keyword.
+    public static final int KEYWORD = SyntaxToken.KEYWORD;
+    /// Token kind: a string or character literal.
+    public static final int STRING = SyntaxToken.STRING;
+    /// Token kind: a comment.
+    public static final int COMMENT = SyntaxToken.COMMENT;
+    /// Token kind: a numeric literal.
+    public static final int NUMBER = SyntaxToken.NUMBER;
+    /// Token kind: an XML/HTML tag or a declared type.
+    public static final int TYPE = SyntaxToken.TYPE;
+    /// Token kind: an attribute name or object property.
+    public static final int PROPERTY = SyntaxToken.PROPERTY;
+
+    /// Lexer state: normal code.
+    public static final int STATE_NORMAL = 0;
+    /// Lexer state: inside a block comment that opened on a previous line.
+    public static final int STATE_BLOCK_COMMENT = 1;
+    /// Lexer state: inside a backtick template string that opened on a previous line.
+    public static final int STATE_TEMPLATE = 2;
+    /// Lexer state: inside an XML/HTML comment.
+    public static final int STATE_XML_COMMENT = 3;
+    /// Lexer state: inside a Python triple-single-quoted string.
+    public static final int STATE_TRIPLE_SINGLE = 4;
+    /// Lexer state: inside a Python triple-double-quoted string.
+    public static final int STATE_TRIPLE_DOUBLE = 5;
+    /// Lexer state: inside a CSS declaration block.
+    public static final int STATE_CSS_DECLARATION = 6;
+    /// Lexer state: inside a CSS comment opened from a declaration block.
+    public static final int STATE_CSS_COMMENT_DECLARATION = 7;
+
+    private final LanguageDef def;
+
+    /// Creates a tokenizer for the given language.
+<span class="fc" id="L70">    public Tokenizer(LanguageDef def) {</span>
+<span class="fc" id="L71">        this.def = def;</span>
+<span class="fc" id="L72">    }</span>
+
+    private static boolean isIdentStart(char c) {
+<span class="pc bpc" id="L75" title="2 of 12 branches missed.">        return (c &gt;= 'a' &amp;&amp; c &lt;= 'z') || (c &gt;= 'A' &amp;&amp; c &lt;= 'Z') || c == '_' || c == '$';</span>
+    }
+
+    private static boolean isIdentPart(char c) {
+<span class="fc bfc" id="L79" title="All 6 branches covered.">        return isIdentStart(c) || (c &gt;= '0' &amp;&amp; c &lt;= '9');</span>
+    }
+
+    private static boolean isDigit(char c) {
+<span class="fc bfc" id="L83" title="All 4 branches covered.">        return c &gt;= '0' &amp;&amp; c &lt;= '9';</span>
+    }
+
+    /// Tokenizes one line.
+    ///
+    /// #### Parameters
+    ///
+    /// - `line`: the line text (without its trailing newline)
+    ///
+    /// - `startState`: the lexer state carried from the previous line
+    ///
+    /// #### Returns
+    ///
+    /// the colored spans and exit state
+    @Override
+    public SyntaxHighlightResult tokenize(String line, int startState) {
+<span class="fc" id="L99">        List&lt;SyntaxToken&gt; tokens = new ArrayList&lt;SyntaxToken&gt;();</span>
+<span class="pc bpc" id="L100" title="1 of 2 branches missed.">        if (def.isPlain()) {</span>
+<span class="nc" id="L101">            return new SyntaxHighlightResult(tokens, STATE_NORMAL);</span>
+        }
+<span class="fc bfc" id="L103" title="All 2 branches covered.">        if (def.getGrammar() == LanguageDef.XML_GRAMMAR) {</span>
+<span class="fc" id="L104">            return tokenizeXml(line, startState);</span>
+        }
+<span class="fc bfc" id="L106" title="All 2 branches covered.">        if (def.getGrammar() == LanguageDef.CSS_GRAMMAR) {</span>
+<span class="fc" id="L107">            return tokenizeCss(line, startState);</span>
+        }
+<span class="fc bfc" id="L109" title="All 2 branches covered.">        if (def.getGrammar() == LanguageDef.JSON_GRAMMAR) {</span>
+<span class="fc" id="L110">            return tokenizeJson(line);</span>
+        }
+<span class="fc bfc" id="L112" title="All 2 branches covered.">        if (def.getGrammar() == LanguageDef.PYTHON_GRAMMAR) {</span>
+<span class="fc" id="L113">            return tokenizePython(line, startState);</span>
+        }
+<span class="fc" id="L115">        int n = line.length();</span>
+<span class="fc" id="L116">        int i = 0;</span>
+<span class="fc" id="L117">        int state = startState;</span>
+
+<span class="pc bpc" id="L119" title="1 of 2 branches missed.">        if (state == STATE_BLOCK_COMMENT) {</span>
+<span class="nc" id="L120">            int end = indexOfClose(line, 0, &quot;*/&quot;);</span>
+<span class="nc bnc" id="L121" title="All 2 branches missed.">            if (end &lt; 0) {</span>
+<span class="nc bnc" id="L122" title="All 2 branches missed.">                if (n &gt; 0) {</span>
+<span class="nc" id="L123">                    tokens.add(new SyntaxToken(0, n, COMMENT));</span>
+                }
+<span class="nc" id="L125">                return new SyntaxHighlightResult(tokens, STATE_BLOCK_COMMENT);</span>
+            }
+<span class="nc" id="L127">            tokens.add(new SyntaxToken(0, end + 2, COMMENT));</span>
+<span class="nc" id="L128">            i = end + 2;</span>
+<span class="nc" id="L129">            state = STATE_NORMAL;</span>
+<span class="pc bpc" id="L130" title="1 of 2 branches missed.">        } else if (state == STATE_TEMPLATE) {</span>
+<span class="nc" id="L131">            int end = scanTemplate(line, 0);</span>
+<span class="nc bnc" id="L132" title="All 2 branches missed.">            if (end &lt; 0) {</span>
+<span class="nc bnc" id="L133" title="All 2 branches missed.">                if (n &gt; 0) {</span>
+<span class="nc" id="L134">                    tokens.add(new SyntaxToken(0, n, STRING));</span>
+                }
+<span class="nc" id="L136">                return new SyntaxHighlightResult(tokens, STATE_TEMPLATE);</span>
+            }
+<span class="nc" id="L138">            tokens.add(new SyntaxToken(0, end + 1, STRING));</span>
+<span class="nc" id="L139">            i = end + 1;</span>
+<span class="nc" id="L140">            state = STATE_NORMAL;</span>
+        }
+
+<span class="fc bfc" id="L143" title="All 2 branches covered.">        while (i &lt; n) {</span>
+<span class="fc" id="L144">            char c = line.charAt(i);</span>
+            // line comment
+<span class="pc bpc" id="L146" title="2 of 8 branches missed.">            if (def.hasLineCommentSlash() &amp;&amp; c == '/' &amp;&amp; i + 1 &lt; n &amp;&amp; line.charAt(i + 1) == '/') {</span>
+<span class="fc" id="L147">                tokens.add(new SyntaxToken(i, n - i, COMMENT));</span>
+<span class="fc" id="L148">                break;</span>
+            }
+<span class="pc bpc" id="L150" title="3 of 4 branches missed.">            if (def.hasLineCommentHash() &amp;&amp; c == '#') {</span>
+<span class="nc" id="L151">                tokens.add(new SyntaxToken(i, n - i, COMMENT));</span>
+<span class="nc" id="L152">                break;</span>
+            }
+            // block comment
+<span class="pc bpc" id="L155" title="5 of 8 branches missed.">            if (def.hasBlockComment() &amp;&amp; c == '/' &amp;&amp; i + 1 &lt; n &amp;&amp; line.charAt(i + 1) == '*') {</span>
+<span class="nc" id="L156">                int end = indexOfClose(line, i + 2, &quot;*/&quot;);</span>
+<span class="nc bnc" id="L157" title="All 2 branches missed.">                if (end &lt; 0) {</span>
+<span class="nc" id="L158">                    tokens.add(new SyntaxToken(i, n - i, COMMENT));</span>
+<span class="nc" id="L159">                    return new SyntaxHighlightResult(tokens, STATE_BLOCK_COMMENT);</span>
+                }
+<span class="nc" id="L161">                tokens.add(new SyntaxToken(i, end + 2 - i, COMMENT));</span>
+<span class="nc" id="L162">                i = end + 2;</span>
+<span class="nc" id="L163">                continue;</span>
+            }
+            // template string
+<span class="pc bpc" id="L166" title="1 of 4 branches missed.">            if (def.hasTemplateString() &amp;&amp; c == '`') {</span>
+<span class="nc" id="L167">                int end = scanTemplate(line, i + 1);</span>
+<span class="nc bnc" id="L168" title="All 2 branches missed.">                if (end &lt; 0) {</span>
+<span class="nc" id="L169">                    tokens.add(new SyntaxToken(i, n - i, STRING));</span>
+<span class="nc" id="L170">                    return new SyntaxHighlightResult(tokens, STATE_TEMPLATE);</span>
+                }
+<span class="nc" id="L172">                tokens.add(new SyntaxToken(i, end + 1 - i, STRING));</span>
+<span class="nc" id="L173">                i = end + 1;</span>
+<span class="nc" id="L174">                continue;</span>
+            }
+            // Basic: ' and Rem comment to the end of the line, and only &quot; quotes a string
+<span class="fc bfc" id="L177" title="All 2 branches covered.">            if (def.isBasic()) {</span>
+<span class="fc bfc" id="L178" title="All 4 branches covered.">                if (c == '\'' || isRem(line, i)) {</span>
+<span class="fc" id="L179">                    tokens.add(new SyntaxToken(i, n - i, COMMENT));</span>
+<span class="fc" id="L180">                    break;</span>
+                }
+<span class="fc bfc" id="L182" title="All 2 branches covered.">                if (c == '&quot;') {</span>
+<span class="fc" id="L183">                    int j = i + 1;</span>
+<span class="pc bpc" id="L184" title="1 of 2 branches missed.">                    while (j &lt; n) {</span>
+<span class="fc bfc" id="L185" title="All 2 branches covered.">                        if (line.charAt(j) == '&quot;') {</span>
+<span class="pc bpc" id="L186" title="1 of 4 branches missed.">                            if (j + 1 &lt; n &amp;&amp; line.charAt(j + 1) == '&quot;') {</span>
+<span class="fc" id="L187">                                j += 2;</span>
+<span class="fc" id="L188">                                continue;</span>
+                            }
+<span class="fc" id="L190">                            j++;</span>
+<span class="fc" id="L191">                            break;</span>
+                        }
+<span class="fc" id="L193">                        j++;</span>
+                    }
+<span class="fc" id="L195">                    tokens.add(new SyntaxToken(i, j - i, STRING));</span>
+<span class="fc" id="L196">                    i = j;</span>
+<span class="fc" id="L197">                    continue;</span>
+                }
+            }
+            // string / char literal
+<span class="pc bpc" id="L201" title="2 of 4 branches missed.">            if (c == '&quot;' || c == '\'') {</span>
+<span class="nc" id="L202">                int end = scanString(line, i + 1, c);</span>
+<span class="nc bnc" id="L203" title="All 2 branches missed.">                int stop = end &lt; 0 ? n : end + 1;</span>
+<span class="nc" id="L204">                tokens.add(new SyntaxToken(i, stop - i, STRING));</span>
+<span class="nc" id="L205">                i = stop;</span>
+<span class="nc" id="L206">                continue;</span>
+            }
+            // number
+<span class="pc bpc" id="L209" title="1 of 8 branches missed.">            if (isDigit(c) || (c == '.' &amp;&amp; i + 1 &lt; n &amp;&amp; isDigit(line.charAt(i + 1)))) {</span>
+<span class="fc" id="L210">                int j = scanNumber(line, i);</span>
+<span class="fc" id="L211">                tokens.add(new SyntaxToken(i, j - i, NUMBER));</span>
+<span class="fc" id="L212">                i = j;</span>
+<span class="fc" id="L213">                continue;</span>
+            }
+            // identifier / keyword
+<span class="fc bfc" id="L216" title="All 2 branches covered.">            if (isIdentStart(c)) {</span>
+<span class="fc" id="L217">                int j = i + 1;</span>
+<span class="fc bfc" id="L218" title="All 4 branches covered.">                while (j &lt; n &amp;&amp; isIdentPart(line.charAt(j))) {</span>
+<span class="fc" id="L219">                    j++;</span>
+                }
+<span class="fc" id="L221">                String word = line.substring(i, j);</span>
+<span class="fc bfc" id="L222" title="All 2 branches covered.">                if (def.isKeyword(word)) {</span>
+<span class="fc" id="L223">                    tokens.add(new SyntaxToken(i, j - i, KEYWORD));</span>
+                }
+<span class="fc" id="L225">                i = j;</span>
+<span class="fc" id="L226">                continue;</span>
+            }
+<span class="fc" id="L228">            i++;</span>
+<span class="fc" id="L229">        }</span>
+<span class="fc" id="L230">        return new SyntaxHighlightResult(tokens, state);</span>
+    }
+
+    /// True when a Basic `Rem` comment starts at `i`: the word alone, in any case.
+    private static boolean isRem(String line, int i) {
+<span class="fc bfc" id="L235" title="All 2 branches covered.">        if (!line.regionMatches(true, i, &quot;rem&quot;, 0, 3)) {</span>
+<span class="fc" id="L236">            return false;</span>
+        }
+<span class="pc bpc" id="L238" title="1 of 4 branches missed.">        if (i &gt; 0 &amp;&amp; isIdentPart(line.charAt(i - 1))) {</span>
+<span class="nc" id="L239">            return false;</span>
+        }
+<span class="pc bpc" id="L241" title="1 of 4 branches missed.">        return i + 3 &gt;= line.length() || !isIdentPart(line.charAt(i + 3));</span>
+    }
+
+    private static int scanNumber(String line, int start) {
+<span class="fc" id="L245">        int n = line.length();</span>
+<span class="fc" id="L246">        int i = start;</span>
+<span class="pc bpc" id="L247" title="1 of 2 branches missed.">        if (line.charAt(i) == '.') {</span>
+<span class="nc" id="L248">            i++;</span>
+<span class="nc bnc" id="L249" title="All 6 branches missed.">            while (i &lt; n &amp;&amp; (isDigit(line.charAt(i)) || line.charAt(i) == '_')) {</span>
+<span class="nc" id="L250">                i++;</span>
+            }
+<span class="fc bfc" id="L252" title="All 4 branches covered.">        } else if (i + 1 &lt; n &amp;&amp; line.charAt(i) == '0'</span>
+<span class="pc bpc" id="L253" title="2 of 4 branches missed.">                &amp;&amp; (line.charAt(i + 1) == 'x' || line.charAt(i + 1) == 'X'</span>
+<span class="pc bpc" id="L254" title="1 of 4 branches missed.">                || line.charAt(i + 1) == 'b' || line.charAt(i + 1) == 'B')) {</span>
+<span class="pc bpc" id="L255" title="3 of 4 branches missed.">            boolean binary = line.charAt(i + 1) == 'b' || line.charAt(i + 1) == 'B';</span>
+<span class="fc" id="L256">            i += 2;</span>
+<span class="pc bpc" id="L257" title="2 of 8 branches missed.">            while (i &lt; n &amp;&amp; ((binary ? line.charAt(i) == '0' || line.charAt(i) == '1'</span>
+<span class="pc bpc" id="L258" title="3 of 4 branches missed.">                    : Character.digit(line.charAt(i), 16) &gt;= 0) || line.charAt(i) == '_')) {</span>
+<span class="fc" id="L259">                i++;</span>
+            }
+<span class="fc" id="L261">        } else {</span>
+<span class="pc bpc" id="L262" title="1 of 6 branches missed.">            while (i &lt; n &amp;&amp; (isDigit(line.charAt(i)) || line.charAt(i) == '_')) {</span>
+<span class="fc" id="L263">                i++;</span>
+            }
+<span class="pc bpc" id="L265" title="1 of 4 branches missed.">            if (i &lt; n &amp;&amp; line.charAt(i) == '.') {</span>
+<span class="nc" id="L266">                i++;</span>
+<span class="nc bnc" id="L267" title="All 6 branches missed.">                while (i &lt; n &amp;&amp; (isDigit(line.charAt(i)) || line.charAt(i) == '_')) {</span>
+<span class="nc" id="L268">                    i++;</span>
+                }
+            }
+<span class="pc bpc" id="L271" title="2 of 6 branches missed.">            if (i &lt; n &amp;&amp; (line.charAt(i) == 'e' || line.charAt(i) == 'E')) {</span>
+<span class="nc" id="L272">                int exponent = i++;</span>
+<span class="nc bnc" id="L273" title="All 6 branches missed.">                if (i &lt; n &amp;&amp; (line.charAt(i) == '+' || line.charAt(i) == '-')) {</span>
+<span class="nc" id="L274">                    i++;</span>
+                }
+<span class="nc" id="L276">                int digits = i;</span>
+<span class="nc bnc" id="L277" title="All 6 branches missed.">                while (i &lt; n &amp;&amp; (isDigit(line.charAt(i)) || line.charAt(i) == '_')) {</span>
+<span class="nc" id="L278">                    i++;</span>
+                }
+<span class="nc bnc" id="L280" title="All 2 branches missed.">                if (digits == i) {</span>
+<span class="nc" id="L281">                    i = exponent;</span>
+                }
+            }
+        }
+<span class="pc bpc" id="L285" title="1 of 4 branches missed.">        while (i &lt; n &amp;&amp; &quot;fFdDlLuU&quot;.indexOf(line.charAt(i)) &gt;= 0) {</span>
+<span class="nc" id="L286">            i++;</span>
+        }
+<span class="fc" id="L288">        return i;</span>
+    }
+
+    private SyntaxHighlightResult tokenizeJson(String line) {
+<span class="fc" id="L292">        List&lt;SyntaxToken&gt; tokens = new ArrayList&lt;SyntaxToken&gt;();</span>
+<span class="fc" id="L293">        int i = 0;</span>
+<span class="fc bfc" id="L294" title="All 2 branches covered.">        while (i &lt; line.length()) {</span>
+<span class="fc" id="L295">            char c = line.charAt(i);</span>
+<span class="fc bfc" id="L296" title="All 2 branches covered.">            if (c == '&quot;') {</span>
+<span class="fc" id="L297">                int end = scanString(line, i + 1, '&quot;');</span>
+<span class="pc bpc" id="L298" title="1 of 2 branches missed.">                int stop = end &lt; 0 ? line.length() : end + 1;</span>
+<span class="fc" id="L299">                int j = stop;</span>
+<span class="pc bpc" id="L300" title="2 of 4 branches missed.">                while (j &lt; line.length() &amp;&amp; Character.isWhitespace(line.charAt(j))) {</span>
+<span class="nc" id="L301">                    j++;</span>
+                }
+<span class="pc bpc" id="L303" title="2 of 4 branches missed.">                tokens.add(new SyntaxToken(i, stop - i, j &lt; line.length() &amp;&amp; line.charAt(j) == ':' ? PROPERTY : STRING));</span>
+<span class="fc" id="L304">                i = stop;</span>
+<span class="pc bpc" id="L305" title="1 of 4 branches missed.">            } else if (c == '-' || isDigit(c)) {</span>
+<span class="fc" id="L306">                int start = i++;</span>
+<span class="pc bpc" id="L307" title="2 of 6 branches missed.">                if (c == '-' &amp;&amp; (i &gt;= line.length() || !isDigit(line.charAt(i)))) {</span>
+<span class="fc" id="L308">                    continue;</span>
+                }
+<span class="fc" id="L310">                i = scanJsonNumber(line, start);</span>
+<span class="fc" id="L311">                tokens.add(new SyntaxToken(start, i - start, NUMBER));</span>
+<span class="fc bfc" id="L312" title="All 2 branches covered.">            } else if (isIdentStart(c)) {</span>
+<span class="fc" id="L313">                int start = i++;</span>
+<span class="pc bpc" id="L314" title="1 of 4 branches missed.">                while (i &lt; line.length() &amp;&amp; isIdentPart(line.charAt(i))) {</span>
+<span class="fc" id="L315">                    i++;</span>
+                }
+<span class="fc bfc" id="L317" title="All 2 branches covered.">                if (def.isKeyword(line.substring(start, i))) {</span>
+<span class="fc" id="L318">                    tokens.add(new SyntaxToken(start, i - start, KEYWORD));</span>
+                }
+<span class="fc" id="L320">            } else {</span>
+<span class="fc" id="L321">                i++;</span>
+            }
+<span class="fc" id="L323">        }</span>
+<span class="fc" id="L324">        return new SyntaxHighlightResult(tokens, STATE_NORMAL);</span>
+    }
+
+    private static int scanJsonNumber(String line, int start) {
+<span class="fc" id="L328">        int i = start;</span>
+<span class="pc bpc" id="L329" title="2 of 4 branches missed.">        if (i &lt; line.length() &amp;&amp; line.charAt(i) == '-') {</span>
+<span class="fc" id="L330">            i++;</span>
+        }
+<span class="pc bpc" id="L332" title="1 of 4 branches missed.">        while (i &lt; line.length() &amp;&amp; isDigit(line.charAt(i))) {</span>
+<span class="fc" id="L333">            i++;</span>
+        }
+<span class="pc bpc" id="L335" title="2 of 4 branches missed.">        if (i &lt; line.length() &amp;&amp; line.charAt(i) == '.') {</span>
+<span class="fc" id="L336">            i++;</span>
+<span class="pc bpc" id="L337" title="1 of 4 branches missed.">            while (i &lt; line.length() &amp;&amp; isDigit(line.charAt(i))) {</span>
+<span class="fc" id="L338">                i++;</span>
+            }
+        }
+<span class="pc bpc" id="L341" title="4 of 6 branches missed.">        if (i &lt; line.length() &amp;&amp; (line.charAt(i) == 'e' || line.charAt(i) == 'E')) {</span>
+<span class="fc" id="L342">            int exponent = i++;</span>
+<span class="pc bpc" id="L343" title="3 of 6 branches missed.">            if (i &lt; line.length() &amp;&amp; (line.charAt(i) == '+' || line.charAt(i) == '-')) {</span>
+<span class="nc" id="L344">                i++;</span>
+            }
+<span class="fc" id="L346">            int digits = i;</span>
+<span class="pc bpc" id="L347" title="1 of 4 branches missed.">            while (i &lt; line.length() &amp;&amp; isDigit(line.charAt(i))) {</span>
+<span class="fc" id="L348">                i++;</span>
+            }
+<span class="pc bpc" id="L350" title="1 of 2 branches missed.">            if (digits == i) {</span>
+<span class="nc" id="L351">                i = exponent;</span>
+            }
+        }
+<span class="fc" id="L354">        return i;</span>
+    }
+
+    private SyntaxHighlightResult tokenizeXml(String line, int startState) {
+<span class="fc" id="L358">        List&lt;SyntaxToken&gt; tokens = new ArrayList&lt;SyntaxToken&gt;();</span>
+<span class="fc" id="L359">        int i = 0;</span>
+<span class="pc bpc" id="L360" title="1 of 2 branches missed.">        if (startState == STATE_XML_COMMENT) {</span>
+<span class="nc" id="L361">            int end = line.indexOf(&quot;--&gt;&quot;);</span>
+<span class="nc bnc" id="L362" title="All 2 branches missed.">            if (end &lt; 0) {</span>
+<span class="nc bnc" id="L363" title="All 2 branches missed.">                if (line.length() &gt; 0) {</span>
+<span class="nc" id="L364">                    tokens.add(new SyntaxToken(0, line.length(), COMMENT));</span>
+                }
+<span class="nc" id="L366">                return new SyntaxHighlightResult(tokens, STATE_XML_COMMENT);</span>
+            }
+<span class="nc" id="L368">            tokens.add(new SyntaxToken(0, end + 3, COMMENT));</span>
+<span class="nc" id="L369">            i = end + 3;</span>
+        }
+<span class="fc bfc" id="L371" title="All 2 branches covered.">        while (i &lt; line.length()) {</span>
+<span class="fc" id="L372">            int open = line.indexOf('&lt;', i);</span>
+<span class="pc bpc" id="L373" title="1 of 2 branches missed.">            if (open &lt; 0) {</span>
+<span class="nc" id="L374">                break;</span>
+            }
+<span class="pc bpc" id="L376" title="1 of 2 branches missed.">            if (line.startsWith(&quot;&lt;!--&quot;, open)) {</span>
+<span class="nc" id="L377">                int end = line.indexOf(&quot;--&gt;&quot;, open + 4);</span>
+<span class="nc bnc" id="L378" title="All 2 branches missed.">                if (end &lt; 0) {</span>
+<span class="nc" id="L379">                    tokens.add(new SyntaxToken(open, line.length() - open, COMMENT));</span>
+<span class="nc" id="L380">                    return new SyntaxHighlightResult(tokens, STATE_XML_COMMENT);</span>
+                }
+<span class="nc" id="L382">                tokens.add(new SyntaxToken(open, end + 3 - open, COMMENT));</span>
+<span class="nc" id="L383">                i = end + 3;</span>
+<span class="nc" id="L384">                continue;</span>
+            }
+<span class="fc" id="L386">            int p = open + 1;</span>
+<span class="pc bpc" id="L387" title="4 of 8 branches missed.">            if (p &lt; line.length() &amp;&amp; (line.charAt(p) == '/' || line.charAt(p) == '?' || line.charAt(p) == '!')) {</span>
+<span class="nc" id="L388">                p++;</span>
+            }
+<span class="fc" id="L390">            int name = p;</span>
+<span class="pc bpc" id="L391" title="1 of 4 branches missed.">            while (p &lt; line.length() &amp;&amp; isXmlName(line.charAt(p))) {</span>
+<span class="fc" id="L392">                p++;</span>
+            }
+<span class="pc bpc" id="L394" title="1 of 2 branches missed.">            if (p &gt; name) {</span>
+<span class="fc" id="L395">                tokens.add(new SyntaxToken(name, p - name, TYPE));</span>
+            }
+<span class="pc bpc" id="L397" title="1 of 4 branches missed.">            while (p &lt; line.length() &amp;&amp; line.charAt(p) != '&gt;') {</span>
+<span class="pc bpc" id="L398" title="1 of 4 branches missed.">                if (line.charAt(p) == '&quot;' || line.charAt(p) == '\'') {</span>
+<span class="fc" id="L399">                    char quote = line.charAt(p);</span>
+<span class="fc" id="L400">                    int end = scanString(line, p + 1, quote);</span>
+<span class="pc bpc" id="L401" title="1 of 2 branches missed.">                    int stop = end &lt; 0 ? line.length() : end + 1;</span>
+<span class="fc" id="L402">                    tokens.add(new SyntaxToken(p, stop - p, STRING));</span>
+<span class="fc" id="L403">                    p = stop;</span>
+<span class="fc bfc" id="L404" title="All 2 branches covered.">                } else if (isXmlName(line.charAt(p))) {</span>
+<span class="fc" id="L405">                    int attr = p++;</span>
+<span class="pc bpc" id="L406" title="1 of 4 branches missed.">                    while (p &lt; line.length() &amp;&amp; isXmlName(line.charAt(p))) {</span>
+<span class="fc" id="L407">                        p++;</span>
+                    }
+<span class="fc" id="L409">                    tokens.add(new SyntaxToken(attr, p - attr, PROPERTY));</span>
+<span class="fc" id="L410">                } else {</span>
+<span class="fc" id="L411">                    p++;</span>
+                }
+            }
+<span class="pc bpc" id="L414" title="1 of 2 branches missed.">            i = p &lt; line.length() ? p + 1 : p;</span>
+<span class="fc" id="L415">        }</span>
+<span class="fc" id="L416">        return new SyntaxHighlightResult(tokens, STATE_NORMAL);</span>
+    }
+
+    private static boolean isXmlName(char c) {
+<span class="pc bpc" id="L420" title="3 of 8 branches missed.">        return isIdentPart(c) || c == '-' || c == ':' || c == '.';</span>
+    }
+
+    private SyntaxHighlightResult tokenizeCss(String line, int startState) {
+<span class="fc" id="L424">        List&lt;SyntaxToken&gt; tokens = new ArrayList&lt;SyntaxToken&gt;();</span>
+<span class="fc" id="L425">        int i = 0;</span>
+<span class="pc bpc" id="L426" title="2 of 4 branches missed.">        if (startState == STATE_BLOCK_COMMENT || startState == STATE_CSS_COMMENT_DECLARATION) {</span>
+<span class="nc" id="L427">            int end = line.indexOf(&quot;*/&quot;);</span>
+<span class="nc bnc" id="L428" title="All 2 branches missed.">            if (end &lt; 0) {</span>
+<span class="nc bnc" id="L429" title="All 2 branches missed.">                if (line.length() &gt; 0) {</span>
+<span class="nc" id="L430">                    tokens.add(new SyntaxToken(0, line.length(), COMMENT));</span>
+                }
+<span class="nc" id="L432">                return new SyntaxHighlightResult(tokens, startState);</span>
+            }
+<span class="nc" id="L434">            tokens.add(new SyntaxToken(0, end + 2, COMMENT));</span>
+<span class="nc" id="L435">            i = end + 2;</span>
+        }
+<span class="pc bpc" id="L437" title="2 of 4 branches missed.">        boolean declaration = startState == STATE_CSS_DECLARATION</span>
+                || startState == STATE_CSS_COMMENT_DECLARATION;
+<span class="fc bfc" id="L439" title="All 2 branches covered.">        while (i &lt; line.length()) {</span>
+<span class="pc bpc" id="L440" title="1 of 2 branches missed.">            if (line.startsWith(&quot;/*&quot;, i)) {</span>
+<span class="nc" id="L441">                int end = line.indexOf(&quot;*/&quot;, i + 2);</span>
+<span class="nc bnc" id="L442" title="All 2 branches missed.">                if (end &lt; 0) {</span>
+<span class="nc" id="L443">                    tokens.add(new SyntaxToken(i, line.length() - i, COMMENT));</span>
+<span class="nc bnc" id="L444" title="All 2 branches missed.">                    return new SyntaxHighlightResult(tokens, declaration ? STATE_CSS_COMMENT_DECLARATION : STATE_BLOCK_COMMENT);</span>
+                }
+<span class="nc" id="L446">                tokens.add(new SyntaxToken(i, end + 2 - i, COMMENT));</span>
+<span class="nc" id="L447">                i = end + 2;</span>
+<span class="nc" id="L448">                continue;</span>
+            }
+<span class="fc" id="L450">            char c = line.charAt(i);</span>
+<span class="pc bpc" id="L451" title="2 of 4 branches missed.">            if (c == '&quot;' || c == '\'') {</span>
+<span class="nc" id="L452">                int end = scanString(line, i + 1, c);</span>
+<span class="nc bnc" id="L453" title="All 2 branches missed.">                int stop = end &lt; 0 ? line.length() : end + 1;</span>
+<span class="nc" id="L454">                tokens.add(new SyntaxToken(i, stop - i, STRING));</span>
+<span class="nc" id="L455">                i = stop;</span>
+<span class="pc bpc" id="L456" title="1 of 2 branches missed.">            } else if (c == '{') {</span>
+<span class="nc" id="L457">                declaration = true; i++;</span>
+<span class="pc bpc" id="L458" title="1 of 2 branches missed.">            } else if (c == '}') {</span>
+<span class="nc" id="L459">                declaration = false; i++;</span>
+<span class="pc bpc" id="L460" title="6 of 8 branches missed.">            } else if (isDigit(c) || (c == '.' &amp;&amp; i + 1 &lt; line.length() &amp;&amp; isDigit(line.charAt(i + 1)))) {</span>
+<span class="nc" id="L461">                int end = scanNumber(line, i);</span>
+<span class="nc" id="L462">                tokens.add(new SyntaxToken(i, end - i, NUMBER));</span>
+<span class="nc" id="L463">                i = end;</span>
+<span class="pc bpc" id="L464" title="2 of 6 branches missed.">            } else if (isIdentStart(c) || c == '-' || c == '@') {</span>
+<span class="fc" id="L465">                int start = i++;</span>
+<span class="pc bpc" id="L466" title="1 of 6 branches missed.">                while (i &lt; line.length() &amp;&amp; (isIdentPart(line.charAt(i)) || line.charAt(i) == '-')) {</span>
+<span class="fc" id="L467">                    i++;</span>
+                }
+<span class="fc" id="L469">                int p = i;</span>
+<span class="fc bfc" id="L470" title="All 4 branches covered.">                while (p &lt; line.length() &amp;&amp; Character.isWhitespace(line.charAt(p))) {</span>
+<span class="fc" id="L471">                    p++;</span>
+                }
+<span class="pc bpc" id="L473" title="2 of 8 branches missed.">                if (c != '@' &amp;&amp; p &lt; line.length() &amp;&amp; line.charAt(p) == ':'</span>
+<span class="pc bpc" id="L474" title="1 of 2 branches missed.">                        &amp;&amp; (declaration || line.indexOf('{', p) &lt; 0)) {</span>
+<span class="fc" id="L475">                    tokens.add(new SyntaxToken(start, i - start, PROPERTY));</span>
+<span class="pc bpc" id="L476" title="3 of 4 branches missed.">                } else if (!declaration || c == '@') {</span>
+<span class="fc" id="L477">                    tokens.add(new SyntaxToken(start, i - start, TYPE));</span>
+                }
+<span class="fc" id="L479">            } else {</span>
+<span class="fc" id="L480">                i++;</span>
+            }
+<span class="fc" id="L482">        }</span>
+<span class="pc bpc" id="L483" title="1 of 2 branches missed.">        return new SyntaxHighlightResult(tokens, declaration ? STATE_CSS_DECLARATION : STATE_NORMAL);</span>
+    }
+
+    private SyntaxHighlightResult tokenizePython(String line, int startState) {
+<span class="fc" id="L487">        List&lt;SyntaxToken&gt; tokens = new ArrayList&lt;SyntaxToken&gt;();</span>
+<span class="fc" id="L488">        int i = 0;</span>
+<span class="pc bpc" id="L489" title="1 of 4 branches missed.">        if (startState == STATE_TRIPLE_SINGLE || startState == STATE_TRIPLE_DOUBLE) {</span>
+<span class="pc bpc" id="L490" title="1 of 2 branches missed.">            String quote = startState == STATE_TRIPLE_SINGLE ? &quot;'''&quot; : &quot;\&quot;\&quot;\&quot;&quot;;</span>
+<span class="fc" id="L491">            int end = line.indexOf(quote);</span>
+<span class="pc bpc" id="L492" title="1 of 2 branches missed.">            if (end &lt; 0) {</span>
+<span class="nc bnc" id="L493" title="All 2 branches missed.">                if (line.length() &gt; 0) {</span>
+<span class="nc" id="L494">                    tokens.add(new SyntaxToken(0, line.length(), STRING));</span>
+                }
+<span class="nc" id="L496">                return new SyntaxHighlightResult(tokens, startState);</span>
+            }
+<span class="fc" id="L498">            tokens.add(new SyntaxToken(0, end + 3, STRING));</span>
+<span class="fc" id="L499">            i = end + 3;</span>
+        }
+<span class="fc bfc" id="L501" title="All 2 branches covered.">        while (i &lt; line.length()) {</span>
+<span class="fc" id="L502">            char c = line.charAt(i);</span>
+<span class="pc bpc" id="L503" title="1 of 2 branches missed.">            if (c == '#') {</span>
+<span class="nc" id="L504">                tokens.add(new SyntaxToken(i, line.length() - i, COMMENT));</span>
+<span class="nc" id="L505">                break;</span>
+            }
+<span class="pc bpc" id="L507" title="1 of 4 branches missed.">            if (line.startsWith(&quot;'''&quot;, i) || line.startsWith(&quot;\&quot;\&quot;\&quot;&quot;, i)) {</span>
+<span class="fc" id="L508">                String quote = line.substring(i, i + 3);</span>
+<span class="fc" id="L509">                int end = line.indexOf(quote, i + 3);</span>
+<span class="pc bpc" id="L510" title="1 of 2 branches missed.">                if (end &lt; 0) {</span>
+<span class="fc" id="L511">                    tokens.add(new SyntaxToken(i, line.length() - i, STRING));</span>
+<span class="pc bpc" id="L512" title="1 of 2 branches missed.">                    return new SyntaxHighlightResult(tokens, quote.charAt(0) == '\'' ? STATE_TRIPLE_SINGLE : STATE_TRIPLE_DOUBLE);</span>
+                }
+<span class="nc" id="L514">                tokens.add(new SyntaxToken(i, end + 3 - i, STRING));</span>
+<span class="nc" id="L515">                i = end + 3;</span>
+<span class="pc bpc" id="L516" title="2 of 4 branches missed.">            } else if (c == '&quot;' || c == '\'') {</span>
+<span class="nc" id="L517">                int end = scanString(line, i + 1, c);</span>
+<span class="nc bnc" id="L518" title="All 2 branches missed.">                int stop = end &lt; 0 ? line.length() : end + 1;</span>
+<span class="nc" id="L519">                tokens.add(new SyntaxToken(i, stop - i, STRING));</span>
+<span class="nc" id="L520">                i = stop;</span>
+<span class="pc bpc" id="L521" title="6 of 8 branches missed.">            } else if (isDigit(c) || (c == '.' &amp;&amp; i + 1 &lt; line.length() &amp;&amp; isDigit(line.charAt(i + 1)))) {</span>
+<span class="nc" id="L522">                int end = scanNumber(line, i);</span>
+<span class="nc" id="L523">                tokens.add(new SyntaxToken(i, end - i, NUMBER));</span>
+<span class="nc" id="L524">                i = end;</span>
+<span class="pc bfc" id="L525" title="All 2 branches covered.">            } else if (isIdentStart(c)) {</span>
+<span class="fc" id="L526">                int start = i++;</span>
+<span class="pc bpc" id="L527" title="1 of 4 branches missed.">                while (i &lt; line.length() &amp;&amp; isIdentPart(line.charAt(i))) {</span>
+<span class="fc" id="L528">                    i++;</span>
+                }
+<span class="pc bpc" id="L530" title="1 of 2 branches missed.">                if (def.isKeyword(line.substring(start, i))) {</span>
+<span class="nc" id="L531">                    tokens.add(new SyntaxToken(start, i - start, KEYWORD));</span>
+                }
+<span class="fc" id="L533">            } else {</span>
+<span class="fc" id="L534">                i++;</span>
+            }
+<span class="fc" id="L536">        }</span>
+<span class="fc" id="L537">        return new SyntaxHighlightResult(tokens, STATE_NORMAL);</span>
+    }
+
+    private static int indexOfClose(String line, int from, String close) {
+<span class="nc" id="L541">        return line.indexOf(close, from);</span>
+    }
+
+    // scans a single or double quoted string starting after the opening quote; returns the index of the
+    // closing quote, or -1 if the line ends first (single line strings do not span lines)
+    private static int scanString(String line, int from, char quote) {
+<span class="fc" id="L547">        int n = line.length();</span>
+<span class="fc" id="L548">        int i = from;</span>
+<span class="pc bpc" id="L549" title="1 of 2 branches missed.">        while (i &lt; n) {</span>
+<span class="fc" id="L550">            char c = line.charAt(i);</span>
+<span class="pc bpc" id="L551" title="1 of 2 branches missed.">            if (c == '\\') {</span>
+<span class="nc" id="L552">                i += 2;</span>
+<span class="nc" id="L553">                continue;</span>
+            }
+<span class="fc bfc" id="L555" title="All 2 branches covered.">            if (c == quote) {</span>
+<span class="fc" id="L556">                return i;</span>
+            }
+<span class="fc" id="L558">            i++;</span>
+<span class="fc" id="L559">        }</span>
+<span class="nc" id="L560">        return -1;</span>
+    }
+
+    // scans a backtick template string; returns index of the closing backtick or -1 if it spans lines
+    private static int scanTemplate(String line, int from) {
+<span class="nc" id="L565">        int n = line.length();</span>
+<span class="nc" id="L566">        int i = from;</span>
+<span class="nc bnc" id="L567" title="All 2 branches missed.">        while (i &lt; n) {</span>
+<span class="nc" id="L568">            char c = line.charAt(i);</span>
+<span class="nc bnc" id="L569" title="All 2 branches missed.">            if (c == '\\') {</span>
+<span class="nc" id="L570">                i += 2;</span>
+<span class="nc" id="L571">                continue;</span>
+            }
+<span class="nc bnc" id="L573" title="All 2 branches missed.">            if (c == '`') {</span>
+<span class="nc" id="L574">                return i;</span>
+            }
+<span class="nc" id="L576">            i++;</span>
+<span class="nc" id="L577">        }</span>
+<span class="nc" id="L578">        return -1;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

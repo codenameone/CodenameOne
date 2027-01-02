@@ -1,0 +1,264 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AnimationMixer.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">AnimationMixer.java</span></div><h1>AnimationMixer.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import com.codename1.gpu.Quaternion;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/// Plays animation clips on a model, as three.js `AnimationMixer`. Call
+/// `update` once per frame with the time since the last frame.
+///
+/// ```java
+/// import com.codename1.gpu.scene.*;
+/// import com.codename1.io.Util;
+///
+/// Scene scene = new Scene();
+/// PerspectiveCamera camera = new PerspectiveCamera(60, 0, 0.1f, 100);
+/// camera.position.set(0, 1.5f, 4);
+/// scene.add(new HemisphereLight(0xffffff, 0x334455, 1f));
+/// GLTFLoader.Result gltf = GLTFLoader.parse(Util.readInputStream(
+///         Display.getInstance().getResourceAsStream(null, &quot;/robot.glb&quot;)));
+/// scene.add(gltf.scene);
+/// AnimationMixer mixer = new AnimationMixer(gltf.scene);
+/// AnimationAction walk = mixer.clipAction(AnimationClip.findByName(gltf.animations, &quot;Walk&quot;));
+/// walk.play();
+/// Clock clock = new Clock();
+/// SceneView view = new SceneView(scene, camera);
+/// Form form = new Form(&quot;3D&quot;, new BorderLayout());
+/// form.add(BorderLayout.CENTER, view);
+/// form.show();
+/// view.setAnimationLoop(t -&gt; mixer.update(clock.getDelta()));
+/// ```
+///
+/// Actions playing on the same objects blend by their effective weight, as
+/// three.js does: a weighted average of the clips, with whatever weight is
+/// missing below 1 taken from the pose the model had before it was animated.
+/// So `crossFadeTo` eases from one clip to the next, and `fadeIn` on a lone
+/// action eases in from the rest pose.
+public class AnimationMixer {
+    private final Object3D root;
+<span class="fc" id="L64">    private final List&lt;AnimationAction&gt; actions = new ArrayList&lt;AnimationAction&gt;();</span>
+<span class="fc" id="L65">    private final float[] sample = new float[4];</span>
+<span class="fc" id="L66">    private final float[] tmp = new float[4];</span>
+<span class="fc" id="L67">    private final Map&lt;Object3D, Pose&gt; poses = new HashMap&lt;Object3D, Pose&gt;();</span>
+    // The values of `poses`, walked every frame without an iterator.
+<span class="fc" id="L69">    private final List&lt;Pose&gt; poseList = new ArrayList&lt;Pose&gt;();</span>
+    /// Overall speed of every action.
+<span class="fc" id="L71">    public float timeScale = 1f;</span>
+
+    /// Creates a mixer for a model.
+    ///
+    /// #### Parameters
+    ///
+    /// - `root`: the model, as returned in `GLTFLoader.Result.scene`
+<span class="fc" id="L78">    public AnimationMixer(Object3D root) {</span>
+<span class="fc" id="L79">        this.root = root;</span>
+<span class="fc" id="L80">    }</span>
+
+    /// The action for a clip, created on first request.
+    ///
+    /// #### Parameters
+    ///
+    /// - `clip`: the clip
+    ///
+    /// #### Returns
+    ///
+    /// the action, not yet playing
+    public AnimationAction clipAction(AnimationClip clip) {
+<span class="fc bfc" id="L92" title="All 2 branches covered.">        for (int i = 0; i &lt; actions.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate</span>
+<span class="fc bfc" id="L93" title="All 2 branches covered.">            if (actions.get(i).clip == clip) { // NOPMD CompareObjectsWithEquals - identity is the intent</span>
+<span class="fc" id="L94">                return actions.get(i);</span>
+            }
+        }
+<span class="fc" id="L97">        AnimationAction a = new AnimationAction(clip);</span>
+<span class="fc" id="L98">        a.poses = bind(clip);</span>
+<span class="fc" id="L99">        actions.add(a);</span>
+<span class="fc" id="L100">        return a;</span>
+    }
+
+    /// Stops every action.
+    public void stopAllAction() {
+<span class="nc bnc" id="L105" title="All 2 branches missed.">        for (int i = 0; i &lt; actions.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate</span>
+<span class="nc" id="L106">            actions.get(i).stop();</span>
+        }
+<span class="nc" id="L108">    }</span>
+
+    /// The model this mixer animates.
+    ///
+    /// #### Returns
+    ///
+    /// the root
+    public Object3D getRoot() {
+<span class="nc" id="L116">        return root;</span>
+    }
+
+    /// Advances every playing action and writes the poses.
+    ///
+    /// #### Parameters
+    ///
+    /// - `deltaSeconds`: time since the previous update
+    public void update(float deltaSeconds) {
+<span class="fc" id="L125">        float dt = deltaSeconds * timeScale;</span>
+        // Advance everything first, so every blend this frame sees this
+        // frame's weights.
+<span class="fc bfc" id="L128" title="All 2 branches covered.">        for (int i = 0; i &lt; actions.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate</span>
+<span class="fc" id="L129">            actions.get(i).advance(dt);</span>
+        }
+<span class="fc bfc" id="L131" title="All 2 branches covered.">        for (int i = 0; i &lt; poseList.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate</span>
+<span class="fc" id="L132">            poseList.get(i).clear();</span>
+        }
+<span class="fc bfc" id="L134" title="All 2 branches covered.">        for (int i = 0; i &lt; actions.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate</span>
+<span class="fc" id="L135">            AnimationAction a = actions.get(i);</span>
+<span class="fc" id="L136">            float w = a.getEffectiveWeight();</span>
+<span class="fc bfc" id="L137" title="All 2 branches covered.">            if (w &gt; 0f) {</span>
+<span class="fc" id="L138">                accumulate(a, w);</span>
+            }
+        }
+<span class="fc bfc" id="L141" title="All 2 branches covered.">        for (int i = 0; i &lt; poseList.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate</span>
+<span class="fc" id="L142">            poseList.get(i).write();</span>
+        }
+<span class="fc" id="L144">    }</span>
+
+    // one pose per track; null where the track's object is not under the root
+    private Pose[] bind(AnimationClip clip) {
+<span class="fc" id="L148">        Pose[] out = new Pose[clip.tracks.length];</span>
+<span class="fc bfc" id="L149" title="All 2 branches covered.">        for (int i = 0; i &lt; out.length; i++) {</span>
+<span class="fc" id="L150">            KeyframeTrack t = clip.tracks[i];</span>
+<span class="fc" id="L151">            Object3D o = t.target;</span>
+<span class="fc bfc" id="L152" title="All 2 branches covered.">            if (o == null) {</span>
+<span class="pc bpc" id="L153" title="1 of 4 branches missed.">                o = t.objectName.length() == 0 || t.objectName.equals(root.name) ? root</span>
+<span class="fc" id="L154">                        : root.getObjectByName(t.objectName);</span>
+            }
+<span class="pc bpc" id="L156" title="1 of 2 branches missed.">            if (o != null) {</span>
+<span class="fc" id="L157">                Pose p = poses.get(o);</span>
+<span class="fc bfc" id="L158" title="All 2 branches covered.">                if (p == null) {</span>
+<span class="fc" id="L159">                    p = new Pose(o);</span>
+<span class="fc" id="L160">                    poses.put(o, p);</span>
+<span class="fc" id="L161">                    poseList.add(p);</span>
+                }
+<span class="fc" id="L163">                out[i] = p;</span>
+            }
+        }
+<span class="fc" id="L166">        return out;</span>
+    }
+
+    private void accumulate(AnimationAction a, float w) {
+<span class="fc" id="L170">        KeyframeTrack[] tracks = a.clip.tracks;</span>
+<span class="fc bfc" id="L171" title="All 2 branches covered.">        for (int i = 0; i &lt; tracks.length; i++) {</span>
+<span class="fc" id="L172">            Pose p = a.poses[i];</span>
+<span class="pc bpc" id="L173" title="1 of 2 branches missed.">            if (p == null) {</span>
+<span class="nc" id="L174">                continue;</span>
+            }
+<span class="fc" id="L176">            KeyframeTrack c = tracks[i];</span>
+<span class="fc" id="L177">            int path = c.path;</span>
+<span class="fc" id="L178">            c.sample(a.sampleTime, sample);</span>
+<span class="fc" id="L179">            float total = p.weight[path];</span>
+<span class="fc" id="L180">            float[] acc = p.value[path];</span>
+<span class="fc bfc" id="L181" title="All 2 branches covered.">            if (total == 0f) {</span>
+<span class="fc" id="L182">                System.arraycopy(sample, 0, acc, 0, 4);</span>
+<span class="pc bpc" id="L183" title="1 of 2 branches missed.">            } else if (path == KeyframeTrack.ROTATION) {</span>
+<span class="nc" id="L184">                Quaternion.slerp(acc, sample, w / (total + w), tmp);</span>
+<span class="nc" id="L185">                System.arraycopy(tmp, 0, acc, 0, 4);</span>
+            } else {
+<span class="fc" id="L187">                float f = w / (total + w);</span>
+<span class="fc bfc" id="L188" title="All 2 branches covered.">                for (int j = 0; j &lt; 3; j++) {</span>
+<span class="fc" id="L189">                    acc[j] += (sample[j] - acc[j]) * f;</span>
+                }
+            }
+<span class="fc" id="L192">            p.weight[path] = total + w;</span>
+        }
+<span class="fc" id="L194">    }</span>
+
+    /// Per animated object: the rest pose captured before the first write,
+    /// and this frame's accumulated value and weight per path.
+    static final class Pose {
+        final Object3D target;
+<span class="fc" id="L200">        final float[] weight = new float[3];</span>
+<span class="fc" id="L201">        final float[][] value = new float[3][4];</span>
+<span class="fc" id="L202">        final float[][] rest = new float[3][];</span>
+<span class="fc" id="L203">        private final float[] out = new float[4];</span>
+
+<span class="fc" id="L205">        Pose(Object3D target) {</span>
+<span class="fc" id="L206">            this.target = target;</span>
+<span class="fc" id="L207">        }</span>
+
+        void clear() {
+<span class="fc bfc" id="L210" title="All 2 branches covered.">            for (int i = 0; i &lt; weight.length; i++) {</span>
+<span class="fc" id="L211">                weight[i] = 0f;</span>
+            }
+<span class="fc" id="L213">        }</span>
+
+        void write() {
+<span class="fc bfc" id="L216" title="All 2 branches covered.">            for (int k = 0; k &lt; weight.length; k++) {</span>
+<span class="fc" id="L217">                float w = weight[k];</span>
+<span class="fc" id="L218">                Object3D o = target;</span>
+<span class="fc bfc" id="L219" title="All 2 branches covered.">                if (w &lt;= 0f) {</span>
+<span class="fc" id="L220">                    continue;</span>
+                }
+<span class="fc" id="L222">                int path = k;</span>
+<span class="fc bfc" id="L223" title="All 2 branches covered.">                if (rest[k] == null) {</span>
+<span class="fc" id="L224">                    rest[k] = read(o, path);</span>
+                }
+<span class="fc" id="L226">                float[] v = value[k];</span>
+<span class="fc bfc" id="L227" title="All 2 branches covered.">                if (w &lt; 1f) {</span>
+<span class="pc bpc" id="L228" title="1 of 2 branches missed.">                    if (path == 1) {</span>
+<span class="nc" id="L229">                        Quaternion.slerp(rest[k], v, w, out);</span>
+                    } else {
+<span class="fc bfc" id="L231" title="All 2 branches covered.">                        for (int j = 0; j &lt; 3; j++) {</span>
+<span class="fc" id="L232">                            out[j] = rest[k][j] + (v[j] - rest[k][j]) * w;</span>
+                        }
+                    }
+<span class="fc" id="L235">                    v = out;</span>
+                }
+<span class="fc bfc" id="L237" title="All 2 branches covered.">                if (path == 0) {</span>
+<span class="fc" id="L238">                    o.position.set(v[0], v[1], v[2]);</span>
+<span class="pc bpc" id="L239" title="1 of 2 branches missed.">                } else if (path == 2) {</span>
+<span class="nc" id="L240">                    o.scale.set(v[0], v[1], v[2]);</span>
+                } else {
+<span class="fc" id="L242">                    o.setQuaternion(v);</span>
+                }
+            }
+<span class="fc" id="L245">        }</span>
+
+        private static float[] read(Object3D o, int path) {
+<span class="fc" id="L248">            float[] r = new float[4];</span>
+<span class="fc bfc" id="L249" title="All 2 branches covered.">            if (path == 0) {</span>
+<span class="fc" id="L250">                r[0] = o.position.x;</span>
+<span class="fc" id="L251">                r[1] = o.position.y;</span>
+<span class="fc" id="L252">                r[2] = o.position.z;</span>
+<span class="pc bpc" id="L253" title="1 of 2 branches missed.">            } else if (path == 2) {</span>
+<span class="nc" id="L254">                r[0] = o.scale.x;</span>
+<span class="nc" id="L255">                r[1] = o.scale.y;</span>
+<span class="nc" id="L256">                r[2] = o.scale.z;</span>
+            } else {
+<span class="fc" id="L258">                o.getQuaternion(r);</span>
+            }
+<span class="fc" id="L260">            return r;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

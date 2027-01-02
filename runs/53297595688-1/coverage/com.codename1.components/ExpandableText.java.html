@@ -1,0 +1,240 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ExpandableText.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.components</a> &gt; <span class="el_source">ExpandableText.java</span></div><h1>ExpandableText.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.ui.Button;
+import com.codename1.ui.Container;
+import com.codename1.ui.TextArea;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.plaf.Style;
+
+/// Long text shown as its first few lines, ending in &quot;...&quot;, with a &quot;Read more&quot;
+/// link that expands it in place and a &quot;Show less&quot; link that collapses it
+/// again.
+///
+/// ![A collapsed paragraph with a More link](https://www.codenameone.com/developer-guide/img/generated/components-expandable-text.png)
+///
+/// ```java
+/// Form form = new Form(&quot;About&quot;, BoxLayout.y());
+/// String longDescription = &quot;A long paragraph of product details that runs well past &quot;
+///         + &quot;three lines on a phone screen, so only its start shows until the user &quot;
+///         + &quot;taps the link to read the rest of it.&quot;;
+/// ExpandableText about = new ExpandableText(longDescription, 3);
+/// form.add(about);
+/// form.show();
+/// ```
+///
+/// The link appears only when the text needs more lines than the limit at the
+/// width it was given, so the same component can hold a short description
+/// without offering to expand it. Change the link texts with
+/// `#setLinkText(String, String)`; they go through the localization bundle.
+///
+/// UIIDs: `ExpandableText` for the container, `ExpandableTextBody` for the
+/// text and `ExpandableTextLink` for the link, falling back to `Label` and
+/// a borderless `Button` look.
+public class ExpandableText extends Container {
+<span class="fc" id="L59">    private final SpanLabel body = new SpanLabel();</span>
+<span class="fc" id="L60">    private final Button link = new Button();</span>
+    private int maxLines;
+    private boolean expanded;
+<span class="fc" id="L63">    private String moreText = &quot;Read more&quot;;</span>
+<span class="fc" id="L64">    private String lessText = &quot;Show less&quot;;</span>
+
+    /// Text collapsed to three lines.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text
+    public ExpandableText(String text) {
+<span class="nc" id="L72">        this(text, 3);</span>
+<span class="nc" id="L73">    }</span>
+
+    /// Text collapsed to `maxLines` lines.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text
+    ///
+    /// - `maxLines`: how many lines show while collapsed, at least 1
+    public ExpandableText(String text, int maxLines) {
+<span class="fc" id="L83">        super(BoxLayout.y());</span>
+<span class="fc" id="L84">        setUIID(&quot;ExpandableText&quot;);</span>
+<span class="fc" id="L85">        body.setUIID(&quot;Container&quot;);</span>
+<span class="fc" id="L86">        body.setTextUIID(themed(&quot;ExpandableTextBody&quot;, &quot;Label&quot;));</span>
+<span class="fc" id="L87">        link.setUIID(themed(&quot;ExpandableTextLink&quot;, &quot;Label&quot;));</span>
+<span class="pc bpc" id="L88" title="1 of 2 branches missed.">        if (!getUIManager().isThemeStyleDefined(&quot;ExpandableTextLink&quot;)) {</span>
+<span class="fc" id="L89">            link.getAllStyles().setFgColor(Palette.accent(this, null));</span>
+        }
+<span class="fc" id="L91">        link.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc bnc" id="L94" title="All 2 branches missed.">                setExpanded(!expanded);</span>
+<span class="nc" id="L95">            }</span>
+        });
+<span class="fc" id="L97">        setMaxLines(maxLines);</span>
+<span class="fc" id="L98">        setText(text);</span>
+<span class="fc" id="L99">        add(body).add(BorderLayout.west(link));</span>
+<span class="fc" id="L100">        updateLink();</span>
+<span class="fc" id="L101">    }</span>
+
+    @Override
+    protected void initUnselectedStyle(Style unselectedStyle) {
+<span class="nc" id="L105">        super.initUnselectedStyle(unselectedStyle);</span>
+<span class="nc bnc" id="L106" title="All 4 branches missed.">        if (unselectedStyle != null &amp;&amp; !getUIManager().isThemeStyleDefined(getUIID())) {</span>
+<span class="nc" id="L107">            unselectedStyle.setBgTransparency(0);</span>
+        }
+<span class="nc" id="L109">    }</span>
+
+    private String themed(String uiid, String fallback) {
+<span class="pc bpc" id="L112" title="1 of 2 branches missed.">        return getUIManager().isThemeStyleDefined(uiid) ? uiid : fallback;</span>
+    }
+
+    /// The text.
+    ///
+    /// #### Returns
+    ///
+    /// the full text
+    public String getText() {
+<span class="nc" id="L121">        return body.getText();</span>
+    }
+
+    /// Sets the text.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the full text
+    public final void setText(String text) {
+<span class="pc bpc" id="L130" title="1 of 2 branches missed.">        body.setText(text == null ? &quot;&quot; : text);</span>
+<span class="fc" id="L131">        revalidateLater();</span>
+<span class="fc" id="L132">    }</span>
+
+    /// How many lines show while collapsed.
+    ///
+    /// #### Returns
+    ///
+    /// the line limit
+    public int getMaxLines() {
+<span class="fc" id="L140">        return maxLines;</span>
+    }
+
+    /// Sets how many lines show while collapsed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `maxLines`: at least 1
+    public final void setMaxLines(int maxLines) {
+<span class="fc" id="L149">        this.maxLines = Math.max(1, maxLines);</span>
+<span class="fc" id="L150">        applyLimit();</span>
+<span class="fc" id="L151">    }</span>
+
+    /// True while the whole text shows.
+    ///
+    /// #### Returns
+    ///
+    /// whether the text is expanded
+    public boolean isExpanded() {
+<span class="fc" id="L159">        return expanded;</span>
+    }
+
+    /// Expands or collapses the text.
+    ///
+    /// #### Parameters
+    ///
+    /// - `expanded`: true for the whole text
+    public void setExpanded(boolean expanded) {
+<span class="pc bpc" id="L168" title="1 of 2 branches missed.">        if (this.expanded != expanded) {</span>
+<span class="fc" id="L169">            this.expanded = expanded;</span>
+<span class="fc" id="L170">            applyLimit();</span>
+<span class="fc" id="L171">            updateLink();</span>
+<span class="fc" id="L172">            revalidateLater();</span>
+        }
+<span class="fc" id="L174">    }</span>
+
+    /// Sets the texts of the link.
+    ///
+    /// #### Parameters
+    ///
+    /// - `more`: shown while collapsed, &quot;Read more&quot; by default
+    ///
+    /// - `less`: shown while expanded, &quot;Show less&quot; by default
+    public void setLinkText(String more, String less) {
+<span class="nc" id="L184">        moreText = more;</span>
+<span class="nc" id="L185">        lessText = less;</span>
+<span class="nc" id="L186">        updateLink();</span>
+<span class="nc" id="L187">    }</span>
+
+    /// The link that expands and collapses the text.
+    ///
+    /// #### Returns
+    ///
+    /// the link button
+    public Button getLink() {
+<span class="fc" id="L195">        return link;</span>
+    }
+
+    /// The label holding the text.
+    ///
+    /// #### Returns
+    ///
+    /// the text
+    public SpanLabel getBody() {
+<span class="nc" id="L204">        return body;</span>
+    }
+
+    /// True when the text needs more lines than the limit at the current width.
+    ///
+    /// #### Returns
+    ///
+    /// whether there is anything to expand
+    public boolean isTruncatable() {
+<span class="nc" id="L213">        TextArea ta = body.getTextComponent();</span>
+<span class="nc bnc" id="L214" title="All 4 branches missed.">        return ta.getWidth() &gt; 0 &amp;&amp; ta.getLines() &gt; maxLines;</span>
+    }
+
+    private void applyLimit() {
+<span class="fc" id="L218">        TextArea ta = body.getTextComponent();</span>
+<span class="fc bfc" id="L219" title="All 2 branches covered.">        ta.setGrowLimit(expanded ? -1 : maxLines);</span>
+<span class="fc bfc" id="L220" title="All 2 branches covered.">        ta.setEndsWith3Points(!expanded);</span>
+<span class="fc" id="L221">    }</span>
+
+    private void updateLink() {
+<span class="fc bfc" id="L224" title="All 2 branches covered.">        link.setText(expanded ? lessText : moreText);</span>
+<span class="fc" id="L225">    }</span>
+
+    @Override
+    public void layoutContainer() {
+<span class="nc" id="L229">        super.layoutContainer();</span>
+        // Whether there is anything to expand depends on the width, which is
+        // known only now. Collapsed text that fits needs no link; expanded
+        // text always keeps one, so it can be collapsed again.
+<span class="nc bnc" id="L233" title="All 4 branches missed.">        boolean hide = !expanded &amp;&amp; !isTruncatable();</span>
+<span class="nc bnc" id="L234" title="All 2 branches missed.">        if (hide != link.isHidden()) {</span>
+<span class="nc" id="L235">            link.setHidden(hide);</span>
+<span class="nc" id="L236">            revalidateLater();</span>
+        }
+<span class="nc" id="L238">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

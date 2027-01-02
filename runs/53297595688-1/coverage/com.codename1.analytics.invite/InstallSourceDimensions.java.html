@@ -1,0 +1,214 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>InstallSourceDimensions.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.analytics.invite</a> &gt; <span class="el_source">InstallSourceDimensions.java</span></div><h1>InstallSourceDimensions.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.analytics.invite;
+
+import com.codename1.analytics.Analytics;
+import com.codename1.analytics.AnalyticsConsent;
+import com.codename1.analytics.AnalyticsProvider;
+import com.codename1.analytics.CodenameOneAnalyticsProvider;
+import com.codename1.analytics.ConsentMode;
+import com.codename1.io.Log;
+import com.codename1.io.Preferences;
+import com.codename1.io.Util;
+import java.util.List;
+
+/// Turns the store's install referrer into user-level analytics dimensions,
+/// so the build cloud can split retention and goals by the campaign an
+/// install came from.
+///
+/// The values go out as ordinary custom dimensions -- the `dimensions` object
+/// of every Codename One analytics batch -- under the reserved `cn1_` prefix,
+/// so `Analytics.resetClientId()` erases them with the rest of the framework's
+/// identifying dimensions. They are persisted by `Analytics.setDimension`, so
+/// every later event carries them too, and they are transmitted only past the
+/// facade's analytics consent gate, like any other dimension.
+///
+/// Only the Play Install Referrer feeds this, read through
+/// `SharedInstallReferrer`: the Android source answers one exchange at a time,
+/// so [Invites] and [InstallSource] (which the build calls for every app that
+/// reports to the Codename One provider) share one cached read rather than
+/// each asking the store. `com.codename1.analytics` must not reach into this
+/// package itself, for the platform-catalog reason `Invites` explains at
+/// `ensureProvider()`; the build makes that call instead.
+///
+/// iOS has no install referrer at all. Apple's campaign token (`ct`) and
+/// provider token appear only in Apple's own App Store Connect reports, never
+/// on the device, so nothing is sent there -- not even a guessed
+/// `app_store`, which would make an unknown source look like a known one. The
+/// server joins those installs to campaigns by day and country instead.
+final class InstallSourceDimensions {
+    static final String DIMENSION_SOURCE = &quot;cn1_install_source&quot;;
+    static final String DIMENSION_MEDIUM = &quot;cn1_install_medium&quot;;
+    static final String DIMENSION_CAMPAIGN = &quot;cn1_install_campaign&quot;;
+    static final String DIMENSION_DAY = &quot;cn1_install_day&quot;;
+
+    // Set once a referrer has been turned into dimensions, so a later answer
+    // (a retried read, a re-attribution) never rewrites the install's origin,
+    // and an erasure that cleared the dimensions is not undone by them coming
+    // back.
+    static final String PREF_RECORDED = &quot;cn1$installSourceRecorded&quot;;
+
+    private static final int MAX_VALUE = 100;
+
+    private InstallSourceDimensions() {
+    }
+
+    /// Records the referrer once, when the Codename One provider is active and
+    /// analytics consent is satisfied. Never throws.
+    static void record(String rawReferrer, long installBeginSeconds) {
+        try {
+<span class="fc bfc" id="L80" title="All 4 branches covered.">            if (Preferences.get(PREF_RECORDED, false) || !canRecord()) {</span>
+<span class="fc" id="L81">                return;</span>
+            }
+<span class="fc" id="L83">            String source = param(rawReferrer, &quot;utm_source&quot;);</span>
+<span class="fc" id="L84">            String medium = param(rawReferrer, &quot;utm_medium&quot;);</span>
+<span class="fc" id="L85">            String campaign = param(rawReferrer, &quot;utm_campaign&quot;);</span>
+<span class="fc bfc" id="L86" title="All 2 branches covered.">            String day = installBeginSeconds &gt; 0 ? utcDay(installBeginSeconds) : null;</span>
+<span class="pc bpc" id="L87" title="7 of 8 branches missed.">            if (source == null &amp;&amp; medium == null &amp;&amp; campaign == null &amp;&amp; day == null) {</span>
+<span class="nc" id="L88">                return;</span>
+            }
+<span class="fc" id="L90">            Analytics.setDimension(DIMENSION_SOURCE, source);</span>
+<span class="fc" id="L91">            Analytics.setDimension(DIMENSION_MEDIUM, medium);</span>
+<span class="fc" id="L92">            Analytics.setDimension(DIMENSION_CAMPAIGN, campaign);</span>
+<span class="fc" id="L93">            Analytics.setDimension(DIMENSION_DAY, day);</span>
+<span class="fc" id="L94">            Preferences.set(PREF_RECORDED, true);</span>
+<span class="nc" id="L95">        } catch (Throwable t) {</span>
+<span class="nc" id="L96">            Log.e(t);</span>
+<span class="fc" id="L97">        }</span>
+<span class="fc" id="L98">    }</span>
+
+    /// True when the Codename One provider is registered and analytics
+    /// consent allows recording.
+    static boolean canRecord() {
+<span class="fc bfc" id="L103" title="All 4 branches covered.">        return providerActive() &amp;&amp; allowed();</span>
+    }
+
+    private static boolean providerActive() {
+<span class="fc" id="L107">        List&lt;AnalyticsProvider&gt; providers = Analytics.getProviders();</span>
+<span class="fc bfc" id="L108" title="All 2 branches covered.">        for (AnalyticsProvider p : providers) {</span>
+<span class="fc bfc" id="L109" title="All 2 branches covered.">            if (p instanceof CodenameOneAnalyticsProvider) {</span>
+<span class="fc" id="L110">                return true;</span>
+            }
+<span class="fc" id="L112">        }</span>
+<span class="fc" id="L113">        return false;</span>
+    }
+
+    // The same gate Invites uses: what the Analytics facade would allow.
+    private static boolean allowed() {
+<span class="fc" id="L118">        AnalyticsConsent c = Analytics.getConsent();</span>
+<span class="pc bpc" id="L119" title="1 of 2 branches missed.">        if (Analytics.getConsentMode() == ConsentMode.OPT_OUT) {</span>
+<span class="nc bnc" id="L120" title="All 4 branches missed.">            return c == null || c.isAnalytics();</span>
+        }
+<span class="fc bfc" id="L122" title="All 4 branches covered.">        return c != null &amp;&amp; c.isAnalytics();</span>
+    }
+
+    /// The URL-decoded value of `name` in a query string, matching keys after
+    /// an ASCII case fold, or null when absent or empty.
+    static String param(String query, String name) {
+<span class="pc bpc" id="L128" title="1 of 4 branches missed.">        if (query == null || query.length() == 0) {</span>
+<span class="fc" id="L129">            return null;</span>
+        }
+<span class="fc" id="L131">        int start = 0;</span>
+<span class="fc" id="L132">        int len = query.length();</span>
+<span class="fc bfc" id="L133" title="All 2 branches covered.">        while (start &lt;= len) {</span>
+<span class="fc" id="L134">            int amp = query.indexOf('&amp;', start);</span>
+<span class="fc bfc" id="L135" title="All 2 branches covered.">            if (amp &lt; 0) {</span>
+<span class="fc" id="L136">                amp = len;</span>
+            }
+<span class="fc" id="L138">            int eq = query.indexOf('=', start);</span>
+<span class="pc bpc" id="L139" title="2 of 4 branches missed.">            if (eq &gt; start &amp;&amp; eq &lt; amp) {</span>
+<span class="fc" id="L140">                String key = asciiLower(decode(query.substring(start, eq)).trim());</span>
+<span class="fc bfc" id="L141" title="All 2 branches covered.">                if (key.equals(name)) {</span>
+<span class="fc" id="L142">                    String value = decode(query.substring(eq + 1, amp)).trim();</span>
+<span class="fc bfc" id="L143" title="All 2 branches covered.">                    if (value.length() == 0) {</span>
+<span class="fc" id="L144">                        return null;</span>
+                    }
+<span class="pc bpc" id="L146" title="1 of 2 branches missed.">                    return value.length() &gt; MAX_VALUE ? value.substring(0, MAX_VALUE) : value;</span>
+                }
+            }
+<span class="fc" id="L149">            start = amp + 1;</span>
+<span class="fc" id="L150">        }</span>
+<span class="fc" id="L151">        return null;</span>
+    }
+
+    /// A query key as [#param] compares it: URL-decoded, trimmed, ASCII lower case.
+    static String decodeKey(String key) {
+<span class="fc" id="L156">        return asciiLower(decode(key).trim());</span>
+    }
+
+    private static String decode(String s) {
+        try {
+<span class="fc" id="L161">            return Util.decode(s, &quot;UTF-8&quot;, true);</span>
+<span class="fc" id="L162">        } catch (Throwable t) {</span>
+            // A malformed escape: keep the raw text rather than lose the field.
+<span class="fc" id="L164">            return s;</span>
+        }
+    }
+
+    private static String asciiLower(String s) {
+<span class="fc" id="L169">        StringBuilder b = null;</span>
+<span class="fc bfc" id="L170" title="All 2 branches covered.">        for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="fc" id="L171">            char c = s.charAt(i);</span>
+<span class="fc bfc" id="L172" title="All 4 branches covered.">            if (c &gt;= 'A' &amp;&amp; c &lt;= 'Z') {</span>
+<span class="fc bfc" id="L173" title="All 2 branches covered.">                if (b == null) {</span>
+<span class="fc" id="L174">                    b = new StringBuilder(s);</span>
+                }
+<span class="fc" id="L176">                b.setCharAt(i, (char) (c + 32));</span>
+            }
+        }
+<span class="fc bfc" id="L179" title="All 2 branches covered.">        return b == null ? s : b.toString();</span>
+    }
+
+    /// `yyyy-MM-dd` in UTC for seconds since the epoch, by civil-from-days
+    /// arithmetic (no Calendar or TimeZone needed).
+    static String utcDay(long epochSeconds) {
+<span class="fc" id="L185">        long days = epochSeconds / 86400L;</span>
+<span class="pc bpc" id="L186" title="1 of 2 branches missed.">        if (epochSeconds % 86400L &lt; 0) {</span>
+<span class="nc" id="L187">            days--;</span>
+        }
+<span class="fc" id="L189">        long z = days + 719468L;</span>
+<span class="pc bpc" id="L190" title="1 of 2 branches missed.">        long era = (z &gt;= 0 ? z : z - 146096L) / 146097L;</span>
+<span class="fc" id="L191">        long doe = z - era * 146097L;</span>
+<span class="fc" id="L192">        long yoe = (doe - doe / 1460L + doe / 36524L - doe / 146096L) / 365L;</span>
+<span class="fc" id="L193">        long y = yoe + era * 400L;</span>
+<span class="fc" id="L194">        long doy = doe - (365L * yoe + yoe / 4L - yoe / 100L);</span>
+<span class="fc" id="L195">        long mp = (5L * doy + 2L) / 153L;</span>
+<span class="fc" id="L196">        long d = doy - (153L * mp + 2L) / 5L + 1L;</span>
+<span class="fc bfc" id="L197" title="All 2 branches covered.">        long m = mp &lt; 10L ? mp + 3L : mp - 9L;</span>
+<span class="fc bfc" id="L198" title="All 2 branches covered.">        if (m &lt;= 2L) {</span>
+<span class="fc" id="L199">            y++;</span>
+        }
+<span class="fc" id="L201">        StringBuilder b = new StringBuilder(10);</span>
+<span class="fc" id="L202">        b.append(y).append('-');</span>
+<span class="fc bfc" id="L203" title="All 2 branches covered.">        if (m &lt; 10L) {</span>
+<span class="fc" id="L204">            b.append('0');</span>
+        }
+<span class="fc" id="L206">        b.append(m).append('-');</span>
+<span class="fc bfc" id="L207" title="All 2 branches covered.">        if (d &lt; 10L) {</span>
+<span class="fc" id="L208">            b.append('0');</span>
+        }
+<span class="fc" id="L210">        b.append(d);</span>
+<span class="fc" id="L211">        return b.toString();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

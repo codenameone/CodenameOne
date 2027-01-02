@@ -1,0 +1,306 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Compositor.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art</a> &gt; <span class="el_source">Compositor.java</span></div><h1>Compositor.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art;
+
+/// Software compositing of ARGB pixel arrays.
+///
+/// Uses the formulas of the W3C Compositing and Blending specification: the blended color is
+/// mixed with the layer's color by the backdrop's alpha, then composited source-over. Pixels
+/// are non-premultiplied `0xAARRGGBB` ints, as `Image.getRGB` returns them.
+public final class Compositor {
+    private Compositor() {
+    }
+
+    /// Composites `src` over `dst` in place.
+    ///
+    /// #### Parameters
+    ///
+    /// - `src`: the layer's pixels
+    /// - `dst`: the backdrop, overwritten with the result; same length as `src`
+    /// - `mode`: how colors combine
+    /// - `opacity`: the layer's opacity, 0 to 1, applied on top of each pixel's own alpha
+    public static void composite(int[] src, int[] dst, BlendMode mode, float opacity) {
+<span class="nc bnc" id="L43" title="All 2 branches missed.">        if (src.length != dst.length) {</span>
+<span class="nc" id="L44">            throw new IllegalArgumentException(&quot;src and dst differ in length&quot;);</span>
+        }
+<span class="nc" id="L46">        double[] scratch = new double[Compositor.SCRATCH];</span>
+<span class="nc bnc" id="L47" title="All 2 branches missed.">        for (int i = 0; i &lt; src.length; i++) {</span>
+<span class="nc" id="L48">            dst[i] = blendPixel(src[i], dst[i], mode, opacity, scratch, i);</span>
+        }
+<span class="nc" id="L50">    }</span>
+
+    /// Composites one pixel and returns the result.
+    ///
+    /// #### Parameters
+    ///
+    /// - `src`: the layer's pixel
+    /// - `dst`: the backdrop pixel
+    /// - `mode`: how colors combine
+    /// - `opacity`: the layer's opacity, 0 to 1
+    public static int blend(int src, int dst, BlendMode mode, float opacity) {
+<span class="fc" id="L61">        return blendPixel(src, dst, mode, opacity, new double[SCRATCH], 0);</span>
+    }
+
+    /// The scratch space `blend(int, int, BlendMode, float, double[])` needs, in doubles.
+    public static final int SCRATCH = 18;
+
+    /// Blends one pixel without allocating, for loops over many pixels.
+    ///
+    /// #### Parameters
+    ///
+    /// - `src`: the layer's pixel
+    /// - `dst`: the backdrop pixel
+    /// - `mode`: how colors combine
+    /// - `opacity`: the layer's opacity, 0 to 1
+    /// - `scratch`: at least `SCRATCH` doubles, reused across calls
+    ///
+    /// #### Returns
+    ///
+    /// the composited pixel
+    public static int blend(int src, int dst, BlendMode mode, float opacity, double[] scratch) {
+<span class="fc" id="L81">        return blendPixel(src, dst, mode, opacity, scratch, 0);</span>
+    }
+
+    /// Blends one pixel with caller-owned scratch space (`SCRATCH` doubles); `seed` picks the
+    /// pixels a dissolve keeps and should differ per pixel position.
+    static int blendPixel(int src, int dst, BlendMode mode, float opacity, double[] scratch, int seed) {
+        // NaN and out-of-range opacities are clamped, so they never reach the arithmetic.
+<span class="pc bpc" id="L88" title="1 of 2 branches missed.">        if (!(opacity &gt; 0)) { // NOPMD LogicInversion - true for NaN too, which opacity &lt;= 0 is not</span>
+<span class="nc" id="L89">            return dst;</span>
+        }
+<span class="fc" id="L91">        double as = ((src &gt;&gt;&gt; 24) / 255.0) * Math.min(1, opacity);</span>
+<span class="pc bpc" id="L92" title="1 of 2 branches missed.">        if (as &lt;= 0) {</span>
+<span class="nc" id="L93">            return dst;</span>
+        }
+<span class="pc bpc" id="L95" title="1 of 2 branches missed.">        if (mode == BlendMode.DISSOLVE) {</span>
+<span class="nc" id="L96">            int h = seed * 0x9E3779B1;</span>
+<span class="nc" id="L97">            h ^= h &gt;&gt;&gt; 15;</span>
+<span class="nc" id="L98">            h *= 0x85EBCA77;</span>
+<span class="nc" id="L99">            h ^= h &gt;&gt;&gt; 13;</span>
+<span class="nc" id="L100">            double r = (h &gt;&gt;&gt; 8) / (double) (1 &lt;&lt; 24);</span>
+<span class="nc bnc" id="L101" title="All 2 branches missed.">            return r &lt; as ? (0xff000000 | (src &amp; 0xffffff)) : dst;</span>
+        }
+<span class="pc bpc" id="L103" title="2 of 4 branches missed.">        if (mode == BlendMode.PLUS_LIGHTER || mode == BlendMode.PLUS_DARKER) {</span>
+<span class="nc bnc" id="L104" title="All 2 branches missed.">            return plus(src, dst, as, mode == BlendMode.PLUS_LIGHTER);</span>
+        }
+<span class="fc" id="L106">        double[] cs = scratch;</span>
+<span class="fc" id="L107">        double ab = (dst &gt;&gt;&gt; 24) / 255.0;</span>
+<span class="fc" id="L108">        cs[0] = ((src &gt;&gt; 16) &amp; 0xff) / 255.0;</span>
+<span class="fc" id="L109">        cs[1] = ((src &gt;&gt; 8) &amp; 0xff) / 255.0;</span>
+<span class="fc" id="L110">        cs[2] = (src &amp; 0xff) / 255.0;</span>
+<span class="fc" id="L111">        cs[3] = ((dst &gt;&gt; 16) &amp; 0xff) / 255.0;</span>
+<span class="fc" id="L112">        cs[4] = ((dst &gt;&gt; 8) &amp; 0xff) / 255.0;</span>
+<span class="fc" id="L113">        cs[5] = (dst &amp; 0xff) / 255.0;</span>
+<span class="pc bpc" id="L114" title="1 of 2 branches missed.">        if (mode.isNonSeparable()) {</span>
+<span class="nc" id="L115">            nonSeparable(mode, cs);</span>
+        } else {
+<span class="fc bfc" id="L117" title="All 2 branches covered.">            for (int c = 0; c &lt; 3; c++) {</span>
+<span class="fc" id="L118">                cs[6 + c] = separable(mode, cs[c], cs[3 + c]);</span>
+            }
+        }
+<span class="fc" id="L121">        double ao = as + ab * (1 - as);</span>
+<span class="fc" id="L122">        int out = toByte(ao) &lt;&lt; 24;</span>
+<span class="fc bfc" id="L123" title="All 2 branches covered.">        for (int c = 0; c &lt; 3; c++) {</span>
+<span class="fc" id="L124">            double mixed = (1 - ab) * cs[c] + ab * cs[6 + c];</span>
+<span class="pc bpc" id="L125" title="1 of 2 branches missed.">            double co = ao &lt;= 0 ? 0 : (as * mixed + ab * cs[3 + c] * (1 - as)) / ao;</span>
+<span class="fc" id="L126">            out |= toByte(co) &lt;&lt; (16 - 8 * c);</span>
+        }
+<span class="fc" id="L128">        return out;</span>
+    }
+
+    private static int plus(int src, int dst, double as, boolean lighter) {
+<span class="nc" id="L132">        double ab = (dst &gt;&gt;&gt; 24) / 255.0;</span>
+<span class="nc" id="L133">        double ao = Math.min(1, as + ab);</span>
+<span class="nc bnc" id="L134" title="All 2 branches missed.">        if (ao &lt;= 0) {</span>
+<span class="nc" id="L135">            return 0;</span>
+        }
+<span class="nc" id="L137">        int out = toByte(ao) &lt;&lt; 24;</span>
+<span class="nc bnc" id="L138" title="All 2 branches missed.">        for (int c = 0; c &lt; 3; c++) {</span>
+<span class="nc" id="L139">            int sh = 16 - 8 * c;</span>
+<span class="nc" id="L140">            double s = ((src &gt;&gt; sh) &amp; 0xff) / 255.0 * as;</span>
+<span class="nc" id="L141">            double b = ((dst &gt;&gt; sh) &amp; 0xff) / 255.0 * ab;</span>
+<span class="nc bnc" id="L142" title="All 2 branches missed.">            double v = lighter ? Math.min(ao, s + b) : Math.max(0, ao - ((as - s) + (ab - b)));</span>
+<span class="nc" id="L143">            out |= toByte(v / ao) &lt;&lt; sh;</span>
+        }
+<span class="nc" id="L145">        return out;</span>
+    }
+
+    private static int toByte(double v) {
+<span class="fc" id="L149">        int i = (int) (v * 255.0 + 0.5);</span>
+<span class="pc bpc" id="L150" title="1 of 2 branches missed.">        if (i &lt; 0) {</span>
+<span class="nc" id="L151">            return 0;</span>
+        }
+<span class="pc bpc" id="L153" title="1 of 2 branches missed.">        return i &gt; 255 ? 255 : i;</span>
+    }
+
+    static double separable(BlendMode mode, double s, double b) {
+<span class="pc bpc" id="L157" title="16 of 20 branches missed.">        switch (mode) {</span>
+            case MULTIPLY:
+<span class="fc" id="L159">                return s * b;</span>
+            case SCREEN:
+<span class="fc" id="L161">                return s + b - s * b;</span>
+            case OVERLAY:
+<span class="nc" id="L163">                return hardLight(b, s);</span>
+            case DARKEN:
+<span class="nc" id="L165">                return Math.min(s, b);</span>
+            case LIGHTEN:
+<span class="nc" id="L167">                return Math.max(s, b);</span>
+            case COLOR_DODGE:
+<span class="nc bnc" id="L169" title="All 2 branches missed.">                if (b == 0) {</span>
+<span class="nc" id="L170">                    return 0;</span>
+                }
+<span class="nc bnc" id="L172" title="All 2 branches missed.">                return s &gt;= 1 ? 1 : Math.min(1, b / (1 - s));</span>
+            case COLOR_BURN:
+<span class="nc bnc" id="L174" title="All 2 branches missed.">                if (b &gt;= 1) {</span>
+<span class="nc" id="L175">                    return 1;</span>
+                }
+<span class="nc bnc" id="L177" title="All 2 branches missed.">                return s &lt;= 0 ? 0 : 1 - Math.min(1, (1 - b) / s);</span>
+            case HARD_LIGHT:
+<span class="nc" id="L179">                return hardLight(s, b);</span>
+            case SOFT_LIGHT:
+<span class="nc bnc" id="L181" title="All 2 branches missed.">                if (s &lt;= 0.5) {</span>
+<span class="nc" id="L182">                    return b - (1 - 2 * s) * b * (1 - b);</span>
+                }
+<span class="nc bnc" id="L184" title="All 2 branches missed.">                double d = b &lt;= 0.25 ? ((16 * b - 12) * b + 4) * b : Math.sqrt(b);</span>
+<span class="nc" id="L185">                return b + (2 * s - 1) * (d - b);</span>
+            case DIFFERENCE:
+<span class="fc" id="L187">                return Math.abs(b - s);</span>
+            case EXCLUSION:
+<span class="nc" id="L189">                return b + s - 2 * b * s;</span>
+            case LINEAR_BURN:
+<span class="nc" id="L191">                return Math.max(0, s + b - 1);</span>
+            case LINEAR_DODGE:
+<span class="nc" id="L193">                return Math.min(1, s + b);</span>
+            case VIVID_LIGHT:
+<span class="nc bnc" id="L195" title="All 2 branches missed.">                if (s &lt;= 0.5) {</span>
+<span class="nc bnc" id="L196" title="All 4 branches missed.">                    return s &lt;= 0 ? (b &gt;= 1 ? 1 : 0) : Math.max(0, 1 - (1 - b) / (2 * s));</span>
+                }
+<span class="nc bnc" id="L198" title="All 4 branches missed.">                return s &gt;= 1 ? (b &lt;= 0 ? 0 : 1) : Math.min(1, b / (2 * (1 - s)));</span>
+            case LINEAR_LIGHT:
+<span class="nc" id="L200">                return Math.max(0, Math.min(1, b + 2 * s - 1));</span>
+            case PIN_LIGHT:
+<span class="nc bnc" id="L202" title="All 2 branches missed.">                return s &lt;= 0.5 ? Math.min(b, 2 * s) : Math.max(b, 2 * s - 1);</span>
+            case HARD_MIX:
+<span class="nc bnc" id="L204" title="All 2 branches missed.">                return s + b &gt;= 1 ? 1 : 0;</span>
+            case SUBTRACT:
+<span class="nc" id="L206">                return Math.max(0, b - s);</span>
+            case DIVIDE:
+<span class="nc bnc" id="L208" title="All 4 branches missed.">                return s &lt;= 0 ? (b &lt;= 0 ? 0 : 1) : Math.min(1, b / s);</span>
+            default:
+<span class="fc" id="L210">                return s;</span>
+        }
+    }
+
+    private static double hardLight(double s, double b) {
+<span class="nc bnc" id="L215" title="All 2 branches missed.">        if (s &lt;= 0.5) {</span>
+<span class="nc" id="L216">            return b * 2 * s;</span>
+        }
+<span class="nc" id="L218">        double s2 = 2 * s - 1;</span>
+<span class="nc" id="L219">        return b + s2 - b * s2;</span>
+    }
+
+    // The source color is c[0..2], the backdrop c[3..5]; the result goes to c[6..8] and
+    // c[9..11] is working space. Nothing is allocated: this runs once per pixel.
+    private static void nonSeparable(BlendMode mode, double[] c) {
+<span class="nc bnc" id="L225" title="All 6 branches missed.">        switch (mode) {</span>
+            case HUE:
+<span class="nc" id="L227">                setSat(c, 0, sat(c, 3), c, 9);</span>
+<span class="nc" id="L228">                setLum(c, 9, lum(c, 3), c, 6);</span>
+<span class="nc" id="L229">                break;</span>
+            case SATURATION:
+<span class="nc" id="L231">                setSat(c, 3, sat(c, 0), c, 9);</span>
+<span class="nc" id="L232">                setLum(c, 9, lum(c, 3), c, 6);</span>
+<span class="nc" id="L233">                break;</span>
+            case COLOR:
+<span class="nc" id="L235">                setLum(c, 0, lum(c, 3), c, 6);</span>
+<span class="nc" id="L236">                break;</span>
+            case DARKER_COLOR:
+<span class="nc bnc" id="L238" title="All 2 branches missed.">                System.arraycopy(c, lum(c, 0) &lt; lum(c, 3) ? 0 : 3, c, 6, 3);</span>
+<span class="nc" id="L239">                break;</span>
+            case LIGHTER_COLOR:
+<span class="nc bnc" id="L241" title="All 2 branches missed.">                System.arraycopy(c, lum(c, 0) &gt; lum(c, 3) ? 0 : 3, c, 6, 3);</span>
+<span class="nc" id="L242">                break;</span>
+            default:
+<span class="nc" id="L244">                setLum(c, 3, lum(c, 0), c, 6);</span>
+                break;
+        }
+<span class="nc" id="L247">    }</span>
+
+    private static double lum(double[] c, int o) {
+<span class="nc" id="L250">        return 0.3 * c[o] + 0.59 * c[o + 1] + 0.11 * c[o + 2];</span>
+    }
+
+    private static double sat(double[] c, int o) {
+<span class="nc" id="L254">        return Math.max(c[o], Math.max(c[o + 1], c[o + 2])) - Math.min(c[o], Math.min(c[o + 1], c[o + 2]));</span>
+    }
+
+    // ClipColor as the W3C compositing specification writes it: n and x come from the color
+    // before clipping, and the two clips apply one after the other.
+    private static void setLum(double[] c, int o, double l, double[] out, int oo) {
+<span class="nc" id="L260">        double d = l - lum(c, o);</span>
+<span class="nc" id="L261">        double r = c[o] + d;</span>
+<span class="nc" id="L262">        double g = c[o + 1] + d;</span>
+<span class="nc" id="L263">        double bl = c[o + 2] + d;</span>
+<span class="nc" id="L264">        double ll = 0.3 * r + 0.59 * g + 0.11 * bl;</span>
+<span class="nc" id="L265">        double n = Math.min(r, Math.min(g, bl));</span>
+<span class="nc" id="L266">        double x = Math.max(r, Math.max(g, bl));</span>
+<span class="nc bnc" id="L267" title="All 2 branches missed.">        if (n &lt; 0) {</span>
+<span class="nc" id="L268">            r = ll + (r - ll) * ll / (ll - n);</span>
+<span class="nc" id="L269">            g = ll + (g - ll) * ll / (ll - n);</span>
+<span class="nc" id="L270">            bl = ll + (bl - ll) * ll / (ll - n);</span>
+        }
+<span class="nc bnc" id="L272" title="All 2 branches missed.">        if (x &gt; 1) {</span>
+<span class="nc" id="L273">            r = ll + (r - ll) * (1 - ll) / (x - ll);</span>
+<span class="nc" id="L274">            g = ll + (g - ll) * (1 - ll) / (x - ll);</span>
+<span class="nc" id="L275">            bl = ll + (bl - ll) * (1 - ll) / (x - ll);</span>
+        }
+<span class="nc" id="L277">        out[oo] = r;</span>
+<span class="nc" id="L278">        out[oo + 1] = g;</span>
+<span class="nc" id="L279">        out[oo + 2] = bl;</span>
+<span class="nc" id="L280">    }</span>
+
+    private static void setSat(double[] c, int o, double s, double[] out, int oo) {
+<span class="nc" id="L283">        int max = 0;</span>
+<span class="nc" id="L284">        int min = 0;</span>
+<span class="nc bnc" id="L285" title="All 2 branches missed.">        for (int i = 1; i &lt; 3; i++) {</span>
+<span class="nc bnc" id="L286" title="All 2 branches missed.">            if (c[o + i] &gt; c[o + max]) {</span>
+<span class="nc" id="L287">                max = i;</span>
+            }
+<span class="nc bnc" id="L289" title="All 2 branches missed.">            if (c[o + i] &lt; c[o + min]) {</span>
+<span class="nc" id="L290">                min = i;</span>
+            }
+        }
+<span class="nc bnc" id="L293" title="All 2 branches missed.">        if (max == min) {</span>
+<span class="nc" id="L294">            out[oo] = 0;</span>
+<span class="nc" id="L295">            out[oo + 1] = 0;</span>
+<span class="nc" id="L296">            out[oo + 2] = 0;</span>
+<span class="nc" id="L297">            return;</span>
+        }
+<span class="nc" id="L299">        int mid = 3 - max - min;</span>
+<span class="nc" id="L300">        double range = c[o + max] - c[o + min];</span>
+<span class="nc" id="L301">        out[oo + mid] = (c[o + mid] - c[o + min]) * s / range;</span>
+<span class="nc" id="L302">        out[oo + max] = s;</span>
+<span class="nc" id="L303">        out[oo + min] = 0;</span>
+<span class="nc" id="L304">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

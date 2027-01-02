@@ -1,0 +1,338 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ExtrudeGeometry.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">ExtrudeGeometry.java</span></div><h1>ExtrudeGeometry.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/// A `Shape` pushed into a solid along +Z, with rounded bevels, as three.js
+/// `ExtrudeGeometry`. The front cap sits at z = 0 (minus the bevel) and the
+/// back at `depth`; with `extrudePath` the shape is swept along a curve
+/// instead, without bevels. Faces are flat shaded, as in three.js.
+public class ExtrudeGeometry extends BufferGeometry {
+    /// The three.js extrude settings, with three.js defaults.
+<span class="fc" id="L35">    public static class ExtrudeOptions {</span>
+        /// Length along +Z.
+<span class="fc" id="L37">        public float depth = 1f;</span>
+        /// Whether the edges are rounded.
+<span class="fc" id="L39">        public boolean bevelEnabled = true;</span>
+        /// How far the bevel reaches along Z.
+<span class="fc" id="L41">        public float bevelThickness = 0.2f;</span>
+        /// How far the bevel reaches out from the outline.
+<span class="fc" id="L43">        public float bevelSize = 0.1f;</span>
+        /// Where the bevel starts relative to the outline.
+        public float bevelOffset;
+        /// Rings in each bevel.
+<span class="fc" id="L47">        public int bevelSegments = 3;</span>
+        /// Rings along the depth or the path.
+<span class="fc" id="L49">        public int steps = 1;</span>
+        /// Steps per curve of the shape.
+<span class="fc" id="L51">        public int curveSegments = 12;</span>
+        /// A curve to sweep along instead of +Z.
+        public Curve extrudePath;
+    }
+
+    /// Extrudes a shape by a depth, without bevels.
+    ///
+    /// #### Parameters
+    ///
+    /// - `shape`: the shape
+    ///
+    /// - `depth`: the depth
+    public ExtrudeGeometry(Shape shape, float depth) {
+<span class="fc" id="L64">        this(Collections.singletonList(shape), noBevel(depth));</span>
+<span class="fc" id="L65">    }</span>
+
+    /// Extrudes a shape.
+    ///
+    /// #### Parameters
+    ///
+    /// - `shape`: the shape
+    ///
+    /// - `options`: the settings
+    public ExtrudeGeometry(Shape shape, ExtrudeOptions options) {
+<span class="fc" id="L75">        this(Collections.singletonList(shape), options);</span>
+<span class="fc" id="L76">    }</span>
+
+    /// Extrudes shapes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `shapes`: the shapes
+    ///
+    /// - `options`: the settings
+<span class="fc" id="L85">    public ExtrudeGeometry(List&lt;Shape&gt; shapes, ExtrudeOptions options) {</span>
+<span class="fc" id="L86">        Builder b = new Builder();</span>
+<span class="fc bfc" id="L87" title="All 2 branches covered.">        for (Shape s : shapes) {</span>
+<span class="fc" id="L88">            extrude(s, options, b);</span>
+<span class="fc" id="L89">        }</span>
+<span class="fc" id="L90">        setPositions(b.positions());</span>
+<span class="fc" id="L91">        setUvs(b.uvs());</span>
+<span class="fc" id="L92">        computeFlatNormals();</span>
+<span class="fc" id="L93">    }</span>
+
+    private static ExtrudeOptions noBevel(float depth) {
+<span class="fc" id="L96">        ExtrudeOptions o = new ExtrudeOptions();</span>
+<span class="fc" id="L97">        o.depth = depth;</span>
+<span class="fc" id="L98">        o.bevelEnabled = false;</span>
+<span class="fc" id="L99">        return o;</span>
+    }
+
+    private void computeFlatNormals() {
+<span class="fc" id="L103">        float[] p = getPositions();</span>
+<span class="fc" id="L104">        float[] n = new float[p.length];</span>
+<span class="fc bfc" id="L105" title="All 2 branches covered.">        for (int t = 0; t + 8 &lt; p.length; t += 9) {</span>
+<span class="fc" id="L106">            float ux = p[t + 3] - p[t];</span>
+<span class="fc" id="L107">            float uy = p[t + 4] - p[t + 1];</span>
+<span class="fc" id="L108">            float uz = p[t + 5] - p[t + 2];</span>
+<span class="fc" id="L109">            float vx = p[t + 6] - p[t];</span>
+<span class="fc" id="L110">            float vy = p[t + 7] - p[t + 1];</span>
+<span class="fc" id="L111">            float vz = p[t + 8] - p[t + 2];</span>
+<span class="fc" id="L112">            float nx = uy * vz - uz * vy;</span>
+<span class="fc" id="L113">            float ny = uz * vx - ux * vz;</span>
+<span class="fc" id="L114">            float nz = ux * vy - uy * vx;</span>
+<span class="fc" id="L115">            float l = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);</span>
+<span class="pc bpc" id="L116" title="1 of 2 branches missed.">            if (l &gt; 0f) {</span>
+<span class="fc" id="L117">                nx /= l;</span>
+<span class="fc" id="L118">                ny /= l;</span>
+<span class="fc" id="L119">                nz /= l;</span>
+            }
+<span class="fc bfc" id="L121" title="All 2 branches covered.">            for (int k = 0; k &lt; 9; k += 3) {</span>
+<span class="fc" id="L122">                n[t + k] = nx;</span>
+<span class="fc" id="L123">                n[t + k + 1] = ny;</span>
+<span class="fc" id="L124">                n[t + k + 2] = nz;</span>
+            }
+        }
+<span class="fc" id="L127">        setNormals(n);</span>
+<span class="fc" id="L128">    }</span>
+
+    private static void extrude(Shape shape, ExtrudeOptions o, Builder b) {
+<span class="fc" id="L131">        List&lt;Vector2&gt; outer = shape.getPoints(o.curveSegments);</span>
+<span class="pc bpc" id="L132" title="1 of 2 branches missed.">        if (outer.size() &lt; 3) {</span>
+<span class="nc" id="L133">            return;</span>
+        }
+<span class="fc" id="L135">        List&lt;List&lt;Vector2&gt;&gt; holes = shape.getPointsHoles(o.curveSegments);</span>
+        // the outline counter-clockwise and the holes clockwise, so the
+        // outward side of every contour is to its right
+<span class="fc bfc" id="L138" title="All 2 branches covered.">        if (ShapeUtils.isClockWise(outer)) {</span>
+<span class="fc" id="L139">            outer = reversed(outer);</span>
+        }
+<span class="fc" id="L141">        List&lt;List&lt;Vector2&gt;&gt; contours = new ArrayList&lt;List&lt;Vector2&gt;&gt;();</span>
+<span class="fc" id="L142">        contours.add(outer);</span>
+<span class="pc bpc" id="L143" title="1 of 2 branches missed.">        for (List&lt;Vector2&gt; h : holes) {</span>
+<span class="nc bnc" id="L144" title="All 2 branches missed.">            if (h.size() &gt;= 3) {</span>
+<span class="nc bnc" id="L145" title="All 2 branches missed.">                contours.add(ShapeUtils.isClockWise(h) ? h : reversed(h));</span>
+            }
+<span class="nc" id="L147">        }</span>
+<span class="fc" id="L148">        Curve path = o.extrudePath;</span>
+<span class="pc bpc" id="L149" title="2 of 6 branches missed.">        boolean bevel = o.bevelEnabled &amp;&amp; path == null &amp;&amp; o.bevelSegments &gt; 0;</span>
+<span class="fc" id="L150">        int steps = Math.max(1, o.steps);</span>
+        // each ring: z (or path parameter) and outline offset
+<span class="fc" id="L152">        List&lt;float[]&gt; rings = new ArrayList&lt;float[]&gt;();</span>
+<span class="fc bfc" id="L153" title="All 2 branches covered.">        if (bevel) {</span>
+<span class="fc bfc" id="L154" title="All 2 branches covered.">            for (int s = 0; s &lt; o.bevelSegments; s++) {</span>
+<span class="fc" id="L155">                double t = (double) s / o.bevelSegments * Math.PI / 2;</span>
+<span class="fc" id="L156">                rings.add(new float[] {(float) (-o.bevelThickness * Math.cos(t)),</span>
+<span class="fc" id="L157">                        (float) (o.bevelSize * Math.sin(t)) + o.bevelOffset});</span>
+            }
+        }
+<span class="fc bfc" id="L160" title="All 2 branches covered.">        float body = bevel ? o.bevelSize + o.bevelOffset : 0f;</span>
+<span class="fc bfc" id="L161" title="All 2 branches covered.">        for (int s = 0; s &lt;= steps; s++) {</span>
+<span class="fc" id="L162">            rings.add(new float[] {o.depth * s / steps, body});</span>
+        }
+<span class="fc bfc" id="L164" title="All 2 branches covered.">        if (bevel) {</span>
+<span class="fc bfc" id="L165" title="All 2 branches covered.">            for (int s = o.bevelSegments - 1; s &gt;= 0; s--) {</span>
+<span class="fc" id="L166">                double t = (double) s / o.bevelSegments * Math.PI / 2;</span>
+<span class="fc" id="L167">                rings.add(new float[] {(float) (o.depth + o.bevelThickness * Math.cos(t)),</span>
+<span class="fc" id="L168">                        (float) (o.bevelSize * Math.sin(t)) + o.bevelOffset});</span>
+            }
+        }
+<span class="pc bpc" id="L171" title="1 of 2 branches missed.">        Curve.FrenetFrames frames = path != null ? path.computeFrenetFrames(steps, false) : null;</span>
+<span class="fc" id="L172">        List&lt;float[][]&gt; bevelVecs = new ArrayList&lt;float[][]&gt;();</span>
+<span class="fc bfc" id="L173" title="All 2 branches covered.">        for (List&lt;Vector2&gt; c : contours) {</span>
+<span class="fc" id="L174">            bevelVecs.add(bevelVectors(c));</span>
+<span class="fc" id="L175">        }</span>
+<span class="fc" id="L176">        int ringCount = rings.size();</span>
+        // ring r of contour c, point i: x, y, z
+<span class="fc" id="L178">        float[][][] pts = new float[contours.size()][][];</span>
+<span class="fc bfc" id="L179" title="All 2 branches covered.">        for (int c = 0; c &lt; contours.size(); c++) {</span>
+<span class="fc" id="L180">            List&lt;Vector2&gt; contour = contours.get(c);</span>
+<span class="fc" id="L181">            float[][] bv = bevelVecs.get(c);</span>
+<span class="fc" id="L182">            int n = contour.size();</span>
+<span class="fc" id="L183">            pts[c] = new float[ringCount][n * 3];</span>
+<span class="fc bfc" id="L184" title="All 2 branches covered.">            for (int r = 0; r &lt; ringCount; r++) {</span>
+<span class="fc" id="L185">                float[] ring = rings.get(r);</span>
+<span class="fc bfc" id="L186" title="All 2 branches covered.">                for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L187">                    float x = contour.get(i).x + bv[i][0] * ring[1];</span>
+<span class="fc" id="L188">                    float y = contour.get(i).y + bv[i][1] * ring[1];</span>
+<span class="fc" id="L189">                    float[] out = pts[c][r];</span>
+<span class="pc bpc" id="L190" title="1 of 2 branches missed.">                    if (frames != null) {</span>
+<span class="nc" id="L191">                        Vector3 p = path.getPointAt((float) r / steps, new Vector3());</span>
+<span class="nc" id="L192">                        Vector3 nn = frames.normals[r];</span>
+<span class="nc" id="L193">                        Vector3 bb = frames.binormals[r];</span>
+<span class="nc" id="L194">                        out[i * 3] = p.x + nn.x * x + bb.x * y;</span>
+<span class="nc" id="L195">                        out[i * 3 + 1] = p.y + nn.y * x + bb.y * y;</span>
+<span class="nc" id="L196">                        out[i * 3 + 2] = p.z + nn.z * x + bb.z * y;</span>
+<span class="nc" id="L197">                    } else {</span>
+<span class="fc" id="L198">                        out[i * 3] = x;</span>
+<span class="fc" id="L199">                        out[i * 3 + 1] = y;</span>
+<span class="fc" id="L200">                        out[i * 3 + 2] = ring[0];</span>
+                    }
+                }
+            }
+        }
+        // caps, triangulated on the first ring's outline
+<span class="fc" id="L206">        List&lt;Vector2&gt; capOuter = ringPoints(contours.get(0), bevelVecs.get(0), rings.get(0)[1]);</span>
+<span class="fc" id="L207">        List&lt;List&lt;Vector2&gt;&gt; capHoles = new ArrayList&lt;List&lt;Vector2&gt;&gt;();</span>
+<span class="pc bpc" id="L208" title="1 of 2 branches missed.">        for (int c = 1; c &lt; contours.size(); c++) {</span>
+<span class="nc" id="L209">            capHoles.add(ringPoints(contours.get(c), bevelVecs.get(c), rings.get(0)[1]));</span>
+        }
+<span class="fc" id="L211">        List&lt;int[]&gt; faces = ShapeUtils.triangulateShape(capOuter, capHoles);</span>
+<span class="fc bfc" id="L212" title="All 2 branches covered.">        for (int[] f : faces) {</span>
+            // the front faces -Z, so its triangles are reversed
+<span class="fc" id="L214">            b.vertex(pts, contours, 0, f[2]);</span>
+<span class="fc" id="L215">            b.vertex(pts, contours, 0, f[1]);</span>
+<span class="fc" id="L216">            b.vertex(pts, contours, 0, f[0]);</span>
+<span class="fc" id="L217">            b.vertex(pts, contours, ringCount - 1, f[0]);</span>
+<span class="fc" id="L218">            b.vertex(pts, contours, ringCount - 1, f[1]);</span>
+<span class="fc" id="L219">            b.vertex(pts, contours, ringCount - 1, f[2]);</span>
+<span class="fc" id="L220">        }</span>
+        // sides
+<span class="fc bfc" id="L222" title="All 2 branches covered.">        for (int c = 0; c &lt; contours.size(); c++) {</span>
+<span class="fc" id="L223">            float[][] ring = pts[c];</span>
+<span class="fc" id="L224">            int n = contours.get(c).size();</span>
+<span class="fc bfc" id="L225" title="All 2 branches covered.">            for (int r = 0; r + 1 &lt; ringCount; r++) {</span>
+<span class="fc" id="L226">                float v0 = (float) r / (ringCount - 1);</span>
+<span class="fc" id="L227">                float v1 = (float) (r + 1) / (ringCount - 1);</span>
+<span class="fc bfc" id="L228" title="All 2 branches covered.">                for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L229">                    int j = (i + 1) % n;</span>
+<span class="fc" id="L230">                    float u0 = (float) i / n;</span>
+<span class="fc" id="L231">                    float u1 = (float) (i + 1) / n;</span>
+<span class="fc" id="L232">                    b.put(ring[r], i, u0, v0);</span>
+<span class="fc" id="L233">                    b.put(ring[r], j, u1, v0);</span>
+<span class="fc" id="L234">                    b.put(ring[r + 1], j, u1, v1);</span>
+<span class="fc" id="L235">                    b.put(ring[r], i, u0, v0);</span>
+<span class="fc" id="L236">                    b.put(ring[r + 1], j, u1, v1);</span>
+<span class="fc" id="L237">                    b.put(ring[r + 1], i, u0, v1);</span>
+                }
+            }
+        }
+<span class="fc" id="L241">    }</span>
+
+    private static List&lt;Vector2&gt; ringPoints(List&lt;Vector2&gt; contour, float[][] bv, float offset) {
+<span class="fc" id="L244">        List&lt;Vector2&gt; out = new ArrayList&lt;Vector2&gt;(contour.size());</span>
+<span class="fc bfc" id="L245" title="All 2 branches covered.">        for (int i = 0; i &lt; contour.size(); i++) {</span>
+<span class="fc" id="L246">            out.add(new Vector2(contour.get(i).x + bv[i][0] * offset, contour.get(i).y + bv[i][1] * offset));</span>
+        }
+<span class="fc" id="L248">        return out;</span>
+    }
+
+    private static List&lt;Vector2&gt; reversed(List&lt;Vector2&gt; pts) {
+<span class="fc" id="L252">        List&lt;Vector2&gt; r = new ArrayList&lt;Vector2&gt;(pts);</span>
+<span class="fc" id="L253">        Collections.reverse(r);</span>
+<span class="fc" id="L254">        return r;</span>
+    }
+
+    // the miter direction at each point, to the contour's right, scaled so
+    // that moving by it moves both adjacent edges by one unit
+    private static float[][] bevelVectors(List&lt;Vector2&gt; c) {
+<span class="fc" id="L260">        int n = c.size();</span>
+<span class="fc" id="L261">        float[][] out = new float[n][2];</span>
+<span class="fc bfc" id="L262" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L263">            Vector2 prev = c.get((i + n - 1) % n);</span>
+<span class="fc" id="L264">            Vector2 cur = c.get(i);</span>
+<span class="fc" id="L265">            Vector2 next = c.get((i + 1) % n);</span>
+<span class="fc" id="L266">            float[] n1 = rightNormal(prev, cur);</span>
+<span class="fc" id="L267">            float[] n2 = rightNormal(cur, next);</span>
+<span class="fc" id="L268">            float sx = n1[0] + n2[0];</span>
+<span class="fc" id="L269">            float sy = n1[1] + n2[1];</span>
+<span class="fc" id="L270">            float dot = 1f + n1[0] * n2[0] + n1[1] * n2[1];</span>
+<span class="pc bpc" id="L271" title="1 of 2 branches missed.">            if (dot &lt; 0.1f) {</span>
+                // a hairpin; keep the spike bounded
+<span class="nc" id="L273">                dot = 0.1f;</span>
+            }
+<span class="fc" id="L275">            out[i][0] = sx / dot;</span>
+<span class="fc" id="L276">            out[i][1] = sy / dot;</span>
+        }
+<span class="fc" id="L278">        return out;</span>
+    }
+
+    private static float[] rightNormal(Vector2 a, Vector2 b) {
+<span class="fc" id="L282">        float dx = b.x - a.x;</span>
+<span class="fc" id="L283">        float dy = b.y - a.y;</span>
+<span class="fc" id="L284">        float l = (float) Math.sqrt(dx * dx + dy * dy);</span>
+<span class="pc bpc" id="L285" title="1 of 2 branches missed.">        if (l == 0f) {</span>
+<span class="nc" id="L286">            return new float[] {0f, 0f};</span>
+        }
+<span class="fc" id="L288">        return new float[] {dy / l, -dx / l};</span>
+    }
+
+    /// Non-indexed triangles under construction.
+<span class="fc" id="L292">    private static final class Builder {</span>
+<span class="fc" id="L293">        private float[] pos = new float[1024];</span>
+<span class="fc" id="L294">        private float[] uv = new float[1024];</span>
+        private int count;
+
+        void put(float[] ring, int i, float u, float v) {
+<span class="fc bfc" id="L298" title="All 2 branches covered.">            if ((count + 1) * 3 &gt; pos.length) {</span>
+<span class="fc" id="L299">                float[] np = new float[pos.length * 2];</span>
+<span class="fc" id="L300">                System.arraycopy(pos, 0, np, 0, count * 3);</span>
+<span class="fc" id="L301">                pos = np;</span>
+<span class="fc" id="L302">                float[] nu = new float[uv.length * 2];</span>
+<span class="fc" id="L303">                System.arraycopy(uv, 0, nu, 0, count * 2);</span>
+<span class="fc" id="L304">                uv = nu;</span>
+            }
+<span class="fc" id="L306">            System.arraycopy(ring, i * 3, pos, count * 3, 3);</span>
+<span class="fc" id="L307">            uv[count * 2] = u;</span>
+<span class="fc" id="L308">            uv[count * 2 + 1] = v;</span>
+<span class="fc" id="L309">            count++;</span>
+<span class="fc" id="L310">        }</span>
+
+        // a cap vertex by its index across the outline and holes; uv is x, y
+        void vertex(float[][][] pts, List&lt;List&lt;Vector2&gt;&gt; contours, int ring, int index) {
+<span class="fc" id="L314">            int c = 0;</span>
+<span class="fc" id="L315">            int i = index;</span>
+<span class="pc bpc" id="L316" title="1 of 2 branches missed.">            while (i &gt;= contours.get(c).size()) {</span>
+<span class="nc" id="L317">                i -= contours.get(c).size();</span>
+<span class="nc" id="L318">                c++;</span>
+            }
+<span class="fc" id="L320">            put(pts[c][ring], i, 0f, 0f);</span>
+<span class="fc" id="L321">            uv[(count - 1) * 2] = pts[c][ring][i * 3];</span>
+<span class="fc" id="L322">            uv[(count - 1) * 2 + 1] = pts[c][ring][i * 3 + 1];</span>
+<span class="fc" id="L323">        }</span>
+
+        float[] positions() {
+<span class="fc" id="L326">            float[] out = new float[count * 3];</span>
+<span class="fc" id="L327">            System.arraycopy(pos, 0, out, 0, out.length);</span>
+<span class="fc" id="L328">            return out;</span>
+        }
+
+        float[] uvs() {
+<span class="fc" id="L332">            float[] out = new float[count * 2];</span>
+<span class="fc" id="L333">            System.arraycopy(uv, 0, out, 0, out.length);</span>
+<span class="fc" id="L334">            return out;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

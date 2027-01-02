@@ -1,0 +1,418 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>IntentPaymentTerminal.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.payment.terminal.intent</a> &gt; <span class="el_source">IntentPaymentTerminal.java</span></div><h1>IntentPaymentTerminal.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.payment.terminal.intent;
+
+import com.codename1.payment.terminal.PaymentTerminal;
+import com.codename1.payment.terminal.TerminalFactory;
+import com.codename1.payment.terminal.TerminalOperation;
+import com.codename1.payment.terminal.TerminalOutcomeUnknownException;
+import com.codename1.payment.terminal.TerminalPaymentRequest;
+import com.codename1.payment.terminal.TerminalRegistry;
+import com.codename1.payment.terminal.TerminalResult;
+import com.codename1.payment.terminal.TerminalSettings;
+import com.codename1.pos.spi.PosBridge;
+import com.codename1.ui.CN;
+import com.codename1.ui.Display;
+import com.codename1.util.AsyncResource;
+import com.codename1.util.StringUtil;
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/// Takes a payment by handing it to another Android application -- the payment app of a
+/// smart-POS terminal or an acquirer's app -- with an intent, and reads the outcome from
+/// the extras of the activity's result. Every name involved is configurable, since each
+/// payment app documents its own: the action, the package, the request extras and the
+/// result extras.
+///
+/// The outcome is read from the result extra (`resultKey`): a value in the approved list is
+/// [TerminalResult.Status#APPROVED], in the declined list
+/// [TerminalResult.Status#DECLINED], in the canceled list
+/// [TerminalResult.Status#CANCELED]. Once the other application started, anything else --
+/// no result extra at all (even with `RESULT_CANCELED`, which a crash or the back button
+/// also produce) or a value in none of the lists -- fails with
+/// [TerminalOutcomeUnknownException]: the other application may have charged the card,
+/// so the sale must be looked up in that application rather than retried. Only when the
+/// activity could not be started at all is the result
+/// [TerminalResult.Status#FAILED].
+///
+/// Supported where the platform can launch activities (Android); elsewhere
+/// [#isSupported()] is false and [#collect(TerminalPaymentRequest)] fails.
+///
+/// ```java
+/// IntentPaymentTerminal terminal = new IntentPaymentTerminal(&quot;com.example.pay.SALE&quot;,
+///         &quot;com.example.pay&quot;);
+/// terminal.setAmountKey(&quot;AMOUNT&quot;);
+/// terminal.setResultKey(&quot;STATUS&quot;);
+/// terminal.collect(new TerminalPaymentRequest(1250, &quot;EUR&quot;))
+///         .ready(r -&gt; System.out.println(r.getStatus()))
+///         .except(err -&gt; System.out.println(&quot;Check the payment app: &quot; + err));
+/// ```
+public class IntentPaymentTerminal extends PaymentTerminal {
+    /// Android's `Activity.RESULT_CANCELED`.
+    public static final int RESULT_CANCELED = 0;
+
+    private final PosBridge bridge;
+    private final String action;
+    private final String packageName;
+<span class="fc" id="L80">    private String amountKey = &quot;amount&quot;;</span>
+<span class="fc" id="L81">    private String currencyKey = &quot;currency&quot;;</span>
+<span class="fc" id="L82">    private String referenceKey = &quot;reference&quot;;</span>
+    private boolean amountAsString;
+<span class="fc" id="L84">    private String resultKey = &quot;result&quot;;</span>
+<span class="fc" id="L85">    private String approvedValues = &quot;APPROVED&quot;;</span>
+<span class="fc" id="L86">    private String declinedValues = &quot;DECLINED&quot;;</span>
+<span class="fc" id="L87">    private String canceledValues = &quot;CANCELED&quot;;</span>
+<span class="fc" id="L88">    private String transactionIdKey = &quot;transactionId&quot;;</span>
+<span class="fc" id="L89">    private String messageKey = &quot;message&quot;;</span>
+<span class="fc" id="L90">    private final AtomicBoolean busy = new AtomicBoolean();</span>
+
+    /// Uses the platform's bridge.
+    ///
+    /// #### Parameters
+    ///
+    /// - `action`: the intent action the payment app handles
+    ///
+    /// - `packageName`: the payment app's package, or null to let the platform choose
+    public IntentPaymentTerminal(String action, String packageName) {
+<span class="fc" id="L100">        this(Display.getInstance().getPosBridge(), action, packageName);</span>
+<span class="fc" id="L101">    }</span>
+
+    /// Uses the given bridge, for tests and custom ports.
+    ///
+    /// #### Parameters
+    ///
+    /// - `bridge`: the bridge, or null for none
+    ///
+    /// - `action`: the intent action the payment app handles
+    ///
+    /// - `packageName`: the payment app's package, or null to let the platform choose
+<span class="fc" id="L112">    public IntentPaymentTerminal(PosBridge bridge, String action, String packageName) {</span>
+<span class="fc" id="L113">        this.bridge = bridge;</span>
+<span class="fc" id="L114">        this.action = action;</span>
+<span class="fc" id="L115">        this.packageName = packageName;</span>
+<span class="fc" id="L116">    }</span>
+
+    /// Answers whether this platform can launch the payment app.
+    ///
+    /// #### Returns
+    ///
+    /// true on Android
+    public boolean isSupported() {
+<span class="nc bnc" id="L124" title="All 2 branches missed.">        return bridge != null;</span>
+    }
+
+    /// Sets the request extra holding the amount in minor units (default &quot;amount&quot;).
+    ///
+    /// #### Parameters
+    ///
+    /// - `amountKey`: the extra's key
+    public void setAmountKey(String amountKey) {
+<span class="nc" id="L133">        this.amountKey = amountKey;</span>
+<span class="nc" id="L134">    }</span>
+
+    /// Sets the request extra holding the ISO currency code (default &quot;currency&quot;); null omits it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `currencyKey`: the extra's key
+    public void setCurrencyKey(String currencyKey) {
+<span class="nc" id="L142">        this.currencyKey = currencyKey;</span>
+<span class="nc" id="L143">    }</span>
+
+    /// Sets the request extra holding the request's reference (default &quot;reference&quot;); null omits it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `referenceKey`: the extra's key
+    public void setReferenceKey(String referenceKey) {
+<span class="nc" id="L151">        this.referenceKey = referenceKey;</span>
+<span class="nc" id="L152">    }</span>
+
+    /// Sends the amount as a string extra instead of a long.
+    ///
+    /// #### Parameters
+    ///
+    /// - `amountAsString`: true for a string
+    public void setAmountAsString(boolean amountAsString) {
+<span class="nc" id="L160">        this.amountAsString = amountAsString;</span>
+<span class="nc" id="L161">    }</span>
+
+    /// Sets the result extra holding the outcome (default &quot;result&quot;).
+    ///
+    /// #### Parameters
+    ///
+    /// - `resultKey`: the extra's key
+    public void setResultKey(String resultKey) {
+<span class="nc" id="L169">        this.resultKey = resultKey;</span>
+<span class="nc" id="L170">    }</span>
+
+    /// Sets the outcome values meaning approved, comma separated, compared ignoring case
+    /// (default &quot;APPROVED&quot;).
+    ///
+    /// #### Parameters
+    ///
+    /// - `approvedValues`: the values
+    public void setApprovedValues(String approvedValues) {
+<span class="nc" id="L179">        this.approvedValues = approvedValues;</span>
+<span class="nc" id="L180">    }</span>
+
+    /// Sets the outcome values meaning declined (default &quot;DECLINED&quot;).
+    ///
+    /// #### Parameters
+    ///
+    /// - `declinedValues`: the values, comma separated
+    public void setDeclinedValues(String declinedValues) {
+<span class="fc" id="L188">        this.declinedValues = declinedValues;</span>
+<span class="fc" id="L189">    }</span>
+
+    /// Sets the outcome values meaning canceled with no money moved (default &quot;CANCELED&quot;).
+    ///
+    /// #### Parameters
+    ///
+    /// - `canceledValues`: the values, comma separated
+    public void setCanceledValues(String canceledValues) {
+<span class="nc" id="L197">        this.canceledValues = canceledValues;</span>
+<span class="nc" id="L198">    }</span>
+
+    /// Sets the result extra holding the payment app's transaction ID (default &quot;transactionId&quot;).
+    ///
+    /// #### Parameters
+    ///
+    /// - `transactionIdKey`: the extra's key
+    public void setTransactionIdKey(String transactionIdKey) {
+<span class="nc" id="L206">        this.transactionIdKey = transactionIdKey;</span>
+<span class="nc" id="L207">    }</span>
+
+    /// Sets the result extra holding a message for the operator (default &quot;message&quot;).
+    ///
+    /// #### Parameters
+    ///
+    /// - `messageKey`: the extra's key
+    public void setMessageKey(String messageKey) {
+<span class="nc" id="L215">        this.messageKey = messageKey;</span>
+<span class="nc" id="L216">    }</span>
+
+    /// Only [TerminalOperation#SALE].
+    ///
+    /// #### Parameters
+    ///
+    /// - `operation`: the operation
+    ///
+    /// #### Returns
+    ///
+    /// true for a sale
+    @Override
+    public boolean supports(TerminalOperation operation) {
+<span class="fc bfc" id="L229" title="All 2 branches covered.">        return operation == TerminalOperation.SALE;</span>
+    }
+
+    /// Launches the payment app.
+    ///
+    /// #### Parameters
+    ///
+    /// - `request`: the payment
+    ///
+    /// #### Returns
+    ///
+    /// the outcome, delivered on the EDT
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; collect(TerminalPaymentRequest request) {
+<span class="fc" id="L243">        AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="fc bfc" id="L244" title="All 2 branches covered.">        if (bridge == null) {</span>
+<span class="fc" id="L245">            out.error(new IOException(&quot;This platform cannot launch a payment app&quot;));</span>
+<span class="fc" id="L246">            return out;</span>
+        }
+<span class="pc bpc" id="L248" title="1 of 2 branches missed.">        if (request.isPreAuthorization()) {</span>
+<span class="nc" id="L249">            return unsupported(TerminalOperation.PRE_AUTHORIZATION);</span>
+        }
+<span class="fc bfc" id="L251" title="All 2 branches covered.">        if (!busy.compareAndSet(false, true)) {</span>
+<span class="fc" id="L252">            out.error(new IOException(&quot;A payment is already in progress&quot;));</span>
+<span class="fc" id="L253">            return out;</span>
+        }
+<span class="fc" id="L255">        Map&lt;String, Object&gt; extras = new HashMap&lt;String, Object&gt;();</span>
+<span class="fc bfc" id="L256" title="All 2 branches covered.">        if (amountAsString) {</span>
+<span class="fc" id="L257">            extras.put(amountKey, String.valueOf(request.getAmount()));</span>
+        } else {
+<span class="fc" id="L259">            extras.put(amountKey, Long.valueOf(request.getAmount()));</span>
+        }
+<span class="pc bpc" id="L261" title="2 of 4 branches missed.">        if (currencyKey != null &amp;&amp; request.getCurrency() != null) {</span>
+<span class="fc" id="L262">            extras.put(currencyKey, request.getCurrency());</span>
+        }
+<span class="pc bpc" id="L264" title="1 of 4 branches missed.">        if (referenceKey != null &amp;&amp; request.getReference() != null) {</span>
+<span class="fc" id="L265">            extras.put(referenceKey, request.getReference());</span>
+        }
+<span class="fc" id="L267">        bridge.launchForResult(action, packageName, extras, new Outcome(this, out, request));</span>
+<span class="fc" id="L268">        return out;</span>
+    }
+
+    /// Does nothing: another application's screen cannot be closed from here. The
+    /// operator cancels in the payment app, which then answers with its canceled value.
+    @Override
+    public void cancel() {
+<span class="nc" id="L275">    }</span>
+
+    static boolean matches(String value, String list) {
+<span class="pc bpc" id="L278" title="1 of 2 branches missed.">        if (list == null) {</span>
+<span class="nc" id="L279">            return false;</span>
+        }
+<span class="fc" id="L281">        List&lt;String&gt; items = StringUtil.tokenize(list, ',');</span>
+<span class="fc bfc" id="L282" title="All 2 branches covered.">        for (String s : items) {</span>
+<span class="fc bfc" id="L283" title="All 2 branches covered.">            if (value.equalsIgnoreCase(s.trim())) {</span>
+<span class="fc" id="L284">                return true;</span>
+            }
+<span class="fc" id="L286">        }</span>
+<span class="fc" id="L287">        return false;</span>
+    }
+
+    TerminalResult resultOf(int resultCode, Map&lt;String, String&gt; extras, TerminalPaymentRequest request)
+            throws TerminalOutcomeUnknownException {
+<span class="fc" id="L292">        String status = extras.get(resultKey);</span>
+<span class="fc" id="L293">        String txId = extras.get(transactionIdKey);</span>
+<span class="fc" id="L294">        String message = extras.get(messageKey);</span>
+<span class="fc bfc" id="L295" title="All 2 branches covered.">        if (status != null) {</span>
+<span class="fc" id="L296">            TerminalResult.Status s = null;</span>
+<span class="fc bfc" id="L297" title="All 2 branches covered.">            if (matches(status, approvedValues)) {</span>
+<span class="fc" id="L298">                s = TerminalResult.Status.APPROVED;</span>
+<span class="fc bfc" id="L299" title="All 2 branches covered.">            } else if (matches(status, declinedValues)) {</span>
+<span class="fc" id="L300">                s = TerminalResult.Status.DECLINED;</span>
+<span class="fc bfc" id="L301" title="All 2 branches covered.">            } else if (matches(status, canceledValues)) {</span>
+<span class="fc" id="L302">                s = TerminalResult.Status.CANCELED;</span>
+            }
+<span class="fc bfc" id="L304" title="All 2 branches covered.">            if (s != null) {</span>
+<span class="fc" id="L305">                TerminalResult.Builder b = new TerminalResult.Builder(s).transactionId(txId).message(message)</span>
+<span class="fc" id="L306">                        .reference(request.getReference());</span>
+<span class="fc bfc" id="L307" title="All 2 branches covered.">                if (s == TerminalResult.Status.APPROVED) {</span>
+<span class="fc" id="L308">                    b.amount(request.getAmount(), request.getCurrency());</span>
+                }
+<span class="fc" id="L310">                return b.build();</span>
+            }
+<span class="fc" id="L312">            throw new TerminalOutcomeUnknownException(&quot;The payment app answered \&quot;&quot; + status</span>
+                    + &quot;\&quot;, which is not a configured outcome; check the payment in that app&quot;, txId);
+        }
+<span class="pc bpc" id="L315" title="1 of 2 branches missed.">        throw new TerminalOutcomeUnknownException(&quot;The payment app returned &quot;</span>
+                + (resultCode == RESULT_CANCELED ? &quot;canceled&quot; : &quot;result &quot; + resultCode)
+                + &quot; without an outcome; check the payment in that app&quot;, txId);
+    }
+
+    void finished() {
+<span class="fc" id="L321">        busy.set(false);</span>
+<span class="fc" id="L322">    }</span>
+
+    private static final class Outcome implements PosBridge.IntentCallback {
+        private final IntentPaymentTerminal terminal;
+        private final AsyncResource&lt;TerminalResult&gt; out;
+        private final TerminalPaymentRequest request;
+
+        Outcome(IntentPaymentTerminal terminal, AsyncResource&lt;TerminalResult&gt; out,
+<span class="fc" id="L330">                TerminalPaymentRequest request) {</span>
+<span class="fc" id="L331">            this.terminal = terminal;</span>
+<span class="fc" id="L332">            this.out = out;</span>
+<span class="fc" id="L333">            this.request = request;</span>
+<span class="fc" id="L334">        }</span>
+
+        @Override
+        public void onStarted() {
+<span class="fc" id="L338">        }</span>
+
+        @Override
+        public void onResult(int resultCode, Map&lt;String, String&gt; extras) {
+<span class="fc" id="L342">            CN.callSerially(new Deliver(this, resultCode, extras, null));</span>
+<span class="fc" id="L343">        }</span>
+
+        @Override
+        public void onError(String message) {
+<span class="fc" id="L347">            CN.callSerially(new Deliver(this, 0, null, message));</span>
+<span class="fc" id="L348">        }</span>
+
+        void deliver(int resultCode, Map&lt;String, String&gt; extras, String error) {
+<span class="fc" id="L351">            terminal.finished();</span>
+<span class="fc bfc" id="L352" title="All 2 branches covered.">            if (extras == null) {</span>
+<span class="fc" id="L353">                out.complete(new TerminalResult.Builder(TerminalResult.Status.FAILED)</span>
+<span class="fc" id="L354">                        .message(error).reference(request.getReference()).build());</span>
+<span class="fc" id="L355">                return;</span>
+            }
+            try {
+<span class="fc" id="L358">                out.complete(terminal.resultOf(resultCode, extras, request));</span>
+<span class="fc" id="L359">            } catch (TerminalOutcomeUnknownException e) {</span>
+<span class="fc" id="L360">                out.error(e);</span>
+<span class="fc" id="L361">            }</span>
+<span class="fc" id="L362">        }</span>
+    }
+
+    private static final class Deliver implements Runnable {
+        private final Outcome outcome;
+        private final int resultCode;
+        private final Map&lt;String, String&gt; extras;
+        private final String error;
+
+<span class="fc" id="L371">        Deliver(Outcome outcome, int resultCode, Map&lt;String, String&gt; extras, String error) {</span>
+<span class="fc" id="L372">            this.outcome = outcome;</span>
+<span class="fc" id="L373">            this.resultCode = resultCode;</span>
+<span class="fc" id="L374">            this.extras = extras;</span>
+<span class="fc" id="L375">            this.error = error;</span>
+<span class="fc" id="L376">        }</span>
+
+        @Override
+        public void run() {
+<span class="fc" id="L380">            outcome.deliver(resultCode, extras, error);</span>
+<span class="fc" id="L381">        }</span>
+    }
+
+    /// Registers this provider with [TerminalRegistry] as &quot;intent&quot;. Its settings:
+    ///
+    /// - `action`: the intent action (required)
+    /// - `package`: the payment app's package
+    /// - `amountKey`, `currencyKey`, `referenceKey`: request extras
+    /// - `amountAsString`: &quot;true&quot; to send the amount as a string
+    /// - `resultKey`, `transactionIdKey`, `messageKey`: result extras
+    /// - `approvedValues`, `declinedValues`, `canceledValues`: comma separated outcome values
+    public static void register() {
+<span class="fc" id="L393">        TerminalRegistry.register(&quot;intent&quot;, new Factory());</span>
+<span class="fc" id="L394">    }</span>
+
+    private static final class Factory implements TerminalFactory {
+        @Override
+        public PaymentTerminal create(TerminalSettings s) {
+<span class="fc" id="L399">            IntentPaymentTerminal t = new IntentPaymentTerminal(s.require(&quot;action&quot;), s.get(&quot;package&quot;));</span>
+<span class="fc" id="L400">            t.configure(s);</span>
+<span class="fc" id="L401">            return t;</span>
+        }
+    }
+
+    void configure(TerminalSettings s) {
+<span class="fc" id="L406">        amountKey = s.get(&quot;amountKey&quot;, amountKey);</span>
+<span class="fc" id="L407">        currencyKey = s.get(&quot;currencyKey&quot;, currencyKey);</span>
+<span class="fc" id="L408">        referenceKey = s.get(&quot;referenceKey&quot;, referenceKey);</span>
+<span class="fc" id="L409">        amountAsString = s.getBoolean(&quot;amountAsString&quot;, amountAsString);</span>
+<span class="fc" id="L410">        resultKey = s.get(&quot;resultKey&quot;, resultKey);</span>
+<span class="fc" id="L411">        transactionIdKey = s.get(&quot;transactionIdKey&quot;, transactionIdKey);</span>
+<span class="fc" id="L412">        messageKey = s.get(&quot;messageKey&quot;, messageKey);</span>
+<span class="fc" id="L413">        approvedValues = s.get(&quot;approvedValues&quot;, approvedValues);</span>
+<span class="fc" id="L414">        declinedValues = s.get(&quot;declinedValues&quot;, declinedValues);</span>
+<span class="fc" id="L415">        canceledValues = s.get(&quot;canceledValues&quot;, canceledValues);</span>
+<span class="fc" id="L416">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

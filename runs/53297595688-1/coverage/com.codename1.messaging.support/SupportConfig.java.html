@@ -1,0 +1,363 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SupportConfig.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.messaging.support</a> &gt; <span class="el_source">SupportConfig.java</span></div><h1>SupportConfig.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.messaging.support;
+
+import com.codename1.ai.LlmClient;
+import com.codename1.ai.rag.InMemoryVectorStore;
+import com.codename1.ai.rag.KnowledgeBase;
+import com.codename1.util.SuccessCallback;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// What a [SupportChat] talks to and how it introduces itself.
+///
+/// ```java
+/// SupportConfig cfg = new SupportConfig(&quot;Acme Notes&quot;)
+///         .server(&quot;https://api.acme.example/support&quot;)
+///         .greeting(&quot;Hi! Ask me anything about Acme Notes.&quot;);
+/// SupportChat.show(cfg);
+/// ```
+///
+/// With `server` the backend owns the conversation, its assistant and its
+/// people. Without it the chat runs on the device: [#assistant(LlmClient)]
+/// (the operating system's model when none is given and the device has one),
+/// [#knowledge(KnowledgeBase)] and [#tool(SupportTool)] apply, and
+/// [#supportEmail(String)] is where a user who wants a person is sent.
+public final class SupportConfig {
+    private final String appName;
+    private String server;
+    private String greeting;
+    private String visitorName;
+    private String email;
+    private LlmClient assistant;
+<span class="fc" id="L54">    private boolean useSystemModel = true;</span>
+    private String operatorPrompt;
+    private KnowledgeBase knowledge;
+    private int articles;
+<span class="fc" id="L58">    private final List&lt;SupportTool&gt; tools = new ArrayList&lt;SupportTool&gt;();</span>
+    private String supportEmail;
+<span class="fc" id="L60">    private int pollMillis = 3000;</span>
+<span class="fc" id="L61">    private boolean notifyInBackground = true;</span>
+    private String authToken;
+    private Runnable signInAction;
+    private SuccessCallback&lt;SupportAccount&gt; signInCallback;
+    private String pushKey;
+
+    /// A configuration for an app.
+<span class="fc" id="L68">    public SupportConfig(String appName) {</span>
+<span class="pc bpc" id="L69" title="1 of 2 branches missed.">        this.appName = appName == null ? &quot;Support&quot; : appName;</span>
+<span class="fc" id="L70">    }</span>
+
+    /// The session token your server gave the signed-in user, sent with the
+    /// chat's requests as a bearer token. The server's `SupportIdentity`
+    /// turns it into the account, so the team knows who they're talking to
+    /// and nobody else can open the conversation. Without a token the user
+    /// is anonymous, and an email address they type is only a claim.
+    public SupportConfig authToken(String token) {
+<span class="fc" id="L78">        this.authToken = token;</span>
+<span class="fc" id="L79">        return this;</span>
+    }
+
+    /// The token set by [#authToken(String)], or null.
+    public String getAuthToken() {
+<span class="fc" id="L84">        return authToken;</span>
+    }
+
+    /// What the chat's &quot;Sign in&quot; button does when it needs nothing from the
+    /// chat. [#signIn(SuccessCallback)] hands the action the account to sign
+    /// in, which is usually what you want.
+    public SupportConfig signIn(Runnable action) {
+<span class="nc" id="L91">        this.signInAction = action;</span>
+<span class="nc" id="L92">        this.signInCallback = null;</span>
+<span class="nc" id="L93">        return this;</span>
+    }
+
+    /// What the chat's &quot;Sign in&quot; button does: typically show your app's
+    /// sign-in form, then call `account.signIn(token)` with the new token on
+    /// the account it is handed. With an action the chat asks a signed-out
+    /// user to sign in before it offers to take an email address.
+    ///
+    /// ```java
+    /// SupportConfig config = new SupportConfig(&quot;Acme Notes&quot;);
+    /// config.signIn(account -&gt; account.signIn(&quot;the-session-token-after-login&quot;));
+    /// ```
+    public SupportConfig signIn(SuccessCallback&lt;SupportAccount&gt; action) {
+<span class="fc" id="L106">        this.signInCallback = action;</span>
+<span class="fc" id="L107">        this.signInAction = null;</span>
+<span class="fc" id="L108">        return this;</span>
+    }
+
+    /// The sign-in action set by [#signIn(Runnable)], or null.
+    public Runnable getSignInAction() {
+<span class="nc" id="L113">        return signInAction;</span>
+    }
+
+    /// The sign-in action set by [#signIn(SuccessCallback)], or null.
+    public SuccessCallback&lt;SupportAccount&gt; getSignInCallback() {
+<span class="fc" id="L118">        return signInCallback;</span>
+    }
+
+    /// Whether either sign-in action is set.
+    public boolean hasSignIn() {
+<span class="pc bpc" id="L123" title="2 of 4 branches missed.">        return signInAction != null || signInCallback != null;</span>
+    }
+
+    /// The push key from `PushCallback.registeredForPush`, so the backend can
+    /// notify this device when the team replies while the app is closed. The
+    /// chat registers it once its conversation is open;
+    /// `SupportLauncher.registerPush` does the same for a key that arrives
+    /// later.
+    public SupportConfig pushKey(String deviceKey) {
+<span class="fc" id="L132">        this.pushKey = deviceKey;</span>
+<span class="fc" id="L133">        return this;</span>
+    }
+
+    /// The key set by [#pushKey(String)], or null.
+    public String getPushKey() {
+<span class="fc" id="L138">        return pushKey;</span>
+    }
+
+    /// The URL the backend's `SupportHandler` is mounted at, for example
+    /// `https://api.acme.example/support`.
+    public SupportConfig server(String url) {
+<span class="pc bpc" id="L144" title="2 of 4 branches missed.">        server = url == null ? null : url.endsWith(&quot;/&quot;) ? url.substring(0, url.length() - 1) : url;</span>
+<span class="fc" id="L145">        return this;</span>
+    }
+
+    /// The first message, from the assistant. A backend sends its own.
+    public SupportConfig greeting(String text) {
+<span class="nc" id="L150">        greeting = text;</span>
+<span class="nc" id="L151">        return this;</span>
+    }
+
+    /// The signed-in user's name, sent to the team.
+    public SupportConfig visitorName(String name) {
+<span class="nc" id="L156">        visitorName = name;</span>
+<span class="nc" id="L157">        return this;</span>
+    }
+
+    /// The signed-in user's email address, so the team can reply after the
+    /// app is closed and the chat need not ask for it.
+    public SupportConfig email(String address) {
+<span class="nc" id="L163">        email = address;</span>
+<span class="nc" id="L164">        return this;</span>
+    }
+
+    /// The model for an on-device chat: `LlmClient.local(...)`, a provider
+    /// client, or null for the operating system's model.
+    public SupportConfig assistant(LlmClient client) {
+<span class="fc" id="L170">        assistant = client;</span>
+<span class="fc" id="L171">        return this;</span>
+    }
+
+    /// False to never use the operating system's model; true by default.
+    public SupportConfig useSystemModel(boolean use) {
+<span class="nc" id="L176">        useSystemModel = use;</span>
+<span class="nc" id="L177">        return this;</span>
+    }
+
+    /// Who the assistant is, for example &quot;You are the support assistant for
+    /// Acme Notes, a note-taking app.&quot;
+    public SupportConfig operatorPrompt(String prompt) {
+<span class="nc" id="L183">        operatorPrompt = prompt;</span>
+<span class="nc" id="L184">        return this;</span>
+    }
+
+    /// Help content for an on-device assistant: the same [KnowledgeBase] a
+    /// backend uses, lexical (BM25) when it has no embedding endpoint, which
+    /// works offline with the on-device model.
+    public SupportConfig knowledge(KnowledgeBase kb) {
+<span class="fc" id="L191">        knowledge = kb;</span>
+<span class="fc" id="L192">        return this;</span>
+    }
+
+    /// Adds a help article to the knowledge base, creating a lexical one in
+    /// memory if none is set.
+    ///
+    /// #### Parameters
+    ///
+    /// - `title`: shown to the model with each passage
+    /// - `text`: the article
+    /// - `url`: where the article lives, or null
+    public SupportConfig article(String title, String text, String url) {
+<span class="nc bnc" id="L204" title="All 2 branches missed.">        if (knowledge == null) {</span>
+<span class="nc" id="L205">            knowledge = new KnowledgeBase(new InMemoryVectorStore());</span>
+        }
+        try {
+<span class="nc" id="L208">            knowledge.addDocument(&quot;article-&quot; + (++articles), title, text, url);</span>
+<span class="nc" id="L209">        } catch (java.io.IOException e) {</span>
+            // only an embedding endpoint fails; a lexical base never does
+<span class="nc" id="L211">            throw new IllegalStateException(&quot;could not index &quot; + title + &quot;: &quot; + e.getMessage()); // NOPMD PreserveStackTrace - CLDC has no cause constructor</span>
+<span class="nc" id="L212">        }</span>
+<span class="nc" id="L213">        return this;</span>
+    }
+
+    /// An app action the on-device assistant may call.
+    public SupportConfig tool(SupportTool tool) {
+<span class="pc bpc" id="L218" title="1 of 2 branches missed.">        if (tool != null) {</span>
+<span class="fc" id="L219">            tools.add(tool);</span>
+        }
+<span class="fc" id="L221">        return this;</span>
+    }
+
+    /// Where a user of an on-device chat who wants a person is asked to
+    /// write; the chat offers to send the transcript there.
+    public SupportConfig supportEmail(String address) {
+<span class="fc" id="L227">        supportEmail = address;</span>
+<span class="fc" id="L228">        return this;</span>
+    }
+
+    /// How often a backend chat asks for new messages, in milliseconds; 3000
+    /// by default. It waits longer while nothing arrives.
+    public SupportConfig pollMillis(int millis) {
+<span class="fc" id="L234">        pollMillis = Math.max(500, millis);</span>
+<span class="fc" id="L235">        return this;</span>
+    }
+
+    /// False to show no notification when a reply arrives while the app is in
+    /// the background.
+    public SupportConfig notifyInBackground(boolean notify) {
+<span class="nc" id="L241">        notifyInBackground = notify;</span>
+<span class="nc" id="L242">        return this;</span>
+    }
+
+    /// The app's name.
+    public String getAppName() {
+<span class="fc" id="L247">        return appName;</span>
+    }
+
+    /// The backend URL, or null.
+    public String getServer() {
+<span class="fc" id="L252">        return server;</span>
+    }
+
+    /// The greeting, or null.
+    public String getGreeting() {
+<span class="fc" id="L257">        return greeting;</span>
+    }
+
+    /// The user's name, or null.
+    public String getVisitorName() {
+<span class="fc" id="L262">        return visitorName;</span>
+    }
+
+    /// The user's email address, or null.
+    public String getEmail() {
+<span class="fc" id="L267">        return email;</span>
+    }
+
+    /// The configured model, or null.
+    public LlmClient getAssistant() {
+<span class="fc" id="L272">        return assistant;</span>
+    }
+
+    /// Whether the operating system's model may be used.
+    public boolean isUseSystemModel() {
+<span class="fc" id="L277">        return useSystemModel;</span>
+    }
+
+    /// The operator prompt, or null.
+    public String getOperatorPrompt() {
+<span class="fc" id="L282">        return operatorPrompt;</span>
+    }
+
+    /// The knowledge base, or null.
+    public KnowledgeBase getKnowledge() {
+<span class="fc" id="L287">        return knowledge;</span>
+    }
+
+    /// The app's tools.
+    public List&lt;SupportTool&gt; getTools() {
+<span class="fc" id="L292">        return tools;</span>
+    }
+
+    /// The support address, or null.
+    public String getSupportEmail() {
+<span class="fc" id="L297">        return supportEmail;</span>
+    }
+
+    /// The poll interval.
+    public int getPollMillis() {
+<span class="fc" id="L302">        return pollMillis;</span>
+    }
+
+    /// Whether background replies show a notification.
+    public boolean isNotifyInBackground() {
+<span class="fc" id="L307">        return notifyInBackground;</span>
+    }
+
+<span class="fc" id="L310">    private final java.util.LinkedHashMap&lt;String, String&gt; context =</span>
+            new java.util.LinkedHashMap&lt;String, String&gt;();
+    private String reason;
+<span class="fc" id="L313">    private boolean shareDraft = true;</span>
+
+    /// Adds a context value the team sees beside the conversation, such as a
+    /// plan, an account id or the screen the user came from. The app, its
+    /// version, the platform, the device, the locale, the time zone and the
+    /// current form are added on their own.
+    ///
+    /// #### Parameters
+    ///
+    /// - `key`: a short label
+    ///
+    /// - `value`: its value; null removes it
+    public SupportConfig context(String key, String value) {
+<span class="nc bnc" id="L326" title="All 2 branches missed.">        if (value == null) {</span>
+<span class="nc" id="L327">            context.remove(key);</span>
+        } else {
+<span class="nc" id="L329">            context.put(key, value);</span>
+        }
+<span class="nc" id="L331">        return this;</span>
+    }
+
+    /// Why the chat was opened, e.g. &quot;checkout failed&quot;; shown to the team.
+    public SupportConfig reason(String why) {
+<span class="nc" id="L336">        reason = why;</span>
+<span class="nc" id="L337">        return this;</span>
+    }
+
+    /// Whether the team sees what the user is typing before it is sent, as
+    /// Crisp's MagicType does. On by default; it never reaches the assistant
+    /// and is not stored.
+    public SupportConfig shareDraft(boolean share) {
+<span class="nc" id="L344">        shareDraft = share;</span>
+<span class="nc" id="L345">        return this;</span>
+    }
+
+    /// The context values the app added.
+    public java.util.Map&lt;String, String&gt; getContext() {
+<span class="fc" id="L350">        return context;</span>
+    }
+
+    /// The reason given, or null.
+    public String getReason() {
+<span class="fc" id="L355">        return reason;</span>
+    }
+
+    /// True when the draft is shared with the team.
+    public boolean isShareDraft() {
+<span class="nc" id="L360">        return shareDraft;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TextInputGeometry.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui</a> &gt; <span class="el_source">TextInputGeometry.java</span></div><h1>TextInputGeometry.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.ui;
+
+/// Immutable screen geometry for synchronous native keyboard queries. Construct on the EDT;
+/// the native UI thread must never wait for the EDT, which can itself be waiting for drawing.
+/// Coordinates are absolute screen pixels and document offsets are UTF-16 indices.
+/// Input arrays and query results are copied so native readers never share mutable editor geometry.
+public final class TextInputGeometry {
+    /// Optional optimized geometry provider for large custom editors.
+    public interface Provider {
+        /// Called on the EDT when the port starts or updates text input. Return a non-null snapshot
+        /// of the current visible insertion positions, selection rectangles and active caret.
+        TextInputGeometry getGeometrySnapshot();
+    }
+
+    private final int[] carets;
+    private final int[] selection;
+    private final int[] fallback;
+    private final int start;
+    private final int end;
+    private final int activeEnd;
+
+    /// Each caret record is {UTF-16 offset, x, y, width, height}. Include visible insertion
+    /// positions, in document order, including the endpoint after each visible run. Selection
+    /// rectangles use {x, y, width, height} records. All arrays must be non-null; carets and
+    /// selection may be empty. The fallback must be the active caret's {x, y, width, height}.
+    /// The start and end offsets describe the captured selection and may be in either order.
+<span class="fc" id="L50">    public TextInputGeometry(int[] carets, int start, int end, int[] selection, int[] fallback) {</span>
+<span class="fc" id="L51">        this.carets = copy(carets);</span>
+<span class="fc" id="L52">        this.selection = copy(selection);</span>
+<span class="fc" id="L53">        this.fallback = copy(fallback);</span>
+<span class="fc" id="L54">        this.start = Math.min(start, end);</span>
+<span class="fc" id="L55">        this.end = Math.max(start, end);</span>
+<span class="fc" id="L56">        this.activeEnd = end;</span>
+<span class="fc" id="L57">    }</span>
+
+    private static int[] copy(int[] value) {
+<span class="fc" id="L60">        int[] out = new int[value.length];</span>
+<span class="fc" id="L61">        System.arraycopy(value, 0, out, 0, value.length);</span>
+<span class="fc" id="L62">        return out;</span>
+    }
+
+    /// Captures a bounded visible range for clients that do not provide a specialized snapshot.
+    /// Large editors can override TextInputGeometry.Provider to walk visual lines once.
+    public static TextInputGeometry capture(TextInputClient client) {
+<span class="fc bfc" id="L68" title="All 2 branches covered.">        if (client instanceof Provider) {</span>
+<span class="fc" id="L69">            return ((Provider) client).getGeometrySnapshot();</span>
+        }
+<span class="fc" id="L71">        return measure(client);</span>
+    }
+
+    /// Captures the geometry by asking the client offset by offset, never through its
+    /// Provider. A Provider that wants the generic walk calls this one: calling capture
+    /// from getGeometrySnapshot recurses without end, which the JVM reports as a stack
+    /// overflow and a native build compiles to a loop that never returns.
+    ///
+    /// #### Parameters
+    ///
+    /// - `client`: the editor to measure
+    ///
+    /// #### Returns
+    ///
+    /// the geometry around the caret
+    public static TextInputGeometry measure(TextInputClient client) {
+<span class="fc" id="L87">        TextInputState state = client.getEditingState();</span>
+<span class="fc" id="L88">        int caret = state.getSelectionFocus();</span>
+<span class="fc" id="L89">        int first = caret;</span>
+<span class="fc" id="L90">        int last = caret;</span>
+<span class="pc bpc" id="L91" title="1 of 2 branches missed.">        if (client instanceof Component) {</span>
+<span class="fc" id="L92">            Component c = (Component) client;</span>
+<span class="fc" id="L93">            int x = c.getAbsoluteX() + c.getScrollX();</span>
+<span class="fc" id="L94">            int y = c.getAbsoluteY() + c.getScrollY();</span>
+<span class="fc" id="L95">            int[] offsets = new int[]{client.offsetAtPoint(x, y),</span>
+<span class="fc" id="L96">                client.offsetAtPoint(x + c.getWidth(), y),</span>
+<span class="fc" id="L97">                client.offsetAtPoint(x, y + c.getHeight()),</span>
+<span class="fc" id="L98">                client.offsetAtPoint(x + c.getWidth(), y + c.getHeight())};</span>
+<span class="fc bfc" id="L99" title="All 2 branches covered.">            for (int offset : offsets) {</span>
+<span class="fc" id="L100">                first = Math.min(first, offset);</span>
+<span class="fc" id="L101">                last = Math.max(last, offset);</span>
+            }
+        }
+<span class="fc" id="L104">        first = Math.max(0, first - 1);</span>
+<span class="fc" id="L105">        last = Math.min(client.getTextLength(), last + 1);</span>
+<span class="fc bfc" id="L106" title="All 2 branches covered.">        if (last - first &gt; 4096) {</span>
+<span class="fc" id="L107">            first = Math.max(first, caret - 2048);</span>
+<span class="fc" id="L108">            last = Math.min(last, first + 4096);</span>
+        }
+<span class="fc" id="L110">        int[] points = new int[(last - first + 1) * 5];</span>
+<span class="fc" id="L111">        int n = 0;</span>
+<span class="fc bfc" id="L112" title="All 2 branches covered.">        for (int i = first; i &lt;= last; i++) {</span>
+<span class="fc" id="L113">            int[] rect = client.rectForOffset(i);</span>
+<span class="fc" id="L114">            points[n++] = i;</span>
+<span class="fc bfc" id="L115" title="All 2 branches covered.">            for (int j = 0; j &lt; 4; j++) {</span>
+<span class="fc" id="L116">                points[n++] = rect[j];</span>
+            }
+        }
+<span class="fc" id="L119">        return new TextInputGeometry(points, state.getSelectionAnchor(), caret,</span>
+<span class="fc" id="L120">            client.selectionRects(state.getSelectionStart(), state.getSelectionEnd()), client.getCaretRect());</span>
+    }
+
+    /// Returns the last captured caret rectangle for an offset, or the active caret offscreen.
+    public int[] rectForOffset(int offset) {
+<span class="fc bfc" id="L125" title="All 2 branches covered.">        for (int i = 0; i + 4 &lt; carets.length; i += 5) {</span>
+<span class="fc bfc" id="L126" title="All 2 branches covered.">            if (carets[i] == offset) {</span>
+<span class="fc" id="L127">                return new int[]{carets[i + 1], carets[i + 2], carets[i + 3], carets[i + 4]};</span>
+            }
+        }
+<span class="fc" id="L130">        return copy(fallback);</span>
+    }
+
+    /// Hit-tests only immutable visible geometry. Vertical distance takes priority across lines.
+    public int offsetAtPoint(int x, int y) {
+<span class="fc" id="L135">        int best = activeEnd;</span>
+<span class="fc" id="L136">        long bestY = Long.MAX_VALUE;</span>
+<span class="fc" id="L137">        long bestX = Long.MAX_VALUE;</span>
+<span class="fc bfc" id="L138" title="All 2 branches covered.">        for (int i = 0; i + 4 &lt; carets.length; i += 5) {</span>
+<span class="fc" id="L139">            long dy = Math.max(0, Math.max((long) carets[i + 2] - y, (long) y - carets[i + 2] - Math.max(1, carets[i + 4]) + 1));</span>
+<span class="fc" id="L140">            long dx = Math.abs((long) x - carets[i + 1]);</span>
+<span class="fc bfc" id="L141" title="All 6 branches covered.">            if (dy &lt; bestY || dy == bestY &amp;&amp; dx &lt; bestX) {</span>
+<span class="fc" id="L142">                bestY = dy;</span>
+<span class="fc" id="L143">                bestX = dx;</span>
+<span class="fc" id="L144">                best = carets[i];</span>
+            }
+        }
+<span class="fc" id="L147">        return best;</span>
+    }
+
+    /// Returns exact captured selection geometry for the active range, and visible character
+    /// rectangles for other native queries without touching a live editor off the EDT.
+    public int[] selectionRects(int a, int b) {
+<span class="fc" id="L153">        int low = Math.min(a, b);</span>
+<span class="fc" id="L154">        int high = Math.max(a, b);</span>
+<span class="fc bfc" id="L155" title="All 2 branches covered.">        if (low == high) {</span>
+<span class="fc" id="L156">            return new int[0];</span>
+        }
+<span class="pc bpc" id="L158" title="1 of 4 branches missed.">        if (low == start &amp;&amp; high == end) {</span>
+<span class="fc" id="L159">            return copy(selection);</span>
+        }
+<span class="fc" id="L161">        int[] out = new int[carets.length];</span>
+<span class="fc" id="L162">        int n = 0;</span>
+<span class="fc bfc" id="L163" title="All 2 branches covered.">        for (int i = 0; i + 9 &lt; carets.length; i += 5) {</span>
+<span class="fc bfc" id="L164" title="All 4 branches covered.">            if (carets[i] &lt; low || carets[i] &gt;= high) {</span>
+<span class="fc" id="L165">                continue;</span>
+            }
+<span class="fc" id="L167">            int x = carets[i + 1];</span>
+<span class="fc" id="L168">            int y = carets[i + 2];</span>
+<span class="fc" id="L169">            int h = carets[i + 4];</span>
+<span class="fc" id="L170">            int w = carets[i + 3];</span>
+<span class="pc bpc" id="L171" title="1 of 2 branches missed.">            if (carets[i + 7] == y) {</span>
+<span class="fc" id="L172">                x = Math.min(x, carets[i + 6]);</span>
+<span class="fc" id="L173">                w = Math.max(w, Math.abs(carets[i + 6] - carets[i + 1]));</span>
+            }
+<span class="pc bpc" id="L175" title="7 of 8 branches missed.">            if (n &gt;= 4 &amp;&amp; out[n - 3] == y &amp;&amp; out[n - 1] == h &amp;&amp; out[n - 4] + out[n - 2] == x) {</span>
+<span class="nc" id="L176">                out[n - 2] += w;</span>
+            } else {
+<span class="fc" id="L178">                out[n++] = x;</span>
+<span class="fc" id="L179">                out[n++] = y;</span>
+<span class="fc" id="L180">                out[n++] = w;</span>
+<span class="fc" id="L181">                out[n++] = h;</span>
+            }
+        }
+<span class="fc" id="L184">        int[] result = new int[n];</span>
+<span class="fc" id="L185">        System.arraycopy(out, 0, result, 0, n);</span>
+<span class="fc" id="L186">        return result;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

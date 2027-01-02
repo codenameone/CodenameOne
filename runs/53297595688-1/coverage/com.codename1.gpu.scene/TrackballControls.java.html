@@ -1,0 +1,217 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TrackballControls.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">TrackballControls.java</span></div><h1>TrackballControls.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import com.codename1.gpu.Quaternion;
+import com.codename1.ui.Component;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+
+/// Rotates a camera freely around a target, as three.js
+/// `TrackballControls`: unlike `OrbitControls` there is no up direction to
+/// keep, so the view can roll over the poles. `target` and the camera's
+/// position are in the camera's parent's space; with the camera directly in
+/// the scene, as usual, that is world space. Drag to rotate; `zoom` and
+/// `pan` take input from any source (`SceneView` sends pinches to `zoom`).
+public class TrackballControls implements Controls {
+    /// The point rotated around.
+<span class="fc" id="L38">    public final Vector3 target = new Vector3();</span>
+    /// Whether input is applied.
+<span class="fc" id="L40">    public boolean enabled = true;</span>
+    /// Radians per pixel dragged, times this.
+<span class="fc" id="L42">    public float rotateSpeed = 1f;</span>
+    /// Whether zooming is allowed.
+    public boolean noZoom;
+    /// Whether panning is allowed.
+    public boolean noPan;
+    /// Whether rotating is allowed.
+    public boolean noRotate;
+    /// Whether motion stops at once when the drag ends (three.js
+    /// `staticMoving`); otherwise it eases out.
+    public boolean staticMoving;
+    /// Fraction of the motion lost per frame when easing.
+<span class="fc" id="L53">    public float dynamicDampingFactor = 0.2f;</span>
+    /// Closest distance to the target.
+    public float minDistance;
+    /// Farthest distance from the target.
+<span class="fc" id="L57">    public float maxDistance = Float.MAX_VALUE;</span>
+
+    private final Object3D camera;
+    // EDT side: running totals; GPU side: how much of them has been applied
+    private float totalDx;
+    private float totalDy;
+<span class="fc" id="L63">    private float totalZoom = 1f;</span>
+    private float totalPanX;
+    private float totalPanY;
+    private float appliedDx;
+    private float appliedDy;
+<span class="fc" id="L68">    private float appliedZoom = 1f;</span>
+    private float appliedPanX;
+    private float appliedPanY;
+    private float velocityX;
+    private float velocityY;
+    private int lastX;
+    private int lastY;
+<span class="fc" id="L75">    private final float[] right = new float[3];</span>
+<span class="fc" id="L76">    private final float[] up = new float[3];</span>
+<span class="fc" id="L77">    private final float[] back = new float[3];</span>
+<span class="fc" id="L78">    private final float[] q = new float[4];</span>
+<span class="fc" id="L79">    private final float[] spin = new float[4];</span>
+<span class="fc" id="L80">    private final float[] offset = new float[3]; // NOPMD SingularField - reused scratch; a local would allocate every frame</span>
+<span class="fc" id="L81">    private final float[] turned = new float[4];</span>
+
+    /// Creates controls for a camera.
+    ///
+    /// #### Parameters
+    ///
+    /// - `camera`: the camera, or any object, to move
+<span class="fc" id="L88">    public TrackballControls(Object3D camera) {</span>
+<span class="fc" id="L89">        this.camera = camera;</span>
+<span class="fc" id="L90">    }</span>
+
+    /// Rotates by a drag of some pixels.
+    ///
+    /// #### Parameters
+    ///
+    /// - `dxPixels`: horizontal drag
+    ///
+    /// - `dyPixels`: vertical drag
+    public void rotate(float dxPixels, float dyPixels) {
+<span class="pc bpc" id="L100" title="2 of 4 branches missed.">        if (enabled &amp;&amp; !noRotate) {</span>
+<span class="fc" id="L101">            totalDx += dxPixels;</span>
+<span class="fc" id="L102">            totalDy += dyPixels;</span>
+        }
+<span class="fc" id="L104">    }</span>
+
+    /// Moves toward (below 1) or away from (above 1) the target.
+    ///
+    /// #### Parameters
+    ///
+    /// - `scale`: the distance multiplier
+    public void zoom(float scale) {
+<span class="pc bpc" id="L112" title="3 of 6 branches missed.">        if (enabled &amp;&amp; !noZoom &amp;&amp; scale &gt; 0f) {</span>
+<span class="fc" id="L113">            totalZoom *= scale;</span>
+        }
+<span class="fc" id="L115">    }</span>
+
+    /// Moves the camera and target sideways, in fractions of the distance.
+    ///
+    /// #### Parameters
+    ///
+    /// - `dx`: rightward
+    ///
+    /// - `dy`: upward
+    public void pan(float dx, float dy) {
+<span class="nc bnc" id="L125" title="All 4 branches missed.">        if (enabled &amp;&amp; !noPan) {</span>
+<span class="nc" id="L126">            totalPanX += dx;</span>
+<span class="nc" id="L127">            totalPanY += dy;</span>
+        }
+<span class="nc" id="L129">    }</span>
+
+    @Override
+    public boolean update(float deltaSeconds) {
+<span class="fc" id="L133">        float dx = totalDx - appliedDx;</span>
+<span class="fc" id="L134">        float dy = totalDy - appliedDy;</span>
+<span class="fc" id="L135">        appliedDx += dx;</span>
+<span class="fc" id="L136">        appliedDy += dy;</span>
+<span class="fc" id="L137">        float zoom = totalZoom / appliedZoom;</span>
+<span class="fc" id="L138">        appliedZoom *= zoom;</span>
+<span class="fc" id="L139">        float px = totalPanX - appliedPanX;</span>
+<span class="fc" id="L140">        float py = totalPanY - appliedPanY;</span>
+<span class="fc" id="L141">        appliedPanX += px;</span>
+<span class="fc" id="L142">        appliedPanY += py;</span>
+<span class="pc bpc" id="L143" title="1 of 2 branches missed.">        if (staticMoving) {</span>
+<span class="fc" id="L144">            velocityX = dx;</span>
+<span class="fc" id="L145">            velocityY = dy;</span>
+        } else {
+<span class="nc" id="L147">            velocityX = velocityX * (1f - dynamicDampingFactor) + dx * dynamicDampingFactor * 4f;</span>
+<span class="nc" id="L148">            velocityY = velocityY * (1f - dynamicDampingFactor) + dy * dynamicDampingFactor * 4f;</span>
+        }
+<span class="fc" id="L150">        Vector3 p = camera.position;</span>
+<span class="fc" id="L151">        offset[0] = p.x - target.x;</span>
+<span class="fc" id="L152">        offset[1] = p.y - target.y;</span>
+<span class="fc" id="L153">        offset[2] = p.z - target.z;</span>
+<span class="fc" id="L154">        ControlInput.cameraAxes(camera, q, right, up, back);</span>
+<span class="fc" id="L155">        boolean moved = false;</span>
+<span class="fc" id="L156">        float pixels = (float) Math.sqrt(velocityX * velocityX + velocityY * velocityY);</span>
+<span class="fc bfc" id="L157" title="All 2 branches covered.">        if (pixels &gt; 1e-4f) {</span>
+            // drag right turns the scene right: the camera swings left about
+            // its up axis, and down about its right axis for a drag down
+<span class="fc" id="L160">            float ax = up[0] * velocityX + right[0] * velocityY;</span>
+<span class="fc" id="L161">            float ay = up[1] * velocityX + right[1] * velocityY;</span>
+<span class="fc" id="L162">            float az = up[2] * velocityX + right[2] * velocityY;</span>
+<span class="fc" id="L163">            float len = (float) Math.sqrt(ax * ax + ay * ay + az * az);</span>
+<span class="fc" id="L164">            Quaternion.setAxisAngle(spin, -pixels * 0.005f * rotateSpeed, ax / len, ay / len, az / len);</span>
+<span class="fc" id="L165">            Quaternion.rotateVector(spin, offset);</span>
+<span class="fc" id="L166">            camera.getQuaternion(q);</span>
+<span class="fc" id="L167">            Quaternion.multiply(spin, q, turned);</span>
+<span class="fc" id="L168">            Quaternion.normalize(turned);</span>
+<span class="fc" id="L169">            camera.setQuaternion(turned);</span>
+<span class="fc" id="L170">            moved = true;</span>
+        }
+<span class="fc" id="L172">        float dist = (float) Math.sqrt(offset[0] * offset[0] + offset[1] * offset[1] + offset[2] * offset[2]);</span>
+<span class="pc bpc" id="L173" title="1 of 4 branches missed.">        if (zoom != 1f &amp;&amp; dist &gt; 0f) {</span>
+<span class="fc" id="L174">            float nd = Math.max(minDistance, Math.min(maxDistance, dist * zoom));</span>
+<span class="fc" id="L175">            float k = nd / dist;</span>
+<span class="fc" id="L176">            offset[0] *= k;</span>
+<span class="fc" id="L177">            offset[1] *= k;</span>
+<span class="fc" id="L178">            offset[2] *= k;</span>
+<span class="fc" id="L179">            dist = nd;</span>
+<span class="fc" id="L180">            moved = true;</span>
+        }
+<span class="pc bpc" id="L182" title="2 of 4 branches missed.">        if (px != 0f || py != 0f) {</span>
+<span class="nc" id="L183">            float sx = (right[0] * px + up[0] * py) * dist;</span>
+<span class="nc" id="L184">            float sy = (right[1] * px + up[1] * py) * dist;</span>
+<span class="nc" id="L185">            float sz = (right[2] * px + up[2] * py) * dist;</span>
+<span class="nc" id="L186">            target.set(target.x + sx, target.y + sy, target.z + sz);</span>
+<span class="nc" id="L187">            moved = true;</span>
+        }
+<span class="fc" id="L189">        p.set(target.x + offset[0], target.y + offset[1], target.z + offset[2]);</span>
+<span class="fc" id="L190">        return moved;</span>
+    }
+
+    @Override
+    public void attach(final Component view) {
+<span class="nc" id="L195">        final boolean[] active = new boolean[1];</span>
+<span class="nc" id="L196">        view.addPointerPressedListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent e) {
+<span class="nc" id="L199">                active[0] = true;</span>
+<span class="nc" id="L200">                lastX = e.getX();</span>
+<span class="nc" id="L201">                lastY = e.getY();</span>
+<span class="nc" id="L202">            }</span>
+        });
+<span class="nc" id="L204">        view.addPointerDraggedListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent e) {
+<span class="nc bnc" id="L207" title="All 2 branches missed.">                if (active[0]) {</span>
+<span class="nc" id="L208">                    rotate(e.getX() - lastX, e.getY() - lastY);</span>
+<span class="nc" id="L209">                    lastX = e.getX();</span>
+<span class="nc" id="L210">                    lastY = e.getY();</span>
+                }
+<span class="nc" id="L212">            }</span>
+        });
+<span class="nc" id="L214">        view.addPointerReleasedListener(e -&gt; active[0] = false);</span>
+<span class="nc" id="L215">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

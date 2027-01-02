@@ -1,0 +1,406 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MdbCashlessTerminal.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.payment.terminal.mdb</a> &gt; <span class="el_source">MdbCashlessTerminal.java</span></div><h1>MdbCashlessTerminal.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.payment.terminal.mdb;
+
+import com.codename1.payment.terminal.PaymentTerminal;
+import com.codename1.payment.terminal.TerminalOperation;
+import com.codename1.payment.terminal.TerminalOutcomeUnknownException;
+import com.codename1.payment.terminal.TerminalPaymentRequest;
+import com.codename1.payment.terminal.TerminalResult;
+import com.codename1.ui.CN;
+import com.codename1.util.AsyncResource;
+import java.io.IOException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+
+/// A cashless reader on an MDB bus, driven by the app as the vending
+/// machine controller (VMC), following MDB/ICP level 1 cashless device
+/// commands.
+///
+/// ```java
+/// MdbBus myAdapter = (block, timeout) -&gt; new byte[0]; // your adapter board
+/// MdbCashlessTerminal reader = new MdbCashlessTerminal(myAdapter);
+/// reader.setItemNumber(12);
+/// reader.collect(new TerminalPaymentRequest(250, &quot;EUR&quot;)).ready(result -&gt; {
+///     if (result.isApproved()) {
+///         boolean ok = true; // whether the machine dispensed item 12
+///         reader.completeVend(ok);
+///     }
+/// });
+/// ```
+///
+/// A sale enables the reader and waits for the customer to present a card,
+/// then asks to vend the price. An approval is delivered before anything is
+/// dispensed; call [#completeVend(boolean)] once the product is out, or not,
+/// so the reader settles or refunds. With [#setAutoComplete(boolean)] the
+/// vend is reported successful at once, for a machine that cannot fail.
+/// The approval is an authorization: a vend never completed within five
+/// session timeouts is reported failed, and the reader refunds it. The
+/// resource [#completeVend(boolean)] returns says whether the money was kept.
+///
+/// Amounts convert through the reader's scale factor and decimal places
+/// from its setup answer.
+public class MdbCashlessTerminal extends PaymentTerminal {
+    private static final int ADDR = 0x10;
+    private static final int RESET = ADDR;
+    private static final int SETUP = ADDR | 1;
+    private static final int POLL = ADDR | 2;
+    private static final int VEND = ADDR | 3;
+    private static final int READER = ADDR | 4;
+
+    private final MdbBus bus;
+<span class="fc" id="L73">    private int itemNumber = 0xffff;</span>
+    private boolean autoComplete;
+<span class="fc" id="L75">    private int sessionTimeout = 60000;</span>
+<span class="fc" id="L76">    private int scale = 1;</span>
+<span class="fc" id="L77">    private int decimals = 2;</span>
+    private boolean setUp;
+<span class="fc" id="L79">    private final AtomicBoolean busy = new AtomicBoolean();</span>
+<span class="fc" id="L80">    private final AtomicBoolean cancelRequested = new AtomicBoolean();</span>
+    /// 0 none, 1 dispensed, 2 failed.
+<span class="fc" id="L82">    private final AtomicInteger vendOutcome = new AtomicInteger();</span>
+<span class="fc" id="L83">    private final AtomicReference&lt;AsyncResource&lt;Boolean&gt;&gt; settlement =</span>
+            new AtomicReference&lt;AsyncResource&lt;Boolean&gt;&gt;(new AsyncResource&lt;Boolean&gt;());
+
+    /// #### Parameters
+    ///
+    /// - `bus`: the adapter to the MDB bus
+<span class="fc" id="L89">    public MdbCashlessTerminal(MdbBus bus) {</span>
+<span class="fc" id="L90">        this.bus = bus;</span>
+<span class="fc" id="L91">    }</span>
+
+    /// The item number reported with each vend; 0xFFFF (the default) means
+    /// unspecified.
+    ///
+    /// #### Parameters
+    ///
+    /// - `itemNumber`: the product's number
+    public void setItemNumber(int itemNumber) {
+<span class="fc" id="L100">        this.itemNumber = itemNumber;</span>
+<span class="fc" id="L101">    }</span>
+
+    /// Reports every approved vend as dispensed at once.
+    ///
+    /// #### Parameters
+    ///
+    /// - `autoComplete`: true to skip [#completeVend(boolean)]
+    public void setAutoComplete(boolean autoComplete) {
+<span class="fc" id="L109">        this.autoComplete = autoComplete;</span>
+<span class="fc" id="L110">    }</span>
+
+    /// How long a sale waits for a card and for the reader's answer.
+    /// Defaults to a minute.
+    ///
+    /// #### Parameters
+    ///
+    /// - `sessionTimeout`: the limit in milliseconds
+    public void setSessionTimeout(int sessionTimeout) {
+<span class="fc" id="L119">        this.sessionTimeout = sessionTimeout;</span>
+<span class="fc" id="L120">    }</span>
+
+    @Override
+    public boolean supports(TerminalOperation operation) {
+<span class="pc bpc" id="L124" title="1 of 2 branches missed.">        return operation == TerminalOperation.SALE;</span>
+    }
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; collect(TerminalPaymentRequest request) {
+<span class="fc" id="L129">        TerminalOperation missing = missingCapability(request);</span>
+<span class="pc bpc" id="L130" title="1 of 2 branches missed.">        if (missing != null) {</span>
+<span class="nc" id="L131">            return unsupported(missing);</span>
+        }
+<span class="fc" id="L133">        AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="pc bpc" id="L134" title="1 of 2 branches missed.">        if (!busy.compareAndSet(false, true)) {</span>
+<span class="nc" id="L135">            out.error(new IllegalStateException(&quot;The reader is busy&quot;));</span>
+<span class="nc" id="L136">            return out;</span>
+        }
+<span class="fc" id="L138">        cancelRequested.set(false);</span>
+<span class="fc" id="L139">        vendOutcome.set(0);</span>
+<span class="fc" id="L140">        settlement.set(new AsyncResource&lt;Boolean&gt;());</span>
+<span class="fc" id="L141">        start(new Sale(request, out));</span>
+<span class="fc" id="L142">        return out;</span>
+    }
+
+    /// Tells the reader whether the approved product was dispensed. A
+    /// failed vend is refunded by the reader.
+    ///
+    /// #### Parameters
+    ///
+    /// - `dispensed`: true when the customer got the product
+    ///
+    /// #### Returns
+    ///
+    /// true once the reader has kept the payment, false when it refunded it
+    /// or the vend could not be reported to it (check the reader's journal)
+    public AsyncResource&lt;Boolean&gt; completeVend(boolean dispensed) {
+<span class="nc" id="L157">        AsyncResource&lt;Boolean&gt; s = settlement.get();</span>
+<span class="nc bnc" id="L158" title="All 2 branches missed.">        vendOutcome.set(dispensed ? 1 : 2);</span>
+<span class="nc" id="L159">        return s;</span>
+    }
+
+    /// Cancels a sale still waiting for a card or an approval.
+    @Override
+    public void cancel() {
+<span class="nc" id="L165">        cancelRequested.set(true);</span>
+<span class="nc" id="L166">    }</span>
+
+    /// Runs `task` on a thread of its own; tests override it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `task`: the blocking work
+    protected void start(Runnable task) {
+<span class="nc" id="L174">        new Thread(task, &quot;MDB&quot;).start();</span>
+<span class="nc" id="L175">    }</span>
+
+    /// Hands a result to the app on the EDT; tests override it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `task`: the delivery
+    protected void deliver(Runnable task) {
+<span class="nc" id="L183">        CN.callSerially(task);</span>
+<span class="nc" id="L184">    }</span>
+
+    /// Waits between polls; tests override it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `millis`: how long
+    protected void pause(int millis) {
+        try {
+<span class="nc" id="L193">            Thread.sleep(millis);</span>
+<span class="nc" id="L194">        } catch (InterruptedException e) {</span>
+<span class="nc" id="L195">            Thread.currentThread().interrupt();</span>
+<span class="nc" id="L196">        }</span>
+<span class="nc" id="L197">    }</span>
+
+    private byte[] cmd(int... bytes) throws IOException {
+<span class="fc" id="L200">        byte[] b = new byte[bytes.length];</span>
+<span class="fc bfc" id="L201" title="All 2 branches covered.">        for (int i = 0; i &lt; b.length; i++) {</span>
+<span class="fc" id="L202">            b[i] = (byte) bytes[i];</span>
+        }
+<span class="fc" id="L204">        byte[] r = null;</span>
+<span class="pc bpc" id="L205" title="1 of 4 branches missed.">        for (int attempt = 0; attempt &lt; 3 &amp;&amp; r == null; attempt++) {</span>
+<span class="fc" id="L206">            r = bus.transact(b, 200);</span>
+        }
+<span class="pc bpc" id="L208" title="1 of 2 branches missed.">        if (r == null) {</span>
+<span class="nc" id="L209">            throw new IOException(&quot;The cashless reader does not answer&quot;);</span>
+        }
+<span class="fc" id="L211">        return r;</span>
+    }
+
+    private void setUpReader() throws IOException {
+<span class="pc bpc" id="L215" title="1 of 2 branches missed.">        if (setUp) {</span>
+<span class="nc" id="L216">            return;</span>
+        }
+<span class="fc" id="L218">        cmd(RESET);</span>
+<span class="fc" id="L219">        long end = System.currentTimeMillis() + 5000;</span>
+<span class="fc" id="L220">        boolean config = false;</span>
+<span class="fc bfc" id="L221" title="All 2 branches covered.">        while (!config) {</span>
+<span class="fc" id="L222">            byte[] r = cmd(SETUP, 0x00, 0x01, 0x00, 0x00, 0x00);</span>
+<span class="pc bpc" id="L223" title="2 of 4 branches missed.">            if (r.length &gt;= 8 &amp;&amp; r[0] == 0x01) {</span>
+<span class="fc" id="L224">                scale = Math.max(1, r[4] &amp; 0xff);</span>
+<span class="fc" id="L225">                decimals = r[5] &amp; 0xff;</span>
+<span class="fc" id="L226">                config = true;</span>
+<span class="nc bnc" id="L227" title="All 2 branches missed.">            } else if (System.currentTimeMillis() &gt; end) {</span>
+<span class="nc" id="L228">                throw new IOException(&quot;The cashless reader sent no configuration&quot;);</span>
+            } else {
+<span class="nc" id="L230">                cmd(POLL);</span>
+<span class="nc" id="L231">                pause(50);</span>
+            }
+<span class="fc" id="L233">        }</span>
+<span class="fc" id="L234">        cmd(SETUP, 0x01, 0xff, 0xff, 0x00, 0x00);</span>
+<span class="fc" id="L235">        setUp = true;</span>
+<span class="fc" id="L236">    }</span>
+
+    /// The amount in the reader's units: minor units of a two-decimal
+    /// currency, rescaled to the reader's decimals and divided by its scale.
+    private int toMdb(long amount) {
+<span class="fc" id="L241">        long v = amount;</span>
+<span class="pc bpc" id="L242" title="1 of 2 branches missed.">        for (int d = decimals; d &lt; 2; d++) {</span>
+<span class="nc bnc" id="L243" title="All 2 branches missed.">            if (v % 10 != 0) {</span>
+<span class="nc" id="L244">                throw new IllegalArgumentException(&quot;The reader cannot charge &quot; + amount</span>
+                        + &quot; with &quot; + decimals + &quot; decimals&quot;);
+            }
+<span class="nc" id="L247">            v /= 10;</span>
+        }
+<span class="pc bpc" id="L249" title="1 of 2 branches missed.">        for (int d = 2; d &lt; decimals; d++) {</span>
+<span class="nc" id="L250">            v *= 10;</span>
+        }
+        // The vend request carries 16 bits; a price the reader cannot
+        // express exactly must fail here, never be charged truncated.
+<span class="pc bpc" id="L254" title="3 of 6 branches missed.">        if (v % scale != 0 || v / scale &gt; 0xfffe || v &lt; 0) {</span>
+<span class="nc" id="L255">            throw new IllegalArgumentException(&quot;The reader cannot charge &quot; + amount</span>
+                    + &quot; (scale &quot; + scale + &quot;, &quot; + decimals + &quot; decimals)&quot;);
+        }
+<span class="fc" id="L258">        return (int) (v / scale);</span>
+    }
+
+    private long fromMdb(int value) {
+<span class="fc" id="L262">        long v = (long) value * scale;</span>
+<span class="pc bpc" id="L263" title="1 of 2 branches missed.">        for (int d = decimals; d &lt; 2; d++) {</span>
+<span class="nc" id="L264">            v *= 10;</span>
+        }
+<span class="pc bpc" id="L266" title="1 of 2 branches missed.">        for (int d = 2; d &lt; decimals; d++) {</span>
+<span class="nc" id="L267">            v /= 10;</span>
+        }
+<span class="fc" id="L269">        return v;</span>
+    }
+
+    /// Polls until the reader reports one of `wanted`, or a session end.
+    private byte[] pollFor(long deadline, int... wanted) throws IOException {
+        while (true) {
+<span class="fc" id="L275">            byte[] r = cmd(POLL);</span>
+<span class="fc bfc" id="L276" title="All 2 branches covered.">            if (r.length &gt; 0) {</span>
+<span class="fc" id="L277">                int code = r[0] &amp; 0xff;</span>
+<span class="pc bpc" id="L278" title="1 of 2 branches missed.">                for (int w : wanted) {</span>
+<span class="fc bfc" id="L279" title="All 2 branches covered.">                    if (code == w) {</span>
+<span class="fc" id="L280">                        return r;</span>
+                    }
+                }
+<span class="nc bnc" id="L283" title="All 2 branches missed.">                if (code == 0x00) {</span>
+<span class="nc" id="L284">                    setUp = false;</span>
+<span class="nc" id="L285">                    throw new IOException(&quot;The cashless reader reset&quot;);</span>
+                }
+            }
+<span class="fc bfc" id="L288" title="All 2 branches covered.">            if (System.currentTimeMillis() &gt; deadline) {</span>
+<span class="fc" id="L289">                return null;</span>
+            }
+<span class="fc" id="L291">            pause(100);</span>
+<span class="fc" id="L292">        }</span>
+    }
+
+    private final class Sale implements Runnable {
+        private final TerminalPaymentRequest request;
+        private final AsyncResource&lt;TerminalResult&gt; out;
+
+<span class="fc" id="L299">        Sale(TerminalPaymentRequest request, AsyncResource&lt;TerminalResult&gt; out) {</span>
+<span class="fc" id="L300">            this.request = request;</span>
+<span class="fc" id="L301">            this.out = out;</span>
+<span class="fc" id="L302">        }</span>
+
+        @Override
+        public void run() {
+<span class="fc" id="L306">            TerminalResult result = null;</span>
+<span class="fc" id="L307">            Throwable error = null;</span>
+<span class="fc" id="L308">            boolean approved = false;</span>
+<span class="fc" id="L309">            boolean vendSent = false;</span>
+            try {
+<span class="fc" id="L311">                setUpReader();</span>
+                // the reader's scale is known only after setup
+<span class="fc" id="L313">                int price = toMdb(request.getAmount());</span>
+<span class="fc" id="L314">                cmd(READER, 0x01);</span>
+<span class="fc" id="L315">                long deadline = System.currentTimeMillis() + sessionTimeout;</span>
+<span class="fc" id="L316">                byte[] begin = null;</span>
+<span class="pc bpc" id="L317" title="1 of 6 branches missed.">                while (begin == null &amp;&amp; !cancelRequested.get() &amp;&amp; System.currentTimeMillis() &lt; deadline) {</span>
+<span class="fc" id="L318">                    begin = pollFor(System.currentTimeMillis() + 500, 0x03);</span>
+                }
+<span class="fc bfc" id="L320" title="All 2 branches covered.">                if (begin == null) {</span>
+<span class="fc" id="L321">                    cmd(READER, 0x00);</span>
+<span class="fc" id="L322">                    result = new TerminalResult.Builder(TerminalResult.Status.CANCELED)</span>
+<span class="pc bpc" id="L323" title="1 of 2 branches missed.">                            .message(cancelRequested.get() ? &quot;Canceled&quot; : &quot;No card presented&quot;)</span>
+<span class="fc" id="L324">                            .reference(request.getReference()).build();</span>
+                } else {
+<span class="fc" id="L326">                    vendSent = true;</span>
+<span class="fc" id="L327">                    cmd(VEND, 0x00, price &gt;&gt; 8, price &amp; 0xff, itemNumber &gt;&gt; 8, itemNumber &amp; 0xff);</span>
+<span class="fc" id="L328">                    byte[] answer = pollFor(System.currentTimeMillis() + sessionTimeout, 0x05, 0x06, 0x04);</span>
+<span class="pc bpc" id="L329" title="1 of 2 branches missed.">                    if (answer == null) {</span>
+<span class="nc" id="L330">                        throw new TerminalOutcomeUnknownException(&quot;The reader did not answer the vend&quot;, null);</span>
+                    }
+<span class="fc bfc" id="L332" title="All 2 branches covered.">                    if ((answer[0] &amp; 0xff) == 0x05) {</span>
+<span class="fc" id="L333">                        approved = true;</span>
+<span class="pc bpc" id="L334" title="1 of 2 branches missed.">                        int amt = answer.length &gt;= 3 ? ((answer[1] &amp; 0xff) &lt;&lt; 8) | (answer[2] &amp; 0xff) : price;</span>
+<span class="fc" id="L335">                        result = new TerminalResult.Builder(TerminalResult.Status.APPROVED)</span>
+<span class="fc" id="L336">                                .amount(fromMdb(amt), request.getCurrency())</span>
+<span class="fc" id="L337">                                .reference(request.getReference()).build();</span>
+<span class="fc" id="L338">                    } else {</span>
+<span class="pc bpc" id="L339" title="1 of 2 branches missed.">                        result = new TerminalResult.Builder(TerminalResult.Status.DECLINED)</span>
+<span class="fc" id="L340">                                .message((answer[0] &amp; 0xff) == 0x06 ? &quot;Vend denied&quot; : &quot;The reader cancelled the session&quot;)</span>
+<span class="fc" id="L341">                                .reference(request.getReference()).build();</span>
+                    }
+                }
+<span class="nc" id="L344">            } catch (TerminalOutcomeUnknownException e) {</span>
+<span class="nc" id="L345">                error = e;</span>
+<span class="nc" id="L346">            } catch (IOException e) {</span>
+<span class="nc bnc" id="L347" title="All 2 branches missed.">                error = vendSent ? unknown(e) : e;</span>
+<span class="nc" id="L348">            } catch (RuntimeException e) {</span>
+<span class="nc" id="L349">                error = e;</span>
+<span class="pc" id="L350">            }</span>
+<span class="fc" id="L351">            final TerminalResult r = result;</span>
+<span class="fc" id="L352">            final Throwable e = error;</span>
+<span class="fc" id="L353">            deliver(new Runnable() {</span>
+                @Override
+                public void run() {
+<span class="pc bpc" id="L356" title="1 of 2 branches missed.">                    if (e != null) {</span>
+<span class="nc" id="L357">                        out.error(e);</span>
+                    } else {
+<span class="fc" id="L359">                        out.complete(r);</span>
+                    }
+<span class="fc" id="L361">                }</span>
+            });
+<span class="pc bpc" id="L363" title="1 of 4 branches missed.">            finish(approved &amp;&amp; error == null);</span>
+<span class="fc" id="L364">        }</span>
+
+        private TerminalOutcomeUnknownException unknown(Throwable cause) {
+            // The vend request went out: the reader may have approved it and
+            // may still settle, so this is never a plain failure.
+<span class="nc" id="L369">            TerminalOutcomeUnknownException u = new TerminalOutcomeUnknownException(</span>
+<span class="nc" id="L370">                    &quot;Lost the reader after the vend request: &quot; + cause.getMessage(), null);</span>
+<span class="nc" id="L371">            u.initCause(cause);</span>
+<span class="nc" id="L372">            return u;</span>
+        }
+
+        private void finish(boolean approved) {
+<span class="fc" id="L376">            AsyncResource&lt;Boolean&gt; settled = settlement.get();</span>
+<span class="fc" id="L377">            boolean kept = false;</span>
+            try {
+<span class="fc bfc" id="L379" title="All 2 branches covered.">                if (approved) {</span>
+<span class="pc bpc" id="L380" title="1 of 2 branches missed.">                    if (autoComplete) {</span>
+<span class="fc" id="L381">                        vendOutcome.set(1);</span>
+                    }
+<span class="fc" id="L383">                    long deadline = System.currentTimeMillis() + 5L * sessionTimeout;</span>
+<span class="pc bpc" id="L384" title="3 of 4 branches missed.">                    while (vendOutcome.get() == 0 &amp;&amp; System.currentTimeMillis() &lt; deadline) {</span>
+<span class="nc" id="L385">                        pause(50);</span>
+                    }
+<span class="pc bpc" id="L387" title="1 of 2 branches missed.">                    if (vendOutcome.get() == 1) {</span>
+<span class="fc" id="L388">                        cmd(VEND, 0x02, itemNumber &gt;&gt; 8, itemNumber &amp; 0xff);</span>
+<span class="fc" id="L389">                        kept = true;</span>
+                    } else {
+<span class="nc" id="L391">                        cmd(VEND, 0x03);</span>
+                    }
+                }
+<span class="fc" id="L394">                cmd(VEND, 0x04);</span>
+<span class="fc" id="L395">                pollFor(System.currentTimeMillis() + 5000, 0x07);</span>
+<span class="fc" id="L396">                cmd(READER, 0x00);</span>
+<span class="nc" id="L397">            } catch (IOException e) {</span>
+<span class="nc" id="L398">                setUp = false;</span>
+            } finally {
+<span class="fc" id="L400">                busy.set(false);</span>
+<span class="fc" id="L401">                settled.complete(Boolean.valueOf(kept));</span>
+            }
+<span class="fc" id="L403">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

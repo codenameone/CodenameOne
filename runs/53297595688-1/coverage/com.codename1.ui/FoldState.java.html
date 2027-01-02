@@ -1,0 +1,215 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>FoldState.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui</a> &gt; <span class="el_source">FoldState.java</span></div><h1>FoldState.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui;
+
+import com.codename1.ui.geom.Rectangle;
+
+/// An immutable snapshot of a foldable device's fold, expressed relative to one container.
+///
+/// Fold-aware layouts such as `com.codename1.ui.layouts.FoldLayout` read the hinge through this
+/// class rather than through `DevicePosture` directly, so the same layout can be driven by the live
+/// device (`#current(Component)`) or by an explicit state: a preview, a large tablet that wants a
+/// &quot;virtual hinge&quot;, or a test that runs on a device that does not fold at all.
+///
+/// ```java
+/// FoldState book = new FoldState(DevicePosture.POSTURE_HALF_OPENED,
+///         DevicePosture.FOLD_ORIENTATION_VERTICAL, true, new Rectangle(500, 0, 20, 1200));
+/// if (book.isVerticalSeparation()) {
+///     // two panes side by side, one on each side of the hinge
+/// }
+/// ```
+public final class FoldState {
+    /// The state of a device with no fold, or a fold that does not separate the screen.
+<span class="fc" id="L43">    public static final FoldState NONE = new FoldState(DevicePosture.POSTURE_UNKNOWN,</span>
+            DevicePosture.FOLD_ORIENTATION_NONE, false, null);
+
+    private final int posture;
+    private final int orientation;
+    private final boolean separating;
+    private final int foldX;
+    private final int foldY;
+    private final int foldWidth;
+    private final int foldHeight;
+    private final boolean hasBounds;
+
+    /// Creates a fold state.
+    ///
+    /// #### Parameters
+    ///
+    /// - `posture`: one of the `DevicePosture` `POSTURE_*` constants
+    ///
+    /// - `orientation`: one of the `DevicePosture` `FOLD_ORIENTATION_*` constants
+    ///
+    /// - `separating`: true when the fold splits the screen into two logical areas
+    ///
+    /// - `foldBounds`: the hinge bounds relative to the container being laid out, or null. A
+    ///   zero-width (or zero-height) rectangle is a seamless fold line with no occluded area.
+<span class="fc" id="L67">    public FoldState(int posture, int orientation, boolean separating, Rectangle foldBounds) {</span>
+<span class="fc" id="L68">        this.posture = posture;</span>
+<span class="fc" id="L69">        this.orientation = orientation;</span>
+<span class="fc" id="L70">        this.separating = separating;</span>
+<span class="fc bfc" id="L71" title="All 2 branches covered.">        if (foldBounds != null) {</span>
+<span class="fc" id="L72">            hasBounds = true;</span>
+<span class="fc" id="L73">            foldX = foldBounds.getX();</span>
+<span class="fc" id="L74">            foldY = foldBounds.getY();</span>
+<span class="fc" id="L75">            foldWidth = foldBounds.getWidth();</span>
+<span class="fc" id="L76">            foldHeight = foldBounds.getHeight();</span>
+        } else {
+<span class="fc" id="L78">            hasBounds = false;</span>
+<span class="fc" id="L79">            foldX = 0;</span>
+<span class="fc" id="L80">            foldY = 0;</span>
+<span class="fc" id="L81">            foldWidth = 0;</span>
+<span class="fc" id="L82">            foldHeight = 0;</span>
+        }
+<span class="fc" id="L84">    }</span>
+
+    /// The live fold state of this device, with the hinge translated into the coordinate space of
+    /// the given component.
+    ///
+    /// #### Parameters
+    ///
+    /// - `relativeTo`: the component whose coordinate space the hinge bounds use, or null for
+    ///   display coordinates
+    ///
+    /// #### Returns
+    ///
+    /// the current fold state, `#NONE` on a device that does not fold
+    public static FoldState current(Component relativeTo) {
+<span class="fc" id="L98">        DevicePosture dp = DevicePosture.getInstance();</span>
+<span class="fc bfc" id="L99" title="All 2 branches covered.">        if (!dp.isFoldable()) {</span>
+<span class="fc" id="L100">            return NONE;</span>
+        }
+<span class="fc" id="L102">        Rectangle r = dp.getFoldBounds(null);</span>
+<span class="pc bpc" id="L103" title="2 of 4 branches missed.">        if (r != null &amp;&amp; relativeTo != null) {</span>
+            // getAbsoluteX/Y subtract the component's own scroll; a layout works in unscrolled
+            // child coordinates, so add it back or the hinge would move as the container scrolls.
+<span class="fc" id="L106">            int ax = relativeTo.getAbsoluteX() + relativeTo.getScrollX();</span>
+<span class="fc" id="L107">            int ay = relativeTo.getAbsoluteY() + relativeTo.getScrollY();</span>
+<span class="fc" id="L108">            r = new Rectangle(r.getX() - ax, r.getY() - ay,</span>
+<span class="fc" id="L109">                    r.getWidth(), r.getHeight());</span>
+        }
+<span class="fc" id="L111">        return new FoldState(dp.getPosture(), dp.getFoldOrientation(), dp.isSeparating(), r);</span>
+    }
+
+    /// The posture, one of the `DevicePosture` `POSTURE_*` constants.
+    ///
+    /// #### Returns
+    ///
+    /// the posture
+    public int getPosture() {
+<span class="nc" id="L120">        return posture;</span>
+    }
+
+    /// The fold orientation, one of the `DevicePosture` `FOLD_ORIENTATION_*` constants.
+    /// `FOLD_ORIENTATION_VERTICAL` is a book or dual-screen fold, `FOLD_ORIENTATION_HORIZONTAL` a
+    /// flip or table-top fold.
+    ///
+    /// #### Returns
+    ///
+    /// the orientation
+    public int getOrientation() {
+<span class="nc" id="L131">        return orientation;</span>
+    }
+
+    /// True when the fold splits the screen into two logical areas.
+    ///
+    /// #### Returns
+    ///
+    /// true for a separating fold
+    public boolean isSeparating() {
+<span class="nc" id="L140">        return separating;</span>
+    }
+
+    /// True for a separating fold with known bounds and a vertical hinge: content belongs on the
+    /// left and the right of it.
+    ///
+    /// #### Returns
+    ///
+    /// true for a vertical separating fold
+    public boolean isVerticalSeparation() {
+<span class="pc bpc" id="L150" title="1 of 6 branches missed.">        return separating &amp;&amp; hasBounds &amp;&amp; orientation == DevicePosture.FOLD_ORIENTATION_VERTICAL;</span>
+    }
+
+    /// True for a separating fold with known bounds and a horizontal hinge: content belongs above
+    /// and below it.
+    ///
+    /// #### Returns
+    ///
+    /// true for a horizontal separating fold
+    public boolean isHorizontalSeparation() {
+<span class="pc bpc" id="L160" title="2 of 6 branches missed.">        return separating &amp;&amp; hasBounds &amp;&amp; orientation == DevicePosture.FOLD_ORIENTATION_HORIZONTAL;</span>
+    }
+
+    /// The hinge bounds in the coordinate space this state was created for.
+    ///
+    /// #### Returns
+    ///
+    /// a new rectangle, or null when the bounds are unknown
+    public Rectangle getFoldBounds() {
+<span class="nc bnc" id="L169" title="All 2 branches missed.">        if (!hasBounds) {</span>
+<span class="nc" id="L170">            return null;</span>
+        }
+<span class="nc" id="L172">        return new Rectangle(foldX, foldY, foldWidth, foldHeight);</span>
+    }
+
+    /// The left (or top, for a horizontal fold) edge of the hinge.
+    ///
+    /// #### Returns
+    ///
+    /// the leading coordinate of the hinge along the axis it divides
+    public int getFoldStart() {
+<span class="fc bfc" id="L181" title="All 2 branches covered.">        return orientation == DevicePosture.FOLD_ORIENTATION_HORIZONTAL ? foldY : foldX;</span>
+    }
+
+    /// The right (or bottom, for a horizontal fold) edge of the hinge.
+    ///
+    /// #### Returns
+    ///
+    /// the trailing coordinate of the hinge along the axis it divides
+    public int getFoldEnd() {
+<span class="fc bfc" id="L190" title="All 2 branches covered.">        return orientation == DevicePosture.FOLD_ORIENTATION_HORIZONTAL ? foldY + foldHeight : foldX + foldWidth;</span>
+    }
+
+    @Override
+    public boolean equals(Object o) {
+<span class="pc bpc" id="L195" title="1 of 2 branches missed.">        if (!(o instanceof FoldState)) {</span>
+<span class="nc" id="L196">            return false;</span>
+        }
+<span class="fc" id="L198">        FoldState f = (FoldState) o;</span>
+<span class="pc bpc" id="L199" title="7 of 16 branches missed.">        return posture == f.posture &amp;&amp; orientation == f.orientation &amp;&amp; separating == f.separating</span>
+                &amp;&amp; hasBounds == f.hasBounds &amp;&amp; foldX == f.foldX &amp;&amp; foldY == f.foldY
+                &amp;&amp; foldWidth == f.foldWidth &amp;&amp; foldHeight == f.foldHeight;
+    }
+
+    @Override
+    public int hashCode() {
+<span class="nc" id="L206">        int h = posture;</span>
+<span class="nc" id="L207">        h = 31 * h + orientation;</span>
+<span class="nc bnc" id="L208" title="All 2 branches missed.">        h = 31 * h + (separating ? 1 : 0);</span>
+<span class="nc" id="L209">        h = 31 * h + foldX;</span>
+<span class="nc" id="L210">        h = 31 * h + foldY;</span>
+<span class="nc" id="L211">        h = 31 * h + foldWidth;</span>
+<span class="nc" id="L212">        return 31 * h + foldHeight;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

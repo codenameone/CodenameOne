@@ -1,0 +1,1509 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DocumentLayout.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.wordprocessing</a> &gt; <span class="el_source">DocumentLayout.java</span></div><h1>DocumentLayout.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.wordprocessing;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// A document broken into pages: every line, table, picture and footnote placed, in points.
+///
+/// Layout is pure: it reads a `Document` and a `Measurer` and touches no user interface, so the
+/// same result paints `DocumentView`, is written by the PDF export, and can run on a server.
+///
+/// ```java
+/// DocumentModel model = new DocumentModel(new Document());
+/// model.insertBlock(0, new Paragraph(model.newId('p'), RichText.of(&quot;Quarterly review&quot;)));
+/// DocumentLayout layout = new DocumentLayout(model.getDocument(), new PdfMeasurer());
+/// for (int i = 0; i &lt; layout.getPageCount(); i++) {
+///     for (LayoutItem item : layout.getPage(i).getItems()) {
+///         Log.p(&quot;page &quot; + i + &quot;: item at &quot; + item.x + &quot;, &quot; + item.y);
+///     }
+/// }
+/// ```
+///
+/// Paragraphs break at spaces (a word wider than the line breaks between letters) and honor
+/// alignment, justification, indents, spacing, line spacing, page breaks and keep-with-next.
+/// List items get bullets or numbers, restarted where the paragraph says so. Table rows move to
+/// the next page whole, repeating the header rows; a row taller than a page is split. Footnotes
+/// are placed at the bottom of the page that references them and endnotes after the text. `PAGE`
+/// and `NUMPAGES` fields show the real page number and count.
+public final class DocumentLayout {
+    private static final float TAB = 36;
+    private static final float LIST_INDENT = 18;
+    private static final float CELL_PAD = 4;
+    private static final int BORDER = 0x9aa3ad;
+    private static final int HEADER_FILL = 0xeef1f4;
+    private static final float NOTE_SCALE = 0.8f;
+
+    private static final float MIN_LINE = 36;
+
+    private final Measurer measurer;
+    private final PageSpec spec;
+    private final Document doc;
+    /// The page of the section being sliced or paged.
+    private PageSpec cur;
+<span class="fc" id="L65">    private final List&lt;LayoutPage&gt; pages = new ArrayList&lt;LayoutPage&gt;();</span>
+<span class="fc" id="L66">    private final int[] listCounters = new int[9];</span>
+    private int noteCounter;
+<span class="fc" id="L68">    private int fieldDigits = 1;</span>
+    private boolean hasFields;
+
+    /// Lays a document out.
+    ///
+    /// #### Parameters
+    ///
+    /// - `doc`: the document
+    ///
+    /// - `measurer`: measures text; use the same one for everything that must match
+<span class="fc" id="L78">    public DocumentLayout(Document doc, Measurer measurer) {</span>
+<span class="pc bpc" id="L79" title="2 of 4 branches missed.">        if (doc == null || measurer == null) {</span>
+<span class="nc" id="L80">            throw new IllegalArgumentException(&quot;Document and measurer are required&quot;);</span>
+        }
+<span class="fc" id="L82">        this.measurer = measurer;</span>
+<span class="fc" id="L83">        this.doc = doc;</span>
+<span class="pc bpc" id="L84" title="1 of 2 branches missed.">        this.spec = doc.page == null ? PageSpec.A4 : doc.page;</span>
+<span class="fc" id="L85">        this.cur = spec;</span>
+<span class="fc" id="L86">        run(doc);</span>
+<span class="pc bpc" id="L87" title="1 of 4 branches missed.">        if (hasFields &amp;&amp; digits(pages.size()) &gt; fieldDigits) {</span>
+            // page numbers grew wider than the room the fields were given: lay out again
+<span class="nc" id="L89">            fieldDigits = digits(pages.size());</span>
+<span class="nc" id="L90">            run(doc);</span>
+        }
+<span class="fc" id="L92">    }</span>
+
+    private static int digits(int n) {
+<span class="fc" id="L95">        return String.valueOf(n).length();</span>
+    }
+
+    private void run(Document doc) {
+<span class="fc" id="L99">        pages.clear();</span>
+<span class="fc bfc" id="L100" title="All 2 branches covered.">        for (int i = 0; i &lt; listCounters.length; i++) {</span>
+<span class="fc" id="L101">            listCounters[i] = 0;</span>
+        }
+<span class="fc" id="L103">        noteCounter = 0;</span>
+<span class="fc" id="L104">        List&lt;Note&gt; endnotes = new ArrayList&lt;Note&gt;();</span>
+<span class="fc" id="L105">        List&lt;Slice&gt; slices = new ArrayList&lt;Slice&gt;();</span>
+<span class="fc" id="L106">        cur = spec;</span>
+<span class="fc" id="L107">        List&lt;Block&gt; section = new ArrayList&lt;Block&gt;();</span>
+<span class="fc bfc" id="L108" title="All 2 branches covered.">        for (Block b : doc.blocks) {</span>
+<span class="fc bfc" id="L109" title="All 2 branches covered.">            if (b instanceof SectionBreak) {</span>
+<span class="fc" id="L110">                slices.addAll(blocks(section, new Flow(bodyWidth()), endnotes));</span>
+<span class="fc" id="L111">                section.clear();</span>
+<span class="fc" id="L112">                SectionBreak br = (SectionBreak) b;</span>
+<span class="fc" id="L113">                Slice mark = new Slice(0);</span>
+<span class="fc" id="L114">                mark.section = br.page;</span>
+<span class="fc" id="L115">                mark.sectionNewPage = br.newPage;</span>
+<span class="fc" id="L116">                slices.add(mark);</span>
+<span class="fc" id="L117">                cur = br.page;</span>
+<span class="fc" id="L118">            } else {</span>
+<span class="fc" id="L119">                section.add(b);</span>
+            }
+<span class="fc" id="L121">        }</span>
+<span class="fc" id="L122">        slices.addAll(blocks(section, new Flow(bodyWidth()), endnotes));</span>
+<span class="fc bfc" id="L123" title="All 2 branches covered.">        if (!endnotes.isEmpty()) {</span>
+<span class="fc" id="L124">            Slice rule = new Slice(12);</span>
+<span class="fc" id="L125">            rule.items.add(LayoutItem.line(0, 6, bodyWidth() / 3, 0, BORDER));</span>
+<span class="fc" id="L126">            slices.add(rule);</span>
+<span class="fc bfc" id="L127" title="All 2 branches covered.">            for (Note n : endnotes) {</span>
+<span class="fc" id="L128">                slices.addAll(noteSlices(n, bodyWidth()));</span>
+<span class="fc" id="L129">            }</span>
+        }
+<span class="fc" id="L131">        paginate(slices);</span>
+<span class="fc" id="L132">    }</span>
+
+    /// The page geometry used.
+    ///
+    /// #### Returns
+    ///
+    /// the document's page, or A4 when it has none
+    public PageSpec getPageSpec() {
+<span class="fc" id="L140">        return spec;</span>
+    }
+
+    /// The number of pages; at least one.
+    ///
+    /// #### Returns
+    ///
+    /// the page count
+    public int getPageCount() {
+<span class="fc" id="L149">        return pages.size();</span>
+    }
+
+    /// A page.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: from zero
+    ///
+    /// #### Returns
+    ///
+    /// the page
+    public LayoutPage getPage(int index) {
+<span class="fc" id="L162">        return pages.get(index);</span>
+    }
+
+    /// The measurer this layout was made with.
+    ///
+    /// #### Returns
+    ///
+    /// the measurer
+    public Measurer getMeasurer() {
+<span class="fc" id="L171">        return measurer;</span>
+    }
+
+    /// The width of a column of the section being laid out.
+    private float bodyWidth() {
+<span class="fc" id="L176">        return cur.columnWidth();</span>
+    }
+
+    private float bodyHeight() {
+<span class="fc" id="L180">        return cur.contentHeight();</span>
+    }
+
+    // ------------------------------------------------------------------ slices
+
+    /// An unbreakable horizontal band: one line, one table row or one picture, with its items
+    /// relative to the band's top left.
+    static final class Slice {
+        float height;
+<span class="fc" id="L189">        final List&lt;LayoutItem&gt; items = new ArrayList&lt;LayoutItem&gt;();</span>
+<span class="fc" id="L190">        final List&lt;Note&gt; notes = new ArrayList&lt;Note&gt;();</span>
+        boolean keepNext;
+        boolean breakBefore;
+        Table table;
+        boolean header;
+        /// How far floating pictures reach below the slice's top; at least `height` is needed.
+        float extent;
+        /// The page of a section that starts here, on a marker slice of no height.
+        PageSpec section;
+        boolean sectionNewPage;
+
+<span class="fc" id="L201">        Slice(float height) {</span>
+<span class="fc" id="L202">            this.height = height;</span>
+<span class="fc" id="L203">        }</span>
+
+        void shift(float dx, float dy) {
+<span class="fc bfc" id="L206" title="All 2 branches covered.">            for (int i = 0; i &lt; items.size(); i++) {</span>
+<span class="fc" id="L207">                items.set(i, items.get(i).moved(dx, dy));</span>
+            }
+<span class="fc" id="L209">            extent += dy;</span>
+<span class="fc" id="L210">        }</span>
+
+        float need() {
+<span class="fc" id="L213">            return Math.max(height, extent);</span>
+        }
+    }
+
+    /// One column-wide stream being sliced: how far down it has got and the floating pictures
+    /// its text wraps around, each `{left, top, right, bottom}` in the stream's coordinates.
+    static final class Flow {
+        final float width;
+        float y;
+<span class="fc" id="L222">        final List&lt;float[]&gt; floats = new ArrayList&lt;float[]&gt;();</span>
+
+<span class="fc" id="L224">        Flow(float width) {</span>
+<span class="fc" id="L225">            this.width = width;</span>
+<span class="fc" id="L226">        }</span>
+
+        /// The free stretch `{left, right}` of a band, between `lo` and `hi`. A float takes the
+        /// side of the band it sits nearer to, so text runs down the wider side.
+        float[] free(float top, float h, float lo, float hi) {
+<span class="fc" id="L231">            float l = lo;</span>
+<span class="fc" id="L232">            float r = hi;</span>
+<span class="fc bfc" id="L233" title="All 2 branches covered.">            for (float[] f : floats) {</span>
+<span class="pc bpc" id="L234" title="2 of 8 branches missed.">                if (f[3] &lt;= top + 0.01f || f[1] &gt;= top + h - 0.01f || f[2] &lt;= l || f[0] &gt;= r) {</span>
+<span class="nc" id="L235">                    continue;</span>
+                }
+<span class="fc bfc" id="L237" title="All 2 branches covered.">                if (f[0] - l &lt;= r - f[2]) {</span>
+<span class="fc" id="L238">                    l = Math.max(l, f[2]);</span>
+                } else {
+<span class="fc" id="L240">                    r = Math.min(r, f[0]);</span>
+                }
+<span class="fc" id="L242">            }</span>
+<span class="fc" id="L243">            return new float[] {l, Math.max(l, r)};</span>
+        }
+
+        /// The nearest float bottom below `top` among the floats that cross the band, or
+        /// `top` when none does.
+        float nextClear(float top, float h) {
+<span class="fc" id="L249">            float best = Float.MAX_VALUE;</span>
+<span class="fc bfc" id="L250" title="All 2 branches covered.">            for (float[] f : floats) {</span>
+<span class="pc bpc" id="L251" title="1 of 4 branches missed.">                if (f[3] &gt; top + 0.01f &amp;&amp; f[1] &lt; top + h - 0.01f) {</span>
+<span class="fc" id="L252">                    best = Math.min(best, f[3]);</span>
+                }
+<span class="fc" id="L254">            }</span>
+<span class="pc bpc" id="L255" title="1 of 2 branches missed.">            return best == Float.MAX_VALUE ? top : best;</span>
+        }
+
+        /// The bottom of the lowest float, or `y` when that is higher.
+        float clearAll() {
+<span class="fc" id="L260">            float b = y;</span>
+<span class="fc bfc" id="L261" title="All 2 branches covered.">            for (float[] f : floats) {</span>
+<span class="fc" id="L262">                b = Math.max(b, f[3]);</span>
+<span class="fc" id="L263">            }</span>
+<span class="fc" id="L264">            return b;</span>
+        }
+    }
+
+    private List&lt;Slice&gt; blocks(List&lt;Block&gt; list, float width, List&lt;Note&gt; endnotes) {
+<span class="fc" id="L269">        return blocks(list, new Flow(width), endnotes);</span>
+    }
+
+    private List&lt;Slice&gt; blocks(List&lt;Block&gt; list, Flow flow, List&lt;Note&gt; endnotes) {
+<span class="fc" id="L273">        List&lt;Slice&gt; out = new ArrayList&lt;Slice&gt;();</span>
+<span class="fc" id="L274">        float width = flow.width;</span>
+<span class="fc bfc" id="L275" title="All 2 branches covered.">        for (Block b : list) {</span>
+<span class="fc bfc" id="L276" title="All 2 branches covered.">            if (b instanceof Paragraph) {</span>
+<span class="fc" id="L277">                out.addAll(paragraph((Paragraph) b, flow, endnotes, 1));</span>
+<span class="fc" id="L278">                continue;</span>
+            }
+<span class="fc" id="L280">            List&lt;Slice&gt; made = new ArrayList&lt;Slice&gt;();</span>
+<span class="fc bfc" id="L281" title="All 2 branches covered.">            if (b instanceof Table) {</span>
+                // a table is not wrapped: it starts below every float
+<span class="fc" id="L283">                float clear = flow.clearAll();</span>
+<span class="fc bfc" id="L284" title="All 2 branches covered.">                if (clear &gt; flow.y + 0.01f) {</span>
+<span class="fc" id="L285">                    made.add(new Slice(clear - flow.y));</span>
+                }
+<span class="fc" id="L287">                made.addAll(table((Table) b, width, endnotes));</span>
+<span class="pc bpc" id="L288" title="1 of 2 branches missed.">            } else if (b instanceof Picture) {</span>
+<span class="fc" id="L289">                Picture p = (Picture) b;</span>
+<span class="fc bfc" id="L290" title="All 2 branches covered.">                if (p.isFloating()) {</span>
+<span class="fc" id="L291">                    Slice s = new Slice(0);</span>
+<span class="fc" id="L292">                    addFloat(flow, p, flow.y, s, flow.y, p.id, 0);</span>
+<span class="fc" id="L293">                    made.add(s);</span>
+<span class="fc" id="L294">                } else {</span>
+<span class="fc" id="L295">                    float[] size = fit(p.width, p.height, width, bodyHeight());</span>
+<span class="fc" id="L296">                    Slice s = new Slice(size[1] + 6);</span>
+<span class="fc" id="L297">                    s.items.add(new LayoutItem(LayoutItem.PICTURE, 0, 3, size[0], size[1], 0,</span>
+                            null, null, p.id, 0, p, null, 0, null));
+<span class="fc" id="L299">                    made.add(s);</span>
+                }
+            }
+<span class="fc bfc" id="L302" title="All 2 branches covered.">            for (Slice s : made) {</span>
+<span class="fc" id="L303">                flow.y += s.height;</span>
+<span class="fc" id="L304">                out.add(s);</span>
+<span class="fc" id="L305">            }</span>
+<span class="fc" id="L306">        }</span>
+<span class="fc" id="L307">        return out;</span>
+    }
+
+    /// Places a floating picture in a slice and, unless it lies behind or over the text, keeps
+    /// its box out of the lines that follow.
+    private void addFloat(Flow flow, Picture pic, float top, Slice slice, float sliceTop,
+            String paragraphId, int start) {
+<span class="fc" id="L314">        float[] size = fit(pic.width, pic.height, flow.width, bodyHeight() * 0.9f);</span>
+<span class="fc" id="L315">        float w = size[0];</span>
+<span class="fc" id="L316">        float h = size[1];</span>
+<span class="fc bfc" id="L317" title="All 2 branches covered.">        float x = Picture.CENTER.equals(pic.align) ? (flow.width - w) / 2</span>
+<span class="fc bfc" id="L318" title="All 2 branches covered.">                : Picture.RIGHT.equals(pic.align) ? flow.width - w : 0;</span>
+<span class="fc" id="L319">        float y = top + Math.max(0, pic.offsetY);</span>
+<span class="fc" id="L320">        slice.items.add(new LayoutItem(LayoutItem.PICTURE, x, y - sliceTop, w, h, 0, null, null,</span>
+                paragraphId, start, pic, null, 0, null));
+<span class="fc" id="L322">        slice.extent = Math.max(slice.extent, y - sliceTop + h);</span>
+<span class="fc" id="L323">        float d = pic.distance;</span>
+<span class="fc bfc" id="L324" title="All 2 branches covered.">        if (Picture.SQUARE.equals(pic.wrap)) {</span>
+<span class="fc" id="L325">            flow.floats.add(new float[] {x - d, y, x + w + d, y + h + d});</span>
+<span class="fc bfc" id="L326" title="All 2 branches covered.">        } else if (Picture.TOP_BOTTOM.equals(pic.wrap)) {</span>
+<span class="fc" id="L327">            flow.floats.add(new float[] {-1, y - d, flow.width + 1, y + h + d});</span>
+        }
+<span class="fc" id="L329">    }</span>
+
+    private static float[] fit(float w, float h, float maxW, float maxH) {
+<span class="fc" id="L332">        float scale = Math.min(1, Math.min(maxW / w, maxH / h));</span>
+<span class="fc" id="L333">        return new float[] {Math.max(1, w * scale), Math.max(1, h * scale)};</span>
+    }
+
+    /// One unit of a line: a word with its trailing spaces, a tab, a line break or a box.
+<span class="fc" id="L337">    static final class Piece {</span>
+        static final int WORD = 0;
+        static final int TAB = 1;
+        static final int BREAK = 2;
+        static final int BOX = 3;
+
+        int kind;
+<span class="fc" id="L344">        String text = &quot;&quot;;</span>
+        TextStyle style;
+        int start;
+        float width;
+        float spaceWidth;
+        float ascent;
+        float descent;
+        Picture picture;
+        EmbeddedComponent component;
+        String field;
+        Note note;
+        char leader;
+    }
+
+    /// A picture that floats out of a paragraph, with the offset of its character.
+    static final class Anchored {
+        final Picture picture;
+        final int start;
+
+<span class="fc" id="L363">        Anchored(Picture picture, int start) {</span>
+<span class="fc" id="L364">            this.picture = picture;</span>
+<span class="fc" id="L365">            this.start = start;</span>
+<span class="fc" id="L366">        }</span>
+    }
+
+    private String marker(Paragraph p) {
+<span class="fc bfc" id="L370" title="All 2 branches covered.">        if (Paragraph.NO_LIST.equals(p.list)) {</span>
+<span class="fc" id="L371">            return null;</span>
+        }
+<span class="fc" id="L373">        int level = Math.max(0, Math.min(8, p.listLevel));</span>
+<span class="fc bfc" id="L374" title="All 2 branches covered.">        if (Paragraph.BULLET.equals(p.list)) {</span>
+<span class="pc bpc" id="L375" title="3 of 4 branches missed.">            return level % 3 == 0 ? &quot;\u2022&quot; : level % 3 == 1 ? &quot;o&quot; : &quot;-&quot;;</span>
+        }
+<span class="fc bfc" id="L377" title="All 2 branches covered.">        if (p.listStart &gt; 0) {</span>
+<span class="fc" id="L378">            listCounters[level] = p.listStart;</span>
+        } else {
+<span class="fc" id="L380">            listCounters[level]++;</span>
+        }
+<span class="fc bfc" id="L382" title="All 2 branches covered.">        for (int i = level + 1; i &lt; listCounters.length; i++) {</span>
+<span class="fc" id="L383">            listCounters[i] = 0;</span>
+        }
+<span class="fc" id="L385">        int n = listCounters[level];</span>
+<span class="pc bpc" id="L386" title="1 of 3 branches missed.">        switch (level % 3) {</span>
+            case 1:
+<span class="fc" id="L388">                return alpha(n) + &quot;.&quot;;</span>
+            case 2:
+<span class="nc" id="L390">                return roman(n) + &quot;.&quot;;</span>
+            default:
+<span class="fc" id="L392">                return n + &quot;.&quot;;</span>
+        }
+    }
+
+    private static String alpha(int n) {
+<span class="fc" id="L397">        StringBuilder b = new StringBuilder();</span>
+<span class="fc" id="L398">        int v = Math.max(1, n);</span>
+<span class="fc bfc" id="L399" title="All 2 branches covered.">        while (v &gt; 0) {</span>
+<span class="fc" id="L400">            v--;</span>
+<span class="fc" id="L401">            b.insert(0, (char) ('a' + v % 26));</span>
+<span class="fc" id="L402">            v /= 26;</span>
+        }
+<span class="fc" id="L404">        return b.toString();</span>
+    }
+
+    private static String roman(int n) {
+<span class="nc" id="L408">        int v = Math.max(1, Math.min(3999, n));</span>
+<span class="nc" id="L409">        int[] values = {1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1};</span>
+<span class="nc" id="L410">        String[] digits = {&quot;m&quot;, &quot;cm&quot;, &quot;d&quot;, &quot;cd&quot;, &quot;c&quot;, &quot;xc&quot;, &quot;l&quot;, &quot;xl&quot;, &quot;x&quot;, &quot;ix&quot;, &quot;v&quot;, &quot;iv&quot;, &quot;i&quot;};</span>
+<span class="nc" id="L411">        StringBuilder b = new StringBuilder();</span>
+<span class="nc bnc" id="L412" title="All 2 branches missed.">        for (int i = 0; i &lt; values.length; i++) {</span>
+<span class="nc bnc" id="L413" title="All 2 branches missed.">            while (v &gt;= values[i]) {</span>
+<span class="nc" id="L414">                b.append(digits[i]);</span>
+<span class="nc" id="L415">                v -= values[i];</span>
+            }
+        }
+<span class="nc" id="L418">        return b.toString();</span>
+    }
+
+    private TextStyle scaled(TextStyle s, float scale) {
+<span class="fc bfc" id="L422" title="All 2 branches covered.">        return scale == 1 ? s : s.withSize(Math.max(1, s.size * scale));</span>
+    }
+
+    /// A run's style under its paragraph's named style. A heading's runs that carry no size or
+    /// weight of their own take the heading's; anything set directly on a run wins.
+    static TextStyle styled(int heading, TextStyle s) {
+<span class="fc bfc" id="L428" title="All 2 branches covered.">        if (heading &lt;= 0) {</span>
+<span class="fc" id="L429">            return s;</span>
+        }
+<span class="fc" id="L431">        TextStyle out = s;</span>
+<span class="fc bfc" id="L432" title="All 2 branches covered.">        if (Float.floatToIntBits(s.size) == Float.floatToIntBits(TextStyle.DEFAULT.size)) {</span>
+<span class="fc" id="L433">            out = out.withSize(HtmlFormat.headingSize(heading));</span>
+        }
+<span class="pc bpc" id="L435" title="1 of 2 branches missed.">        return out.bold ? out : out.withBold(true);</span>
+    }
+
+    private List&lt;Piece&gt; pieces(RichText text, float avail, float scale, int heading,
+            List&lt;Anchored&gt; floats) {
+<span class="fc" id="L440">        List&lt;Piece&gt; out = new ArrayList&lt;Piece&gt;();</span>
+<span class="fc bfc" id="L441" title="All 2 branches covered.">        for (int r = 0, at = 0; r &lt; text.runCount(); r++) {</span>
+<span class="fc" id="L442">            String s = text.runText(r);</span>
+<span class="fc" id="L443">            TextStyle st = scaled(styled(heading, text.runStyle(r)), scale);</span>
+<span class="fc" id="L444">            Inline obj = text.runObject(r);</span>
+<span class="fc bfc" id="L445" title="All 4 branches covered.">            if (obj instanceof Picture &amp;&amp; ((Picture) obj).isFloating()) {</span>
+<span class="fc" id="L446">                floats.add(new Anchored((Picture) obj, at));</span>
+<span class="fc" id="L447">                at++;</span>
+<span class="fc" id="L448">                continue;</span>
+            }
+<span class="fc bfc" id="L450" title="All 2 branches covered.">            if (obj != null) {</span>
+<span class="fc" id="L451">                out.add(objectPiece(obj, st, at, avail, scale));</span>
+<span class="fc" id="L452">                at++;</span>
+<span class="fc" id="L453">                continue;</span>
+            }
+<span class="fc" id="L455">            int i = 0;</span>
+<span class="fc bfc" id="L456" title="All 2 branches covered.">            while (i &lt; s.length()) {</span>
+<span class="fc" id="L457">                char c = s.charAt(i);</span>
+<span class="fc" id="L458">                Piece p = new Piece();</span>
+<span class="fc" id="L459">                p.style = st;</span>
+<span class="fc" id="L460">                p.start = at + i;</span>
+<span class="fc" id="L461">                p.ascent = measurer.ascent(st);</span>
+<span class="fc" id="L462">                p.descent = measurer.descent(st);</span>
+<span class="pc bpc" id="L463" title="1 of 2 branches missed.">                if (c == '\n') {</span>
+<span class="nc" id="L464">                    p.kind = Piece.BREAK;</span>
+<span class="nc" id="L465">                    p.text = &quot;&quot;;</span>
+<span class="nc" id="L466">                    i++;</span>
+<span class="fc bfc" id="L467" title="All 2 branches covered.">                } else if (c == '\t') {</span>
+<span class="fc" id="L468">                    p.kind = Piece.TAB;</span>
+<span class="fc" id="L469">                    p.text = &quot;\t&quot;;</span>
+<span class="fc" id="L470">                    i++;</span>
+                } else {
+<span class="fc" id="L472">                    int end = i;</span>
+<span class="fc bfc" id="L473" title="All 6 branches covered.">                    while (end &lt; s.length() &amp;&amp; s.charAt(end) != ' ' &amp;&amp; s.charAt(end) != '\t'</span>
+<span class="pc bpc" id="L474" title="1 of 2 branches missed.">                            &amp;&amp; s.charAt(end) != '\n') {</span>
+<span class="fc" id="L475">                        end++;</span>
+                    }
+<span class="fc" id="L477">                    int spaces = end;</span>
+<span class="fc bfc" id="L478" title="All 4 branches covered.">                    while (spaces &lt; s.length() &amp;&amp; s.charAt(spaces) == ' ') {</span>
+<span class="fc" id="L479">                        spaces++;</span>
+                    }
+<span class="fc" id="L481">                    p.kind = Piece.WORD;</span>
+<span class="fc" id="L482">                    p.text = s.substring(i, spaces);</span>
+<span class="fc" id="L483">                    float word = measurer.width(s.substring(i, end), st);</span>
+<span class="fc" id="L484">                    p.width = measurer.width(p.text, st);</span>
+<span class="fc" id="L485">                    p.spaceWidth = p.width - word;</span>
+<span class="fc" id="L486">                    i = spaces;</span>
+                }
+<span class="fc" id="L488">                out.add(p);</span>
+<span class="fc" id="L489">            }</span>
+<span class="fc" id="L490">            at += s.length();</span>
+        }
+<span class="fc" id="L492">        return out;</span>
+    }
+
+    private Piece objectPiece(Inline obj, TextStyle st, int at, float avail, float scale) {
+<span class="fc" id="L496">        Piece p = new Piece();</span>
+<span class="fc" id="L497">        p.style = st;</span>
+<span class="fc" id="L498">        p.start = at;</span>
+<span class="fc" id="L499">        p.ascent = measurer.ascent(st);</span>
+<span class="fc" id="L500">        p.descent = measurer.descent(st);</span>
+<span class="fc" id="L501">        p.kind = Piece.WORD;</span>
+<span class="fc bfc" id="L502" title="All 4 branches covered.">        if (obj instanceof Picture || obj instanceof EmbeddedComponent) {</span>
+            float w;
+            float h;
+<span class="fc bfc" id="L505" title="All 2 branches covered.">            if (obj instanceof Picture) {</span>
+<span class="fc" id="L506">                p.picture = (Picture) obj;</span>
+<span class="fc" id="L507">                w = p.picture.width;</span>
+<span class="fc" id="L508">                h = p.picture.height;</span>
+            } else {
+<span class="fc" id="L510">                p.component = (EmbeddedComponent) obj;</span>
+<span class="fc" id="L511">                w = p.component.width;</span>
+<span class="fc" id="L512">                h = p.component.height;</span>
+            }
+<span class="fc" id="L514">            float[] size = fit(w * scale, h * scale, Math.max(1, avail), bodyHeight() * 0.9f);</span>
+<span class="fc" id="L515">            p.kind = Piece.BOX;</span>
+<span class="fc" id="L516">            p.width = size[0];</span>
+<span class="fc" id="L517">            p.ascent = size[1];</span>
+<span class="fc" id="L518">            p.descent = 0;</span>
+<span class="fc" id="L519">            return p;</span>
+        }
+<span class="fc bfc" id="L521" title="All 2 branches covered.">        if (obj instanceof Note) {</span>
+<span class="fc" id="L522">            Note n = (Note) obj;</span>
+<span class="fc" id="L523">            p.note = n;</span>
+<span class="fc" id="L524">            p.style = st.withScript(TextStyle.SUPERSCRIPT);</span>
+<span class="pc bpc" id="L525" title="1 of 4 branches missed.">            p.text = n.mark != null &amp;&amp; n.mark.length() &gt; 0 ? n.mark : String.valueOf(++noteCounter);</span>
+<span class="pc bpc" id="L526" title="1 of 2 branches missed.">        } else if (obj instanceof Field) {</span>
+<span class="fc" id="L527">            Field f = (Field) obj;</span>
+<span class="fc" id="L528">            String kind = fieldKind(f.instruction);</span>
+<span class="fc" id="L529">            p.field = kind;</span>
+<span class="pc bpc" id="L530" title="1 of 2 branches missed.">            if (kind != null) {</span>
+<span class="fc" id="L531">                hasFields = true;</span>
+<span class="fc" id="L532">                StringBuilder room = new StringBuilder();</span>
+<span class="fc bfc" id="L533" title="All 2 branches covered.">                for (int d = 0; d &lt; fieldDigits; d++) {</span>
+<span class="fc" id="L534">                    room.append('0');</span>
+                }
+<span class="fc" id="L536">                p.text = room.toString();</span>
+<span class="fc" id="L537">            } else {</span>
+<span class="nc" id="L538">                p.text = f.result;</span>
+            }
+<span class="fc" id="L540">        } else {</span>
+<span class="nc" id="L541">            p.text = obj.displayText();</span>
+        }
+<span class="fc" id="L543">        p.width = measurer.width(p.text, p.style);</span>
+<span class="fc" id="L544">        return p;</span>
+    }
+
+    private static String fieldKind(String instruction) {
+<span class="fc" id="L548">        String s = Ids.asciiLower(instruction.trim());</span>
+<span class="pc bpc" id="L549" title="1 of 4 branches missed.">        if (&quot;page&quot;.equals(s) || s.startsWith(&quot;page &quot;)) {</span>
+<span class="fc" id="L550">            return &quot;PAGE&quot;;</span>
+        }
+<span class="pc bpc" id="L552" title="3 of 4 branches missed.">        if (&quot;numpages&quot;.equals(s) || s.startsWith(&quot;numpages &quot;)) {</span>
+<span class="fc" id="L553">            return &quot;NUMPAGES&quot;;</span>
+        }
+<span class="nc" id="L555">        return null;</span>
+    }
+
+    /// A paragraph's lines, each a slice. The first carries the space before and the last the
+    /// space after. Each line takes the stretch of the column the floats leave free at its
+    /// height, and moves down past them when that stretch is too narrow to hold text.
+    private List&lt;Slice&gt; paragraph(Paragraph p, Flow flow, List&lt;Note&gt; endnotes, float scale) {
+<span class="fc" id="L562">        float width = flow.width;</span>
+<span class="fc" id="L563">        String marker = marker(p);</span>
+<span class="fc" id="L564">        float left = Math.min(width * 0.8f, Math.max(0, p.indent * scale));</span>
+<span class="fc bfc" id="L565" title="All 2 branches covered.">        if (marker != null) {</span>
+<span class="fc" id="L566">            left = Math.min(width * 0.8f, left + LIST_INDENT * (Math.max(0, p.listLevel) + 1));</span>
+        }
+<span class="fc" id="L568">        float right = Math.max(0, Math.min(width * 0.5f, p.rightIndent * scale));</span>
+<span class="pc bpc" id="L569" title="1 of 2 branches missed.">        if (left + right &gt; width - 10) {</span>
+<span class="nc" id="L570">            right = Math.max(0, width - 10 - left);</span>
+        }
+<span class="fc" id="L572">        List&lt;Anchored&gt; floats = new ArrayList&lt;Anchored&gt;();</span>
+<span class="fc" id="L573">        List&lt;Piece&gt; pieces = pieces(p.text, Math.max(10, width - left - right), scale,</span>
+<span class="fc" id="L574">                p.headingLevel(), floats);</span>
+<span class="fc" id="L575">        List&lt;Slice&gt; out = new ArrayList&lt;Slice&gt;();</span>
+<span class="fc bfc" id="L576" title="All 2 branches covered.">        TextStyle base = scaled(styled(p.headingLevel(), p.text.runCount() &gt; 0</span>
+<span class="fc" id="L577">                ? p.text.runStyle(0) : TextStyle.DEFAULT), scale);</span>
+<span class="fc" id="L578">        float paraTop = flow.y;</span>
+        // spacing never exceeds a page: Word caps it there too, and more would only add pages
+        // of nothing
+<span class="fc" id="L581">        float before = Math.min(p.before * scale, bodyHeight());</span>
+<span class="fc" id="L582">        Slice floatHolder = new Slice(0);</span>
+<span class="fc bfc" id="L583" title="All 2 branches covered.">        for (Anchored a : floats) {</span>
+<span class="fc" id="L584">            addFloat(flow, a.picture, paraTop + before, floatHolder, paraTop, p.id, a.start);</span>
+<span class="fc" id="L585">        }</span>
+<span class="fc" id="L586">        float lineGuess = (measurer.ascent(base) + measurer.descent(base))</span>
+<span class="fc" id="L587">                * Math.max(0.5f, p.lineSpacing);</span>
+<span class="fc" id="L588">        float y = paraTop + before;</span>
+<span class="fc" id="L589">        int i = 0;</span>
+<span class="fc" id="L590">        boolean first = true;</span>
+<span class="fc" id="L591">        float carry = 0;</span>
+        do {
+<span class="fc" id="L593">            float lineLeft = left;</span>
+<span class="fc bfc" id="L594" title="All 2 branches covered.">            if (first) {</span>
+<span class="fc" id="L595">                lineLeft = Math.max(0, Math.min(width * 0.8f, left + p.firstLine * scale));</span>
+            }
+<span class="fc" id="L597">            float hi = width - right;</span>
+<span class="fc" id="L598">            float[] fr = flow.free(y, lineGuess, lineLeft, hi);</span>
+<span class="fc" id="L599">            float gap = carry;</span>
+<span class="fc" id="L600">            carry = 0;</span>
+<span class="pc bpc" id="L601" title="1 of 4 branches missed.">            for (int guard = 0; fr[1] - fr[0] &lt; Math.min(MIN_LINE, hi - lineLeft) &amp;&amp; guard &lt; 64;</span>
+<span class="fc" id="L602">                    guard++) {</span>
+<span class="fc" id="L603">                float next = flow.nextClear(y, lineGuess);</span>
+<span class="pc bpc" id="L604" title="1 of 2 branches missed.">                if (next &lt;= y + 0.01f) {</span>
+<span class="nc" id="L605">                    break;</span>
+                }
+<span class="fc" id="L607">                gap += next - y;</span>
+<span class="fc" id="L608">                y = next;</span>
+<span class="fc" id="L609">                fr = flow.free(y, lineGuess, lineLeft, hi);</span>
+            }
+<span class="fc" id="L611">            float x0 = fr[0];</span>
+<span class="fc" id="L612">            float avail = Math.max(10, fr[1] - fr[0]);</span>
+<span class="fc" id="L613">            List&lt;Piece&gt; line = new ArrayList&lt;Piece&gt;();</span>
+<span class="fc" id="L614">            float x = 0;</span>
+<span class="fc" id="L615">            boolean hard = false;</span>
+<span class="fc bfc" id="L616" title="All 2 branches covered.">            boolean narrowed = fr[1] - fr[0] &lt; hi - lineLeft - 0.01f;</span>
+<span class="fc" id="L617">            boolean pushDown = false;</span>
+<span class="fc bfc" id="L618" title="All 2 branches covered.">            while (i &lt; pieces.size()) {</span>
+<span class="fc" id="L619">                Piece q = pieces.get(i);</span>
+<span class="pc bpc" id="L620" title="1 of 2 branches missed.">                if (q.kind == Piece.BREAK) {</span>
+<span class="nc" id="L621">                    line.add(q);</span>
+<span class="nc" id="L622">                    i++;</span>
+<span class="nc" id="L623">                    hard = true;</span>
+<span class="nc" id="L624">                    break;</span>
+                }
+<span class="fc bfc" id="L626" title="All 2 branches covered.">                if (q.kind == Piece.TAB) {</span>
+<span class="fc" id="L627">                    q.width = tabWidth(p, pieces, i, x0 + x, left, scale);</span>
+                }
+<span class="fc" id="L629">                float w = q.width;</span>
+<span class="fc bfc" id="L630" title="All 4 branches covered.">                if (x + w - q.spaceWidth &gt; avail + 0.01f &amp;&amp; !line.isEmpty()) {</span>
+<span class="fc" id="L631">                    break;</span>
+                }
+<span class="pc bpc" id="L633" title="3 of 6 branches missed.">                if (x + w - q.spaceWidth &gt; avail + 0.01f &amp;&amp; narrowed &amp;&amp; line.isEmpty()) {</span>
+                    // too wide for the room beside a float: go below it instead of breaking
+<span class="nc" id="L635">                    pushDown = true;</span>
+<span class="nc" id="L636">                    break;</span>
+                }
+<span class="pc bpc" id="L638" title="1 of 4 branches missed.">                if (x + w - q.spaceWidth &gt; avail + 0.01f &amp;&amp; q.kind == Piece.WORD</span>
+<span class="fc bfc" id="L639" title="All 2 branches covered.">                        &amp;&amp; q.text.length() &gt; 1) {</span>
+                    // a word wider than the line: break it between letters
+<span class="fc" id="L641">                    Piece head = splitWord(q, avail - x);</span>
+<span class="fc" id="L642">                    line.add(head);</span>
+<span class="fc" id="L643">                    break;</span>
+                }
+<span class="fc" id="L645">                line.add(q);</span>
+<span class="fc" id="L646">                x += w;</span>
+<span class="fc" id="L647">                i++;</span>
+<span class="fc" id="L648">            }</span>
+<span class="pc bpc" id="L649" title="1 of 2 branches missed.">            if (pushDown) {</span>
+<span class="nc" id="L650">                float next = flow.nextClear(y, lineGuess);</span>
+<span class="nc bnc" id="L651" title="All 2 branches missed.">                if (next &gt; y + 0.01f) {</span>
+<span class="nc" id="L652">                    carry = gap + next - y;</span>
+<span class="nc" id="L653">                    y = next;</span>
+<span class="nc" id="L654">                    continue;</span>
+                }
+                // nothing to go below: break the word after all
+<span class="nc" id="L657">                Piece head = splitWord(pieces.get(i), avail);</span>
+<span class="nc" id="L658">                line.add(head);</span>
+            }
+<span class="fc bfc" id="L660" title="All 2 branches covered.">            boolean last = i &gt;= pieces.size();</span>
+<span class="pc bpc" id="L661" title="2 of 8 branches missed.">            Slice s = line(p, line, marker != null &amp;&amp; first ? marker : null, left, x0, avail,</span>
+                    base, hard || last, endnotes);
+<span class="fc bfc" id="L663" title="All 2 branches covered.">            float pre = gap + (first ? before : 0);</span>
+<span class="fc bfc" id="L664" title="All 2 branches covered.">            if (pre &gt; 0) {</span>
+<span class="fc" id="L665">                s.height += pre;</span>
+<span class="fc" id="L666">                s.shift(0, pre);</span>
+<span class="fc" id="L667">                s.extent = 0;</span>
+            }
+<span class="fc" id="L669">            y += s.height - pre;</span>
+<span class="fc" id="L670">            out.add(s);</span>
+<span class="fc" id="L671">            first = false;</span>
+<span class="fc bfc" id="L672" title="All 2 branches covered.">        } while (i &lt; pieces.size());</span>
+<span class="fc" id="L673">        Slice firstSlice = out.get(0);</span>
+<span class="fc bfc" id="L674" title="All 2 branches covered.">        for (LayoutItem it : floatHolder.items) {</span>
+<span class="fc" id="L675">            firstSlice.items.add(it);</span>
+<span class="fc" id="L676">        }</span>
+<span class="fc" id="L677">        firstSlice.extent = Math.max(firstSlice.extent, floatHolder.extent);</span>
+<span class="fc" id="L678">        firstSlice.breakBefore = p.pageBreak;</span>
+<span class="fc" id="L679">        Slice lastSlice = out.get(out.size() - 1);</span>
+<span class="fc" id="L680">        lastSlice.height += Math.min(p.after * scale, bodyHeight());</span>
+<span class="fc" id="L681">        lastSlice.keepNext = p.keepNext;</span>
+<span class="fc" id="L682">        float total = 0;</span>
+<span class="fc bfc" id="L683" title="All 2 branches covered.">        for (Slice s : out) {</span>
+<span class="fc" id="L684">            total += s.height;</span>
+<span class="fc" id="L685">        }</span>
+<span class="fc" id="L686">        flow.y = paraTop + total;</span>
+<span class="fc" id="L687">        return out;</span>
+    }
+
+    /// The width a tab takes: up to the next stop past `at`, less the text the stop aligns.
+    private float tabWidth(Paragraph p, List&lt;Piece&gt; pieces, int index, float at, float left,
+            float scale) {
+<span class="fc" id="L693">        Piece tab = pieces.get(index);</span>
+<span class="fc" id="L694">        tab.leader = 0;</span>
+<span class="fc" id="L695">        TabStop stop = null;</span>
+<span class="pc bpc" id="L696" title="1 of 2 branches missed.">        for (TabStop t : p.tabs) {</span>
+<span class="pc bpc" id="L697" title="1 of 2 branches missed.">            if (left + t.position * scale &gt; at + 0.5f) {</span>
+<span class="fc" id="L698">                stop = t;</span>
+<span class="fc" id="L699">                break;</span>
+            }
+<span class="nc" id="L701">        }</span>
+<span class="pc bpc" id="L702" title="1 of 2 branches missed.">        if (stop == null) {</span>
+<span class="nc" id="L703">            float rel = at - left;</span>
+<span class="nc" id="L704">            float next = left + ((int) Math.floor(rel / TAB) + 1) * TAB;</span>
+<span class="nc" id="L705">            return Math.max(1, next - at);</span>
+        }
+<span class="fc" id="L707">        tab.leader = stop.leader;</span>
+<span class="fc" id="L708">        float target = left + stop.position * scale - at;</span>
+<span class="pc bpc" id="L709" title="1 of 2 branches missed.">        if (TabStop.LEFT.equals(stop.alignment)) {</span>
+<span class="nc" id="L710">            return Math.max(1, target);</span>
+        }
+<span class="fc" id="L712">        float seg = 0;</span>
+<span class="fc" id="L713">        boolean decimal = TabStop.DECIMAL.equals(stop.alignment);</span>
+<span class="fc bfc" id="L714" title="All 2 branches covered.">        for (int k = index + 1; k &lt; pieces.size(); k++) {</span>
+<span class="fc" id="L715">            Piece q = pieces.get(k);</span>
+<span class="pc bpc" id="L716" title="2 of 4 branches missed.">            if (q.kind == Piece.TAB || q.kind == Piece.BREAK) {</span>
+<span class="nc" id="L717">                break;</span>
+            }
+<span class="pc bpc" id="L719" title="1 of 2 branches missed.">            int dot = decimal ? q.text.indexOf('.') : -1;</span>
+<span class="pc bpc" id="L720" title="1 of 2 branches missed.">            if (dot &gt;= 0) {</span>
+<span class="nc" id="L721">                seg += measurer.width(q.text.substring(0, dot), q.style);</span>
+<span class="nc" id="L722">                break;</span>
+            }
+<span class="pc bpc" id="L724" title="3 of 4 branches missed.">            boolean lastOfSegment = k + 1 &gt;= pieces.size() || pieces.get(k + 1).kind != Piece.WORD;</span>
+<span class="pc bpc" id="L725" title="1 of 2 branches missed.">            seg += lastOfSegment ? q.width - q.spaceWidth : q.width;</span>
+        }
+<span class="fc bfc" id="L727" title="All 2 branches covered.">        float w = TabStop.CENTER.equals(stop.alignment) ? target - seg / 2 : target - seg;</span>
+<span class="fc" id="L728">        return Math.max(1, w);</span>
+    }
+
+    private Piece splitWord(Piece q, float room) {
+<span class="fc" id="L732">        int n = 1;</span>
+<span class="pc bpc" id="L733" title="1 of 2 branches missed.">        while (n &lt; q.text.length() - 1</span>
+<span class="fc bfc" id="L734" title="All 2 branches covered.">                &amp;&amp; measurer.width(q.text.substring(0, n + 1), q.style) &lt;= room) {</span>
+<span class="fc" id="L735">            n++;</span>
+        }
+<span class="fc" id="L737">        Piece head = new Piece();</span>
+<span class="fc" id="L738">        head.kind = Piece.WORD;</span>
+<span class="fc" id="L739">        head.style = q.style;</span>
+<span class="fc" id="L740">        head.start = q.start;</span>
+<span class="fc" id="L741">        head.ascent = q.ascent;</span>
+<span class="fc" id="L742">        head.descent = q.descent;</span>
+<span class="fc" id="L743">        head.text = q.text.substring(0, n);</span>
+<span class="fc" id="L744">        head.width = measurer.width(head.text, q.style);</span>
+<span class="fc" id="L745">        q.text = q.text.substring(n);</span>
+<span class="fc" id="L746">        q.start += n;</span>
+<span class="fc" id="L747">        float word = measurer.width(q.text.trim(), q.style);</span>
+<span class="fc" id="L748">        q.width = measurer.width(q.text, q.style);</span>
+<span class="fc" id="L749">        q.spaceWidth = q.width - word;</span>
+<span class="fc" id="L750">        return head;</span>
+    }
+
+    private Slice line(Paragraph p, List&lt;Piece&gt; line, String marker, float left, float x0,
+            float avail, TextStyle base, boolean lastLine, List&lt;Note&gt; endnotes) {
+<span class="fc" id="L755">        float ascent = measurer.ascent(base);</span>
+<span class="fc" id="L756">        float descent = measurer.descent(base);</span>
+<span class="fc" id="L757">        float used = 0;</span>
+<span class="fc" id="L758">        int gaps = 0;</span>
+<span class="fc bfc" id="L759" title="All 2 branches covered.">        for (int k = 0; k &lt; line.size(); k++) {</span>
+<span class="fc" id="L760">            Piece q = line.get(k);</span>
+<span class="pc bpc" id="L761" title="1 of 2 branches missed.">            if (q.kind == Piece.BREAK) {</span>
+<span class="nc" id="L762">                continue;</span>
+            }
+<span class="fc" id="L764">            ascent = Math.max(ascent, q.ascent);</span>
+<span class="fc" id="L765">            descent = Math.max(descent, q.descent);</span>
+<span class="fc" id="L766">            used += q.width;</span>
+<span class="fc bfc" id="L767" title="All 4 branches covered.">            if (k &lt; line.size() - 1 &amp;&amp; q.spaceWidth &gt; 0) {</span>
+<span class="fc" id="L768">                gaps++;</span>
+            }
+        }
+<span class="fc bfc" id="L771" title="All 2 branches covered.">        Piece tail = line.isEmpty() ? null : line.get(line.size() - 1);</span>
+<span class="pc bpc" id="L772" title="3 of 6 branches missed.">        if (tail != null &amp;&amp; tail.kind == Piece.BREAK &amp;&amp; line.size() &gt; 1) {</span>
+<span class="nc" id="L773">            tail = line.get(line.size() - 2);</span>
+        }
+<span class="fc bfc" id="L775" title="All 4 branches covered.">        if (tail != null &amp;&amp; tail.kind == Piece.WORD) {</span>
+<span class="fc" id="L776">            used -= tail.spaceWidth;</span>
+        }
+<span class="fc" id="L778">        float extra = Math.max(0, avail - used);</span>
+<span class="fc" id="L779">        float x = x0;</span>
+<span class="fc" id="L780">        float gapExtra = 0;</span>
+<span class="fc bfc" id="L781" title="All 2 branches covered.">        if (Paragraph.CENTER.equals(p.align)) {</span>
+<span class="fc" id="L782">            x += extra / 2;</span>
+<span class="fc bfc" id="L783" title="All 2 branches covered.">        } else if (Paragraph.RIGHT.equals(p.align)) {</span>
+<span class="fc" id="L784">            x += extra;</span>
+<span class="pc bpc" id="L785" title="1 of 6 branches missed.">        } else if (Paragraph.JUSTIFY.equals(p.align) &amp;&amp; !lastLine &amp;&amp; gaps &gt; 0) {</span>
+<span class="fc" id="L786">            gapExtra = extra / gaps;</span>
+        }
+<span class="fc" id="L788">        float natural = ascent + descent;</span>
+<span class="fc" id="L789">        float height = natural * Math.max(0.5f, p.lineSpacing);</span>
+<span class="fc" id="L790">        float baseline = ascent;</span>
+<span class="fc" id="L791">        Slice s = new Slice(height);</span>
+<span class="fc bfc" id="L792" title="All 2 branches covered.">        if (marker != null) {</span>
+<span class="fc" id="L793">            TextStyle ms = base.withScript(TextStyle.BASELINE).withLink(null).withRevision(null)</span>
+<span class="fc" id="L794">                    .withUnderline(false).withStrike(false).withBackground(TextStyle.NO_BACKGROUND);</span>
+<span class="fc" id="L795">            float mw = measurer.width(marker, ms);</span>
+<span class="fc" id="L796">            s.items.add(new LayoutItem(LayoutItem.TEXT, Math.max(0, left - LIST_INDENT * 0.85f</span>
+<span class="fc" id="L797">                    - Math.max(0, mw - LIST_INDENT * 0.7f)), 0, mw, height, baseline, marker, ms,</span>
+                    null, 0, null, null, 0, null));
+        }
+<span class="fc bfc" id="L800" title="All 2 branches covered.">        for (int k = 0; k &lt; line.size(); k++) {</span>
+<span class="fc" id="L801">            Piece q = line.get(k);</span>
+<span class="pc bpc" id="L802" title="1 of 2 branches missed.">            if (q.kind == Piece.BREAK) {</span>
+<span class="nc" id="L803">                s.items.add(new LayoutItem(LayoutItem.TEXT, x, 0, 0, height, baseline, &quot;&quot;,</span>
+                        q.style, p.id, q.start, null, null, 0, null));
+<span class="nc" id="L805">                continue;</span>
+            }
+<span class="fc bfc" id="L807" title="All 4 branches covered.">            float w = q.width + (q.spaceWidth &gt; 0 &amp;&amp; k &lt; line.size() - 1 ? gapExtra : 0);</span>
+<span class="fc bfc" id="L808" title="All 4 branches covered.">            if (q.kind == Piece.TAB &amp;&amp; q.leader != 0) {</span>
+<span class="fc" id="L809">                s.items.add(leader(q, x, w, height, baseline));</span>
+            }
+<span class="fc bfc" id="L811" title="All 2 branches covered.">            if (q.kind == Piece.BOX) {</span>
+<span class="fc" id="L812">                float top = baseline - q.ascent;</span>
+<span class="fc bfc" id="L813" title="All 2 branches covered.">                if (q.picture != null) {</span>
+<span class="fc" id="L814">                    s.items.add(new LayoutItem(LayoutItem.PICTURE, x, top, q.width, q.ascent,</span>
+                            baseline, null, q.style, p.id, q.start, q.picture, null, 0, null));
+                } else {
+<span class="fc" id="L817">                    s.items.add(new LayoutItem(LayoutItem.COMPONENT, x, top, q.width, q.ascent,</span>
+                            baseline, null, q.style, p.id, q.start, null, q.component, 0, null));
+                }
+<span class="fc" id="L820">            } else {</span>
+<span class="pc bpc" id="L821" title="3 of 4 branches missed.">                if (q.style.background != TextStyle.NO_BACKGROUND &amp;&amp; q.kind == Piece.WORD) {</span>
+<span class="nc" id="L822">                    s.items.add(LayoutItem.fill(x, baseline - q.ascent, w, q.ascent + q.descent,</span>
+                            q.style.background));
+                }
+<span class="fc bfc" id="L825" title="All 2 branches covered.">                float shift = TextStyle.SUPERSCRIPT.equals(q.style.script) ? -q.style.size * 0.35f</span>
+<span class="pc bpc" id="L826" title="1 of 2 branches missed.">                        : TextStyle.SUBSCRIPT.equals(q.style.script) ? q.style.size * 0.15f : 0;</span>
+<span class="fc bfc" id="L827" title="All 2 branches covered.">                s.items.add(new LayoutItem(LayoutItem.TEXT, x, 0, w, height, baseline + shift,</span>
+                        q.kind == Piece.TAB ? &quot;&quot; : q.text, q.style, p.id, q.start, null, null, 0,
+                        q.field));
+            }
+<span class="fc bfc" id="L831" title="All 2 branches covered.">            if (q.note != null) {</span>
+<span class="fc bfc" id="L832" title="All 2 branches covered.">                if (Note.ENDNOTE.equals(q.note.kind)) {</span>
+<span class="fc" id="L833">                    endnotes.add(markedNote(q.note, q.text));</span>
+                } else {
+<span class="fc" id="L835">                    s.notes.add(markedNote(q.note, q.text));</span>
+                }
+            }
+<span class="fc" id="L838">            x += w;</span>
+        }
+<span class="fc" id="L840">        return s;</span>
+    }
+
+    /// The dots, dashes or rule that fill a tab with a leader. The item belongs to no paragraph,
+    /// so the caret and the hit testing never land on it.
+    private LayoutItem leader(Piece q, float x, float w, float height, float baseline) {
+<span class="fc" id="L846">        TextStyle ls = q.style.withUnderline(false).withStrike(false).withLink(null)</span>
+<span class="fc" id="L847">                .withRevision(null).withBackground(TextStyle.NO_BACKGROUND);</span>
+<span class="fc" id="L848">        float one = Math.max(0.5f, measurer.width(String.valueOf(q.leader), ls));</span>
+<span class="fc" id="L849">        int n = (int) Math.floor((w - one) / one);</span>
+<span class="fc" id="L850">        StringBuilder b = new StringBuilder();</span>
+<span class="pc bpc" id="L851" title="1 of 4 branches missed.">        for (int k = 0; k &lt; n &amp;&amp; k &lt; 2000; k++) {</span>
+<span class="fc" id="L852">            b.append(q.leader);</span>
+        }
+<span class="fc" id="L854">        String t = b.toString();</span>
+<span class="fc" id="L855">        float tw = measurer.width(t, ls);</span>
+<span class="fc" id="L856">        return new LayoutItem(LayoutItem.TEXT, x + w - tw - one * 0.5f, 0, tw, height, baseline,</span>
+                t, ls, null, 0, null, null, 0, null);
+    }
+
+    /// A note whose first paragraph starts with its reference mark.
+    private static Note markedNote(Note n, String mark) {
+<span class="fc" id="L862">        List&lt;Block&gt; blocks = new ArrayList&lt;Block&gt;(n.blocks);</span>
+<span class="fc" id="L863">        TextStyle sup = TextStyle.DEFAULT.withScript(TextStyle.SUPERSCRIPT);</span>
+<span class="pc bpc" id="L864" title="2 of 4 branches missed.">        if (!blocks.isEmpty() &amp;&amp; blocks.get(0) instanceof Paragraph) {</span>
+<span class="fc" id="L865">            Paragraph p = (Paragraph) blocks.get(0);</span>
+<span class="pc bpc" id="L866" title="1 of 2 branches missed.">            TextStyle s = p.text.runCount() &gt; 0 ? p.text.runStyle(0) : TextStyle.DEFAULT;</span>
+<span class="fc" id="L867">            sup = s.withScript(TextStyle.SUPERSCRIPT);</span>
+<span class="fc" id="L868">            RichText t = new RichText.Builder().append(mark, sup).append(&quot; &quot;, s).append(p.text)</span>
+<span class="fc" id="L869">                    .build();</span>
+<span class="fc" id="L870">            blocks.set(0, p.withText(t));</span>
+<span class="fc" id="L871">        } else {</span>
+<span class="nc" id="L872">            blocks.add(0, new Paragraph(n.id + &quot;-mark&quot;, new RichText.Builder()</span>
+<span class="nc" id="L873">                    .append(mark, sup).build()));</span>
+        }
+<span class="fc" id="L875">        return new Note(n.id, n.kind, mark, blocks);</span>
+    }
+
+    private List&lt;Slice&gt; noteSlices(Note n, float width) {
+<span class="fc" id="L879">        List&lt;Slice&gt; out = new ArrayList&lt;Slice&gt;();</span>
+<span class="fc bfc" id="L880" title="All 2 branches covered.">        for (Block b : n.blocks) {</span>
+<span class="pc bpc" id="L881" title="1 of 2 branches missed.">            if (b instanceof Paragraph) {</span>
+<span class="fc" id="L882">                out.addAll(paragraph((Paragraph) b, new Flow(width), new ArrayList&lt;Note&gt;(),</span>
+                        NOTE_SCALE));
+            } else {
+<span class="nc" id="L885">                List&lt;Block&gt; one = new ArrayList&lt;Block&gt;();</span>
+<span class="nc" id="L886">                one.add(b);</span>
+<span class="nc" id="L887">                out.addAll(blocks(one, width, new ArrayList&lt;Note&gt;()));</span>
+            }
+<span class="fc" id="L889">        }</span>
+<span class="fc" id="L890">        return out;</span>
+    }
+
+    // ------------------------------------------------------------------ tables
+
+    private List&lt;Slice&gt; table(Table t, float width, List&lt;Note&gt; endnotes) {
+<span class="fc" id="L896">        int rows = t.rows();</span>
+<span class="fc" id="L897">        int cols = Math.max(1, t.columns());</span>
+<span class="fc" id="L898">        float[] colX = columnEdges(t, cols, width);</span>
+<span class="fc" id="L899">        float[] rowH = new float[rows];</span>
+<span class="fc" id="L900">        List&lt;List&lt;Slice&gt;&gt; content = new ArrayList&lt;List&lt;Slice&gt;&gt;();</span>
+<span class="fc" id="L901">        List&lt;int[]&gt; anchors = new ArrayList&lt;int[]&gt;();</span>
+<span class="fc bfc" id="L902" title="All 2 branches covered.">        for (int r = 0; r &lt; rows; r++) {</span>
+<span class="fc" id="L903">            rowH[r] = 0;</span>
+<span class="fc bfc" id="L904" title="All 2 branches covered.">            for (int c = 0; c &lt; cols; c++) {</span>
+<span class="fc bfc" id="L905" title="All 2 branches covered.">                if (t.covered(r, c)) {</span>
+<span class="fc" id="L906">                    continue;</span>
+                }
+<span class="fc" id="L908">                Table.Merge m = t.span(r, c);</span>
+<span class="fc bfc" id="L909" title="All 2 branches covered.">                int spanR = m == null ? 1 : m.rows;</span>
+<span class="fc bfc" id="L910" title="All 2 branches covered.">                int spanC = m == null ? 1 : m.columns;</span>
+<span class="fc" id="L911">                List&lt;Slice&gt; cell = blocks(t.cell(r, c), Math.max(4, colX[Math.min(cols, c + spanC)] - colX[c] - 2 * CELL_PAD),</span>
+                        endnotes);
+<span class="fc" id="L913">                float h = 2 * CELL_PAD;</span>
+<span class="fc bfc" id="L914" title="All 2 branches covered.">                for (Slice s : cell) {</span>
+<span class="fc" id="L915">                    h += s.height;</span>
+<span class="fc" id="L916">                }</span>
+<span class="fc" id="L917">                content.add(cell);</span>
+<span class="fc" id="L918">                anchors.add(new int[] {r, c, spanR, spanC, Math.round(h * 100)});</span>
+<span class="fc bfc" id="L919" title="All 2 branches covered.">                if (spanR == 1) {</span>
+<span class="fc" id="L920">                    rowH[r] = Math.max(rowH[r], h);</span>
+                }
+            }
+<span class="pc bpc" id="L923" title="1 of 2 branches missed.">            if (rowH[r] == 0) {</span>
+<span class="nc" id="L924">                rowH[r] = 2 * CELL_PAD + measurer.ascent(TextStyle.DEFAULT)</span>
+<span class="nc" id="L925">                        + measurer.descent(TextStyle.DEFAULT);</span>
+            }
+        }
+<span class="fc bfc" id="L928" title="All 2 branches covered.">        for (int[] a : anchors) {</span>
+<span class="fc bfc" id="L929" title="All 2 branches covered.">            if (a[2] &gt; 1) {</span>
+<span class="fc" id="L930">                float h = a[4] / 100f;</span>
+<span class="fc" id="L931">                float sum = 0;</span>
+<span class="fc bfc" id="L932" title="All 2 branches covered.">                for (int r = a[0]; r &lt; Math.min(rows, a[0] + a[2]); r++) {</span>
+<span class="fc" id="L933">                    sum += rowH[r];</span>
+                }
+<span class="pc bpc" id="L935" title="1 of 2 branches missed.">                if (h &gt; sum) {</span>
+<span class="fc" id="L936">                    rowH[Math.min(rows, a[0] + a[2]) - 1] += h - sum;</span>
+                }
+            }
+<span class="fc" id="L939">        }</span>
+<span class="fc" id="L940">        List&lt;Slice&gt; out = new ArrayList&lt;Slice&gt;();</span>
+<span class="fc bfc" id="L941" title="All 2 branches covered.">        for (int r = 0; r &lt; rows; r++) {</span>
+<span class="fc" id="L942">            Slice s = new Slice(rowH[r]);</span>
+<span class="fc" id="L943">            s.table = t;</span>
+<span class="fc bfc" id="L944" title="All 2 branches covered.">            s.header = r &lt; t.headerRows;</span>
+<span class="fc" id="L945">            out.add(s);</span>
+        }
+<span class="fc bfc" id="L947" title="All 2 branches covered.">        for (int k = 0; k &lt; anchors.size(); k++) {</span>
+<span class="fc" id="L948">            int[] a = anchors.get(k);</span>
+<span class="fc" id="L949">            Slice s = out.get(a[0]);</span>
+<span class="fc" id="L950">            float h = 0;</span>
+<span class="fc bfc" id="L951" title="All 2 branches covered.">            for (int r = a[0]; r &lt; Math.min(rows, a[0] + a[2]); r++) {</span>
+<span class="fc" id="L952">                h += rowH[r];</span>
+            }
+<span class="fc bfc" id="L954" title="All 2 branches covered.">            for (int r = a[0]; r &lt; Math.min(rows, a[0] + a[2]) - 1; r++) {</span>
+<span class="fc" id="L955">                out.get(r).keepNext = true;</span>
+            }
+<span class="fc" id="L957">            float x = colX[a[1]];</span>
+<span class="fc" id="L958">            float w = colX[Math.min(cols, a[1] + a[3])] - x;</span>
+<span class="fc bfc" id="L959" title="All 2 branches covered.">            if (s.header) {</span>
+<span class="fc" id="L960">                s.items.add(LayoutItem.fill(x, 0, w, h, HEADER_FILL));</span>
+            }
+<span class="fc" id="L962">            float y = CELL_PAD;</span>
+<span class="fc bfc" id="L963" title="All 2 branches covered.">            for (Slice c : content.get(k)) {</span>
+<span class="fc bfc" id="L964" title="All 2 branches covered.">                for (LayoutItem item : c.items) {</span>
+<span class="fc" id="L965">                    s.items.add(item.moved(x + CELL_PAD, y));</span>
+<span class="fc" id="L966">                }</span>
+<span class="fc" id="L967">                s.notes.addAll(c.notes);</span>
+<span class="fc" id="L968">                y += c.height;</span>
+<span class="fc" id="L969">            }</span>
+<span class="fc" id="L970">            s.items.add(LayoutItem.line(x, 0, w, 0, BORDER));</span>
+<span class="fc" id="L971">            s.items.add(LayoutItem.line(x, h, w, 0, BORDER));</span>
+<span class="fc" id="L972">            s.items.add(LayoutItem.line(x, 0, 0, h, BORDER));</span>
+<span class="fc" id="L973">            s.items.add(LayoutItem.line(x + w, 0, 0, h, BORDER));</span>
+        }
+<span class="pc bpc" id="L975" title="1 of 2 branches missed.">        if (!out.isEmpty()) {</span>
+<span class="fc" id="L976">            Slice gap = out.get(out.size() - 1);</span>
+<span class="fc" id="L977">            gap.height += 6;</span>
+        }
+<span class="fc" id="L979">        return out;</span>
+    }
+
+    /// Where each column of a table starts, plus where the last one ends. Columns without
+    /// widths share the space equally; with widths, a table that fits keeps them and one that
+    /// does not is narrowed in proportion, as Word fits a table to its column.
+    static float[] columnEdges(Table t, int cols, float width) {
+<span class="fc" id="L986">        float[] x = new float[cols + 1];</span>
+<span class="fc" id="L987">        List&lt;Float&gt; w = t.columnWidths();</span>
+<span class="fc" id="L988">        float total = 0;</span>
+<span class="fc bfc" id="L989" title="All 2 branches covered.">        for (Float f : w) {</span>
+<span class="fc" id="L990">            total += f.floatValue();</span>
+<span class="fc" id="L991">        }</span>
+<span class="fc bfc" id="L992" title="All 4 branches covered.">        float scale = w.size() == cols &amp;&amp; total &gt; width ? width / total : 1;</span>
+<span class="fc bfc" id="L993" title="All 2 branches covered.">        for (int c = 0; c &lt; cols; c++) {</span>
+<span class="fc bfc" id="L994" title="All 2 branches covered.">            x[c + 1] = x[c] + (w.size() == cols ? w.get(c).floatValue() * scale : width / cols);</span>
+        }
+<span class="fc" id="L996">        return x;</span>
+    }
+
+    /// Splits a band taller than a page into page-high pieces. No text line is cut: a cut that
+    /// would cross one moves up to its top, and lines and fills are clipped to each piece.
+    private List&lt;Slice&gt; split(Slice s, float max) {
+<span class="fc" id="L1002">        List&lt;Slice&gt; out = new ArrayList&lt;Slice&gt;();</span>
+<span class="fc" id="L1003">        float from = 0;</span>
+<span class="fc bfc" id="L1004" title="All 2 branches covered.">        while (from &lt; s.height - 0.01f) {</span>
+<span class="fc" id="L1005">            float cut = Math.min(s.height, from + max);</span>
+<span class="fc bfc" id="L1006" title="All 2 branches covered.">            if (cut &lt; s.height) {</span>
+<span class="fc bfc" id="L1007" title="All 2 branches covered.">                for (LayoutItem item : s.items) {</span>
+<span class="pc bpc" id="L1008" title="2 of 6 branches missed.">                    boolean whole = item.kind == LayoutItem.TEXT || item.kind == LayoutItem.PICTURE</span>
+                            || item.kind == LayoutItem.COMPONENT;
+<span class="fc bfc" id="L1010" title="All 8 branches covered.">                    if (whole &amp;&amp; item.y &lt; cut &amp;&amp; item.y + item.height &gt; cut &amp;&amp; item.y &gt; from) {</span>
+<span class="fc" id="L1011">                        cut = item.y;</span>
+                    }
+<span class="fc" id="L1013">                }</span>
+                // a line taller than the page itself, starting the piece, cannot move up: it
+                // takes one overfull piece, clipped at the page edge as Word clips it, instead
+                // of leaving a blank page for every page-height of it
+<span class="fc bfc" id="L1017" title="All 2 branches covered.">                for (LayoutItem item : s.items) {</span>
+<span class="pc bpc" id="L1018" title="2 of 6 branches missed.">                    boolean whole = item.kind == LayoutItem.TEXT || item.kind == LayoutItem.PICTURE</span>
+                            || item.kind == LayoutItem.COMPONENT;
+<span class="fc bfc" id="L1020" title="All 8 branches covered.">                    if (whole &amp;&amp; item.y &gt;= from - 0.01f &amp;&amp; item.y &lt;= from + 0.01f</span>
+                            &amp;&amp; item.y + item.height &gt; cut) {
+<span class="fc" id="L1022">                        cut = Math.min(s.height, Math.max(cut, item.y + item.height));</span>
+                    }
+<span class="fc" id="L1024">                }</span>
+            }
+<span class="fc" id="L1026">            Slice part = new Slice(cut - from);</span>
+<span class="fc" id="L1027">            part.table = s.table;</span>
+<span class="fc bfc" id="L1028" title="All 2 branches covered.">            for (LayoutItem item : s.items) {</span>
+<span class="fc" id="L1029">                float top = item.y;</span>
+<span class="fc" id="L1030">                float bottom = item.y + Math.max(0, item.height);</span>
+<span class="pc bpc" id="L1031" title="1 of 4 branches missed.">                if (item.kind == LayoutItem.LINE || item.kind == LayoutItem.FILL) {</span>
+<span class="fc" id="L1032">                    float a = Math.max(top, from);</span>
+<span class="fc" id="L1033">                    float b = Math.min(bottom, cut);</span>
+<span class="pc bpc" id="L1034" title="2 of 8 branches missed.">                    if (b &lt; a || item.height == 0 &amp;&amp; (top &lt; from || top &gt; cut)) {</span>
+<span class="nc" id="L1035">                        continue;</span>
+                    }
+<span class="fc bfc" id="L1037" title="All 2 branches covered.">                    part.items.add(item.withBox(item.x, a - from, item.width,</span>
+                            item.height == 0 ? 0 : b - a));
+<span class="pc bpc" id="L1039" title="1 of 6 branches missed.">                } else if (top &gt;= from &amp;&amp; (top &lt; cut || top == from)) {</span>
+<span class="fc" id="L1040">                    part.items.add(item.moved(0, -from));</span>
+                }
+<span class="fc" id="L1042">            }</span>
+<span class="fc bfc" id="L1043" title="All 2 branches covered.">            if (from == 0) {</span>
+<span class="fc" id="L1044">                part.notes.addAll(s.notes);</span>
+<span class="fc" id="L1045">                part.breakBefore = s.breakBefore;</span>
+            }
+            // nothing but the space after an overfull line: no page of its own
+<span class="fc bfc" id="L1048" title="All 4 branches covered.">            if (from == 0 || !part.items.isEmpty()) {</span>
+<span class="fc" id="L1049">                out.add(part);</span>
+            }
+<span class="fc" id="L1051">            from = cut;</span>
+<span class="fc" id="L1052">        }</span>
+<span class="fc" id="L1053">        out.get(out.size() - 1).keepNext = s.keepNext;</span>
+<span class="fc" id="L1054">        return out;</span>
+    }
+
+    // ------------------------------------------------------------------ pages
+
+    /// A page being filled: its frame (the body between header and footer), its columns and
+    /// what each column holds so far.
+    private static final class PageBuilder {
+<span class="fc" id="L1062">        final List&lt;LayoutItem&gt; items = new ArrayList&lt;LayoutItem&gt;();</span>
+<span class="fc" id="L1063">        final List&lt;LayoutItem&gt; behind = new ArrayList&lt;LayoutItem&gt;();</span>
+        final PageSpec page;
+        final int number;
+        final float top;
+        final float bottom;
+        final List&lt;Slice&gt; head;
+        final List&lt;Slice&gt; foot;
+        PageSpec section;
+        int column;
+        float[] y;
+<span class="fc" id="L1073">        final List&lt;List&lt;Slice&gt;&gt; notes = new ArrayList&lt;List&lt;Slice&gt;&gt;();</span>
+        float[] notesHeight;
+        boolean[] columnEmpty;
+<span class="fc" id="L1076">        boolean empty = true;</span>
+        float sectionTop;
+        int sectionItems;
+<span class="fc" id="L1079">        final List&lt;Slice&gt; sectionSlices = new ArrayList&lt;Slice&gt;();</span>
+        boolean sectionHasNotes;
+
+<span class="fc" id="L1082">        PageBuilder(DocumentLayout owner, PageSpec page, int number) {</span>
+<span class="fc" id="L1083">            this.page = page;</span>
+<span class="fc" id="L1084">            this.number = number;</span>
+<span class="fc bfc" id="L1085" title="All 2 branches covered.">            boolean first = number == 1;</span>
+<span class="fc" id="L1086">            Document doc = owner.doc;</span>
+<span class="fc bfc" id="L1087" title="All 4 branches covered.">            head = owner.furniture(first &amp;&amp; doc.firstHeader != null ? doc.firstHeader</span>
+                    : doc.header, page);
+<span class="pc bpc" id="L1089" title="1 of 4 branches missed.">            foot = owner.furniture(first &amp;&amp; doc.firstFooter != null ? doc.firstFooter</span>
+                    : doc.footer, page);
+<span class="fc" id="L1091">            float edge = Math.min(36, page.top * 0.5f);</span>
+<span class="fc" id="L1092">            float t = page.top;</span>
+<span class="fc bfc" id="L1093" title="All 2 branches covered.">            if (!head.isEmpty()) {</span>
+<span class="fc" id="L1094">                t = Math.max(t, edge + height(head) + 6);</span>
+            }
+<span class="fc" id="L1096">            float footEdge = Math.min(36, page.bottom * 0.5f);</span>
+<span class="fc" id="L1097">            float b = page.height - page.bottom;</span>
+<span class="fc bfc" id="L1098" title="All 2 branches covered.">            if (!foot.isEmpty()) {</span>
+<span class="fc" id="L1099">                b = Math.min(b, page.height - footEdge - height(foot) - 6);</span>
+            }
+            // a header or footer may not take more than half the page from the body
+<span class="fc" id="L1102">            float minBody = page.contentHeight() * 0.5f;</span>
+<span class="pc bpc" id="L1103" title="1 of 2 branches missed.">            if (b - t &lt; minBody) {</span>
+<span class="nc" id="L1104">                t = page.top;</span>
+<span class="nc" id="L1105">                b = page.height - page.bottom;</span>
+            }
+<span class="fc" id="L1107">            top = t;</span>
+<span class="fc" id="L1108">            bottom = b;</span>
+<span class="fc" id="L1109">            startSection(page, 0);</span>
+<span class="fc" id="L1110">        }</span>
+
+        void startSection(PageSpec s, float at) {
+<span class="fc" id="L1113">            section = s;</span>
+<span class="fc" id="L1114">            column = 0;</span>
+<span class="fc" id="L1115">            y = new float[s.columns];</span>
+<span class="fc" id="L1116">            notesHeight = new float[s.columns];</span>
+<span class="fc" id="L1117">            columnEmpty = new boolean[s.columns];</span>
+<span class="fc" id="L1118">            notes.clear();</span>
+<span class="fc bfc" id="L1119" title="All 2 branches covered.">            for (int c = 0; c &lt; s.columns; c++) {</span>
+<span class="fc" id="L1120">                y[c] = at;</span>
+                // only a column at the top of the frame must take what it is given
+<span class="fc bfc" id="L1122" title="All 2 branches covered.">                columnEmpty[c] = at &lt;= 0.01f;</span>
+<span class="fc" id="L1123">                notes.add(new ArrayList&lt;Slice&gt;());</span>
+            }
+<span class="fc" id="L1125">            sectionTop = at;</span>
+<span class="fc" id="L1126">            sectionItems = items.size();</span>
+<span class="fc" id="L1127">            sectionSlices.clear();</span>
+<span class="fc" id="L1128">            sectionHasNotes = false;</span>
+<span class="fc" id="L1129">        }</span>
+
+        float columnX(int c) {
+<span class="fc" id="L1132">            return section.left + c * (section.columnWidth() + section.columnGap);</span>
+        }
+
+        float frame() {
+<span class="fc" id="L1136">            return bottom - top;</span>
+        }
+
+        float lowest() {
+<span class="fc" id="L1140">            float m = sectionTop;</span>
+<span class="fc bfc" id="L1141" title="All 2 branches covered.">            for (float v : y) {</span>
+<span class="fc" id="L1142">                m = Math.max(m, v);</span>
+            }
+<span class="fc" id="L1144">            return m;</span>
+        }
+    }
+
+    private List&lt;Slice&gt; furniture(List&lt;Block&gt; blocks, PageSpec page) {
+<span class="fc bfc" id="L1149" title="All 2 branches covered.">        if (blocks.isEmpty()) {</span>
+<span class="fc" id="L1150">            return new ArrayList&lt;Slice&gt;();</span>
+        }
+<span class="fc" id="L1152">        PageSpec saved = cur;</span>
+<span class="fc" id="L1153">        cur = page.withColumns(1, page.columnGap);</span>
+        try {
+<span class="fc" id="L1155">            return blocks(blocks, page.contentWidth(), new ArrayList&lt;Note&gt;());</span>
+        } finally {
+<span class="fc" id="L1157">            cur = saved;</span>
+        }
+    }
+
+    private static float height(List&lt;Slice&gt; slices) {
+<span class="fc" id="L1162">        float h = 0;</span>
+<span class="fc bfc" id="L1163" title="All 2 branches covered.">        for (Slice s : slices) {</span>
+<span class="fc" id="L1164">            h += s.height;</span>
+<span class="fc" id="L1165">        }</span>
+<span class="fc" id="L1166">        return h;</span>
+    }
+
+    private static boolean sameSheet(PageSpec a, PageSpec b) {
+<span class="pc bpc" id="L1170" title="1 of 2 branches missed.">        return Float.floatToIntBits(a.width) == Float.floatToIntBits(b.width)</span>
+<span class="pc bpc" id="L1171" title="1 of 2 branches missed.">                &amp;&amp; Float.floatToIntBits(a.height) == Float.floatToIntBits(b.height)</span>
+<span class="pc bpc" id="L1172" title="1 of 2 branches missed.">                &amp;&amp; Float.floatToIntBits(a.top) == Float.floatToIntBits(b.top)</span>
+<span class="pc bpc" id="L1173" title="1 of 2 branches missed.">                &amp;&amp; Float.floatToIntBits(a.bottom) == Float.floatToIntBits(b.bottom)</span>
+<span class="pc bpc" id="L1174" title="1 of 2 branches missed.">                &amp;&amp; Float.floatToIntBits(a.left) == Float.floatToIntBits(b.left)</span>
+<span class="pc bpc" id="L1175" title="1 of 2 branches missed.">                &amp;&amp; Float.floatToIntBits(a.right) == Float.floatToIntBits(b.right);</span>
+    }
+
+    private void paginate(List&lt;Slice&gt; all) {
+<span class="fc" id="L1179">        List&lt;Slice&gt; slices = new ArrayList&lt;Slice&gt;(all);</span>
+<span class="fc" id="L1180">        PageSpec sheet = spec;</span>
+<span class="fc" id="L1181">        PageBuilder page = new PageBuilder(this, sheet, 1);</span>
+<span class="fc" id="L1182">        List&lt;Slice&gt; headers = new ArrayList&lt;Slice&gt;();</span>
+<span class="fc" id="L1183">        Table headersOf = null;</span>
+<span class="fc bfc" id="L1184" title="All 2 branches covered.">        for (int i = 0; i &lt; slices.size(); i++) {</span>
+<span class="fc" id="L1185">            Slice s = slices.get(i);</span>
+<span class="fc bfc" id="L1186" title="All 2 branches covered.">            if (s.section != null) {</span>
+<span class="fc" id="L1187">                balance(page);</span>
+<span class="fc" id="L1188">                PageSpec next = s.section;</span>
+<span class="pc bpc" id="L1189" title="2 of 6 branches missed.">                if (!page.empty &amp;&amp; (s.sectionNewPage || !sameSheet(next, page.page))) {</span>
+<span class="fc" id="L1190">                    finish(page);</span>
+<span class="fc" id="L1191">                    page = new PageBuilder(this, next, pages.size() + 1);</span>
+<span class="pc bpc" id="L1192" title="3 of 4 branches missed.">                } else if (page.empty &amp;&amp; !sameSheet(next, page.page)) {</span>
+<span class="nc" id="L1193">                    page = new PageBuilder(this, next, pages.size() + 1);</span>
+                } else {
+<span class="fc" id="L1195">                    page.startSection(next, page.lowest());</span>
+                }
+<span class="fc" id="L1197">                continue;</span>
+            }
+<span class="fc" id="L1199">            float colH = page.frame() - page.sectionTop;</span>
+<span class="pc bpc" id="L1200" title="1 of 4 branches missed.">            if (s.need() &gt; page.frame() + 0.01f &amp;&amp; s.height &gt; 0) {</span>
+<span class="fc" id="L1201">                List&lt;Slice&gt; parts = split(s, Math.max(10, page.frame()));</span>
+<span class="fc" id="L1202">                slices.remove(i);</span>
+<span class="fc" id="L1203">                slices.addAll(i, parts);</span>
+<span class="fc" id="L1204">                s = slices.get(i);</span>
+            }
+<span class="fc bfc" id="L1206" title="All 2 branches covered.">            if (s.table != headersOf) { //NOPMD CompareObjectsWithEquals - identity of the table being paged</span>
+<span class="fc" id="L1207">                headers.clear();</span>
+<span class="fc" id="L1208">                headersOf = s.table;</span>
+            }
+<span class="fc" id="L1210">            float noteW = page.section.columnWidth();</span>
+<span class="fc" id="L1211">            List&lt;Slice&gt; noteParts = new ArrayList&lt;Slice&gt;();</span>
+<span class="fc" id="L1212">            float noteH = 0;</span>
+<span class="fc bfc" id="L1213" title="All 2 branches covered.">            for (Note n : s.notes) {</span>
+<span class="fc bfc" id="L1214" title="All 2 branches covered.">                for (Slice ns : noteSlices(n, noteW)) {</span>
+<span class="fc" id="L1215">                    noteParts.add(ns);</span>
+<span class="fc" id="L1216">                    noteH += ns.height;</span>
+<span class="fc" id="L1217">                }</span>
+<span class="fc" id="L1218">            }</span>
+<span class="fc" id="L1219">            float need = s.need();</span>
+<span class="fc" id="L1220">            float chain = s.height;</span>
+<span class="fc bfc" id="L1221" title="All 4 branches covered.">            for (int k = i; k &lt; slices.size() - 1 &amp;&amp; slices.get(k).keepNext</span>
+<span class="pc bpc" id="L1222" title="1 of 2 branches missed.">                    &amp;&amp; slices.get(k + 1).section == null; k++) {</span>
+<span class="fc" id="L1223">                chain += slices.get(k + 1).need();</span>
+            }
+<span class="fc bfc" id="L1225" title="All 2 branches covered.">            if (chain &lt;= colH * 0.8f) {</span>
+<span class="fc" id="L1226">                need = Math.max(need, chain);</span>
+            }
+<span class="fc" id="L1228">            int c = page.column;</span>
+<span class="pc bpc" id="L1229" title="1 of 4 branches missed.">            float separator = noteParts.isEmpty() || !page.notes.get(c).isEmpty() ? 0 : 10;</span>
+<span class="fc" id="L1230">            float room = page.frame() - page.y[c] - page.notesHeight[c] - separator - noteH;</span>
+<span class="pc bpc" id="L1231" title="1 of 4 branches missed.">            if (s.breakBefore &amp;&amp; !page.empty) {</span>
+<span class="fc" id="L1232">                finish(page);</span>
+<span class="fc" id="L1233">                page = new PageBuilder(this, page.section, pages.size() + 1);</span>
+<span class="fc bfc" id="L1234" title="All 4 branches covered.">            } else if (need &gt; room + 0.01f &amp;&amp; !page.columnEmpty[c]) {</span>
+<span class="fc bfc" id="L1235" title="All 2 branches covered.">                if (c + 1 &lt; page.section.columns) {</span>
+<span class="fc" id="L1236">                    page.column = c + 1;</span>
+                } else {
+<span class="fc" id="L1238">                    finish(page);</span>
+<span class="fc" id="L1239">                    page = new PageBuilder(this, page.section, pages.size() + 1);</span>
+                }
+<span class="pc bpc" id="L1241" title="1 of 6 branches missed.">                if (s.table != null &amp;&amp; !s.header &amp;&amp; !headers.isEmpty()) {</span>
+<span class="fc bfc" id="L1242" title="All 2 branches covered.">                    for (Slice h : headers) {</span>
+<span class="fc" id="L1243">                        place(page, h);</span>
+<span class="fc" id="L1244">                    }</span>
+                }
+            }
+<span class="fc" id="L1247">            place(page, s);</span>
+<span class="pc bpc" id="L1248" title="1 of 4 branches missed.">            if (s.header &amp;&amp; s.table != null) {</span>
+<span class="fc" id="L1249">                headers.add(s);</span>
+            }
+<span class="fc bfc" id="L1251" title="All 2 branches covered.">            if (!noteParts.isEmpty()) {</span>
+<span class="fc" id="L1252">                int col = page.column;</span>
+<span class="pc bpc" id="L1253" title="1 of 2 branches missed.">                if (page.notes.get(col).isEmpty()) {</span>
+<span class="fc" id="L1254">                    page.notesHeight[col] += 10;</span>
+                }
+<span class="fc" id="L1256">                page.notes.get(col).addAll(noteParts);</span>
+<span class="fc" id="L1257">                page.notesHeight[col] += noteH;</span>
+<span class="fc" id="L1258">                page.sectionHasNotes = true;</span>
+            }
+        }
+<span class="fc" id="L1261">        finish(page);</span>
+<span class="fc" id="L1262">        String count = String.valueOf(pages.size());</span>
+<span class="fc bfc" id="L1263" title="All 2 branches covered.">        for (int p = 0; p &lt; pages.size(); p++) {</span>
+<span class="fc" id="L1264">            LayoutPage lp = pages.get(p);</span>
+<span class="fc" id="L1265">            List&lt;LayoutItem&gt; items = null;</span>
+<span class="fc bfc" id="L1266" title="All 2 branches covered.">            for (int k = 0; k &lt; lp.getItems().size(); k++) {</span>
+<span class="fc" id="L1267">                LayoutItem it = lp.getItems().get(k);</span>
+<span class="fc bfc" id="L1268" title="All 2 branches covered.">                if (&quot;NUMPAGES&quot;.equals(it.field)) {</span>
+<span class="pc bpc" id="L1269" title="1 of 2 branches missed.">                    if (items == null) {</span>
+<span class="fc" id="L1270">                        items = new ArrayList&lt;LayoutItem&gt;(lp.getItems());</span>
+                    }
+<span class="fc" id="L1272">                    items.set(k, it.withText(count));</span>
+                }
+            }
+<span class="fc bfc" id="L1275" title="All 2 branches covered.">            if (items != null) {</span>
+<span class="fc" id="L1276">                pages.set(p, new LayoutPage(p, lp.getWidth(), lp.getHeight(), items));</span>
+            }
+        }
+<span class="fc" id="L1279">    }</span>
+
+    /// Evens out the columns of the section that ends on this page, as a continuous section
+    /// break does, so the text below starts under the shortest arrangement rather than under
+    /// a full first column.
+    private void balance(PageBuilder page) {
+<span class="fc" id="L1285">        int cols = page.section.columns;</span>
+<span class="pc bpc" id="L1286" title="2 of 6 branches missed.">        if (cols &lt; 2 || page.sectionSlices.isEmpty() || page.sectionHasNotes) {</span>
+<span class="fc" id="L1287">            return;</span>
+        }
+<span class="fc" id="L1289">        float total = 0;</span>
+<span class="fc bfc" id="L1290" title="All 2 branches covered.">        for (Slice s : page.sectionSlices) {</span>
+<span class="fc" id="L1291">            total += s.height;</span>
+<span class="fc" id="L1292">        }</span>
+<span class="fc" id="L1293">        float target = total / cols;</span>
+<span class="fc" id="L1294">        List&lt;LayoutItem&gt; placed = new ArrayList&lt;LayoutItem&gt;();</span>
+<span class="fc" id="L1295">        float[] y = new float[cols];</span>
+<span class="fc bfc" id="L1296" title="All 2 branches covered.">        for (int c = 0; c &lt; cols; c++) {</span>
+<span class="fc" id="L1297">            y[c] = page.sectionTop;</span>
+        }
+<span class="fc" id="L1299">        int c = 0;</span>
+<span class="fc" id="L1300">        boolean columnEmpty = true;</span>
+<span class="fc bfc" id="L1301" title="All 2 branches covered.">        for (Slice s : page.sectionSlices) {</span>
+<span class="fc bfc" id="L1302" title="All 6 branches covered.">            if (!columnEmpty &amp;&amp; c &lt; cols - 1 &amp;&amp; y[c] - page.sectionTop + s.height &gt; target + 0.5f) {</span>
+<span class="fc" id="L1303">                c++;</span>
+<span class="fc" id="L1304">                columnEmpty = true;</span>
+            }
+<span class="pc bpc" id="L1306" title="1 of 2 branches missed.">            if (y[c] + s.need() &gt; page.frame() + 0.01f) {</span>
+<span class="nc" id="L1307">                return;</span>
+            }
+<span class="fc" id="L1309">            addItems(page, placed, s, page.columnX(c), page.top + y[c]);</span>
+<span class="fc" id="L1310">            y[c] += s.height;</span>
+<span class="fc" id="L1311">            columnEmpty = false;</span>
+<span class="fc" id="L1312">        }</span>
+<span class="fc bfc" id="L1313" title="All 2 branches covered.">        while (page.items.size() &gt; page.sectionItems) {</span>
+<span class="fc" id="L1314">            page.items.remove(page.items.size() - 1);</span>
+        }
+<span class="fc" id="L1316">        page.items.addAll(placed);</span>
+<span class="fc" id="L1317">        page.y = y;</span>
+<span class="fc" id="L1318">        page.column = c;</span>
+<span class="fc" id="L1319">    }</span>
+
+    private void place(PageBuilder page, Slice s) {
+<span class="fc" id="L1322">        int c = page.column;</span>
+<span class="fc" id="L1323">        addItems(page, page.items, s, page.columnX(c), page.top + page.y[c]);</span>
+<span class="fc" id="L1324">        page.y[c] += s.height;</span>
+<span class="fc" id="L1325">        page.empty = false;</span>
+<span class="fc" id="L1326">        page.columnEmpty[c] = false;</span>
+<span class="fc" id="L1327">        page.sectionSlices.add(s);</span>
+<span class="fc" id="L1328">    }</span>
+
+    private void addItems(PageBuilder page, List&lt;LayoutItem&gt; into, Slice s, float dx, float dy) {
+<span class="fc" id="L1331">        String number = String.valueOf(page.number);</span>
+<span class="fc bfc" id="L1332" title="All 2 branches covered.">        for (LayoutItem item : s.items) {</span>
+<span class="fc" id="L1333">            LayoutItem moved = item.moved(dx, dy);</span>
+<span class="fc bfc" id="L1334" title="All 2 branches covered.">            if (&quot;PAGE&quot;.equals(moved.field)) {</span>
+<span class="fc" id="L1335">                moved = moved.withText(number);</span>
+            }
+<span class="pc bpc" id="L1337" title="2 of 8 branches missed.">            if (moved.picture != null &amp;&amp; Picture.BEHIND.equals(moved.picture.wrap)</span>
+                    &amp;&amp; moved.kind == LayoutItem.PICTURE
+                    &amp;&amp; into == page.items) { //NOPMD CompareObjectsWithEquals - which list, not its contents
+<span class="fc" id="L1340">                page.behind.add(moved);</span>
+            } else {
+<span class="fc" id="L1342">                into.add(moved);</span>
+            }
+<span class="fc" id="L1344">        }</span>
+<span class="fc" id="L1345">    }</span>
+
+    private void addFurniture(PageBuilder page, List&lt;Slice&gt; slices, float y) {
+<span class="fc" id="L1348">        String number = String.valueOf(page.number);</span>
+<span class="fc bfc" id="L1349" title="All 2 branches covered.">        for (Slice s : slices) {</span>
+<span class="fc bfc" id="L1350" title="All 2 branches covered.">            for (LayoutItem item : s.items) {</span>
+<span class="fc" id="L1351">                LayoutItem moved = item.moved(page.page.left, y).detached();</span>
+<span class="fc bfc" id="L1352" title="All 2 branches covered.">                if (&quot;PAGE&quot;.equals(moved.field)) {</span>
+<span class="fc" id="L1353">                    moved = moved.withText(number);</span>
+                }
+<span class="fc" id="L1355">                page.items.add(moved);</span>
+<span class="fc" id="L1356">            }</span>
+<span class="fc" id="L1357">            y += s.height;</span>
+<span class="fc" id="L1358">        }</span>
+<span class="fc" id="L1359">    }</span>
+
+    private void finish(PageBuilder page) {
+<span class="fc bfc" id="L1362" title="All 2 branches covered.">        for (int c = 0; c &lt; page.notes.size(); c++) {</span>
+<span class="fc" id="L1363">            List&lt;Slice&gt; list = page.notes.get(c);</span>
+<span class="fc bfc" id="L1364" title="All 2 branches covered.">            if (list.isEmpty()) {</span>
+<span class="fc" id="L1365">                continue;</span>
+            }
+<span class="fc" id="L1367">            float x = page.columnX(c);</span>
+<span class="fc" id="L1368">            float y = page.bottom - page.notesHeight[c];</span>
+<span class="fc" id="L1369">            page.items.add(LayoutItem.line(x, y + 4, page.section.columnWidth() / 3, 0, BORDER));</span>
+<span class="fc" id="L1370">            y += 10;</span>
+<span class="fc" id="L1371">            String number = String.valueOf(page.number);</span>
+<span class="fc bfc" id="L1372" title="All 2 branches covered.">            for (Slice ns : list) {</span>
+<span class="fc bfc" id="L1373" title="All 2 branches covered.">                for (LayoutItem item : ns.items) {</span>
+<span class="fc" id="L1374">                    LayoutItem moved = item.moved(x, y);</span>
+<span class="pc bpc" id="L1375" title="1 of 2 branches missed.">                    if (&quot;PAGE&quot;.equals(moved.field)) {</span>
+<span class="nc" id="L1376">                        moved = moved.withText(number);</span>
+                    }
+<span class="fc" id="L1378">                    page.items.add(moved);</span>
+<span class="fc" id="L1379">                }</span>
+<span class="fc" id="L1380">                y += ns.height;</span>
+<span class="fc" id="L1381">            }</span>
+        }
+<span class="fc bfc" id="L1383" title="All 2 branches covered.">        if (!page.head.isEmpty()) {</span>
+<span class="fc" id="L1384">            addFurniture(page, page.head, Math.min(36, page.page.top * 0.5f));</span>
+        }
+<span class="fc bfc" id="L1386" title="All 2 branches covered.">        if (!page.foot.isEmpty()) {</span>
+<span class="fc" id="L1387">            addFurniture(page, page.foot, page.page.height - Math.min(36, page.page.bottom * 0.5f)</span>
+<span class="fc" id="L1388">                    - height(page.foot));</span>
+        }
+<span class="fc" id="L1390">        List&lt;LayoutItem&gt; all = new ArrayList&lt;LayoutItem&gt;(page.behind);</span>
+<span class="fc" id="L1391">        all.addAll(page.items);</span>
+<span class="fc" id="L1392">        pages.add(new LayoutPage(pages.size(), page.page.width, page.page.height, all));</span>
+<span class="fc" id="L1393">    }</span>
+
+    // ------------------------------------------------------------------ hit testing
+
+    /// The caret position nearest a point on a page.
+    ///
+    /// #### Parameters
+    ///
+    /// - `page`: the page index
+    ///
+    /// - `x`: from the page's left edge, in points
+    ///
+    /// - `y`: from the page's top edge, in points
+    ///
+    /// #### Returns
+    ///
+    /// the position, or null when the page holds no text
+    public TextPosition positionAt(int page, float x, float y) {
+<span class="pc bpc" id="L1411" title="2 of 4 branches missed.">        if (page &lt; 0 || page &gt;= pages.size()) {</span>
+<span class="nc" id="L1412">            return null;</span>
+        }
+<span class="fc" id="L1414">        LayoutItem bestLine = null;</span>
+<span class="fc" id="L1415">        float bestDy = Float.MAX_VALUE;</span>
+<span class="fc" id="L1416">        float bestLineDx = Float.MAX_VALUE;</span>
+<span class="fc bfc" id="L1417" title="All 2 branches covered.">        for (LayoutItem it : pages.get(page).getItems()) {</span>
+<span class="pc bpc" id="L1418" title="2 of 6 branches missed.">            if (it.paragraphId == null || it.kind == LayoutItem.FILL</span>
+                    || it.kind == LayoutItem.LINE) {
+<span class="nc" id="L1420">                continue;</span>
+            }
+<span class="fc bfc" id="L1422" title="All 4 branches covered.">            float dy = y &lt; it.y ? it.y - y : y &gt; it.y + it.height ? y - it.y - it.height : 0;</span>
+            // the nearest line wins; with columns or text beside a float several lines share a
+            // height, and then the horizontally nearest of them
+<span class="fc bfc" id="L1425" title="All 4 branches covered.">            float dx = x &lt; it.x ? it.x - x : x &gt; it.x + it.width ? x - it.x - it.width : 0;</span>
+<span class="fc bfc" id="L1426" title="All 6 branches covered.">            if (dy &lt; bestDy - 0.01f || Math.abs(dy - bestDy) &lt;= 0.01f &amp;&amp; dx &lt; bestLineDx) {</span>
+<span class="fc" id="L1427">                bestDy = dy;</span>
+<span class="fc" id="L1428">                bestLineDx = dx;</span>
+<span class="fc" id="L1429">                bestLine = it;</span>
+            }
+<span class="fc" id="L1431">        }</span>
+<span class="pc bpc" id="L1432" title="1 of 2 branches missed.">        if (bestLine == null) {</span>
+<span class="nc" id="L1433">            return null;</span>
+        }
+<span class="fc" id="L1435">        LayoutItem best = null;</span>
+<span class="fc" id="L1436">        float bestDx = Float.MAX_VALUE;</span>
+<span class="fc bfc" id="L1437" title="All 2 branches covered.">        for (LayoutItem it : pages.get(page).getItems()) {</span>
+<span class="pc bpc" id="L1438" title="2 of 6 branches missed.">            if (it.paragraphId == null || it.kind == LayoutItem.FILL</span>
+<span class="fc bfc" id="L1439" title="All 2 branches covered.">                    || it.kind == LayoutItem.LINE || Math.abs(it.y - bestLine.y) &gt; 0.01f</span>
+<span class="pc bpc" id="L1440" title="1 of 2 branches missed.">                    || Math.abs(it.height - bestLine.height) &gt; 0.01f) {</span>
+<span class="nc" id="L1441">                continue;</span>
+            }
+<span class="fc bfc" id="L1443" title="All 4 branches covered.">            float dx = x &lt; it.x ? it.x - x : x &gt; it.x + it.width ? x - it.x - it.width : 0;</span>
+<span class="pc bpc" id="L1444" title="7 of 10 branches missed.">            if (dx &lt; bestDx || dx == bestDx &amp;&amp; best != null &amp;&amp; it.x &gt; best.x &amp;&amp; dx == 0) {</span>
+<span class="fc" id="L1445">                bestDx = dx;</span>
+<span class="fc" id="L1446">                best = it;</span>
+            }
+<span class="fc" id="L1448">        }</span>
+<span class="pc bpc" id="L1449" title="1 of 2 branches missed.">        if (best == null) {</span>
+<span class="nc" id="L1450">            best = bestLine;</span>
+        }
+<span class="pc bpc" id="L1452" title="3 of 6 branches missed.">        if (best.kind != LayoutItem.TEXT || best.text == null || best.text.length() == 0) {</span>
+<span class="nc bnc" id="L1453" title="All 4 branches missed.">            return new TextPosition(best.paragraphId, best.start</span>
+                    + (best.kind != LayoutItem.TEXT &amp;&amp; x &gt; best.x + best.width / 2 ? 1 : 0));
+        }
+<span class="pc bpc" id="L1456" title="1 of 2 branches missed.">        if (best.field != null) {</span>
+<span class="nc bnc" id="L1457" title="All 2 branches missed.">            return new TextPosition(best.paragraphId, best.start</span>
+                    + (x &gt; best.x + best.width / 2 ? 1 : 0));
+        }
+<span class="fc" id="L1460">        String t = best.text;</span>
+<span class="fc" id="L1461">        float prev = 0;</span>
+<span class="fc bfc" id="L1462" title="All 2 branches covered.">        for (int i = 1; i &lt;= t.length(); i++) {</span>
+<span class="fc" id="L1463">            float w = measurer.width(t.substring(0, i), best.style);</span>
+<span class="fc bfc" id="L1464" title="All 2 branches covered.">            if (best.x + (prev + w) / 2 &gt; x) {</span>
+<span class="fc" id="L1465">                return new TextPosition(best.paragraphId, best.start + i - 1);</span>
+            }
+<span class="fc" id="L1467">            prev = w;</span>
+        }
+<span class="fc" id="L1469">        return new TextPosition(best.paragraphId, best.start + t.length());</span>
+    }
+
+    /// Where the caret for a position is drawn.
+    ///
+    /// #### Parameters
+    ///
+    /// - `position`: the position
+    ///
+    /// #### Returns
+    ///
+    /// `{page, x, top, height}` in points, or null when the paragraph is not laid out
+    public float[] caretRect(TextPosition position) {
+<span class="fc" id="L1482">        float[] fallback = null;</span>
+<span class="fc bfc" id="L1483" title="All 2 branches covered.">        for (int p = 0; p &lt; pages.size(); p++) {</span>
+<span class="fc bfc" id="L1484" title="All 2 branches covered.">            for (LayoutItem it : pages.get(p).getItems()) {</span>
+<span class="fc bfc" id="L1485" title="All 2 branches covered.">                if (!position.paragraphId.equals(it.paragraphId)) {</span>
+<span class="fc" id="L1486">                    continue;</span>
+                }
+<span class="pc bpc" id="L1488" title="2 of 4 branches missed.">                int len = it.kind == LayoutItem.TEXT ? it.field != null ? 1</span>
+<span class="pc" id="L1489">                        : it.text.length() : 1;</span>
+<span class="pc bpc" id="L1490" title="1 of 4 branches missed.">                if (position.offset &gt;= it.start &amp;&amp; position.offset &lt; it.start + len) {</span>
+<span class="pc bpc" id="L1491" title="2 of 4 branches missed.">                    float dx = it.kind == LayoutItem.TEXT &amp;&amp; it.field == null</span>
+<span class="pc" id="L1492">                            ? measurer.width(it.text.substring(0, position.offset - it.start),</span>
+                            it.style) : 0;
+<span class="fc" id="L1494">                    return new float[] {p, it.x + dx, it.y, it.height};</span>
+                }
+<span class="fc bfc" id="L1496" title="All 2 branches covered.">                if (position.offset == it.start + len) {</span>
+<span class="fc" id="L1497">                    fallback = new float[] {p, it.x + it.width, it.y, it.height};</span>
+<span class="pc bpc" id="L1498" title="1 of 4 branches missed.">                    if (it.kind == LayoutItem.TEXT &amp;&amp; it.text.endsWith(&quot; &quot;)) {</span>
+<span class="fc" id="L1499">                        fallback[1] = it.x + measurer.width(it.text, it.style);</span>
+                    }
+<span class="pc bpc" id="L1501" title="2 of 4 branches missed.">                } else if (fallback == null &amp;&amp; position.offset &lt;= it.start) {</span>
+<span class="nc" id="L1502">                    fallback = new float[] {p, it.x, it.y, it.height};</span>
+                }
+<span class="fc" id="L1504">            }</span>
+        }
+<span class="fc" id="L1506">        return fallback;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

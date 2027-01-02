@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Chunker.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ai.rag</a> &gt; <span class="el_source">Chunker.java</span></div><h1>Chunker.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ai.rag;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// Cuts a document into passages of about `maxChars`, on paragraph and then
+/// sentence boundaries, so that a retrieved passage reads as whole sentences.
+@com.codename1.impl.SharedWithBackend
+public final class Chunker {
+    private final int maxChars;
+
+    /// A chunker.
+    ///
+    /// #### Parameters
+    ///
+    /// - `maxChars`: the target passage length; 800 suits most embedding models
+<span class="fc" id="L39">    public Chunker(int maxChars) {</span>
+<span class="pc bpc" id="L40" title="1 of 2 branches missed.">        if (maxChars &lt; 100) {</span>
+<span class="nc" id="L41">            throw new IllegalArgumentException(&quot;maxChars must be at least 100&quot;);</span>
+        }
+<span class="fc" id="L43">        this.maxChars = maxChars;</span>
+<span class="fc" id="L44">    }</span>
+
+    /// Splits text into passages.
+    public List&lt;String&gt; split(String text) {
+<span class="fc" id="L48">        List&lt;String&gt; out = new ArrayList&lt;String&gt;();</span>
+<span class="pc bpc" id="L49" title="1 of 2 branches missed.">        if (text == null) {</span>
+<span class="nc" id="L50">            return out;</span>
+        }
+<span class="fc" id="L52">        StringBuilder current = new StringBuilder();</span>
+<span class="fc bfc" id="L53" title="All 2 branches covered.">        for (String para : paragraphs(text)) {</span>
+<span class="fc bfc" id="L54" title="All 2 branches covered.">            if (para.length() &gt; maxChars) {</span>
+<span class="fc" id="L55">                flush(current, out);</span>
+<span class="fc bfc" id="L56" title="All 2 branches covered.">                for (String piece : sentences(para)) {</span>
+<span class="fc bfc" id="L57" title="All 2 branches covered.">                    if (current.length() + piece.length() + 1 &gt; maxChars) {</span>
+<span class="fc" id="L58">                        flush(current, out);</span>
+                    }
+<span class="pc bpc" id="L60" title="1 of 2 branches missed.">                    if (piece.length() &gt; maxChars) {</span>
+<span class="nc" id="L61">                        int i = 0;</span>
+<span class="nc bnc" id="L62" title="All 2 branches missed.">                        while (i &lt; piece.length()) {</span>
+<span class="nc" id="L63">                            int end = Math.min(piece.length(), i + maxChars);</span>
+                            // never between the halves of a surrogate pair
+<span class="nc bnc" id="L65" title="All 4 branches missed.">                            if (end &lt; piece.length() &amp;&amp; end - i &gt; 1</span>
+<span class="nc bnc" id="L66" title="All 2 branches missed.">                                    &amp;&amp; Character.isHighSurrogate(piece.charAt(end - 1))) {</span>
+<span class="nc" id="L67">                                end--;</span>
+                            }
+<span class="nc" id="L69">                            out.add(piece.substring(i, end));</span>
+<span class="nc" id="L70">                            i = end;</span>
+<span class="nc" id="L71">                        }</span>
+<span class="nc" id="L72">                    } else {</span>
+<span class="fc" id="L73">                        append(current, piece, &quot; &quot;);</span>
+                    }
+<span class="fc" id="L75">                }</span>
+<span class="fc" id="L76">                flush(current, out);</span>
+            } else {
+<span class="pc bpc" id="L78" title="1 of 2 branches missed.">                if (current.length() + para.length() + 2 &gt; maxChars) {</span>
+<span class="nc" id="L79">                    flush(current, out);</span>
+                }
+<span class="fc" id="L81">                append(current, para, &quot;\n\n&quot;);</span>
+            }
+<span class="fc" id="L83">        }</span>
+<span class="fc" id="L84">        flush(current, out);</span>
+<span class="fc" id="L85">        return out;</span>
+    }
+
+    private static void append(StringBuilder b, String s, String sep) {
+<span class="fc bfc" id="L89" title="All 2 branches covered.">        if (b.length() &gt; 0) {</span>
+<span class="fc" id="L90">            b.append(sep);</span>
+        }
+<span class="fc" id="L92">        b.append(s);</span>
+<span class="fc" id="L93">    }</span>
+
+    private static void flush(StringBuilder b, List&lt;String&gt; out) {
+<span class="fc" id="L96">        String s = b.toString().trim();</span>
+<span class="fc bfc" id="L97" title="All 2 branches covered.">        if (s.length() &gt; 0) {</span>
+<span class="fc" id="L98">            out.add(s);</span>
+        }
+<span class="fc" id="L100">        b.setLength(0);</span>
+<span class="fc" id="L101">    }</span>
+
+    static List&lt;String&gt; paragraphs(String text) {
+<span class="fc" id="L104">        List&lt;String&gt; out = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L105">        StringBuilder b = new StringBuilder();</span>
+<span class="fc" id="L106">        int newlines = 0;</span>
+<span class="fc bfc" id="L107" title="All 2 branches covered.">        for (int i = 0; i &lt; text.length(); i++) {</span>
+<span class="fc" id="L108">            char c = text.charAt(i);</span>
+<span class="pc bpc" id="L109" title="1 of 2 branches missed.">            if (c == '\r') {</span>
+<span class="nc" id="L110">                continue;</span>
+            }
+<span class="pc bpc" id="L112" title="1 of 2 branches missed.">            if (c == '\n') {</span>
+<span class="nc" id="L113">                newlines++;</span>
+<span class="nc bnc" id="L114" title="All 2 branches missed.">                if (newlines == 2) {</span>
+<span class="nc" id="L115">                    flush(b, out);</span>
+                }
+                continue;
+            }
+<span class="pc bpc" id="L119" title="3 of 4 branches missed.">            if (newlines == 1 &amp;&amp; b.length() &gt; 0) {</span>
+<span class="nc" id="L120">                b.append(' ');</span>
+            }
+<span class="fc" id="L122">            newlines = 0;</span>
+<span class="fc" id="L123">            b.append(c);</span>
+        }
+<span class="fc" id="L125">        flush(b, out);</span>
+<span class="fc" id="L126">        return out;</span>
+    }
+
+    static List&lt;String&gt; sentences(String para) {
+<span class="fc" id="L130">        List&lt;String&gt; out = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L131">        int start = 0;</span>
+<span class="fc bfc" id="L132" title="All 2 branches covered.">        for (int i = 0; i &lt; para.length(); i++) {</span>
+<span class="fc" id="L133">            char c = para.charAt(i);</span>
+<span class="pc bpc" id="L134" title="3 of 10 branches missed.">            if ((c == '.' || c == '?' || c == '!') &amp;&amp; (i + 1 == para.length() || para.charAt(i + 1) == ' ')) {</span>
+<span class="fc" id="L135">                String s = para.substring(start, i + 1).trim();</span>
+<span class="pc bpc" id="L136" title="1 of 2 branches missed.">                if (s.length() &gt; 0) {</span>
+<span class="fc" id="L137">                    out.add(s);</span>
+                }
+<span class="fc" id="L139">                start = i + 1;</span>
+            }
+        }
+<span class="fc" id="L142">        String rest = para.substring(start).trim();</span>
+<span class="pc bpc" id="L143" title="1 of 2 branches missed.">        if (rest.length() &gt; 0) {</span>
+<span class="nc" id="L144">            out.add(rest);</span>
+        }
+<span class="fc" id="L146">        return out;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

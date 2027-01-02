@@ -1,0 +1,839 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Lexer.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.script</a> &gt; <span class="el_source">Lexer.java</span></div><h1>Lexer.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.script;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// Splits source into tokens. Python's indentation becomes INDENT and DEDENT tokens;
+/// newlines inside brackets are ignored, as Python does.
+final class Lexer {
+    static final int NAME = 1;
+    static final int NUM = 2;
+    static final int STR = 3;
+    static final int OP = 4;
+    static final int TEMPLATE = 5;
+    static final int NEWLINE = 6;
+    static final int INDENT = 7;
+    static final int DEDENT = 8;
+    static final int EOF = 9;
+
+    /// One token.
+    static final class Token {
+        final int type;
+        final String text;
+        final Object value;
+        final int line;
+        final boolean nl;
+        /// The 1-based column of the token's first character.
+        final int col;
+        /// The 0-based source offset of the token's first character.
+        final int pos;
+        /// The 0-based source offset just past the token.
+        final int end;
+
+<span class="fc" id="L55">        Token(int type, String text, Object value, int line, boolean nl, int pos, int end, int col) {</span>
+<span class="fc" id="L56">            this.type = type;</span>
+<span class="fc" id="L57">            this.text = text;</span>
+<span class="fc" id="L58">            this.value = value;</span>
+<span class="fc" id="L59">            this.line = line;</span>
+<span class="fc" id="L60">            this.nl = nl;</span>
+<span class="fc" id="L61">            this.pos = pos;</span>
+<span class="fc" id="L62">            this.end = end;</span>
+<span class="fc" id="L63">            this.col = col;</span>
+<span class="fc" id="L64">        }</span>
+
+        boolean is(String op) {
+<span class="fc bfc" id="L67" title="All 6 branches covered.">            return (type == OP || type == NAME) &amp;&amp; text.equals(op);</span>
+        }
+
+        @Override
+        public String toString() {
+<span class="pc bpc" id="L72" title="2 of 8 branches missed.">            return type == EOF ? &quot;end of input&quot; : type == NEWLINE ? &quot;end of line&quot;</span>
+                    : type == INDENT ? &quot;indent&quot; : type == DEDENT ? &quot;dedent&quot; : &quot;'&quot; + text + &quot;'&quot;;
+        }
+    }
+
+    /// A template literal or f-string: literal text and the source of each `${}` / `{}`.
+<span class="fc" id="L78">    static final class Parts {</span>
+<span class="fc" id="L79">        final List&lt;String&gt; text = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L80">        final List&lt;String&gt; code = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L81">        final List&lt;String&gt; specs = new ArrayList&lt;String&gt;();</span>
+        /// Where each piece of code starts in the script: line, column and offset.
+<span class="fc" id="L83">        final List&lt;int[]&gt; starts = new ArrayList&lt;int[]&gt;();</span>
+    }
+
+<span class="fc" id="L86">    private static final String[] JS_OPS = {&quot;&gt;&gt;&gt;=&quot;, &quot;===&quot;, &quot;!==&quot;, &quot;**=&quot;, &quot;...&quot;, &quot;&lt;&lt;=&quot;, &quot;&gt;&gt;=&quot;,</span>
+        &quot;&gt;&gt;&gt;&quot;, &quot;&amp;&amp;=&quot;, &quot;||=&quot;, &quot;??=&quot;, &quot;=&gt;&quot;, &quot;==&quot;, &quot;!=&quot;, &quot;&lt;=&quot;, &quot;&gt;=&quot;, &quot;&amp;&amp;&quot;, &quot;||&quot;, &quot;??&quot;, &quot;?.&quot;, &quot;++&quot;,
+        &quot;--&quot;, &quot;+=&quot;, &quot;-=&quot;, &quot;*=&quot;, &quot;/=&quot;, &quot;%=&quot;, &quot;&amp;=&quot;, &quot;|=&quot;, &quot;^=&quot;, &quot;**&quot;, &quot;&lt;&lt;&quot;, &quot;&gt;&gt;&quot;};
+<span class="fc" id="L89">    private static final String[] PY_OPS = {&quot;**=&quot;, &quot;//=&quot;, &quot;&gt;&gt;=&quot;, &quot;&lt;&lt;=&quot;, &quot;**&quot;, &quot;//&quot;, &quot;==&quot;, &quot;!=&quot;,</span>
+        &quot;&lt;=&quot;, &quot;&gt;=&quot;, &quot;+=&quot;, &quot;-=&quot;, &quot;*=&quot;, &quot;/=&quot;, &quot;%=&quot;, &quot;&amp;=&quot;, &quot;|=&quot;, &quot;^=&quot;, &quot;-&gt;&quot;, &quot;&lt;&lt;&quot;, &quot;&gt;&gt;&quot;, &quot;:=&quot;};
+
+    private final String src;
+    private final boolean py;
+<span class="fc" id="L94">    private final List&lt;Token&gt; out = new ArrayList&lt;Token&gt;();</span>
+    private int at;
+    private int line;
+    /// Where `src` starts in the script: line, column and offset. Code inside a template
+    /// is read by a lexer of its own and still reports places in the whole script.
+    private final int[] origin;
+    /// The offset [#columnAt] last answered for and the start of its line.
+    private int seenAt;
+    private int seenLine;
+    /// How many template interpolations [#skipInterpolation] is inside.
+    private int interpolations;
+    private int tokStart;
+    private int depth;
+<span class="fc" id="L107">    private boolean nl = true;</span>
+<span class="fc" id="L108">    private final List&lt;Integer&gt; indents = new ArrayList&lt;Integer&gt;();</span>
+
+<span class="fc" id="L110">    private Lexer(String src, boolean py, int[] origin) {</span>
+<span class="fc" id="L111">        this.src = src;</span>
+<span class="fc" id="L112">        this.origin = origin;</span>
+<span class="fc" id="L113">        this.line = origin[0];</span>
+<span class="fc" id="L114">        this.py = py;</span>
+<span class="fc" id="L115">        indents.add(Integer.valueOf(0));</span>
+<span class="fc" id="L116">    }</span>
+
+    /// - `origin`: the line, column and offset in the script that `src` starts at
+    static List&lt;Token&gt; tokenize(String src, boolean py, int[] origin) {
+<span class="fc" id="L120">        Lexer l = new Lexer(src, py, origin);</span>
+<span class="fc" id="L121">        l.run();</span>
+<span class="fc bfc" id="L122" title="All 2 branches covered.">        for (int i = 0; i &lt; l.out.size(); i++) {</span>
+<span class="fc" id="L123">            Token t = l.out.get(i);</span>
+<span class="fc bfc" id="L124" title="All 2 branches covered.">            if (t.value instanceof StringBuilder) {</span>
+<span class="fc" id="L125">                l.out.set(i, new Token(t.type, t.text, t.value.toString(), t.line, t.nl, t.pos, t.end, t.col));</span>
+            }
+        }
+<span class="fc" id="L128">        return l.out;</span>
+    }
+
+    private ScriptException error(String m) {
+        // an escape cut short leaves `at` past the end
+<span class="fc" id="L133">        int p = Math.min(at, src.length());</span>
+<span class="fc" id="L134">        int c = columnAt(p);</span>
+<span class="fc" id="L135">        return new ScriptException(&quot;SyntaxError: &quot; + m, line, c, origin[2] + p,</span>
+<span class="fc" id="L136">                origin[2] + Math.min(src.length(), p + 1),</span>
+                new ScriptError(&quot;SyntaxError&quot;, m, line, c));
+    }
+
+    /// The 1-based column in the script of an offset in `src`. Tokens are asked about in
+    /// order, so the search for the line's start resumes where the last one ended: looking
+    /// back from every token takes quadratic time on a script written on one line.
+    private int columnAt(int pos) {
+<span class="fc" id="L144">        int p = Math.min(pos, src.length());</span>
+        int start;
+<span class="fc bfc" id="L146" title="All 2 branches covered.">        if (p &lt; seenAt) {</span>
+<span class="fc" id="L147">            start = src.lastIndexOf('\n', p - 1) + 1;</span>
+        } else {
+<span class="fc bfc" id="L149" title="All 2 branches covered.">            for (; seenAt &lt; p; seenAt++) {</span>
+<span class="fc bfc" id="L150" title="All 2 branches covered.">                if (src.charAt(seenAt) == '\n') {</span>
+<span class="fc" id="L151">                    seenLine = seenAt + 1;</span>
+                }
+            }
+<span class="fc" id="L154">            start = seenLine;</span>
+        }
+<span class="fc bfc" id="L156" title="All 2 branches covered.">        return p - start + (start == 0 ? origin[1] : 1);</span>
+    }
+
+    /// Adds the code of an interpolation, whose first character is at offset `pos` of `src`
+    /// and on line `at`. Leading blanks go, or a Python lexer would read them as indentation.
+    private void addCode(Parts parts, String code, String spec, int pos, int at) {
+<span class="fc" id="L162">        int lead = 0;</span>
+<span class="fc" id="L163">        int codeLine = at;</span>
+<span class="fc bfc" id="L164" title="All 4 branches covered.">        while (lead &lt; code.length() &amp;&amp; code.charAt(lead) &lt;= ' ') {</span>
+<span class="pc bpc" id="L165" title="1 of 2 branches missed.">            if (code.charAt(lead) == '\n') {</span>
+<span class="nc" id="L166">                codeLine++;</span>
+            }
+<span class="fc" id="L168">            lead++;</span>
+        }
+<span class="fc" id="L170">        parts.code.add(code.substring(lead).trim());</span>
+<span class="fc" id="L171">        parts.specs.add(spec);</span>
+<span class="fc" id="L172">        parts.starts.add(new int[] {codeLine, columnAt(pos + lead), origin[2] + pos + lead});</span>
+<span class="fc" id="L173">    }</span>
+
+    private Token token(int type, String text, Object value, int tokLine, boolean tokNl) {
+<span class="fc" id="L176">        int s = Math.min(tokStart, at);</span>
+<span class="fc" id="L177">        return new Token(type, text, value, tokLine, tokNl, origin[2] + s, origin[2] + at, columnAt(s));</span>
+    }
+
+    private void add(int type, String text, Object value) {
+<span class="pc bpc" id="L181" title="1 of 6 branches missed.">        if (type == NEWLINE &amp;&amp; at &gt; 0 &amp;&amp; src.charAt(at - 1) == '\n') {</span>
+            // the end of a line is reported at the newline, on the line it ends
+<span class="fc" id="L183">            tokStart = at - 1;</span>
+<span class="fc bfc" id="L184" title="All 8 branches covered.">        } else if (type == NEWLINE || type == INDENT || type == DEDENT || type == EOF) {</span>
+<span class="fc" id="L185">            tokStart = at;</span>
+        }
+<span class="fc" id="L187">        out.add(token(type, text, value, line, nl));</span>
+<span class="fc" id="L188">        nl = false;</span>
+<span class="fc" id="L189">    }</span>
+
+    private void run() {
+<span class="fc" id="L192">        boolean lineStart = true;</span>
+<span class="fc bfc" id="L193" title="All 2 branches covered.">        while (at &lt; src.length()) {</span>
+<span class="pc bpc" id="L194" title="1 of 6 branches missed.">            if (py &amp;&amp; lineStart &amp;&amp; depth == 0) {</span>
+<span class="fc" id="L195">                lineStart = false;</span>
+<span class="fc bfc" id="L196" title="All 2 branches covered.">                if (indentation()) {</span>
+                    // a blank or comment line was skipped; the next line starts a line too
+<span class="fc" id="L198">                    lineStart = true;</span>
+<span class="fc" id="L199">                    continue;</span>
+                }
+            }
+<span class="fc" id="L202">            char ch = src.charAt(at);</span>
+<span class="fc" id="L203">            tokStart = at;</span>
+<span class="fc bfc" id="L204" title="All 2 branches covered.">            if (ch == '\n') {</span>
+<span class="fc" id="L205">                at++;</span>
+<span class="fc bfc" id="L206" title="All 4 branches covered.">                if (py &amp;&amp; depth == 0) {</span>
+<span class="pc bpc" id="L207" title="2 of 4 branches missed.">                    if (!out.isEmpty() &amp;&amp; out.get(out.size() - 1).type != NEWLINE) {</span>
+<span class="fc" id="L208">                        add(NEWLINE, &quot;\n&quot;, null);</span>
+                    }
+<span class="fc" id="L210">                    lineStart = true;</span>
+                }
+<span class="fc" id="L212">                line++;</span>
+<span class="fc" id="L213">                nl = true;</span>
+<span class="fc" id="L214">                continue;</span>
+            }
+<span class="pc bpc" id="L216" title="3 of 8 branches missed.">            if (ch == ' ' || ch == '\t' || ch == '\r' || ch == '\f') {</span>
+<span class="fc" id="L217">                at++;</span>
+<span class="fc" id="L218">                continue;</span>
+            }
+<span class="pc bpc" id="L220" title="5 of 8 branches missed.">            if (py &amp;&amp; ch == '\\' &amp;&amp; at + 1 &lt; src.length() &amp;&amp; src.charAt(at + 1) == '\n') {</span>
+<span class="nc" id="L221">                at += 2;</span>
+<span class="nc" id="L222">                line++;</span>
+<span class="nc" id="L223">                continue;</span>
+            }
+<span class="pc bpc" id="L225" title="2 of 10 branches missed.">            if (py &amp;&amp; ch == '#' || !py &amp;&amp; ch == '/' &amp;&amp; peek(1) == '/') {</span>
+<span class="nc bnc" id="L226" title="All 4 branches missed.">                while (at &lt; src.length() &amp;&amp; src.charAt(at) != '\n') {</span>
+<span class="nc" id="L227">                    at++;</span>
+                }
+                continue;
+            }
+<span class="fc bfc" id="L231" title="All 6 branches covered.">            if (!py &amp;&amp; ch == '/' &amp;&amp; peek(1) == '*') {</span>
+<span class="fc" id="L232">                int end = src.indexOf(&quot;*/&quot;, at + 2);</span>
+<span class="pc bpc" id="L233" title="1 of 2 branches missed.">                if (end &lt; 0) {</span>
+<span class="nc" id="L234">                    throw error(&quot;unterminated comment&quot;);</span>
+                }
+<span class="fc bfc" id="L236" title="All 2 branches covered.">                for (int i = at; i &lt; end; i++) {</span>
+<span class="fc bfc" id="L237" title="All 2 branches covered.">                    if (src.charAt(i) == '\n') {</span>
+<span class="fc" id="L238">                        line++;</span>
+<span class="fc" id="L239">                        nl = true;</span>
+                    }
+                }
+<span class="fc" id="L242">                at = end + 2;</span>
+<span class="fc" id="L243">                continue;</span>
+            }
+<span class="pc bpc" id="L245" title="1 of 6 branches missed.">            if (isDigit(ch) || ch == '.' &amp;&amp; isDigit(peek(1))) {</span>
+<span class="fc" id="L246">                number();</span>
+<span class="fc" id="L247">                continue;</span>
+            }
+<span class="fc bfc" id="L249" title="All 2 branches covered.">            if (isNameStart(ch)) {</span>
+<span class="fc" id="L250">                int start = at;</span>
+<span class="fc bfc" id="L251" title="All 4 branches covered.">                while (at &lt; src.length() &amp;&amp; isNamePart(src.charAt(at))) {</span>
+<span class="fc" id="L252">                    at++;</span>
+                }
+<span class="fc" id="L254">                String word = src.substring(start, at);</span>
+<span class="fc bfc" id="L255" title="All 8 branches covered.">                if (py &amp;&amp; at &lt; src.length() &amp;&amp; (src.charAt(at) == '\'' || src.charAt(at) == '&quot;')</span>
+<span class="pc bpc" id="L256" title="1 of 2 branches missed.">                        &amp;&amp; isPrefix(word)) {</span>
+<span class="fc" id="L257">                    pyString(word);</span>
+<span class="fc" id="L258">                    continue;</span>
+                }
+<span class="fc" id="L260">                add(NAME, word, null);</span>
+<span class="fc" id="L261">                continue;</span>
+            }
+<span class="fc bfc" id="L263" title="All 4 branches covered.">            if (ch == '&quot;' || ch == '\'') {</span>
+<span class="fc bfc" id="L264" title="All 2 branches covered.">                if (py) {</span>
+<span class="fc" id="L265">                    pyString(&quot;&quot;);</span>
+                } else {
+<span class="fc" id="L267">                    add(STR, src.substring(at, at), jsString(ch));</span>
+                }
+<span class="fc" id="L269">                continue;</span>
+            }
+<span class="fc bfc" id="L271" title="All 4 branches covered.">            if (!py &amp;&amp; ch == '`') {</span>
+<span class="fc" id="L272">                template();</span>
+<span class="fc" id="L273">                continue;</span>
+            }
+<span class="fc" id="L275">            operator();</span>
+<span class="fc" id="L276">        }</span>
+<span class="fc bfc" id="L277" title="All 2 branches covered.">        if (py) {</span>
+<span class="fc bfc" id="L278" title="All 4 branches covered.">            if (!out.isEmpty() &amp;&amp; out.get(out.size() - 1).type != NEWLINE) {</span>
+<span class="fc" id="L279">                add(NEWLINE, &quot;\n&quot;, null);</span>
+            }
+<span class="fc bfc" id="L281" title="All 2 branches covered.">            while (indents.size() &gt; 1) {</span>
+<span class="fc" id="L282">                indents.remove(indents.size() - 1);</span>
+<span class="fc" id="L283">                add(DEDENT, &quot;&quot;, null);</span>
+            }
+        }
+<span class="fc" id="L286">        add(EOF, &quot;&quot;, null);</span>
+<span class="fc" id="L287">    }</span>
+
+    /// Measures a Python line's indentation; true when the line was blank or a comment.
+    private boolean indentation() {
+<span class="fc" id="L291">        int col = 0;</span>
+<span class="fc" id="L292">        int i = at;</span>
+<span class="pc bpc" id="L293" title="1 of 2 branches missed.">        while (i &lt; src.length()) {</span>
+<span class="fc" id="L294">            char ch = src.charAt(i);</span>
+<span class="fc bfc" id="L295" title="All 2 branches covered.">            if (ch == ' ') {</span>
+<span class="fc" id="L296">                col++;</span>
+<span class="pc bpc" id="L297" title="1 of 2 branches missed.">            } else if (ch == '\t') {</span>
+<span class="nc" id="L298">                col = (col / 8 + 1) * 8;</span>
+<span class="pc bpc" id="L299" title="1 of 2 branches missed.">            } else if (ch != '\f') {</span>
+<span class="fc" id="L300">                break;</span>
+            }
+<span class="fc" id="L302">            i++;</span>
+<span class="fc" id="L303">        }</span>
+<span class="pc bpc" id="L304" title="1 of 6 branches missed.">        if (i &gt;= src.length() || src.charAt(i) == '\n' || src.charAt(i) == '#'</span>
+<span class="pc bpc" id="L305" title="1 of 2 branches missed.">                || src.charAt(i) == '\r') {</span>
+<span class="pc bpc" id="L306" title="1 of 4 branches missed.">            while (i &lt; src.length() &amp;&amp; src.charAt(i) != '\n') {</span>
+<span class="fc" id="L307">                i++;</span>
+            }
+<span class="pc bpc" id="L309" title="1 of 2 branches missed.">            if (i &lt; src.length()) {</span>
+<span class="fc" id="L310">                i++;</span>
+<span class="fc" id="L311">                line++;</span>
+            }
+<span class="fc" id="L313">            at = i;</span>
+<span class="fc" id="L314">            return true;</span>
+        }
+<span class="fc" id="L316">        at = i;</span>
+<span class="fc" id="L317">        int cur = indents.get(indents.size() - 1).intValue();</span>
+<span class="fc bfc" id="L318" title="All 2 branches covered.">        if (col &gt; cur) {</span>
+<span class="fc" id="L319">            indents.add(Integer.valueOf(col));</span>
+<span class="fc" id="L320">            add(INDENT, &quot;&quot;, null);</span>
+        } else {
+<span class="fc bfc" id="L322" title="All 2 branches covered.">            while (col &lt; indents.get(indents.size() - 1).intValue()) {</span>
+<span class="fc" id="L323">                indents.remove(indents.size() - 1);</span>
+<span class="fc" id="L324">                add(DEDENT, &quot;&quot;, null);</span>
+            }
+<span class="pc bpc" id="L326" title="1 of 2 branches missed.">            if (col != indents.get(indents.size() - 1).intValue()) {</span>
+<span class="nc" id="L327">                throw error(&quot;unindent does not match any outer indentation level&quot;);</span>
+            }
+        }
+<span class="fc" id="L330">        return false;</span>
+    }
+
+    private char peek(int n) {
+<span class="fc bfc" id="L334" title="All 2 branches covered.">        return at + n &lt; src.length() ? src.charAt(at + n) : 0;</span>
+    }
+
+    private static boolean isDigit(char ch) {
+<span class="fc bfc" id="L338" title="All 4 branches covered.">        return ch &gt;= '0' &amp;&amp; ch &lt;= '9';</span>
+    }
+
+    private static boolean isNameStart(char ch) {
+<span class="pc bpc" id="L342" title="2 of 14 branches missed.">        return ch &gt;= 'a' &amp;&amp; ch &lt;= 'z' || ch &gt;= 'A' &amp;&amp; ch &lt;= 'Z' || ch == '_' || ch == '$'</span>
+<span class="pc bnc" id="L343" title="All 4 branches missed.">                || ch &gt; 127 &amp;&amp; (Character.isUpperCase(ch) || Character.isLowerCase(ch));</span>
+    }
+
+    private static boolean isNamePart(char ch) {
+<span class="fc bfc" id="L347" title="All 4 branches covered.">        return isNameStart(ch) || isDigit(ch);</span>
+    }
+
+    private static boolean isPrefix(String w) {
+<span class="fc" id="L351">        String[] prefixes = {&quot;r&quot;, &quot;f&quot;, &quot;b&quot;, &quot;u&quot;, &quot;rf&quot;, &quot;fr&quot;, &quot;rb&quot;, &quot;br&quot;};</span>
+<span class="pc bpc" id="L352" title="1 of 2 branches missed.">        for (String p : prefixes) {</span>
+<span class="fc bfc" id="L353" title="All 2 branches covered.">            if (p.equalsIgnoreCase(w)) {</span>
+<span class="fc" id="L354">                return true;</span>
+            }
+        }
+<span class="nc" id="L357">        return false;</span>
+    }
+
+    /// Whether an exponent such as `e2` or `E-2` starts `ahead` characters on. `1.e2` is a
+    /// number, and `1.e` a member.
+    private boolean isExponent(int ahead) {
+<span class="fc" id="L363">        char e = peek(ahead);</span>
+<span class="fc" id="L364">        char d = peek(ahead + 1);</span>
+<span class="pc bpc" id="L365" title="5 of 12 branches missed.">        return (e == 'e' || e == 'E') &amp;&amp; (isDigit(d) || (d == '-' || d == '+') &amp;&amp; isDigit(peek(ahead + 2)));</span>
+    }
+
+    private void number() {
+<span class="fc" id="L369">        int start = at;</span>
+<span class="pc bpc" id="L370" title="3 of 8 branches missed.">        if (src.charAt(at) == '0' &amp;&amp; (peek(1) == 'x' || peek(1) == 'X' || peek(1) == 'b'</span>
+<span class="pc bpc" id="L371" title="3 of 6 branches missed.">                || peek(1) == 'B' || peek(1) == 'o' || peek(1) == 'O')) {</span>
+<span class="nc" id="L372">            char kind = Character.toLowerCase(peek(1));</span>
+<span class="nc" id="L373">            at += 2;</span>
+<span class="nc" id="L374">            int s = at;</span>
+<span class="nc bnc" id="L375" title="All 4 branches missed.">            while (at &lt; src.length() &amp;&amp; (Character.digit(src.charAt(at), 16) &gt;= 0</span>
+<span class="nc bnc" id="L376" title="All 2 branches missed.">                    || src.charAt(at) == '_')) {</span>
+<span class="nc" id="L377">                at++;</span>
+            }
+<span class="nc" id="L379">            String digits = Builtins.replaceAll(src.substring(s, at), &quot;_&quot;, &quot;&quot;);</span>
+            long v;
+            try {
+<span class="nc bnc" id="L382" title="All 4 branches missed.">                v = Long.parseLong(digits, kind == 'x' ? 16 : kind == 'b' ? 2 : 8);</span>
+<span class="nc" id="L383">            } catch (NumberFormatException e) {</span>
+<span class="nc" id="L384">                throw error(&quot;bad number &quot; + src.substring(start, at)); //NOPMD PreserveStackTrace - script error replaces it</span>
+<span class="nc" id="L385">            }</span>
+<span class="nc bnc" id="L386" title="All 2 branches missed.">            add(NUM, src.substring(start, at), py ? (Object) Long.valueOf(v)</span>
+<span class="nc" id="L387">                    : Double.valueOf(v));</span>
+<span class="nc" id="L388">            return;</span>
+        }
+<span class="fc" id="L390">        boolean real = false;</span>
+<span class="fc" id="L391">        boolean exponent = false;</span>
+<span class="fc bfc" id="L392" title="All 2 branches covered.">        while (at &lt; src.length()) {</span>
+<span class="fc" id="L393">            char ch = src.charAt(at);</span>
+<span class="pc bpc" id="L394" title="1 of 4 branches missed.">            if (isDigit(ch) || ch == '_') {</span>
+<span class="fc" id="L395">                at++;</span>
+<span class="pc bpc" id="L396" title="2 of 8 branches missed.">            } else if (ch == '.' &amp;&amp; !real &amp;&amp; (isDigitOrEnd(peek(1)) || isExponent(1))) {</span>
+<span class="fc" id="L397">                real = true;</span>
+<span class="fc" id="L398">                at++;</span>
+<span class="fc bfc" id="L399" title="All 4 branches covered.">            } else if (!exponent &amp;&amp; isExponent(0)) {</span>
+<span class="fc" id="L400">                real = true;</span>
+<span class="fc" id="L401">                exponent = true;</span>
+<span class="fc" id="L402">                at += 2;</span>
+            } else {
+                break;
+            }
+<span class="fc" id="L406">        }</span>
+<span class="fc" id="L407">        String text = Builtins.replaceAll(src.substring(start, at), &quot;_&quot;, &quot;&quot;);</span>
+        try {
+<span class="fc bfc" id="L409" title="All 4 branches covered.">            if (py &amp;&amp; !real) {</span>
+<span class="fc" id="L410">                add(NUM, text, Long.valueOf(Long.parseLong(text)));</span>
+            } else {
+<span class="fc" id="L412">                add(NUM, text, Double.valueOf(Double.parseDouble(text)));</span>
+            }
+<span class="nc" id="L414">        } catch (NumberFormatException e) {</span>
+            // a Python integer too large for a long becomes a float; anything else is malformed
+            double d;
+            try {
+<span class="nc" id="L418">                d = Double.parseDouble(text);</span>
+<span class="nc" id="L419">            } catch (NumberFormatException notANumber) {</span>
+<span class="nc" id="L420">                throw error(&quot;bad number &quot; + text); //NOPMD PreserveStackTrace - a syntax error replaces it</span>
+<span class="nc" id="L421">            }</span>
+<span class="nc" id="L422">            add(NUM, text, Double.valueOf(d));</span>
+<span class="fc" id="L423">        }</span>
+<span class="fc" id="L424">    }</span>
+
+    private boolean isDigitOrEnd(char ch) {
+<span class="pc bpc" id="L427" title="3 of 6 branches missed.">        return isDigit(ch) || !isNameStart(ch) &amp;&amp; ch != '.';</span>
+    }
+
+    private char escape() {
+<span class="fc bfc" id="L431" title="All 2 branches covered.">        if (at &gt;= src.length()) {</span>
+<span class="fc" id="L432">            throw error(&quot;unterminated string&quot;);</span>
+        }
+<span class="fc" id="L434">        char e = src.charAt(at++);</span>
+<span class="pc bpc" id="L435" title="5 of 12 branches missed.">        switch (e) {</span>
+            case 'n':
+<span class="fc" id="L437">                return '\n';</span>
+            case 't':
+<span class="fc" id="L439">                return '\t';</span>
+            case 'r':
+<span class="nc" id="L441">                return '\r';</span>
+            case 'b':
+<span class="nc" id="L443">                return '\b';</span>
+            case 'f':
+<span class="nc" id="L445">                return '\f';</span>
+            case 'v':
+<span class="nc" id="L447">                return 11;</span>
+            case '0':
+            case '1':
+            case '2':
+            case '3':
+            case '4':
+            case '5':
+            case '6':
+            case '7':
+<span class="pc bpc" id="L456" title="1 of 2 branches missed.">                if (py) {</span>
+                    // up to three octal digits
+<span class="nc" id="L458">                    int v = e - '0';</span>
+<span class="nc bnc" id="L459" title="All 4 branches missed.">                    for (int i = 0; i &lt; 2 &amp;&amp; at &lt; src.length() &amp;&amp; src.charAt(at) &gt;= '0'</span>
+<span class="nc bnc" id="L460" title="All 4 branches missed.">                            &amp;&amp; src.charAt(at) &lt;= '7'; i++) {</span>
+<span class="nc" id="L461">                        v = v * 8 + src.charAt(at++) - '0';</span>
+                    }
+<span class="nc" id="L463">                    return (char) v;</span>
+                }
+<span class="pc bpc" id="L465" title="1 of 2 branches missed.">                return e == '0' ? '\0' : e;</span>
+            case 'a':
+<span class="nc bnc" id="L467" title="All 2 branches missed.">                return py ? 7 : e;</span>
+            case 'x':
+<span class="fc" id="L469">                at += 2;</span>
+<span class="fc" id="L470">                return (char) hex(at - 2, 2);</span>
+            case 'u':
+<span class="fc" id="L472">                at += 4;</span>
+<span class="fc" id="L473">                return (char) hex(at - 4, 4);</span>
+            case '\n':
+<span class="fc" id="L475">                line++;</span>
+<span class="fc" id="L476">                return 0;</span>
+            default:
+<span class="fc" id="L478">                return e;</span>
+        }
+    }
+
+    private int hex(int from, int n) {
+<span class="fc bfc" id="L483" title="All 2 branches covered.">        if (from + n &gt; src.length()) {</span>
+<span class="fc" id="L484">            throw error(&quot;bad escape&quot;);</span>
+        }
+        try {
+<span class="fc" id="L487">            return Integer.parseInt(src.substring(from, from + n), 16);</span>
+<span class="nc" id="L488">        } catch (NumberFormatException ex) {</span>
+<span class="nc" id="L489">            throw error(&quot;bad escape&quot;); //NOPMD PreserveStackTrace - script error replaces it</span>
+        }
+    }
+
+    private String jsString(char q) {
+<span class="fc" id="L494">        at++;</span>
+<span class="fc" id="L495">        StringBuilder sb = new StringBuilder();</span>
+        while (true) {
+<span class="pc bpc" id="L497" title="1 of 4 branches missed.">            if (at &gt;= src.length() || src.charAt(at) == '\n') {</span>
+<span class="fc" id="L498">                throw error(&quot;unterminated string&quot;);</span>
+            }
+<span class="fc" id="L500">            char ch = src.charAt(at++);</span>
+<span class="fc bfc" id="L501" title="All 2 branches covered.">            if (ch == q) {</span>
+<span class="fc" id="L502">                return sb.toString();</span>
+            }
+<span class="fc bfc" id="L504" title="All 2 branches covered.">            if (ch == '\\') {</span>
+<span class="fc" id="L505">                char e = escape();</span>
+<span class="pc bpc" id="L506" title="1 of 4 branches missed.">                if (e != 0 || src.charAt(at - 1) != '\n') {</span>
+<span class="fc" id="L507">                    sb.append(e);</span>
+                }
+<span class="fc" id="L509">            } else {</span>
+<span class="fc" id="L510">                sb.append(ch);</span>
+            }
+<span class="fc" id="L512">        }</span>
+    }
+
+    private void pyString(String prefix) {
+<span class="pc bpc" id="L516" title="2 of 4 branches missed.">        boolean raw = prefix.indexOf('r') &gt;= 0 || prefix.indexOf('R') &gt;= 0;</span>
+<span class="pc bpc" id="L517" title="1 of 4 branches missed.">        boolean f = prefix.indexOf('f') &gt;= 0 || prefix.indexOf('F') &gt;= 0;</span>
+<span class="fc" id="L518">        char q = src.charAt(at);</span>
+<span class="fc bfc" id="L519" title="All 4 branches covered.">        boolean triple = peek(1) == q &amp;&amp; peek(2) == q;</span>
+<span class="fc bfc" id="L520" title="All 2 branches covered.">        at += triple ? 3 : 1;</span>
+<span class="fc" id="L521">        int startLine = line;</span>
+<span class="fc" id="L522">        int bodyStart = at;</span>
+        // for an f-string, the offset in src of each character of the body
+<span class="fc bfc" id="L524" title="All 2 branches covered.">        int[] from = new int[f ? 32 : 0];</span>
+<span class="fc" id="L525">        StringBuilder sb = new StringBuilder();</span>
+        while (true) {
+<span class="pc bpc" id="L527" title="1 of 2 branches missed.">            if (at &gt;= src.length()) {</span>
+<span class="nc" id="L528">                throw error(&quot;unterminated string&quot;);</span>
+            }
+<span class="fc" id="L530">            char ch = src.charAt(at);</span>
+<span class="fc bfc" id="L531" title="All 2 branches covered.">            if (f) {</span>
+<span class="fc bfc" id="L532" title="All 2 branches covered.">                if (sb.length() + 2 &gt; from.length) {</span>
+<span class="fc" id="L533">                    int[] more = new int[from.length * 2];</span>
+<span class="fc" id="L534">                    System.arraycopy(from, 0, more, 0, from.length);</span>
+<span class="fc" id="L535">                    from = more;</span>
+                }
+<span class="fc" id="L537">                from[sb.length()] = at;</span>
+<span class="fc" id="L538">                from[sb.length() + 1] = at + 1;</span>
+            }
+<span class="pc bpc" id="L540" title="2 of 8 branches missed.">            if (ch == q &amp;&amp; (!triple || peek(1) == q &amp;&amp; peek(2) == q)) {</span>
+<span class="fc bfc" id="L541" title="All 2 branches covered.">                at += triple ? 3 : 1;</span>
+<span class="fc" id="L542">                break;</span>
+            }
+<span class="fc bfc" id="L544" title="All 2 branches covered.">            if (ch == '\n') {</span>
+<span class="fc bfc" id="L545" title="All 2 branches covered.">                if (!triple) {</span>
+<span class="fc" id="L546">                    throw error(&quot;unterminated string&quot;);</span>
+                }
+<span class="fc" id="L548">                line++;</span>
+            }
+<span class="fc" id="L550">            at++;</span>
+<span class="pc bpc" id="L551" title="2 of 6 branches missed.">            if (ch == '\\' &amp;&amp; !raw &amp;&amp; at &lt; src.length()) {</span>
+<span class="fc bfc" id="L552" title="All 2 branches covered.">                if (&quot;ntrbfavxu01234567\\'\&quot;\n&quot;.indexOf(src.charAt(at)) &lt; 0) {</span>
+                    // Python keeps the backslash of an escape it does not know: &quot;\\d&quot;
+<span class="fc" id="L554">                    sb.append(ch);</span>
+<span class="fc" id="L555">                    continue;</span>
+                }
+<span class="fc" id="L557">                char e = escape();</span>
+<span class="pc bpc" id="L558" title="3 of 4 branches missed.">                if (e != 0 || src.charAt(at - 1) != '\n') {</span>
+<span class="fc" id="L559">                    sb.append(e);</span>
+                }
+<span class="pc bpc" id="L561" title="5 of 6 branches missed.">            } else if (ch == '\\' &amp;&amp; raw &amp;&amp; at &lt; src.length()) {</span>
+<span class="nc" id="L562">                sb.append(ch).append(src.charAt(at++));</span>
+            } else {
+<span class="fc" id="L564">                sb.append(ch);</span>
+            }
+<span class="fc" id="L566">        }</span>
+<span class="fc bfc" id="L567" title="All 2 branches covered.">        if (!f) {</span>
+<span class="fc bfc" id="L568" title="All 2 branches covered.">            Token last = out.isEmpty() ? null : out.get(out.size() - 1);</span>
+<span class="pc bpc" id="L569" title="1 of 8 branches missed.">            if (last != null &amp;&amp; last.type == STR &amp;&amp; (!nl || depth &gt; 0)) {</span>
+                // adjacent literals concatenate, across lines too inside brackets
+                // gathered in a builder, made a string by `run`: copying what is there for
+                // each one takes quadratic time
+<span class="fc bfc" id="L573" title="All 2 branches covered.">                StringBuilder all = last.value instanceof StringBuilder ? (StringBuilder) last.value</span>
+                        : new StringBuilder((String) last.value);
+<span class="fc" id="L575">                all.append(sb);</span>
+<span class="fc" id="L576">                out.set(out.size() - 1, new Token(STR, last.text, all, last.line, last.nl,</span>
+                        last.pos, origin[2] + at, last.col));
+<span class="fc" id="L578">                return;</span>
+            }
+<span class="fc" id="L580">            out.add(token(STR, &quot;&quot;, sb.toString(), startLine, nl));</span>
+<span class="fc" id="L581">            nl = false;</span>
+<span class="fc" id="L582">            return;</span>
+        }
+<span class="fc" id="L584">        out.add(token(TEMPLATE, &quot;&quot;, fParts(sb.toString(), from, bodyStart, startLine), startLine, nl));</span>
+<span class="fc" id="L585">        nl = false;</span>
+<span class="fc" id="L586">    }</span>
+
+    /// The parts of an f-string body.
+    ///
+    /// - `from`: the offset in `src` of each character of the body
+    ///
+    /// - `bodyStart`: the offset the body starts at, on line `startLine`
+    private Parts fParts(String body, int[] from, int bodyStart, int startLine) {
+<span class="fc" id="L594">        int codeLine = startLine;</span>
+<span class="fc" id="L595">        int counted = bodyStart;</span>
+<span class="fc" id="L596">        Parts parts = new Parts();</span>
+<span class="fc" id="L597">        StringBuilder text = new StringBuilder();</span>
+<span class="fc bfc" id="L598" title="All 2 branches covered.">        for (int i = 0; i &lt; body.length(); i++) {</span>
+<span class="fc" id="L599">            char ch = body.charAt(i);</span>
+<span class="pc bpc" id="L600" title="2 of 6 branches missed.">            if (ch == '{' &amp;&amp; i + 1 &lt; body.length() &amp;&amp; body.charAt(i + 1) == '{') {</span>
+<span class="nc" id="L601">                text.append('{');</span>
+<span class="nc" id="L602">                i++;</span>
+<span class="pc bpc" id="L603" title="5 of 6 branches missed.">            } else if (ch == '}' &amp;&amp; i + 1 &lt; body.length() &amp;&amp; body.charAt(i + 1) == '}') {</span>
+<span class="nc" id="L604">                text.append('}');</span>
+<span class="nc" id="L605">                i++;</span>
+<span class="fc bfc" id="L606" title="All 2 branches covered.">            } else if (ch == '{') {</span>
+<span class="fc" id="L607">                int d = 0;</span>
+<span class="fc" id="L608">                int j = i + 1;</span>
+<span class="fc" id="L609">                int colon = -1;</span>
+<span class="fc" id="L610">                char inQ = 0;</span>
+<span class="pc bpc" id="L611" title="1 of 2 branches missed.">                for (; j &lt; body.length(); j++) {</span>
+<span class="fc" id="L612">                    char c = body.charAt(j);</span>
+<span class="pc bpc" id="L613" title="1 of 2 branches missed.">                    if (inQ != 0) {</span>
+<span class="nc bnc" id="L614" title="All 2 branches missed.">                        if (c == inQ) {</span>
+<span class="nc" id="L615">                            inQ = 0;</span>
+                        }
+<span class="pc bpc" id="L617" title="2 of 4 branches missed.">                    } else if (c == '\'' || c == '&quot;') {</span>
+<span class="nc" id="L618">                        inQ = c;</span>
+<span class="fc bfc" id="L619" title="All 6 branches covered.">                    } else if (c == '(' || c == '[' || c == '{') {</span>
+<span class="fc" id="L620">                        d++;</span>
+<span class="fc bfc" id="L621" title="All 4 branches covered.">                    } else if (c == ')' || c == ']') {</span>
+<span class="fc" id="L622">                        d--;</span>
+<span class="fc bfc" id="L623" title="All 2 branches covered.">                    } else if (c == '}') {</span>
+<span class="fc bfc" id="L624" title="All 2 branches covered.">                        if (d == 0) {</span>
+<span class="fc" id="L625">                            break;</span>
+                        }
+<span class="fc" id="L627">                        d--;</span>
+<span class="pc bpc" id="L628" title="1 of 6 branches missed.">                    } else if (c == ':' &amp;&amp; d == 0 &amp;&amp; colon &lt; 0) {</span>
+<span class="fc" id="L629">                        colon = j;</span>
+<span class="pc bpc" id="L630" title="3 of 8 branches missed.">                    } else if (c == '!' &amp;&amp; d == 0 &amp;&amp; colon &lt; 0 &amp;&amp; j + 1 &lt; body.length()</span>
+<span class="pc bpc" id="L631" title="1 of 2 branches missed.">                            &amp;&amp; body.charAt(j + 1) != '=') {</span>
+<span class="fc" id="L632">                        colon = j;</span>
+                    }
+                }
+<span class="pc bpc" id="L635" title="1 of 2 branches missed.">                if (j &gt;= body.length()) {</span>
+<span class="nc" id="L636">                    throw error(&quot;f-string: expecting '}'&quot;);</span>
+                }
+<span class="fc" id="L638">                parts.text.add(text.toString());</span>
+<span class="fc" id="L639">                text.setLength(0);</span>
+<span class="fc bfc" id="L640" title="All 2 branches covered.">                String code = body.substring(i + 1, colon &lt; 0 ? j : colon);</span>
+<span class="fc bfc" id="L641" title="All 2 branches covered.">                String spec = colon &lt; 0 ? null : body.substring(colon + 1, j);</span>
+<span class="fc bfc" id="L642" title="All 4 branches covered.">                if (colon &gt;= 0 &amp;&amp; body.charAt(colon) == '!') {</span>
+<span class="fc" id="L643">                    spec = &quot;!&quot; + spec;</span>
+                }
+<span class="pc bpc" id="L645" title="3 of 4 branches missed.">                if (code.endsWith(&quot;=&quot;) &amp;&amp; !code.endsWith(&quot;==&quot;)) {</span>
+<span class="nc" id="L646">                    text.append(code);</span>
+<span class="nc" id="L647">                    parts.text.set(parts.text.size() - 1, parts.text.get(parts.text.size() - 1)</span>
+                            + code);
+<span class="nc" id="L649">                    text.setLength(0);</span>
+<span class="nc" id="L650">                    code = code.substring(0, code.length() - 1);</span>
+                }
+<span class="fc bfc" id="L652" title="All 2 branches covered.">                for (; counted &lt; from[i + 1]; counted++) {</span>
+<span class="fc bfc" id="L653" title="All 2 branches covered.">                    if (src.charAt(counted) == '\n') {</span>
+<span class="fc" id="L654">                        codeLine++;</span>
+                    }
+                }
+<span class="fc" id="L657">                addCode(parts, code, spec, from[i + 1], codeLine);</span>
+<span class="fc" id="L658">                i = j;</span>
+<span class="fc" id="L659">            } else {</span>
+<span class="fc" id="L660">                text.append(ch);</span>
+            }
+        }
+<span class="fc" id="L663">        parts.text.add(text.toString());</span>
+<span class="fc" id="L664">        return parts;</span>
+    }
+
+    private void template() {
+<span class="fc" id="L668">        at++;</span>
+<span class="fc" id="L669">        Parts parts = new Parts();</span>
+<span class="fc" id="L670">        StringBuilder text = new StringBuilder();</span>
+<span class="fc" id="L671">        int startLine = line;</span>
+        while (true) {
+<span class="pc bpc" id="L673" title="1 of 2 branches missed.">            if (at &gt;= src.length()) {</span>
+<span class="nc" id="L674">                throw error(&quot;unterminated template literal&quot;);</span>
+            }
+<span class="fc" id="L676">            char ch = src.charAt(at++);</span>
+<span class="fc bfc" id="L677" title="All 2 branches covered.">            if (ch == '`') {</span>
+<span class="fc" id="L678">                break;</span>
+            }
+<span class="fc bfc" id="L680" title="All 2 branches covered.">            if (ch == '\\') {</span>
+<span class="fc" id="L681">                char e = escape();</span>
+<span class="pc bpc" id="L682" title="1 of 4 branches missed.">                if (e != 0 || src.charAt(at - 1) != '\n') {</span>
+<span class="fc" id="L683">                    text.append(e);</span>
+                }
+<span class="pc bpc" id="L685" title="2 of 6 branches missed.">            } else if (ch == '$' &amp;&amp; at &lt; src.length() &amp;&amp; src.charAt(at) == '{') {</span>
+<span class="fc" id="L686">                at++;</span>
+<span class="fc" id="L687">                int start = at;</span>
+<span class="fc" id="L688">                int codeLine = line;</span>
+<span class="fc" id="L689">                skipInterpolation();</span>
+<span class="fc" id="L690">                parts.text.add(text.toString());</span>
+<span class="fc" id="L691">                text.setLength(0);</span>
+<span class="fc" id="L692">                addCode(parts, src.substring(start, at), null, start, codeLine);</span>
+<span class="fc" id="L693">                at++;</span>
+<span class="fc" id="L694">            } else {</span>
+<span class="pc bpc" id="L695" title="1 of 2 branches missed.">                if (ch == '\n') {</span>
+<span class="nc" id="L696">                    line++;</span>
+                }
+<span class="fc" id="L698">                text.append(ch);</span>
+            }
+<span class="fc" id="L700">        }</span>
+<span class="fc" id="L701">        parts.text.add(text.toString());</span>
+<span class="fc" id="L702">        out.add(token(TEMPLATE, &quot;&quot;, parts, startLine, nl));</span>
+<span class="fc" id="L703">        nl = false;</span>
+<span class="fc" id="L704">    }</span>
+
+    /// Moves `at` to the brace that closes a template interpolation. Strings, nested
+    /// templates and comments inside it are skipped whole, so a brace quoted in them does
+    /// not end the interpolation.
+    ///
+    /// A `/` where an operand is expected starts a regular expression, which is skipped
+    /// whole too, so a quote in `${/'/.test(s)}` does not open a string. Whether an
+    /// operand is expected is read from the previous significant character alone, so a
+    /// regular expression after a keyword (`return /x/`) is still read as a division. This
+    /// lexer has no regular expression literals, so such code still fails, but with an error
+    /// inside the interpolation rather than a template running to the end of the source.
+    private void skipInterpolation() {
+        // the parser's bound comes too late: this recursion runs before there is a parser
+<span class="fc bfc" id="L718" title="All 2 branches covered.">        if (interpolations &gt;= Parser.MAX_NESTING) {</span>
+<span class="fc" id="L719">            throw error(&quot;the script is nested too deeply&quot;);</span>
+        }
+<span class="fc" id="L721">        interpolations++;</span>
+<span class="fc" id="L722">        int d = 0;</span>
+        // the start of the interpolation expects an operand, as an opening brace does
+<span class="fc" id="L724">        char prev = '{';</span>
+<span class="pc bpc" id="L725" title="1 of 2 branches missed.">        while (at &lt; src.length()) {</span>
+<span class="fc" id="L726">            char c = src.charAt(at);</span>
+<span class="fc bfc" id="L727" title="All 4 branches covered.">            if (c == '}' &amp;&amp; d == 0) {</span>
+<span class="fc" id="L728">                interpolations--;</span>
+<span class="fc" id="L729">                return;</span>
+            }
+<span class="fc" id="L731">            char sig = c;</span>
+<span class="fc bfc" id="L732" title="All 2 branches covered.">            if (c == '{') {</span>
+<span class="fc" id="L733">                d++;</span>
+<span class="fc bfc" id="L734" title="All 2 branches covered.">            } else if (c == '}') {</span>
+<span class="fc" id="L735">                d--;</span>
+<span class="pc bpc" id="L736" title="1 of 2 branches missed.">            } else if (c == '\n') {</span>
+<span class="nc" id="L737">                line++;</span>
+<span class="fc bfc" id="L738" title="All 4 branches covered.">            } else if (c == '\'' || c == '&quot;') {</span>
+<span class="fc" id="L739">                at++;</span>
+<span class="pc bpc" id="L740" title="2 of 6 branches missed.">                while (at &lt; src.length() &amp;&amp; src.charAt(at) != c &amp;&amp; src.charAt(at) != '\n') {</span>
+<span class="pc bpc" id="L741" title="2 of 6 branches missed.">                    if (src.charAt(at) == '\\' &amp;&amp; at + 1 &lt; src.length() &amp;&amp; src.charAt(at + 1) == '\n') {</span>
+<span class="fc" id="L742">                        line++;</span>
+                    }
+<span class="fc bfc" id="L744" title="All 2 branches covered.">                    at += src.charAt(at) == '\\' ? 2 : 1;</span>
+                }
+<span class="pc bpc" id="L746" title="2 of 4 branches missed.">                if (at &lt; src.length() &amp;&amp; src.charAt(at) == '\n') {</span>
+                    // an unterminated quote ends at the newline, which still starts a line
+<span class="nc" id="L748">                    line++;</span>
+                }
+<span class="fc" id="L750">                sig = 'a';</span>
+<span class="pc bpc" id="L751" title="2 of 6 branches missed.">            } else if (c == '/' &amp;&amp; at + 1 &lt; src.length() &amp;&amp; src.charAt(at + 1) != '/'</span>
+<span class="pc bpc" id="L752" title="1 of 4 branches missed.">                    &amp;&amp; src.charAt(at + 1) != '*' &amp;&amp; &quot;(,=:[!&amp;|?{};+-*%&lt;&gt;~^&quot;.indexOf(prev) &gt;= 0) {</span>
+<span class="fc" id="L753">                at++;</span>
+<span class="fc" id="L754">                boolean inClass = false;</span>
+<span class="pc bpc" id="L755" title="2 of 4 branches missed.">                while (at &lt; src.length() &amp;&amp; src.charAt(at) != '\n') {</span>
+<span class="fc" id="L756">                    char r = src.charAt(at);</span>
+<span class="pc bpc" id="L757" title="1 of 2 branches missed.">                    if (r == '\\') {</span>
+<span class="nc" id="L758">                        at++;</span>
+<span class="pc bpc" id="L759" title="1 of 2 branches missed.">                    } else if (r == '[') {</span>
+<span class="nc" id="L760">                        inClass = true;</span>
+<span class="pc bpc" id="L761" title="1 of 2 branches missed.">                    } else if (r == ']') {</span>
+<span class="nc" id="L762">                        inClass = false;</span>
+<span class="pc bpc" id="L763" title="1 of 4 branches missed.">                    } else if (r == '/' &amp;&amp; !inClass) {</span>
+<span class="fc" id="L764">                        break;</span>
+                    }
+<span class="fc" id="L766">                    at++;</span>
+<span class="fc" id="L767">                }</span>
+<span class="pc bpc" id="L768" title="2 of 4 branches missed.">                if (at &lt; src.length() &amp;&amp; src.charAt(at) == '\n') {</span>
+                    // unterminated: the newline is read again by the loop
+<span class="nc" id="L770">                    at--;</span>
+                }
+<span class="fc" id="L772">                sig = 'a';</span>
+<span class="fc bfc" id="L773" title="All 2 branches covered.">            } else if (c == '`') {</span>
+<span class="fc" id="L774">                at++;</span>
+<span class="pc bpc" id="L775" title="1 of 4 branches missed.">                while (at &lt; src.length() &amp;&amp; src.charAt(at) != '`') {</span>
+<span class="fc" id="L776">                    char t = src.charAt(at);</span>
+<span class="pc bpc" id="L777" title="1 of 2 branches missed.">                    if (t == '\\') {</span>
+<span class="nc" id="L778">                        at++;</span>
+<span class="nc bnc" id="L779" title="All 4 branches missed.">                        if (at &lt; src.length() &amp;&amp; src.charAt(at) == '\n') {</span>
+<span class="nc" id="L780">                            line++;</span>
+                        }
+<span class="pc bpc" id="L782" title="2 of 6 branches missed.">                    } else if (t == '$' &amp;&amp; at + 1 &lt; src.length() &amp;&amp; src.charAt(at + 1) == '{') {</span>
+<span class="fc" id="L783">                        at += 2;</span>
+<span class="fc" id="L784">                        skipInterpolation();</span>
+<span class="pc bpc" id="L785" title="1 of 2 branches missed.">                    } else if (t == '\n') {</span>
+<span class="nc" id="L786">                        line++;</span>
+                    }
+<span class="fc" id="L788">                    at++;</span>
+<span class="fc" id="L789">                }</span>
+<span class="fc" id="L790">                sig = 'a';</span>
+<span class="pc bpc" id="L791" title="2 of 6 branches missed.">            } else if (c == '/' &amp;&amp; at + 1 &lt; src.length() &amp;&amp; src.charAt(at + 1) == '/') {</span>
+<span class="nc bnc" id="L792" title="All 4 branches missed.">                while (at &lt; src.length() &amp;&amp; src.charAt(at) != '\n') {</span>
+<span class="nc" id="L793">                    at++;</span>
+                }
+                continue;
+<span class="pc bpc" id="L796" title="2 of 6 branches missed.">            } else if (c == '/' &amp;&amp; at + 1 &lt; src.length() &amp;&amp; src.charAt(at + 1) == '*') {</span>
+<span class="fc" id="L797">                int end = src.indexOf(&quot;*/&quot;, at + 2);</span>
+<span class="pc bpc" id="L798" title="1 of 2 branches missed.">                int stop = end &lt; 0 ? src.length() : end;</span>
+<span class="fc bfc" id="L799" title="All 2 branches covered.">                for (int i = at + 2; i &lt; stop; i++) {</span>
+<span class="fc bfc" id="L800" title="All 2 branches covered.">                    if (src.charAt(i) == '\n') {</span>
+<span class="fc" id="L801">                        line++;</span>
+                    }
+                }
+<span class="pc bpc" id="L804" title="1 of 2 branches missed.">                at = end &lt; 0 ? src.length() : end + 1;</span>
+<span class="fc" id="L805">                sig = prev;</span>
+            }
+<span class="pc bpc" id="L807" title="3 of 8 branches missed.">            if (sig != ' ' &amp;&amp; sig != '\t' &amp;&amp; sig != '\n' &amp;&amp; sig != '\r') {</span>
+<span class="fc" id="L808">                prev = sig;</span>
+            }
+<span class="fc" id="L810">            at++;</span>
+<span class="fc" id="L811">        }</span>
+<span class="nc" id="L812">        throw error(&quot;unterminated template literal&quot;);</span>
+    }
+
+    private void operator() {
+<span class="fc bfc" id="L816" title="All 2 branches covered.">        String[] ops = py ? PY_OPS : JS_OPS;</span>
+<span class="fc bfc" id="L817" title="All 2 branches covered.">        for (String op : ops) {</span>
+<span class="fc bfc" id="L818" title="All 2 branches covered.">            if (src.startsWith(op, at)) {</span>
+<span class="pc bpc" id="L819" title="1 of 4 branches missed.">                if (&quot;?.&quot;.equals(op) &amp;&amp; isDigit(peek(2))) {</span>
+<span class="nc" id="L820">                    continue;</span>
+                }
+<span class="fc" id="L822">                at += op.length();</span>
+<span class="fc" id="L823">                add(OP, op, null);</span>
+<span class="fc" id="L824">                return;</span>
+            }
+        }
+<span class="fc" id="L827">        char ch = src.charAt(at++);</span>
+<span class="fc bfc" id="L828" title="All 2 branches covered.">        if (&quot;([{&quot;.indexOf(ch) &gt;= 0) {</span>
+<span class="fc" id="L829">            depth++;</span>
+<span class="fc bfc" id="L830" title="All 2 branches covered.">        } else if (&quot;)]}&quot;.indexOf(ch) &gt;= 0) {</span>
+<span class="fc" id="L831">            depth = Math.max(0, depth - 1);</span>
+<span class="pc bpc" id="L832" title="1 of 2 branches missed.">        } else if (&quot;+-*/%=&lt;&gt;!&amp;|^~?:;,.@&quot;.indexOf(ch) &lt; 0) {</span>
+<span class="nc" id="L833">            at--;</span>
+<span class="nc" id="L834">            throw error(&quot;unexpected character '&quot; + ch + &quot;'&quot;);</span>
+        }
+<span class="fc" id="L836">        add(OP, String.valueOf(ch), null);</span>
+<span class="fc" id="L837">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Proofreader.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.spellcheck</a> &gt; <span class="el_source">Proofreader.java</span></div><h1>Proofreader.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.spellcheck;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/// Spelling and grammar checks together, as a `DocumentView` uses them to underline problems.
+/// Results are remembered per text, so a paragraph is checked again only when it changes.
+///
+/// ```java
+/// DocumentModel model = new DocumentModel(new Document());
+/// model.insertBlock(0, new Paragraph(model.newId('p'), RichText.of(&quot;Quarterly review&quot;)));
+/// Proofreader p = new Proofreader(SpellChecker.forLanguage(&quot;en_US&quot;), GrammarChecker.english());
+/// DocumentView view = new DocumentView(model);
+/// view.setProofreader(p);
+/// Form form = new Form(&quot;Proofreading&quot;, new BorderLayout());
+/// form.add(BorderLayout.CENTER, view);
+/// form.show();
+/// ```
+public final class Proofreader {
+    private static final int CACHE = 512;
+
+    private final SpellChecker spelling;
+    private final GrammarChecker grammar;
+<span class="fc" id="L50">    private final Map&lt;String, List&lt;ProofIssue&gt;&gt; cache = new Cache();</span>
+
+    /// Creates a proofreader; either checker may be null.
+    ///
+    /// #### Parameters
+    ///
+    /// - `spelling`: the spell checker, or null
+    ///
+    /// - `grammar`: the grammar checker, or null
+<span class="fc" id="L59">    public Proofreader(SpellChecker spelling, GrammarChecker grammar) {</span>
+<span class="fc" id="L60">        this.spelling = spelling;</span>
+<span class="fc" id="L61">        this.grammar = grammar;</span>
+<span class="fc" id="L62">    }</span>
+
+    private static final class Cache extends LinkedHashMap&lt;String, List&lt;ProofIssue&gt;&gt; {
+        private static final long serialVersionUID = 1L;
+
+        Cache() {
+<span class="fc" id="L68">            super(64, 0.75f, true);</span>
+<span class="fc" id="L69">        }</span>
+
+        @Override
+        protected boolean removeEldestEntry(Map.Entry&lt;String, List&lt;ProofIssue&gt;&gt; e) {
+<span class="pc bpc" id="L73" title="1 of 2 branches missed.">            return size() &gt; CACHE;</span>
+        }
+    }
+
+    private static final class ByPosition implements Comparator&lt;ProofIssue&gt; {
+        @Override
+        public int compare(ProofIssue a, ProofIssue b) {
+<span class="nc bnc" id="L80" title="All 2 branches missed.">            return a.start != b.start ? a.start - b.start : a.end - b.end;</span>
+        }
+    }
+
+    /// The spell checker.
+    ///
+    /// #### Returns
+    ///
+    /// the checker, or null
+    public SpellChecker getSpellChecker() {
+<span class="nc" id="L90">        return spelling;</span>
+    }
+
+    /// The grammar checker.
+    ///
+    /// #### Returns
+    ///
+    /// the checker, or null
+    public GrammarChecker getGrammarChecker() {
+<span class="nc" id="L99">        return grammar;</span>
+    }
+
+    /// The problems in a text, by position, without spelling suggestions.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text, typically a paragraph
+    ///
+    /// #### Returns
+    ///
+    /// the issues; do not modify the list
+    public synchronized List&lt;ProofIssue&gt; check(String text) {
+<span class="fc" id="L112">        List&lt;ProofIssue&gt; out = cache.get(text);</span>
+<span class="fc bfc" id="L113" title="All 2 branches covered.">        if (out == null) {</span>
+<span class="fc" id="L114">            out = new ArrayList&lt;ProofIssue&gt;();</span>
+<span class="pc bpc" id="L115" title="1 of 2 branches missed.">            if (spelling != null) {</span>
+<span class="fc" id="L116">                out.addAll(spelling.check(text));</span>
+            }
+<span class="pc bpc" id="L118" title="1 of 2 branches missed.">            if (grammar != null) {</span>
+<span class="fc" id="L119">                out.addAll(grammar.check(text));</span>
+            }
+<span class="fc" id="L121">            Collections.sort(out, new ByPosition());</span>
+<span class="fc" id="L122">            out = Collections.unmodifiableList(out);</span>
+<span class="fc" id="L123">            cache.put(text, out);</span>
+        }
+<span class="fc" id="L125">        return out;</span>
+    }
+
+    /// The problem at a character of a text, with suggestions filled in for a misspelling.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text
+    ///
+    /// - `offset`: the character
+    ///
+    /// - `max`: the most suggestions
+    ///
+    /// #### Returns
+    ///
+    /// the issue, or null when there is none there
+    public ProofIssue issueAt(String text, int offset, int max) {
+<span class="fc bfc" id="L142" title="All 2 branches covered.">        for (ProofIssue i : check(text)) {</span>
+<span class="pc bpc" id="L143" title="2 of 4 branches missed.">            if (offset &gt;= i.start &amp;&amp; offset &lt;= i.end) {</span>
+<span class="pc bpc" id="L144" title="2 of 4 branches missed.">                if (i.isSpelling() &amp;&amp; spelling != null) {</span>
+<span class="fc" id="L145">                    return i.withSuggestions(spelling.suggest(text.substring(i.start, i.end),</span>
+                            max));
+                }
+<span class="nc" id="L148">                return i;</span>
+            }
+<span class="nc" id="L150">        }</span>
+<span class="fc" id="L151">        return null;</span>
+    }
+
+    /// Forgets remembered results, after the user dictionary or the rules changed.
+    public synchronized void invalidate() {
+<span class="nc" id="L156">        cache.clear();</span>
+<span class="nc" id="L157">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

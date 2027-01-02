@@ -1,0 +1,1082 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ImageDownloadService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.io.services</a> &gt; <span class="el_source">ImageDownloadService.java</span></div><h1>ImageDownloadService.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2008, 2010, Oracle and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Oracle designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Oracle, 500 Oracle Parkway, Redwood Shores
+ * CA 94065 USA or visit www.oracle.com if you need additional information or
+ * have any questions.
+ */
+
+package com.codename1.io.services;
+
+import com.codename1.components.FileEncodedImage;
+import com.codename1.components.FileEncodedImageAsync;
+import com.codename1.components.StorageImage;
+import com.codename1.components.StorageImageAsync;
+import com.codename1.io.ConnectionRequest;
+import com.codename1.io.FileSystemStorage;
+import com.codename1.io.NetworkEvent;
+import com.codename1.io.NetworkManager;
+import com.codename1.io.Storage;
+import com.codename1.io.Util;
+import com.codename1.ui.Component;
+import com.codename1.ui.Display;
+import com.codename1.ui.EncodedImage;
+import com.codename1.ui.Image;
+import com.codename1.ui.Label;
+import com.codename1.ui.List;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.geom.Dimension;
+import com.codename1.ui.list.ContainerList;
+import com.codename1.ui.list.DefaultListModel;
+import com.codename1.ui.list.ListModel;
+import com.codename1.ui.util.EventDispatcher;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Map;
+
+/// Simplifies the process of implementing an image link for labels and lists by
+/// binding a request to a component. On the completion of the request a Codename One
+/// encoded image is created and installs itself into the given component.
+/// For the case of a Label this is seamless, in case of a List renderer the model
+/// or the renderer must register itself as a listener and update the data when
+/// the response arrives.
+///
+/// #### Deprecated
+///
+/// @deprecated this class uses an unconventional storage mechanism and has many issues, we recommend
+/// replacing it with the simpler and more powerful URLImage or Util.dowloadFileTo* calls.
+///
+/// #### See also
+///
+/// - com.codename1.ui.URLImage
+///
+/// - com.codename1.io.Util#downloadUrlToFile(java.lang.String, java.lang.String, boolean)
+///
+/// - com.codename1.io.Util#downloadUrlToStorage(java.lang.String, java.lang.String, boolean)
+public class ImageDownloadService extends ConnectionRequest {
+
+    private static boolean alwaysRevalidate;
+<span class="fc" id="L77">    private static int defaultTimeout = -1;</span>
+<span class="fc" id="L78">    private static boolean fastScale = true;</span>
+    private static boolean defaultMaintainAspectRatio;
+    private static EventDispatcher onErrorListeners;
+    private boolean downloadToStyles;
+    private Label parentLabel;
+    private EncodedImage result;
+    private Component targetList;
+    private int targetOffset;
+    private String targetKey;
+    private boolean cacheImages;
+    private String destinationFile;
+    private Dimension toScale;
+    private String cacheId;
+    private boolean keep;
+    private ListModel targetModel;
+    private Image placeholder;
+<span class="pc" id="L94">    private boolean maintainAspectRatio = defaultMaintainAspectRatio;</span>
+
+    /// Accepts the url to bind to the list renderer, on completion the action listener
+    /// will be invoked with the image so a list can be updated with the data
+    ///
+    /// #### Parameters
+    ///
+    /// - `url`: the image URL
+    ///
+    /// - `l`: an action listener callback
+<span class="fc" id="L104">    public ImageDownloadService(String url, ActionListener l) {</span>
+<span class="fc" id="L105">        init(url);</span>
+<span class="fc" id="L106">        addResponseListener(l);</span>
+<span class="fc" id="L107">        setDuplicateSupported(true);</span>
+<span class="fc" id="L108">    }</span>
+
+    /// Constructs an image request that will automatically populate the given list
+    /// when the response arrives. This assumes the GenericListCellRenderer style of
+    /// list which relies on a map based model approach.
+    ///
+    /// #### Parameters
+    ///
+    /// - `url`: the image URL
+    ///
+    /// - `targetList`: the list that should be updated when the data arrives
+    ///
+    /// - `targetOffset`: the offset within the list to insert the image
+    ///
+    /// - `targetKey`: the key for the map in the target offset
+<span class="fc" id="L123">    public ImageDownloadService(String url, Component targetList, int targetOffset, String targetKey) {</span>
+<span class="fc" id="L124">        this.targetList = targetList;</span>
+<span class="fc" id="L125">        this.targetKey = targetKey;</span>
+<span class="fc" id="L126">        this.targetOffset = targetOffset;</span>
+<span class="fc" id="L127">        init(url);</span>
+<span class="fc" id="L128">        setDuplicateSupported(true);</span>
+<span class="fc" id="L129">    }</span>
+
+    /// Constructs an image request that will automatically populate the given list
+    /// when the response arrives. This assumes the GenericListCellRenderer style of
+    /// list which relies on a Map based model approach.
+    ///
+    /// #### Parameters
+    ///
+    /// - `url`: the image URL
+    ///
+    /// - `targetList`: the list that should be updated when the data arrives
+    ///
+    /// - `targetOffset`: the offset within the list to insert the image
+    ///
+    /// - `targetKey`: the key for the map in the target offset
+<span class="nc" id="L144">    public ImageDownloadService(String url, List targetList, int targetOffset, String targetKey) {</span>
+<span class="nc" id="L145">        this.targetList = targetList;</span>
+<span class="nc" id="L146">        this.targetKey = targetKey;</span>
+<span class="nc" id="L147">        this.targetOffset = targetOffset;</span>
+<span class="nc" id="L148">        init(url);</span>
+<span class="nc" id="L149">        setDuplicateSupported(true);</span>
+<span class="nc" id="L150">    }</span>
+
+    /// Accepts the url to bind to the label, on completion the label will be updated
+    /// and revalidated with the new image.
+    ///
+    /// #### Parameters
+    ///
+    /// - `url`: the image URL
+    ///
+    /// - `parentLabel`: the label to update
+<span class="fc" id="L160">    public ImageDownloadService(String url, Label parentLabel) {</span>
+<span class="fc" id="L161">        init(url);</span>
+<span class="fc" id="L162">        this.parentLabel = parentLabel;</span>
+<span class="fc" id="L163">        setDuplicateSupported(true);</span>
+<span class="fc" id="L164">    }</span>
+
+    /// Fast scaling uses runtime draw scaling rather than the Image scaled method. This works
+    /// better on smartphones but doesn't work well on feature phones
+    ///
+    /// #### Returns
+    ///
+    /// the fastScale
+    public static boolean isFastScale() {
+<span class="fc" id="L173">        return fastScale;</span>
+    }
+
+    /// Fast scaling uses runtime draw scaling rather than the Image scaled method. This works
+    /// better on smartphones but doesn't work well on feature phones
+    ///
+    /// #### Parameters
+    ///
+    /// - `aFastScale`: the fastScale to set
+    public static void setFastScale(boolean aFastScale) {
+<span class="fc" id="L183">        fastScale = aFastScale;</span>
+<span class="fc" id="L184">    }</span>
+
+    /// By default lists don't revalidate on every change to avoid &quot;jumpiness&quot; when scrolling
+    ///
+    /// #### Returns
+    ///
+    /// the alwaysRevalidate
+    public static boolean isAlwaysRevalidate() {
+<span class="fc" id="L192">        return alwaysRevalidate;</span>
+    }
+
+    /// By default lists don't revalidate on every change to avoid &quot;jumpiness&quot; when scrolling
+    ///
+    /// #### Parameters
+    ///
+    /// - `aAlwaysRevalidate`: the alwaysRevalidate to set
+    public static void setAlwaysRevalidate(boolean aAlwaysRevalidate) {
+<span class="fc" id="L201">        alwaysRevalidate = aAlwaysRevalidate;</span>
+<span class="fc" id="L202">    }</span>
+
+    /// #### Returns
+    ///
+    /// the defaultMaintainAspectRatio
+    public static boolean isDefaultMaintainAspectRatio() {
+<span class="fc" id="L208">        return defaultMaintainAspectRatio;</span>
+    }
+
+    /// #### Parameters
+    ///
+    /// - `aDefaultMaintainAspectRatio`: the defaultMaintainAspectRatio to set
+    public static void setDefaultMaintainAspectRatio(boolean aDefaultMaintainAspectRatio) {
+<span class="fc" id="L215">        defaultMaintainAspectRatio = aDefaultMaintainAspectRatio;</span>
+<span class="fc" id="L216">    }</span>
+
+    /// Indicates the default timeout to use for image download service, -1 indicates no default is set.
+    ///
+    /// #### Returns
+    ///
+    /// the defaultTimeout
+    public static int getDefaultTimeout() {
+<span class="fc" id="L224">        return defaultTimeout;</span>
+    }
+
+    /// Indicates the default timeout to use for image download service, -1 indicates no default is set.
+    ///
+    /// #### Parameters
+    ///
+    /// - `aDefaultTimeout`: the defaultTimeout to set
+    public static void setDefaultTimeout(int aDefaultTimeout) {
+<span class="fc" id="L233">        defaultTimeout = aDefaultTimeout;</span>
+<span class="fc" id="L234">    }</span>
+
+    /// The length of a side in another size. A thin image is a line at least.
+    private static int fitted(float side, float ratio) {
+<span class="fc" id="L238">        return Math.max(1, (int) (side * ratio));</span>
+    }
+
+    private static Image scaleImage(Image img, Dimension toScale, boolean maintainAspectRatio) {
+<span class="fc bfc" id="L242" title="All 2 branches covered.">        if (maintainAspectRatio) {</span>
+<span class="fc" id="L243">            float r2 = Math.min(((float) toScale.getWidth()) / ((float) img.getWidth()), ((float) toScale.getHeight()) / ((float) img.getHeight()));</span>
+<span class="fc" id="L244">            int awidth = fitted(img.getWidth(), r2);</span>
+<span class="fc" id="L245">            int aheight = fitted(img.getHeight(), r2);</span>
+<span class="pc bpc" id="L246" title="2 of 4 branches missed.">            if (awidth == img.getWidth() &amp;&amp; aheight == img.getHeight()) {</span>
+<span class="fc" id="L247">                return img;</span>
+            }
+<span class="nc" id="L249">            img = img.scaled(awidth, aheight);</span>
+<span class="nc" id="L250">        } else {</span>
+<span class="fc" id="L251">            img = img.scaled(toScale.getWidth(), toScale.getHeight());</span>
+        }
+<span class="fc" id="L253">        return img;</span>
+    }
+
+    /// Constructs an image request that will automatically populate the given list
+    /// when the response arrives, it will cache the file locally as a file
+    /// in the file storage.
+    /// This assumes the GenericListCellRenderer style of
+    /// list which relies on a map based model approach.
+    ///
+    /// #### Parameters
+    ///
+    /// - `url`: the image URL
+    ///
+    /// - `targetList`: the list that should be updated when the data arrives
+    ///
+    /// - `targetOffset`: the offset within the list to insert the image
+    ///
+    /// - `targetKey`: the key for the map in the target offset
+    ///
+    /// - `destFile`: local file to store the data into the given path
+    public static void createImageToFileSystem(String url, List targetList, int targetOffset,
+                                               String targetKey, String destFile, Dimension toScale) {
+<span class="fc" id="L275">        createImageToFileSystem(url, targetList, targetOffset, targetKey, destFile, toScale, PRIORITY_NORMAL);</span>
+<span class="fc" id="L276">    }</span>
+
+    /// Constructs an image request that will automatically populate the given list
+    /// when the response arrives, it will cache the file locally as a file
+    /// in the file storage.
+    /// This assumes the GenericListCellRenderer style of
+    /// list which relies on a map based model approach.
+    ///
+    /// #### Parameters
+    ///
+    /// - `url`: the image URL
+    ///
+    /// - `targetList`: the list that should be updated when the data arrives
+    ///
+    /// - `targetOffset`: the offset within the list to insert the image
+    ///
+    /// - `targetKey`: the key for the map in the target offset
+    ///
+    /// - `destFile`: local file to store the data into the given path
+    public static void createImageToFileSystem(String url, Component targetList, int targetOffset,
+                                               String targetKey, String destFile, Dimension toScale, byte priority) {
+<span class="fc" id="L297">        createImageToFileSystem(url, targetList, null, targetOffset, targetKey, destFile, toScale, priority, null, defaultMaintainAspectRatio);</span>
+<span class="fc" id="L298">    }</span>
+
+    /// Constructs an image request that will automatically populate the given list
+    /// when the response arrives, it will cache the file locally as a file
+    /// in the file storage.
+    /// This assumes the GenericListCellRenderer style of
+    /// list which relies on a map based model approach.
+    ///
+    /// #### Parameters
+    ///
+    /// - `url`: the image URL
+    ///
+    /// - `targetList`: the list that should be updated when the data arrives
+    ///
+    /// - `targetOffset`: the offset within the list to insert the image
+    ///
+    /// - `targetKey`: the key for the map in the target offset
+    ///
+    /// - `destFile`: local file to store the data into the given path
+    public static void createImageToFileSystem(String url, Component targetList, int targetOffset,
+                                               String targetKey, String destFile, Image placeholder, byte priority) {
+<span class="nc" id="L319">        createImageToFileSystem(url, targetList, null, targetOffset, targetKey, destFile, null, priority, placeholder, defaultMaintainAspectRatio);</span>
+<span class="nc" id="L320">    }</span>
+
+    /// Constructs an image request that will automatically populate the given list
+    /// when the response arrives, it will cache the file locally as a file
+    /// in the file storage.
+    /// This assumes the GenericListCellRenderer style of
+    /// list which relies on a map based model approach.
+    ///
+    /// #### Parameters
+    ///
+    /// - `url`: the image URL
+    ///
+    /// - `targetList`: the list that should be updated when the data arrives
+    ///
+    /// - `model`: the list model
+    ///
+    /// - `targetOffset`: the offset within the list to insert the image
+    ///
+    /// - `targetKey`: the key for the map in the target offset
+    ///
+    /// - `destFile`: local file to store the data into the given path
+    public static void createImageToFileSystem(String url, Component targetList, ListModel model, int targetOffset,
+                                               String targetKey, String destFile, Image placeholder, byte priority) {
+<span class="nc" id="L343">        createImageToFileSystem(url, targetList, model, targetOffset, targetKey, destFile, null, priority, placeholder, defaultMaintainAspectRatio);</span>
+<span class="nc" id="L344">    }</span>
+
+    /// Constructs an image request that will automatically populate the given list
+    /// when the response arrives, it will cache the file locally as a file
+    /// in the file storage.
+    /// This assumes the GenericListCellRenderer style of
+    /// list which relies on a map based model approach.
+    ///
+    /// #### Parameters
+    ///
+    /// - `url`: the image URL
+    ///
+    /// - `targetList`: the list that should be updated when the data arrives
+    ///
+    /// - `targetOffset`: the offset within the list to insert the image
+    ///
+    /// - `targetKey`: the key for the map in the target offset
+    ///
+    /// - `destFile`: local file to store the data into the given path
+    private static void createImageToFileSystem(final String url, final Component targetList, final ListModel targetModel, final int targetOffset,
+                                                final String targetKey, final String destFile, final Dimension toScale, final byte priority, final Image placeholderImage,
+                                                final boolean maintainAspectRatio) {
+<span class="fc bfc" id="L366" title="All 2 branches covered.">        if (Display.getInstance().isEdt()) {</span>
+<span class="fc" id="L367">            Display.getInstance().scheduleBackgroundTask(new Runnable() {</span>
+
+                @Override
+                public void run() {
+<span class="fc" id="L371">                    createImageToFileSystem(url, targetList, targetModel, targetOffset,</span>
+                            targetKey, destFile, toScale, priority, placeholderImage, maintainAspectRatio);
+<span class="fc" id="L373">                }</span>
+            });
+<span class="fc" id="L375">            return;</span>
+        }
+
+
+        //image not found on cache go and download from the url
+<span class="fc" id="L380">        ImageDownloadService i = new ImageDownloadService(url, targetList, targetOffset, targetKey);</span>
+<span class="fc" id="L381">        i.targetModel = targetModel;</span>
+<span class="fc" id="L382">        i.maintainAspectRatio = maintainAspectRatio;</span>
+<span class="fc" id="L383">        Image im = cacheImage(null, false, destFile, toScale, placeholderImage, maintainAspectRatio);</span>
+<span class="pc bpc" id="L384" title="1 of 2 branches missed.">        if (im != null) {</span>
+<span class="nc" id="L385">            i.setEntryInListModel(targetOffset, im);</span>
+<span class="nc" id="L386">            targetList.repaint();</span>
+
+<span class="nc" id="L388">            return;</span>
+        }
+<span class="fc" id="L390">        i.cacheImages = true;</span>
+<span class="fc" id="L391">        i.destinationFile = destFile;</span>
+<span class="fc" id="L392">        i.toScale = toScale;</span>
+<span class="fc" id="L393">        i.placeholder = placeholderImage;</span>
+<span class="fc" id="L394">        i.setPriority(priority);</span>
+<span class="fc" id="L395">        i.setFailSilently(true);</span>
+<span class="fc" id="L396">        NetworkManager.getInstance().addToQueue(i);</span>
+<span class="fc" id="L397">    }</span>
+
+    /// Binds an error listener that will fire an instance of NetworkEvent with an error
+    /// for a specific fetch operation if applicable
+    ///
+    /// #### Parameters
+    ///
+    /// - `listener`: the listener
+    public static synchronized void addErrorListener(ActionListener listener) {
+<span class="pc bpc" id="L406" title="1 of 2 branches missed.">        if (onErrorListeners == null) {</span>
+<span class="fc" id="L407">            onErrorListeners = new EventDispatcher();</span>
+        }
+<span class="fc" id="L409">        onErrorListeners.addListener(listener);</span>
+<span class="fc" id="L410">    }</span>
+
+    /// Unbinds an error listener that will fire an instance of NetworkEvent with an error
+    /// for a specific fetch operation if applicable
+    ///
+    /// #### Parameters
+    ///
+    /// - `listener`: the listener
+    public static synchronized void removeErrorListener(ActionListener listener) {
+<span class="pc bpc" id="L419" title="1 of 2 branches missed.">        if (onErrorListeners == null) {</span>
+<span class="nc" id="L420">            return;</span>
+        }
+<span class="fc" id="L422">        onErrorListeners.removeListener(listener);</span>
+<span class="pc bpc" id="L423" title="1 of 2 branches missed.">        if (!onErrorListeners.hasListeners()) {</span>
+<span class="fc" id="L424">            onErrorListeners = null;</span>
+        }
+<span class="fc" id="L426">    }</span>
+
+    /// Constructs an image request that will automatically populate the given list
+    /// when the response arrives, it will cache the file locally as a file
+    /// in the file storage.
+    /// This assumes the GenericListCellRenderer style of
+    /// list which relies on a map based model approach.
+    ///
+    /// #### Parameters
+    ///
+    /// - `url`: the image URL
+    ///
+    /// - `targetList`: the list that should be updated when the data arrives
+    ///
+    /// - `targetOffset`: the offset within the list to insert the image
+    ///
+    /// - `targetKey`: the key for the map in the target offset
+    ///
+    /// - `cacheId`: a unique identifier to be used to store the image into storage
+    ///
+    /// - `scale`: the scale of the image to put in the List or null
+    public static void createImageToStorage(String url, List targetList, int targetOffset,
+                                            String targetKey, String cacheId, Dimension scale) {
+<span class="fc" id="L449">        createImageToStorage(url, targetList, targetOffset, targetKey, cacheId, scale, PRIORITY_NORMAL);</span>
+<span class="fc" id="L450">    }</span>
+
+    /// Constructs an image request that will automatically populate the given list
+    /// when the response arrives, it will cache the file locally as a file
+    /// in the file storage.
+    /// This assumes the GenericListCellRenderer style of
+    /// list which relies on a map based model approach.
+    ///
+    /// #### Parameters
+    ///
+    /// - `url`: the image URL
+    ///
+    /// - `targetList`: the list that should be updated when the data arrives
+    ///
+    /// - `targetOffset`: the offset within the list to insert the image
+    ///
+    /// - `targetKey`: the key for the map in the target offset
+    ///
+    /// - `cacheId`: a unique identifier to be used to store the image into storage
+    ///
+    /// - `scale`: the scale of the image to put in the List or null
+    public static void createImageToStorage(String url, Component targetList, int targetOffset,
+                                            String targetKey, String cacheId, Dimension scale, byte priority) {
+<span class="fc" id="L473">        createImageToStorage(url, targetList, null, targetOffset, targetKey, cacheId, false, scale, priority, null, defaultMaintainAspectRatio);</span>
+<span class="fc" id="L474">    }</span>
+
+    /// Constructs an image request that will automatically populate the given list
+    /// when the response arrives, it will cache the file locally as a file
+    /// in the file storage.
+    /// This assumes the GenericListCellRenderer style of
+    /// list which relies on a map based model approach.
+    ///
+    /// #### Parameters
+    ///
+    /// - `url`: the image URL
+    ///
+    /// - `targetList`: the list that should be updated when the data arrives
+    ///
+    /// - `targetOffset`: the offset within the list to insert the image
+    ///
+    /// - `targetKey`: the key for the map in the target offset
+    ///
+    /// - `cacheId`: a unique identifier to be used to store the image into storage
+    ///
+    /// - `placeholderImage`: the image placeholder
+    public static void createImageToStorage(String url, Component targetList, int targetOffset,
+                                            String targetKey, String cacheId, Image placeholderImage, byte priority) {
+<span class="nc" id="L497">        createImageToStorage(url, targetList, null, targetOffset, targetKey, cacheId, false, null, priority, placeholderImage, defaultMaintainAspectRatio);</span>
+<span class="nc" id="L498">    }</span>
+
+    /// Constructs an image request that will automatically populate the given list
+    /// when the response arrives, it will cache the file locally as a file
+    /// in the file storage.
+    /// This assumes the GenericListCellRenderer style of
+    /// list which relies on a map based model approach.
+    ///
+    /// #### Parameters
+    ///
+    /// - `url`: the image URL
+    ///
+    /// - `targetList`: the list that should be updated when the data arrives
+    ///
+    /// - `model`: the model destination
+    ///
+    /// - `targetOffset`: the offset within the list to insert the image
+    ///
+    /// - `targetKey`: the key for the map in the target offset
+    ///
+    /// - `cacheId`: a unique identifier to be used to store the image into storage
+    ///
+    /// - `placeholderImage`: the image placeholder
+    public static void createImageToStorage(String url, Component targetList, ListModel model, int targetOffset,
+                                            String targetKey, String cacheId, Image placeholderImage, byte priority) {
+<span class="nc" id="L523">        createImageToStorage(url, targetList, model, targetOffset, targetKey, cacheId, false, null, priority, placeholderImage, defaultMaintainAspectRatio);</span>
+<span class="nc" id="L524">    }</span>
+
+    /// Constructs an image request that will automatically populate the given list
+    /// when the response arrives, it will cache the file locally as a file
+    /// in the file storage.
+    /// This assumes the GenericListCellRenderer style of
+    /// list which relies on a map based model approach.
+    ///
+    /// #### Parameters
+    ///
+    /// - `url`: the image URL
+    ///
+    /// - `targetList`: the list that should be updated when the data arrives
+    ///
+    /// - `targetModel`: the model
+    ///
+    /// - `targetOffset`: the offset within the list to insert the image
+    ///
+    /// - `targetKey`: the key for the map in the target offset
+    ///
+    /// - `cacheId`: a unique identifier to be used to store the image into storage
+    ///
+    /// - `keep`: if set to true keeps the file in RAM once loaded
+    ///
+    /// - `scale`: the scale of the image to put in the List or null
+    private static void createImageToStorage(final String url, final Component targetList, final ListModel targetModel, final int targetOffset,
+                                             final String targetKey, final String cacheId, final boolean keep, final Dimension scale, final byte priority, final Image placeholderImage,
+                                             final boolean maintainAspectRatio) {
+<span class="fc bfc" id="L552" title="All 2 branches covered.">        if (Display.getInstance().isEdt()) {</span>
+<span class="fc" id="L553">            Display.getInstance().scheduleBackgroundTask(new Runnable() {</span>
+
+                @Override
+                public void run() {
+<span class="fc" id="L557">                    createImageToStorage(url, targetList, targetModel, targetOffset,</span>
+                            targetKey, cacheId, keep, scale, priority, placeholderImage, maintainAspectRatio);
+<span class="fc" id="L559">                }</span>
+            });
+<span class="fc" id="L561">            return;</span>
+        }
+<span class="fc" id="L563">        Image im = cacheImage(cacheId, keep, null, scale, placeholderImage, maintainAspectRatio);</span>
+<span class="fc" id="L564">        ImageDownloadService i = new ImageDownloadService(url, targetList, targetOffset, targetKey);</span>
+<span class="fc" id="L565">        i.targetModel = targetModel;</span>
+<span class="fc" id="L566">        i.maintainAspectRatio = maintainAspectRatio;</span>
+<span class="pc bpc" id="L567" title="1 of 2 branches missed.">        if (im != null) {</span>
+<span class="nc" id="L568">            i.setEntryInListModel(targetOffset, im);</span>
+<span class="nc" id="L569">            targetList.repaint();</span>
+
+<span class="nc" id="L571">            return;</span>
+        }
+        //image not found on cache go and download from the url
+<span class="fc" id="L574">        i.cacheImages = true;</span>
+<span class="fc" id="L575">        i.cacheId = cacheId;</span>
+<span class="fc" id="L576">        i.keep = keep;</span>
+<span class="fc" id="L577">        i.toScale = scale;</span>
+<span class="fc" id="L578">        i.placeholder = placeholderImage;</span>
+<span class="fc" id="L579">        i.setPriority(priority);</span>
+<span class="fc" id="L580">        i.setFailSilently(true);</span>
+<span class="fc" id="L581">        NetworkManager.getInstance().addToQueue(i);</span>
+<span class="fc" id="L582">    }</span>
+
+    /// Constructs an image request that will automatically populate the given Label
+    /// when the response arrives, it will cache the file locally to the Storage
+    ///
+    /// #### Parameters
+    ///
+    /// - `url`: the image URL
+    ///
+    /// - `l`: @param l       the Label that should be updated when the data arrives
+    /// to just use storage and the url as the key
+    ///
+    /// - `cacheId`: a unique identifier to be used to store the image into storage
+    ///
+    /// - `toScale`: the scale dimension or null
+    public static void createImageToStorage(String url, Label l, String cacheId, Dimension toScale) {
+<span class="fc" id="L598">        createImageToStorage(url, l, cacheId, toScale, PRIORITY_NORMAL);</span>
+<span class="fc" id="L599">    }</span>
+
+    /// Constructs an image request that will automatically populate the given Label
+    /// when the response arrives, it will cache the file locally to the Storage
+    ///
+    /// #### Parameters
+    ///
+    /// - `url`: the image URL
+    ///
+    /// - `l`: @param l        the Label that should be updated when the data arrives
+    /// to just use storage and the url as the key
+    ///
+    /// - `cacheId`: a unique identifier to be used to store the image into storage
+    ///
+    /// - `toScale`: the scale dimension or null
+    ///
+    /// - `priority`: the priority for the task
+    public static void createImageToStorage(String url, Label l, String cacheId, Dimension toScale,
+                                            byte priority) {
+<span class="fc" id="L618">        createImageToStorage(url, l, cacheId, false, toScale, priority, null, defaultMaintainAspectRatio);</span>
+<span class="fc" id="L619">    }</span>
+
+    /// Constructs an image request that will automatically populate the given Label
+    /// when the response arrives, it will cache the file locally to the Storage
+    ///
+    /// #### Parameters
+    ///
+    /// - `url`: the image URL
+    ///
+    /// - `l`: @param l           the Label that should be updated when the data arrives
+    /// to just use storage and the url as the key
+    ///
+    /// - `cacheId`: a unique identifier to be used to store the image into storage
+    ///
+    /// - `placeholder`: the image that will appear as a placeholder
+    ///
+    /// - `priority`: the priority for the task
+    public static void createImageToStorage(String url, Label l, String cacheId, Image placeholder,
+                                            byte priority) {
+<span class="nc" id="L638">        createImageToStorage(url, l, cacheId, false, null, priority, placeholder, defaultMaintainAspectRatio);</span>
+<span class="nc" id="L639">    }</span>
+
+    /// Constructs an image request that will automatically populate the given Label
+    /// when the response arrives, it will cache the file locally to the Storage
+    ///
+    /// #### Parameters
+    ///
+    /// - `url`: the image URL
+    ///
+    /// - `l`: @param l        the Label that should be updated when the data arrives
+    /// to just use storage and the url as the key
+    ///
+    /// - `cacheId`: a unique identifier to be used to store the image into storage
+    ///
+    /// - `toScale`: the scale dimension or null
+    ///
+    /// - `priority`: the priority for the task
+    private static void createImageToStorage(final String url, final Label l, final String cacheId, final boolean keep, final Dimension toScale,
+                                             final byte priority, final Image placeholder, final boolean maintainAspectRatio) {
+<span class="fc bfc" id="L658" title="All 2 branches covered.">        if (Display.getInstance().isEdt()) {</span>
+<span class="fc" id="L659">            Display.getInstance().scheduleBackgroundTask(new Runnable() {</span>
+
+                @Override
+                public void run() {
+<span class="fc" id="L663">                    createImageToStorage(url, l, cacheId, keep, toScale,</span>
+                            priority, placeholder, maintainAspectRatio);
+<span class="fc" id="L665">                }</span>
+            });
+<span class="fc" id="L667">            return;</span>
+        }
+
+<span class="fc" id="L670">        Image im = cacheImage(cacheId, keep, null, toScale, placeholder, maintainAspectRatio);</span>
+<span class="pc bpc" id="L671" title="1 of 2 branches missed.">        if (im != null) {</span>
+<span class="nc bnc" id="L672" title="All 4 branches missed.">            if (!fastScale &amp;&amp; toScale != null) {</span>
+<span class="nc" id="L673">                im = scaleImage(im, toScale, defaultMaintainAspectRatio);</span>
+            }
+<span class="nc" id="L675">            final Image i = im;</span>
+<span class="nc" id="L676">            Display.getInstance().callSerially(new Runnable() {</span>
+
+                @Override
+                public void run() {
+<span class="nc" id="L680">                    l.setIcon(i);</span>
+                    // The top level, not the form. This is the cache-hit return, which
+                    // bypasses the download-completion path entirely, so it needs the
+                    // same resolution: in a Window the icon changed and the layout
+                    // stayed sized for the placeholder.
+<span class="nc" id="L685">                    com.codename1.ui.TopLevelContainer top = l.getTopLevelContainer();</span>
+<span class="nc bnc" id="L686" title="All 2 branches missed.">                    if (top != null) {</span>
+<span class="nc" id="L687">                        top.asContainer().revalidate();</span>
+                    }
+<span class="nc" id="L689">                }</span>
+            });
+<span class="nc" id="L691">            return;</span>
+        }
+        //image not found on cache go and download from the url
+<span class="fc" id="L694">        ImageDownloadService i = new ImageDownloadService(url, l);</span>
+<span class="fc" id="L695">        i.maintainAspectRatio = maintainAspectRatio;</span>
+<span class="fc" id="L696">        i.setDuplicateSupported(true);</span>
+<span class="fc" id="L697">        i.cacheImages = true;</span>
+<span class="fc" id="L698">        i.toScale = toScale;</span>
+<span class="fc" id="L699">        i.cacheId = cacheId;</span>
+<span class="fc" id="L700">        i.placeholder = placeholder;</span>
+<span class="fc" id="L701">        i.setPriority(priority);</span>
+<span class="fc" id="L702">        i.setFailSilently(true);</span>
+<span class="fc" id="L703">        NetworkManager.getInstance().addToQueue(i);</span>
+<span class="fc" id="L704">    }</span>
+
+    /// Constructs an image request that will automatically populate the given Label
+    /// when the response arrives, it will cache the file locally.
+    ///
+    /// #### Parameters
+    ///
+    /// - `url`: the image URL
+    ///
+    /// - `callback`: the callback that should be updated when the data arrives
+    ///
+    /// - `destFile`: local file to store the data into the given path
+    public static void createImageToFileSystem(String url, ActionListener callback, String destFile) {
+
+<span class="fc" id="L718">        Image im = cacheImage(null, false, destFile, null, null, defaultMaintainAspectRatio);</span>
+<span class="pc bpc" id="L719" title="1 of 2 branches missed.">        if (im != null) {</span>
+<span class="nc" id="L720">            callback.actionPerformed(new NetworkEvent(null, im));</span>
+<span class="nc" id="L721">            return;</span>
+        }
+        //image not found on cache go and download from the url
+<span class="fc" id="L724">        ImageDownloadService i = new ImageDownloadService(url, callback);</span>
+<span class="fc" id="L725">        i.cacheImages = true;</span>
+<span class="fc" id="L726">        i.destinationFile = destFile;</span>
+<span class="fc" id="L727">        i.setFailSilently(true);</span>
+<span class="fc" id="L728">        NetworkManager.getInstance().addToQueue(i);</span>
+<span class="fc" id="L729">    }</span>
+
+    public static void createImageToStorage(String url, ActionListener callback, String cacheId) {
+<span class="fc" id="L732">        createImageToStorage(url, callback, cacheId, false);</span>
+<span class="fc" id="L733">    }</span>
+
+    /// Constructs an image request that will automatically populate the given Label
+    /// when the response arrives, it will cache the file locally.
+    ///
+    /// #### Parameters
+    ///
+    /// - `url`: the image URL
+    ///
+    /// - `callback`: the callback that should be updated when the data arrives
+    ///
+    /// - `cacheId`: a unique identifier to be used to store the image into storage
+    ///
+    /// - `keep`: if set to true keeps the file in RAM once loaded
+    public static void createImageToStorage(String url, ActionListener callback, String cacheId, boolean keep) {
+
+<span class="fc" id="L749">        Image im = cacheImage(cacheId, keep, null, null, null, defaultMaintainAspectRatio);</span>
+<span class="pc bpc" id="L750" title="1 of 2 branches missed.">        if (im != null) {</span>
+<span class="nc" id="L751">            callback.actionPerformed(new NetworkEvent(null, im));</span>
+<span class="nc" id="L752">            return;</span>
+        }
+        //image not found on cache go and download from the url
+<span class="fc" id="L755">        ImageDownloadService i = new ImageDownloadService(url, callback);</span>
+<span class="fc" id="L756">        i.cacheImages = true;</span>
+<span class="fc" id="L757">        i.cacheId = cacheId;</span>
+<span class="fc" id="L758">        i.keep = keep;</span>
+<span class="fc" id="L759">        i.setFailSilently(true);</span>
+<span class="fc" id="L760">        NetworkManager.getInstance().addToQueue(i);</span>
+<span class="fc" id="L761">    }</span>
+
+    private static Image cacheImage(String cacheKey, boolean keep, String destFile, Dimension scale, Image placeholderImage, boolean maintainAspectRatio) {
+<span class="fc bfc" id="L764" title="All 2 branches covered.">        if (destFile != null) {</span>
+<span class="pc bpc" id="L765" title="1 of 2 branches missed.">            if (FileSystemStorage.getInstance().exists(destFile)) {</span>
+                Image f;
+<span class="nc bnc" id="L767" title="All 2 branches missed.">                if (placeholderImage != null) {</span>
+<span class="nc" id="L768">                    f = FileEncodedImageAsync.create(destFile, placeholderImage);</span>
+                } else {
+<span class="nc bnc" id="L770" title="All 4 branches missed.">                    if (fastScale &amp;&amp; scale != null) {</span>
+<span class="nc" id="L771">                        int w = scale.getWidth();</span>
+<span class="nc" id="L772">                        int h = scale.getHeight();</span>
+<span class="nc bnc" id="L773" title="All 2 branches missed.">                        if (maintainAspectRatio) {</span>
+<span class="nc" id="L774">                            f = FileEncodedImage.create(destFile, -1, -1);</span>
+<span class="nc" id="L775">                            float actualW = f.getWidth();</span>
+<span class="nc" id="L776">                            float actualH = f.getHeight();</span>
+<span class="nc" id="L777">                            float r2 = Math.min(((float) w) / actualW, ((float) h) / actualH);</span>
+<span class="nc" id="L778">                            w = fitted(actualW, r2);</span>
+<span class="nc" id="L779">                            h = fitted(actualH, r2);</span>
+                        }
+<span class="nc" id="L781">                        f = FileEncodedImage.create(destFile, w, h);</span>
+<span class="nc" id="L782">                    } else {</span>
+<span class="nc" id="L783">                        f = FileEncodedImage.create(destFile, -1, -1);</span>
+                    }
+                }
+<span class="nc" id="L786">                return f;</span>
+            }
+<span class="pc bpc" id="L788" title="1 of 2 branches missed.">        } else if (cacheKey != null) {</span>
+<span class="pc bpc" id="L789" title="1 of 2 branches missed.">            if (Storage.getInstance().exists(cacheKey)) {</span>
+                Image s;
+<span class="nc bnc" id="L791" title="All 2 branches missed.">                if (placeholderImage != null) {</span>
+<span class="nc" id="L792">                    s = StorageImageAsync.create(cacheKey, placeholderImage);</span>
+                } else {
+<span class="nc bnc" id="L794" title="All 4 branches missed.">                    if (fastScale &amp;&amp; scale != null) {</span>
+<span class="nc" id="L795">                        int w = scale.getWidth();</span>
+<span class="nc" id="L796">                        int h = scale.getHeight();</span>
+<span class="nc bnc" id="L797" title="All 2 branches missed.">                        if (maintainAspectRatio) {</span>
+<span class="nc" id="L798">                            s = StorageImage.create(cacheKey, -1, -1);</span>
+<span class="nc" id="L799">                            float actualW = s.getWidth();</span>
+<span class="nc" id="L800">                            float actualH = s.getHeight();</span>
+<span class="nc" id="L801">                            float r2 = Math.min(((float) w) / actualW, ((float) h) / actualH);</span>
+<span class="nc" id="L802">                            w = fitted(actualW, r2);</span>
+<span class="nc" id="L803">                            h = fitted(actualH, r2);</span>
+                        }
+<span class="nc" id="L805">                        s = StorageImage.create(cacheKey, w, h, keep);</span>
+<span class="nc" id="L806">                    } else {</span>
+<span class="nc" id="L807">                        s = StorageImage.create(cacheKey, -1, -1, keep);</span>
+                    }
+
+                    // due to the way the storage image works the data might be corrupted!
+<span class="nc bnc" id="L811" title="All 2 branches missed.">                    if (((StorageImage) s).getImageData() == null) {</span>
+<span class="nc" id="L812">                        return null;</span>
+                    }
+                }
+<span class="nc" id="L815">                return s;</span>
+            }
+        }
+<span class="fc" id="L818">        return null;</span>
+    }
+
+    /// This method is invoked when an image finished downloading and should be set to an offset in the list
+    /// model. This is useful for special cases with complex list model hierarchies or proxies.
+    ///
+    /// #### Parameters
+    ///
+    /// - `offset`: the offset in the list given when creating the service
+    ///
+    /// - `img`: the image
+    protected void setEntryInListModel(int offset, Image img) {
+        Map h;
+        ListModel model;
+<span class="pc bpc" id="L832" title="1 of 2 branches missed.">        if (targetModel != null) {</span>
+<span class="nc" id="L833">            model = targetModel;</span>
+        } else {
+<span class="pc bpc" id="L835" title="1 of 2 branches missed.">            if (targetList instanceof List) {</span>
+<span class="fc" id="L836">                model = ((List) targetList).getModel();</span>
+            } else {
+<span class="nc" id="L838">                model = ((ContainerList) targetList).getModel();</span>
+            }
+        }
+<span class="fc" id="L841">        h = (Map) model.getItemAt(targetOffset);</span>
+<span class="pc bpc" id="L842" title="3 of 4 branches missed.">        if (!fastScale &amp;&amp; toScale != null) {</span>
+<span class="nc" id="L843">            img = scaleImage(img, toScale, maintainAspectRatio);</span>
+        }
+<span class="fc" id="L845">        h.put(targetKey, img);</span>
+<span class="pc bpc" id="L846" title="1 of 2 branches missed.">        if (model instanceof DefaultListModel) {</span>
+<span class="fc" id="L847">            ((DefaultListModel) model).setItem(targetOffset, h);</span>
+        }
+<span class="fc" id="L849">    }</span>
+
+    private void init(String url) {
+<span class="fc" id="L852">        setUrl(url);</span>
+<span class="fc" id="L853">        setPost(false);</span>
+        // The page that comes with an error is no image, and would be cached as one.
+<span class="fc" id="L855">        setReadResponseForErrors(false);</span>
+        // The downloads fail silently, which keeps handleException from being
+        // called. The listeners of this class are to be told all the same.
+<span class="fc" id="L858">        addExceptionListener(new ActionListener&lt;NetworkEvent&gt;() {</span>
+            @Override
+            public void actionPerformed(NetworkEvent event) {
+<span class="fc" id="L861">                handleException(event.getError());</span>
+<span class="fc" id="L862">            }</span>
+        });
+<span class="pc bpc" id="L864" title="1 of 2 branches missed.">        if (defaultTimeout &gt; -1) {</span>
+<span class="nc" id="L865">            setTimeout(defaultTimeout);</span>
+        }
+<span class="fc" id="L867">    }</span>
+
+    /// {@inheritDoc}
+    @Override
+    protected void handleException(Exception err) {
+        // Removing the last listener, on another thread, clears it.
+<span class="fc" id="L873">        EventDispatcher listeners = onErrorListeners;</span>
+<span class="pc bpc" id="L874" title="1 of 2 branches missed.">        if (listeners != null) {</span>
+<span class="fc" id="L875">            NetworkEvent ne = new NetworkEvent(this, err);</span>
+<span class="fc" id="L876">            listeners.fireActionEvent(ne);</span>
+        }
+<span class="fc" id="L878">    }</span>
+
+    /// {@inheritDoc}
+    @Override
+    protected void handleErrorResponseCode(int code, String message) {
+        // Removing the last listener, on another thread, clears it.
+<span class="fc" id="L884">        EventDispatcher listeners = onErrorListeners;</span>
+<span class="pc bpc" id="L885" title="1 of 2 branches missed.">        if (listeners != null) {</span>
+<span class="fc" id="L886">            NetworkEvent ne = new NetworkEvent(this, code, message);</span>
+<span class="fc" id="L887">            listeners.fireActionEvent(ne);</span>
+        }
+<span class="fc" id="L889">    }</span>
+
+    /// {@inheritDoc}
+    @Override
+    protected void postResponse() {
+<span class="pc bpc" id="L894" title="1 of 2 branches missed.">        if (result == null) {</span>
+<span class="nc" id="L895">            return;</span>
+        }
+        // Decoded now rather than while something is painted
+<span class="fc" id="L898">        result.getWidth();</span>
+<span class="fc" id="L899">        Image image = result;</span>
+
+<span class="pc bpc" id="L901" title="2 of 6 branches missed.">        if (toScale != null &amp;&amp; (toScale.getWidth() != image.getWidth() || toScale.getHeight() != image.getHeight())) {</span>
+<span class="fc" id="L902">            image = scaleImage(image, toScale, maintainAspectRatio);</span>
+        }
+
+<span class="fc" id="L905">        final Image i = image;</span>
+<span class="fc bfc" id="L906" title="All 2 branches covered.">        if (parentLabel != null) {</span>
+<span class="fc" id="L907">            final Dimension pref = parentLabel.getPreferredSize();</span>
+            // One branch rather than two. These used to differ only in whether the
+            // revalidate ran, chosen by whether the label was on a form -- so a label
+            // in a Window took the branch that applies the icon and never reflows, and
+            // the window stayed laid out for the placeholder's size. Resolving the top
+            // level covers both, and does nothing when the label is detached.
+<span class="fc" id="L913">            Display.getInstance().callSerially(new Runnable() {</span>
+
+                @Override
+                public void run() {
+<span class="pc bpc" id="L917" title="1 of 2 branches missed.">                    if (isDownloadToStyles()) {</span>
+<span class="nc" id="L918">                        parentLabel.getUnselectedStyle().setBgImage(i);</span>
+<span class="nc" id="L919">                        parentLabel.getSelectedStyle().setBgImage(i);</span>
+<span class="nc" id="L920">                        parentLabel.getPressedStyle().setBgImage(i);</span>
+                    } else {
+<span class="fc" id="L922">                        parentLabel.setIcon(i);</span>
+                    }
+<span class="fc" id="L924">                    Dimension newPref = parentLabel.getPreferredSize();</span>
+                    // if the preferred size changed we need to reflow the UI
+                    // this might not be necessary if the label already had an identically
+                    // sized image in place or has a hardcoded preferred size.
+<span class="pc bpc" id="L928" title="2 of 4 branches missed.">                    if (pref.getWidth() != newPref.getWidth() || pref.getHeight() != newPref.getHeight()) {</span>
+<span class="nc" id="L929">                        com.codename1.ui.TopLevelContainer top =</span>
+<span class="nc" id="L930">                                parentLabel.getTopLevelContainer();</span>
+<span class="nc bnc" id="L931" title="All 2 branches missed.">                        if (top != null) {</span>
+<span class="nc" id="L932">                            top.asContainer().revalidate();</span>
+                        }
+                    }
+<span class="fc" id="L935">                }</span>
+            });
+<span class="fc" id="L937">            parentLabel.repaint();</span>
+<span class="fc" id="L938">            return;</span>
+        } else {
+<span class="fc bfc" id="L940" title="All 2 branches covered.">            if (targetList != null) {</span>
+<span class="fc" id="L941">                setEntryInListModel(targetOffset, image);</span>
+
+                // revalidate only once to avoid multiple revalidate refreshes during scroll
+<span class="pc bpc" id="L944" title="1 of 2 branches missed.">                if (targetList.getParent() != null) {</span>
+<span class="nc bnc" id="L945" title="All 2 branches missed.">                    if (alwaysRevalidate) {</span>
+<span class="nc" id="L946">                        targetList.getParent().revalidate();</span>
+                    } else {
+<span class="nc bnc" id="L948" title="All 2 branches missed.">                        if (targetList.getClientProperty(&quot;$imgDSReval&quot;) == null) {</span>
+<span class="nc" id="L949">                            targetList.putClientProperty(&quot;$imgDSReval&quot;, Boolean.TRUE);</span>
+<span class="nc" id="L950">                            targetList.getParent().revalidate();</span>
+                        } else {
+<span class="nc" id="L952">                            targetList.repaint();</span>
+                        }
+                    }
+                }
+            }
+        }
+
+        // if this is a list cell renderer component
+<span class="fc" id="L960">        fireResponseListener(new NetworkEvent(this, result));</span>
+<span class="fc" id="L961">    }</span>
+
+    /// {@inheritDoc}
+    @Override
+    protected void readResponse(InputStream response) throws IOException {
+        // Whole, before any of it is cached: one that is killed just ends early.
+<span class="fc" id="L967">        byte[] content = Util.readInputStream(response);</span>
+<span class="fc bfc" id="L968" title="All 2 branches covered.">        if (shouldStop()) {</span>
+<span class="fc" id="L969">            return;</span>
+        }
+<span class="fc" id="L971">        Image decoded = decode(content);</span>
+<span class="fc" id="L972">        InputStream input = new ByteArrayInputStream(content);</span>
+<span class="fc" id="L973">        int imageScaleWidth = -1;</span>
+<span class="fc" id="L974">        int imageScaleHeight = -1;</span>
+<span class="pc bpc" id="L975" title="1 of 2 branches missed.">        if (fastScale) {</span>
+<span class="fc bfc" id="L976" title="All 2 branches covered.">            if (toScale != null) {</span>
+<span class="fc" id="L977">                imageScaleWidth = toScale.getWidth();</span>
+<span class="fc" id="L978">                imageScaleHeight = toScale.getHeight();</span>
+            } else {
+<span class="pc bpc" id="L980" title="1 of 2 branches missed.">                if (placeholder != null) {</span>
+<span class="nc" id="L981">                    imageScaleWidth = placeholder.getWidth();</span>
+<span class="nc" id="L982">                    imageScaleHeight = placeholder.getHeight();</span>
+                }
+            }
+        }
+<span class="pc bpc" id="L986" title="1 of 6 branches missed.">        if (maintainAspectRatio &amp;&amp; imageScaleWidth &gt; 0 &amp;&amp; imageScaleHeight &gt; 0) {</span>
+<span class="fc" id="L987">            float actualW = decoded.getWidth();</span>
+<span class="fc" id="L988">            float actualH = decoded.getHeight();</span>
+<span class="fc" id="L989">            float r2 = Math.min(imageScaleWidth / actualW, imageScaleHeight / actualH);</span>
+<span class="fc" id="L990">            imageScaleWidth = fitted(actualW, r2);</span>
+<span class="fc" id="L991">            imageScaleHeight = fitted(actualH, r2);</span>
+        }
+<span class="fc bfc" id="L993" title="All 2 branches covered.">        if (cacheImages) {</span>
+<span class="fc bfc" id="L994" title="All 2 branches covered.">            if (destinationFile != null) {</span>
+<span class="fc" id="L995">                result = FileEncodedImage.create(destinationFile, input, imageScaleWidth, imageScaleHeight);</span>
+            } else {
+<span class="fc" id="L997">                EncodedImage e = EncodedImage.create(input);</span>
+                // workaround for http://stackoverflow.com/questions/35347353/label-image-scale-issue-in-codename-one-library-3-3/35354605
+<span class="pc bpc" id="L999" title="1 of 4 branches missed.">                if (imageScaleWidth &gt; -1 || imageScaleHeight &gt; -1) {</span>
+<span class="fc" id="L1000">                    e = e.scaledEncoded(imageScaleWidth, imageScaleHeight);</span>
+                }
+
+<span class="fc" id="L1003">                result = StorageImage.create(cacheId, e.getImageData(), imageScaleWidth, imageScaleHeight, keep);</span>
+                //if the storage has failed create the image from the stream
+<span class="pc bpc" id="L1005" title="1 of 2 branches missed.">                if (result == null) {</span>
+<span class="nc" id="L1006">                    result = e;</span>
+                }
+<span class="fc" id="L1008">            }</span>
+        } else {
+<span class="fc" id="L1010">            result = EncodedImage.create(input);</span>
+        }
+<span class="fc" id="L1012">    }</span>
+
+    /// Fails when it is no image, such as the page of a network that wants a sign-in
+    /// first. It would be kept and shown as one from then on.
+    private static Image decode(byte[] content) throws IOException {
+        try {
+<span class="fc" id="L1018">            return Image.createImage(content, 0, content.length);</span>
+<span class="fc" id="L1019">        } catch (RuntimeException failure) {</span>
+<span class="fc" id="L1020">            IOException error = new IOException(&quot;The server did not send an image&quot;);</span>
+<span class="fc" id="L1021">            error.initCause(failure);</span>
+<span class="fc" id="L1022">            throw error;</span>
+        }
+    }
+
+    /// Returns the image returned from the server, this method is useful for renderers
+    ///
+    /// #### Returns
+    ///
+    /// the result
+    public EncodedImage getResult() {
+<span class="fc" id="L1032">        return result;</span>
+    }
+
+    /// Downloads the image to the style objects associated with this component, effectively
+    /// sets the bgImage property on all the styles for the component instead of invoking setIcon
+    ///
+    /// #### Returns
+    ///
+    /// the downloadToStyles
+    public boolean isDownloadToStyles() {
+<span class="fc" id="L1042">        return downloadToStyles;</span>
+    }
+
+    /// Downloads the image to the style objects associated with this component, effectively
+    /// sets the bgImage property on all the styles for the component instead of invoking setIcon
+    ///
+    /// #### Parameters
+    ///
+    /// - `downloadToStyles`: the downloadToStyles to set
+    public void setDownloadToStyles(boolean downloadToStyles) {
+<span class="nc" id="L1052">        this.downloadToStyles = downloadToStyles;</span>
+<span class="nc" id="L1053">    }</span>
+
+    /// {@inheritDoc}
+    @Override
+    public boolean equals(Object o) {
+<span class="nc bnc" id="L1058" title="All 4 branches missed.">        return (o instanceof ImageDownloadService) &amp;&amp; ((ImageDownloadService) o).cacheId != null &amp;&amp;</span>
+<span class="nc bnc" id="L1059" title="All 2 branches missed.">                ((ImageDownloadService) o).cacheId.equals(cacheId);</span>
+    }
+
+    /// {@inheritDoc}
+    @Override
+    public int hashCode() {
+<span class="nc bnc" id="L1065" title="All 2 branches missed.">        return cacheId != null ? cacheId.hashCode() : 0;</span>
+    }
+
+    /// #### Returns
+    ///
+    /// the maintainAspectRatio
+    public boolean isMaintainAspectRatio() {
+<span class="nc" id="L1072">        return maintainAspectRatio;</span>
+    }
+
+    /// #### Parameters
+    ///
+    /// - `maintainAspectRatio`: the maintainAspectRatio to set
+    public void setMaintainAspectRatio(boolean maintainAspectRatio) {
+<span class="fc" id="L1079">        this.maintainAspectRatio = maintainAspectRatio;</span>
+<span class="fc" id="L1080">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

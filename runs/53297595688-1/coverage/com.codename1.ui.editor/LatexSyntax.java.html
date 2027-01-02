@@ -1,0 +1,499 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LatexSyntax.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.editor</a> &gt; <span class="el_source">LatexSyntax.java</span></div><h1>LatexSyntax.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.editor;
+
+import com.codename1.ui.CodeDiagnostic;
+import com.codename1.ui.CodeEditor;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/// Highlighting and validation for LaTeX source in a `CodeEditor`.
+///
+/// `register()` makes the language available as `LATEX` (and &quot;tex&quot;). Commands are keywords,
+/// the name of an environment a type, math a string, braces punctuation and a comment a
+/// comment; math left open at the end of a line carries on into the next. `validate`
+/// reports unbalanced braces and environments, references to labels nobody defined and
+/// citations of keys the bibliography lacks.
+///
+/// ```java
+/// String source = &quot;\\cite{knuth84} and $x^2$&quot;;
+/// List&lt;String&gt; bibKeys = Arrays.asList(&quot;knuth84&quot;);
+/// LatexSyntax.register();
+/// CodeEditor ed = new CodeEditor(LatexSyntax.LATEX, source);
+/// ed.setDiagnostics(LatexSyntax.validate(source, bibKeys));
+/// ```
+public final class LatexSyntax implements SyntaxHighlighter {
+    /// The language name LaTeX is registered under.
+    public static final String LATEX = &quot;latex&quot;;
+
+    private static final int NORMAL = 0;
+    private static final int MATH = 1;
+    // a formula opened with two dollar signs, which only two close
+    private static final int DISPLAY = 2;
+    // plus the index in CODE_ENVIRONMENTS, so only the end of the one that is open closes it
+    private static final int VERBATIM = 3;
+
+    // the environments whose body is shown as written
+<span class="fc" id="L60">    private static final String[] CODE_ENVIRONMENTS = {&quot;verbatim&quot;, &quot;verbatim*&quot;, &quot;lstlisting&quot;, &quot;verbatimtab&quot;};</span>
+
+    private LatexSyntax() {
+    }
+
+    // Whether the character is escaped: an odd run of backslashes stands before it, where
+    // two of them are a line break of their own.
+    private static boolean escaped(String line, int at) {
+<span class="fc" id="L68">        int i = at - 1;</span>
+<span class="pc bpc" id="L69" title="1 of 4 branches missed.">        while (i &gt;= 0 &amp;&amp; line.charAt(i) == '\\') {</span>
+<span class="fc" id="L70">            i--;</span>
+        }
+<span class="pc bpc" id="L72" title="1 of 2 branches missed.">        return (at - 1 - i) % 2 != 0;</span>
+    }
+
+    /// Registers the LaTeX highlighter with `CodeEditor`.
+    public static void register() {
+<span class="fc" id="L77">        CodeEditor.registerSyntaxHighlighter(LATEX, new LatexSyntax());</span>
+<span class="fc" id="L78">        CodeEditor.registerSyntaxHighlighter(&quot;tex&quot;, new LatexSyntax());</span>
+<span class="fc" id="L79">    }</span>
+
+    @Override
+    public SyntaxHighlightResult tokenize(String line, int startState) {
+<span class="fc" id="L83">        List&lt;SyntaxToken&gt; out = new ArrayList&lt;SyntaxToken&gt;();</span>
+<span class="fc bfc" id="L84" title="All 2 branches covered.">        boolean display = startState == DISPLAY;</span>
+<span class="pc bpc" id="L85" title="1 of 4 branches missed.">        boolean math = display || startState == MATH;</span>
+<span class="fc" id="L86">        int mathStart = 0;</span>
+<span class="fc" id="L87">        int i = 0;</span>
+<span class="fc" id="L88">        int n = line.length();</span>
+<span class="fc bfc" id="L89" title="All 2 branches covered.">        if (startState &gt;= VERBATIM) {</span>
+<span class="fc" id="L90">            i = line.indexOf(codeEnd(startState - VERBATIM));</span>
+<span class="fc bfc" id="L91" title="All 2 branches covered.">            if (i &lt; 0) {</span>
+<span class="fc" id="L92">                return new SyntaxHighlightResult(out, startState);</span>
+            }
+        }
+<span class="fc bfc" id="L95" title="All 2 branches covered.">        while (i &lt; n) {</span>
+<span class="fc" id="L96">            char c = line.charAt(i);</span>
+<span class="pc bpc" id="L97" title="1 of 4 branches missed.">            if (c == '%' &amp;&amp; !escaped(line, i)) {</span>
+<span class="fc" id="L98">                closeMath(out, math, mathStart, i);</span>
+<span class="fc" id="L99">                out.add(new SyntaxToken(i, n - i, SyntaxToken.COMMENT));</span>
+<span class="pc bpc" id="L100" title="2 of 4 branches missed.">                return new SyntaxHighlightResult(out, display ? DISPLAY : math ? MATH : NORMAL);</span>
+            }
+<span class="pc bpc" id="L102" title="2 of 8 branches missed.">            if (c == '\\' &amp;&amp; i + 1 &lt; n &amp;&amp; (line.charAt(i + 1) == '[' || line.charAt(i + 1) == ']')) {</span>
+<span class="fc" id="L103">                display = false;</span>
+<span class="pc bpc" id="L104" title="1 of 2 branches missed.">                if (line.charAt(i + 1) == '[') {</span>
+<span class="nc" id="L105">                    math = true;</span>
+<span class="nc" id="L106">                    mathStart = i;</span>
+                } else {
+<span class="fc" id="L108">                    closeMath(out, math, mathStart, i + 2);</span>
+<span class="fc" id="L109">                    math = false;</span>
+                }
+<span class="fc" id="L111">                i += 2;</span>
+<span class="fc" id="L112">                continue;</span>
+            }
+<span class="fc bfc" id="L114" title="All 2 branches covered.">            if (c == '$') {</span>
+<span class="fc bfc" id="L115" title="All 4 branches covered.">                int len = i + 1 &lt; n &amp;&amp; line.charAt(i + 1) == '$' ? 2 : 1;</span>
+<span class="fc bfc" id="L116" title="All 4 branches covered.">                if (display &amp;&amp; len == 1) {</span>
+                    // a formula in the text of this one
+<span class="fc" id="L118">                    i++;</span>
+<span class="fc" id="L119">                    continue;</span>
+                }
+<span class="fc bfc" id="L121" title="All 2 branches covered.">                if (math) {</span>
+                    // $x$$y$ is two formulas
+<span class="fc bfc" id="L123" title="All 2 branches covered.">                    len = display ? 2 : 1;</span>
+<span class="fc" id="L124">                    closeMath(out, true, mathStart, i + len);</span>
+<span class="fc" id="L125">                    math = false;</span>
+<span class="fc" id="L126">                    display = false;</span>
+                } else {
+<span class="fc" id="L128">                    math = true;</span>
+<span class="fc bfc" id="L129" title="All 2 branches covered.">                    display = len == 2;</span>
+<span class="fc" id="L130">                    mathStart = i;</span>
+                }
+<span class="fc" id="L132">                i += len;</span>
+<span class="fc" id="L133">                continue;</span>
+            }
+<span class="fc bfc" id="L135" title="All 2 branches covered.">            if (math) {</span>
+<span class="fc bfc" id="L136" title="All 2 branches covered.">                i += c == '\\' ? 2 : 1;</span>
+<span class="fc" id="L137">                continue;</span>
+            }
+<span class="fc bfc" id="L139" title="All 2 branches covered.">            if (c == '\\') {</span>
+<span class="fc" id="L140">                int verb = verbEnd(line, i);</span>
+<span class="fc bfc" id="L141" title="All 2 branches covered.">                if (verb &gt; 0) {</span>
+                    // \verb|...|: shown as written, whatever stands between the bars
+<span class="fc" id="L143">                    out.add(new SyntaxToken(i, verb - i, SyntaxToken.STRING));</span>
+<span class="fc" id="L144">                    i = verb;</span>
+<span class="fc" id="L145">                    continue;</span>
+                }
+<span class="fc" id="L147">                int address = addressEnd(line, i);</span>
+<span class="fc bfc" id="L148" title="All 2 branches covered.">                if (address &gt; 0) {</span>
+                    // the address is shown as written: a % in it starts no comment
+<span class="fc" id="L150">                    int open = line.indexOf('{', i);</span>
+<span class="fc" id="L151">                    out.add(new SyntaxToken(i, open - i, SyntaxToken.KEYWORD));</span>
+<span class="fc" id="L152">                    out.add(new SyntaxToken(open, 1, SyntaxToken.PROPERTY));</span>
+<span class="fc" id="L153">                    out.add(new SyntaxToken(address - 1, 1, SyntaxToken.PROPERTY));</span>
+<span class="fc" id="L154">                    i = address;</span>
+<span class="fc" id="L155">                    continue;</span>
+                }
+<span class="fc" id="L157">                int code = -1;</span>
+<span class="fc bfc" id="L158" title="All 2 branches covered.">                for (int k = 0; k &lt; CODE_ENVIRONMENTS.length; k++) {</span>
+<span class="fc bfc" id="L159" title="All 2 branches covered.">                    if (line.startsWith(&quot;\\begin{&quot; + CODE_ENVIRONMENTS[k] + &quot;}&quot;, i)) {</span>
+<span class="fc" id="L160">                        code = k;</span>
+                    }
+                }
+<span class="fc" id="L163">                i = command(line, i, out);</span>
+<span class="fc bfc" id="L164" title="All 2 branches covered.">                if (code &gt;= 0) {</span>
+                    // shown as written: a dollar sign in it starts no formula
+<span class="fc" id="L166">                    i = line.indexOf(codeEnd(code), i);</span>
+<span class="fc bfc" id="L167" title="All 2 branches covered.">                    if (i &lt; 0) {</span>
+<span class="fc" id="L168">                        return new SyntaxHighlightResult(out, VERBATIM + code);</span>
+                    }
+                }
+                continue;
+            }
+<span class="pc bpc" id="L173" title="4 of 8 branches missed.">            if (c == '{' || c == '}' || c == '[' || c == ']') {</span>
+<span class="nc" id="L174">                out.add(new SyntaxToken(i, 1, SyntaxToken.PROPERTY));</span>
+            }
+<span class="fc" id="L176">            i++;</span>
+<span class="fc" id="L177">        }</span>
+<span class="fc" id="L178">        closeMath(out, math, mathStart, n);</span>
+<span class="fc bfc" id="L179" title="All 4 branches covered.">        return new SyntaxHighlightResult(out, display ? DISPLAY : math ? MATH : NORMAL);</span>
+    }
+
+    // the command that ends one of CODE_ENVIRONMENTS
+    private static String codeEnd(int environment) {
+<span class="fc" id="L184">        return &quot;\\end{&quot; + CODE_ENVIRONMENTS[environment] + &quot;}&quot;;</span>
+    }
+
+    private static boolean isCodeEnvironment(String name) {
+<span class="pc bpc" id="L188" title="1 of 2 branches missed.">        for (String e : CODE_ENVIRONMENTS) {</span>
+<span class="fc bfc" id="L189" title="All 2 branches covered.">            if (e.equals(name)) {</span>
+<span class="fc" id="L190">                return true;</span>
+            }
+        }
+<span class="nc" id="L193">        return false;</span>
+    }
+
+    // Past the closing delimiter of a \verb or \verb* at `at`, or -1 when there is none
+    // there or it is not closed on its line.
+    private static int verbEnd(String text, int at) {
+<span class="fc bfc" id="L199" title="All 2 branches covered.">        if (!text.startsWith(&quot;\\verb&quot;, at)) {</span>
+<span class="fc" id="L200">            return -1;</span>
+        }
+<span class="fc" id="L202">        int n = text.length();</span>
+<span class="fc" id="L203">        int i = at + 5;</span>
+<span class="pc bpc" id="L204" title="1 of 4 branches missed.">        if (i &lt; n &amp;&amp; text.charAt(i) == '*') {</span>
+<span class="fc" id="L205">            i++;</span>
+        }
+<span class="pc bpc" id="L207" title="4 of 8 branches missed.">        if (i &gt;= n || isLetter(text.charAt(i)) || text.charAt(i) == ' ' || text.charAt(i) == '\n') {</span>
+<span class="nc" id="L208">            return -1;</span>
+        }
+<span class="fc" id="L210">        char delimiter = text.charAt(i);</span>
+<span class="pc bpc" id="L211" title="2 of 4 branches missed.">        for (i++; i &lt; n &amp;&amp; text.charAt(i) != '\n'; i++) {</span>
+<span class="fc bfc" id="L212" title="All 2 branches covered.">            if (text.charAt(i) == delimiter) {</span>
+<span class="fc" id="L213">                return i + 1;</span>
+            }
+        }
+<span class="nc" id="L216">        return -1;</span>
+    }
+
+    // Past the braced address of a url or href command at `at`, or -1 when there is none there or
+    // it is not closed on its line.
+    private static int addressEnd(String text, int at) {
+<span class="fc bfc" id="L222" title="All 4 branches covered.">        int i = text.startsWith(&quot;\\url&quot;, at) ? at + 4 : text.startsWith(&quot;\\href&quot;, at) ? at + 5 : -1;</span>
+<span class="fc" id="L223">        int n = text.length();</span>
+<span class="pc bpc" id="L224" title="2 of 6 branches missed.">        if (i &lt; 0 || i &gt;= n || text.charAt(i) != '{') {</span>
+<span class="fc" id="L225">            return -1;</span>
+        }
+<span class="fc" id="L227">        int depth = 0;</span>
+<span class="pc bpc" id="L228" title="1 of 4 branches missed.">        for (; i &lt; n &amp;&amp; text.charAt(i) != '\n'; i++) {</span>
+<span class="fc" id="L229">            char c = text.charAt(i);</span>
+<span class="pc bpc" id="L230" title="1 of 2 branches missed.">            if (c == '\\') {</span>
+<span class="nc" id="L231">                i++;</span>
+<span class="fc bfc" id="L232" title="All 2 branches covered.">            } else if (c == '{') {</span>
+<span class="fc" id="L233">                depth++;</span>
+<span class="fc bfc" id="L234" title="All 2 branches covered.">            } else if (c == '}') {</span>
+<span class="fc" id="L235">                depth--;</span>
+<span class="pc bpc" id="L236" title="1 of 2 branches missed.">                if (depth == 0) {</span>
+<span class="fc" id="L237">                    return i + 1;</span>
+                }
+            }
+        }
+<span class="fc" id="L241">        return -1;</span>
+    }
+
+    // Where the braced argument that opens at `open` closes, or -1 when it does not on its
+    // line. It stops at a second brace: the names it is read for hold none.
+    private static int argumentEnd(String text, int open) {
+<span class="fc bfc" id="L247" title="All 2 branches covered.">        for (int i = open + 1; i &lt; text.length(); i++) {</span>
+<span class="fc" id="L248">            char c = text.charAt(i);</span>
+<span class="fc bfc" id="L249" title="All 2 branches covered.">            if (c == '}') {</span>
+<span class="fc" id="L250">                return i;</span>
+            }
+<span class="pc bpc" id="L252" title="2 of 4 branches missed.">            if (c == '\n' || c == '{') {</span>
+<span class="nc" id="L253">                return -1;</span>
+            }
+        }
+<span class="fc" id="L256">        return -1;</span>
+    }
+
+    // Past the star, the spaces and the optional arguments between a citation command and
+    // its keys: \cite[p. 2]{key}
+    private static int pastOptional(String text, int from) {
+<span class="fc" id="L262">        int n = text.length();</span>
+<span class="fc" id="L263">        int i = from;</span>
+<span class="pc bpc" id="L264" title="1 of 4 branches missed.">        if (i &lt; n &amp;&amp; text.charAt(i) == '*') {</span>
+<span class="fc" id="L265">            i++;</span>
+        }
+<span class="pc bpc" id="L267" title="1 of 2 branches missed.">        while (i &lt; n) {</span>
+<span class="fc" id="L268">            char c = text.charAt(i);</span>
+<span class="fc bfc" id="L269" title="All 2 branches covered.">            if (c == '[') {</span>
+<span class="fc" id="L270">                int close = i + 1;</span>
+<span class="pc bpc" id="L271" title="2 of 6 branches missed.">                while (close &lt; n &amp;&amp; text.charAt(close) != ']' &amp;&amp; text.charAt(close) != '\n') {</span>
+<span class="fc" id="L272">                    close++;</span>
+                }
+<span class="pc bpc" id="L274" title="2 of 4 branches missed.">                if (close &gt;= n || text.charAt(close) != ']') {</span>
+<span class="nc" id="L275">                    return from;</span>
+                }
+<span class="fc" id="L277">                i = close + 1;</span>
+<span class="fc bfc" id="L278" title="All 2 branches covered.">            } else if (c == ' ') {</span>
+<span class="fc" id="L279">                i++;</span>
+            } else {
+                break;
+            }
+<span class="fc" id="L283">        }</span>
+<span class="fc" id="L284">        return i;</span>
+    }
+
+    // a command at i, and the environment name after begin or end; answers where it ends
+    private static int command(String line, int i, List&lt;SyntaxToken&gt; out) {
+<span class="fc" id="L289">        int n = line.length();</span>
+<span class="fc" id="L290">        int e = i + 1;</span>
+<span class="pc bpc" id="L291" title="1 of 4 branches missed.">        while (e &lt; n &amp;&amp; isLetter(line.charAt(e))) {</span>
+<span class="fc" id="L292">            e++;</span>
+        }
+<span class="pc bpc" id="L294" title="1 of 4 branches missed.">        if (e == i + 1 &amp;&amp; e &lt; n) {</span>
+<span class="fc" id="L295">            e++;</span>
+        }
+<span class="fc" id="L297">        out.add(new SyntaxToken(i, e - i, SyntaxToken.KEYWORD));</span>
+<span class="fc" id="L298">        String name = line.substring(i + 1, e);</span>
+<span class="pc bpc" id="L299" title="2 of 8 branches missed.">        if ((&quot;begin&quot;.equals(name) || &quot;end&quot;.equals(name)) &amp;&amp; e &lt; n &amp;&amp; line.charAt(e) == '{') {</span>
+<span class="fc" id="L300">            int close = line.indexOf('}', e);</span>
+<span class="pc bpc" id="L301" title="1 of 2 branches missed.">            if (close &gt; e) {</span>
+<span class="fc" id="L302">                out.add(new SyntaxToken(e, 1, SyntaxToken.PROPERTY));</span>
+<span class="fc" id="L303">                out.add(new SyntaxToken(e + 1, close - e - 1, SyntaxToken.TYPE));</span>
+<span class="fc" id="L304">                out.add(new SyntaxToken(close, 1, SyntaxToken.PROPERTY));</span>
+<span class="fc" id="L305">                return close + 1;</span>
+            }
+        }
+<span class="fc" id="L308">        return e;</span>
+    }
+
+    private static void closeMath(List&lt;SyntaxToken&gt; out, boolean math, int from, int to) {
+<span class="pc bpc" id="L312" title="1 of 4 branches missed.">        if (math &amp;&amp; to &gt; from) {</span>
+<span class="fc" id="L313">            out.add(new SyntaxToken(from, to - from, SyntaxToken.STRING));</span>
+        }
+<span class="fc" id="L315">    }</span>
+
+    private static boolean isLetter(char c) {
+<span class="pc bpc" id="L318" title="1 of 8 branches missed.">        return c &gt;= 'a' &amp;&amp; c &lt;= 'z' || c &gt;= 'A' &amp;&amp; c &lt;= 'Z';</span>
+    }
+
+    /// Checks LaTeX source for unbalanced braces and environments, `ref` and `eqref` to
+    /// labels it never defines, and `cite` of keys the bibliography lacks.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the source
+    ///
+    /// - `bibKeys`: the keys of the bibliography, or null to skip the citation check
+    ///
+    /// #### Returns
+    ///
+    /// the diagnostics
+    public static List&lt;CodeDiagnostic&gt; validate(String text, Collection&lt;String&gt; bibKeys) {
+<span class="fc" id="L334">        List&lt;CodeDiagnostic&gt; out = new ArrayList&lt;CodeDiagnostic&gt;();</span>
+<span class="fc" id="L335">        Set&lt;String&gt; labels = new HashSet&lt;String&gt;();</span>
+<span class="fc" id="L336">        List&lt;int[]&gt; refAt = new ArrayList&lt;int[]&gt;();</span>
+<span class="fc" id="L337">        List&lt;String&gt; refs = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L338">        List&lt;int[]&gt; braces = new ArrayList&lt;int[]&gt;();</span>
+<span class="fc" id="L339">        List&lt;String&gt; envs = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L340">        List&lt;int[]&gt; envAt = new ArrayList&lt;int[]&gt;();</span>
+<span class="fc" id="L341">        int line = 1;</span>
+<span class="fc" id="L342">        int lineStart = 0;</span>
+<span class="fc" id="L343">        int n = text.length();</span>
+<span class="fc" id="L344">        int i = 0;</span>
+<span class="fc bfc" id="L345" title="All 2 branches covered.">        while (i &lt; n) {</span>
+<span class="fc" id="L346">            char c = text.charAt(i);</span>
+<span class="fc" id="L347">            int[] at = {line, i - lineStart + 1};</span>
+<span class="fc bfc" id="L348" title="All 2 branches covered.">            if (c == '\n') {</span>
+<span class="fc" id="L349">                line++;</span>
+<span class="fc" id="L350">                lineStart = i + 1;</span>
+<span class="fc bfc" id="L351" title="All 2 branches covered.">            } else if (c == '%') {</span>
+<span class="pc bpc" id="L352" title="1 of 4 branches missed.">                while (i + 1 &lt; n &amp;&amp; text.charAt(i + 1) != '\n') {</span>
+<span class="fc" id="L353">                    i++;</span>
+                }
+<span class="fc bfc" id="L355" title="All 2 branches covered.">            } else if (c == '{') {</span>
+<span class="fc" id="L356">                braces.add(at);</span>
+<span class="fc bfc" id="L357" title="All 2 branches covered.">            } else if (c == '}') {</span>
+<span class="fc bfc" id="L358" title="All 2 branches covered.">                if (braces.isEmpty()) {</span>
+<span class="fc" id="L359">                    out.add(diag(at, CodeDiagnostic.ERROR, &quot;Unmatched closing brace&quot;));</span>
+                } else {
+<span class="fc" id="L361">                    braces.remove(braces.size() - 1);</span>
+                }
+<span class="fc bfc" id="L363" title="All 2 branches covered.">            } else if (c == '\\') {</span>
+<span class="fc" id="L364">                int e = i + 1;</span>
+<span class="pc bpc" id="L365" title="1 of 4 branches missed.">                while (e &lt; n &amp;&amp; isLetter(text.charAt(e))) {</span>
+<span class="fc" id="L366">                    e++;</span>
+                }
+<span class="pc bpc" id="L368" title="1 of 2 branches missed.">                if (e == i + 1) {</span>
+                    // an escaped character; a backslash ending the line leaves the newline counted
+<span class="nc bnc" id="L370" title="All 4 branches missed.">                    i += i + 1 &lt; n &amp;&amp; text.charAt(i + 1) != '\n' ? 2 : 1;</span>
+<span class="nc" id="L371">                    continue;</span>
+                }
+<span class="fc" id="L373">                int verb = Math.max(verbEnd(text, i), addressEnd(text, i));</span>
+<span class="fc bfc" id="L374" title="All 2 branches covered.">                if (verb &gt; 0) {</span>
+<span class="fc" id="L375">                    i = verb;</span>
+<span class="fc" id="L376">                    continue;</span>
+                }
+<span class="fc" id="L378">                String name = text.substring(i + 1, e);</span>
+<span class="fc bfc" id="L379" title="All 2 branches covered.">                int open = name.startsWith(&quot;cite&quot;) ? pastOptional(text, e) : e;</span>
+<span class="pc bpc" id="L380" title="2 of 4 branches missed.">                int close = open &lt; n &amp;&amp; text.charAt(open) == '{' ? argumentEnd(text, open) : -1;</span>
+<span class="fc bfc" id="L381" title="All 2 branches covered.">                String arg = close &gt; 0 ? text.substring(open + 1, close).trim() : null;</span>
+<span class="fc bfc" id="L382" title="All 6 branches covered.">                if (arg != null &amp;&amp; (&quot;begin&quot;.equals(name) || &quot;end&quot;.equals(name))) {</span>
+<span class="fc" id="L383">                    environment(name, arg, at, envs, envAt, out);</span>
+<span class="fc" id="L384">                    i = close + 1;</span>
+<span class="pc bpc" id="L385" title="1 of 4 branches missed.">                    if (&quot;begin&quot;.equals(name) &amp;&amp; isCodeEnvironment(arg)) {</span>
+                        // code, shown as written: its braces and backslashes mean nothing
+<span class="fc" id="L387">                        int end = text.indexOf(&quot;\\end{&quot; + arg + &quot;}&quot;, i);</span>
+<span class="pc bpc" id="L388" title="1 of 2 branches missed.">                        end = end &lt; 0 ? n : end;</span>
+<span class="fc bfc" id="L389" title="All 2 branches covered.">                        String listed = &quot;lstlisting&quot;.equals(arg) ? listingLabel(text, i, end) : null;</span>
+<span class="fc bfc" id="L390" title="All 2 branches covered.">                        if (listed != null) {</span>
+<span class="fc" id="L391">                            labels.add(listed);</span>
+                        }
+<span class="fc bfc" id="L393" title="All 2 branches covered.">                        for (; i &lt; end; i++) {</span>
+<span class="fc bfc" id="L394" title="All 2 branches covered.">                            if (text.charAt(i) == '\n') {</span>
+<span class="fc" id="L395">                                line++;</span>
+<span class="fc" id="L396">                                lineStart = i + 1;</span>
+                            }
+                        }
+<span class="fc" id="L399">                    }</span>
+                    continue;
+                }
+<span class="fc bfc" id="L402" title="All 2 branches covered.">                if (arg != null) {</span>
+<span class="pc bpc" id="L403" title="1 of 2 branches missed.">                    if (&quot;label&quot;.equals(name)) {</span>
+<span class="nc" id="L404">                        labels.add(arg);</span>
+<span class="pc bpc" id="L405" title="2 of 6 branches missed.">                    } else if (&quot;ref&quot;.equals(name) || &quot;eqref&quot;.equals(name) || &quot;pageref&quot;.equals(name)) {</span>
+<span class="fc" id="L406">                        refAt.add(at);</span>
+<span class="fc" id="L407">                        refs.add(arg);</span>
+<span class="pc bpc" id="L408" title="2 of 6 branches missed.">                    } else if (name.startsWith(&quot;cite&quot;) &amp;&amp; !&quot;citestyle&quot;.equals(name) &amp;&amp; bibKeys != null) {</span>
+<span class="fc" id="L409">                        citations(arg, at, bibKeys, out);</span>
+                    }
+                }
+<span class="fc" id="L412">                i = e;</span>
+<span class="fc" id="L413">                continue;</span>
+            }
+<span class="fc" id="L415">            i++;</span>
+<span class="fc" id="L416">        }</span>
+<span class="fc bfc" id="L417" title="All 2 branches covered.">        for (int[] b : braces) {</span>
+<span class="fc" id="L418">            out.add(diag(b, CodeDiagnostic.ERROR, &quot;Unclosed brace&quot;));</span>
+<span class="fc" id="L419">        }</span>
+<span class="pc bpc" id="L420" title="1 of 2 branches missed.">        for (int k = 0; k &lt; envs.size(); k++) {</span>
+<span class="nc" id="L421">            out.add(diag(envAt.get(k), CodeDiagnostic.ERROR, &quot;\\begin{&quot; + envs.get(k) + &quot;} is never closed&quot;));</span>
+        }
+<span class="fc bfc" id="L423" title="All 2 branches covered.">        for (int k = 0; k &lt; refs.size(); k++) {</span>
+<span class="fc bfc" id="L424" title="All 2 branches covered.">            if (!labels.contains(refs.get(k))) {</span>
+<span class="fc" id="L425">                out.add(diag(refAt.get(k), CodeDiagnostic.WARNING, &quot;No \\label{&quot; + refs.get(k) + &quot;} for this reference&quot;));</span>
+            }
+        }
+<span class="fc" id="L428">        return out;</span>
+    }
+
+    // The label= of a listing's options, [language=C,label={lst:x}], or null.
+    private static String listingLabel(String text, int from, int to) {
+<span class="pc bpc" id="L433" title="1 of 4 branches missed.">        if (from &gt;= to || text.charAt(from) != '[') {</span>
+<span class="fc" id="L434">            return null;</span>
+        }
+<span class="fc" id="L436">        String label = null;</span>
+<span class="fc" id="L437">        int depth = 0;</span>
+<span class="fc" id="L438">        int start = from + 1;</span>
+<span class="pc bpc" id="L439" title="1 of 2 branches missed.">        for (int i = start; i &lt; to; i++) {</span>
+<span class="fc" id="L440">            char c = text.charAt(i);</span>
+<span class="fc bfc" id="L441" title="All 2 branches covered.">            if (c == '\\') {</span>
+                // an escaped brace groups nothing
+<span class="fc" id="L443">                i++;</span>
+<span class="fc bfc" id="L444" title="All 2 branches covered.">            } else if (c == '{') {</span>
+<span class="fc" id="L445">                depth++;</span>
+<span class="fc bfc" id="L446" title="All 2 branches covered.">            } else if (c == '}') {</span>
+<span class="fc" id="L447">                depth--;</span>
+<span class="fc bfc" id="L448" title="All 6 branches covered.">            } else if (depth == 0 &amp;&amp; (c == ',' || c == ']')) {</span>
+<span class="fc" id="L449">                String option = text.substring(start, i).trim();</span>
+<span class="fc" id="L450">                int eq = option.indexOf('=');</span>
+<span class="pc bpc" id="L451" title="1 of 4 branches missed.">                if (eq &gt; 0 &amp;&amp; &quot;label&quot;.equals(option.substring(0, eq).trim())) {</span>
+<span class="fc" id="L452">                    String value = option.substring(eq + 1).trim();</span>
+<span class="pc bpc" id="L453" title="1 of 4 branches missed.">                    label = value.startsWith(&quot;{&quot;) &amp;&amp; value.endsWith(&quot;}&quot;) ? value.substring(1, value.length() - 1).trim() : value;</span>
+                }
+<span class="fc bfc" id="L455" title="All 2 branches covered.">                if (c == ']') {</span>
+<span class="fc" id="L456">                    return label;</span>
+                }
+<span class="fc" id="L458">                start = i + 1;</span>
+            }
+        }
+<span class="nc" id="L461">        return null;</span>
+    }
+
+    private static void environment(String name, String env, int[] at, List&lt;String&gt; envs, List&lt;int[]&gt; envAt,
+            List&lt;CodeDiagnostic&gt; out) {
+<span class="fc bfc" id="L466" title="All 2 branches covered.">        if (&quot;begin&quot;.equals(name)) {</span>
+<span class="fc" id="L467">            envs.add(env);</span>
+<span class="fc" id="L468">            envAt.add(at);</span>
+<span class="fc" id="L469">            return;</span>
+        }
+<span class="pc bpc" id="L471" title="1 of 2 branches missed.">        if (envs.isEmpty()) {</span>
+<span class="nc" id="L472">            out.add(diag(at, CodeDiagnostic.ERROR, &quot;\\end{&quot; + env + &quot;} without a matching \\begin&quot;));</span>
+<span class="nc" id="L473">            return;</span>
+        }
+<span class="fc" id="L475">        String open = envs.remove(envs.size() - 1);</span>
+<span class="fc" id="L476">        envAt.remove(envAt.size() - 1);</span>
+<span class="pc bpc" id="L477" title="1 of 2 branches missed.">        if (!open.equals(env)) {</span>
+<span class="nc" id="L478">            out.add(diag(at, CodeDiagnostic.ERROR, &quot;\\end{&quot; + env + &quot;} closes \\begin{&quot; + open + &quot;}&quot;));</span>
+        }
+<span class="fc" id="L480">    }</span>
+
+    private static void citations(String arg, int[] at, Collection&lt;String&gt; bibKeys, List&lt;CodeDiagnostic&gt; out) {
+<span class="fc" id="L483">        int k = 0;</span>
+<span class="fc bfc" id="L484" title="All 2 branches covered.">        while (k &lt;= arg.length()) {</span>
+<span class="fc" id="L485">            int comma = arg.indexOf(',', k);</span>
+<span class="pc bpc" id="L486" title="1 of 2 branches missed.">            int end = comma &lt; 0 ? arg.length() : comma;</span>
+<span class="fc" id="L487">            String key = arg.substring(k, end).trim();</span>
+<span class="pc bpc" id="L488" title="2 of 4 branches missed.">            if (key.length() &gt; 0 &amp;&amp; !bibKeys.contains(key)) {</span>
+<span class="fc" id="L489">                out.add(diag(at, CodeDiagnostic.WARNING, &quot;Citation &quot; + key + &quot; is not in the bibliography&quot;));</span>
+            }
+<span class="fc" id="L491">            k = end + 1;</span>
+<span class="fc" id="L492">        }</span>
+<span class="fc" id="L493">    }</span>
+
+    private static CodeDiagnostic diag(int[] at, String severity, String message) {
+<span class="fc" id="L496">        return new CodeDiagnostic(at[0], at[1], at[0], at[1] + 1, message).setSeverity(severity);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

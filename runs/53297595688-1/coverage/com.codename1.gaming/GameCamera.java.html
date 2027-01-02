@@ -1,0 +1,472 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GameCamera.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gaming</a> &gt; <span class="el_source">GameCamera.java</span></div><h1>GameCamera.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gaming;
+
+import com.codename1.gpu.Camera;
+
+/// The camera a `GameView` renders through. It has two modes:
+///
+/// - **`#MODE_ORTHO_2D`** (the default) is the classic 2D mode: an orthographic
+///   camera mapping one world unit to one screen pixel, origin at the top left with
+///   y pointing down. Sprites are flat, positioned in pixels, and the camera scrolls
+///   via `Scene#setCamera(int, int)`. You never need to touch `GameCamera` for a 2D
+///   game.
+///
+/// - **`#MODE_PERSPECTIVE`** turns the same scene into a 3D world: sprites become
+///   camera-facing **billboards** positioned in 3D space (`Sprite#setPosition(double,
+///   double, double)`), and 3D meshes can be drawn alongside them. You drive the view
+///   with `#setPerspective(float, float, float)`, `#setPosition(float, float, float)`
+///   and `#setTarget(float, float, float)` -- e.g. an over-the-shoulder or top-down
+///   perspective camera that moves with the player.
+///
+/// ```java
+/// // switch a GameView into 3D and place the camera
+/// getCamera()
+///     .setPerspective(60, 0.1f, 500f)
+///     .setPosition(0, 6, 12)
+///     .setTarget(0, 0, 0);
+/// ```
+///
+/// In 3D mode world coordinates are right-handed with y up (the convention the
+/// `com.codename1.gpu` package uses), and sprite sizes are world units rather than
+/// pixels -- use `Sprite#setSize(float, float)` or `Sprite#setScale(float)` to pick a
+/// world-space size.
+///
+/// #### Following a target
+///
+/// In either mode the camera can also follow a moving target, as a
+/// side-scroller or a top-down game needs: it keeps the target inside a dead
+/// zone, leads in the direction the target faces, eases toward where it wants
+/// to be, stays inside bounds (normally the level) and shakes on demand. The
+/// follow state is plain arithmetic in world pixels: call `#follow` once per
+/// rendered frame with the target's center, then scroll the scene to
+/// `#getViewX()`/`#getViewY()` -- `Scene#setCamera(int, int)` in 2D, or derive
+/// the eye and target from them in perspective mode.
+///
+/// ```java {class=&quot;cn1-no-try&quot;}
+/// GameCamera cam = getCamera();
+/// cam.setViewSize(getWidth(), getHeight());
+/// cam.setBounds(0, 0, levelWidth, levelHeight);
+/// cam.setDeadZone(0.15, 0.25);
+/// // every frame:
+/// cam.follow(heroX, heroY, heroFacing, deltaSeconds);
+/// getScene().setCamera((int) cam.getViewX(), (int) cam.getViewY());
+/// ```
+<span class="fc" id="L75">public class GameCamera {</span>
+    /// Orthographic, pixel-space 2D rendering (the default).
+    public static final int MODE_ORTHO_2D = 0;
+    /// Perspective 3D rendering with billboarded sprites.
+    public static final int MODE_PERSPECTIVE = 1;
+
+<span class="fc" id="L81">    private int mode = MODE_ORTHO_2D;</span>
+
+<span class="fc" id="L83">    private float fov = 60f;</span>
+<span class="fc" id="L84">    private float near = 0.1f;</span>
+<span class="fc" id="L85">    private float far = 1000f;</span>
+
+    private float eyeX;
+    private float eyeY;
+<span class="fc" id="L89">    private float eyeZ = 10f;</span>
+    private float targetX;
+    private float targetY;
+    private float targetZ;
+    private float upX;
+<span class="fc" id="L94">    private float upY = 1f;</span>
+    private float upZ;
+
+    // billboard basis, recomputed by #updateBasis(); columns right | up | toCamera
+<span class="fc" id="L98">    private final float[] basis = new float[16];</span>
+
+    public int getMode() {
+<span class="fc" id="L101">        return mode;</span>
+    }
+
+    /// Switches to perspective 3D rendering and sets the lens.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fovYDegrees`: vertical field of view in degrees (e.g. 60)
+    ///
+    /// - `near`: near clip distance (&gt; 0)
+    ///
+    /// - `far`: far clip distance
+    public GameCamera setPerspective(float fovYDegrees, float near, float far) {
+<span class="fc" id="L114">        this.mode = MODE_PERSPECTIVE;</span>
+<span class="fc" id="L115">        this.fov = fovYDegrees;</span>
+<span class="fc" id="L116">        this.near = near;</span>
+<span class="fc" id="L117">        this.far = far;</span>
+<span class="fc" id="L118">        return this;</span>
+    }
+
+    /// Switches back to the default orthographic 2D mode.
+    public GameCamera setOrthographic2D() {
+<span class="fc" id="L123">        this.mode = MODE_ORTHO_2D;</span>
+<span class="fc" id="L124">        return this;</span>
+    }
+
+    /// The eye position in world space (perspective mode).
+    public GameCamera setPosition(float x, float y, float z) {
+<span class="fc" id="L129">        eyeX = x;</span>
+<span class="fc" id="L130">        eyeY = y;</span>
+<span class="fc" id="L131">        eyeZ = z;</span>
+<span class="fc" id="L132">        return this;</span>
+    }
+
+    /// The point the camera looks at, in world space (perspective mode).
+    public GameCamera setTarget(float x, float y, float z) {
+<span class="fc" id="L137">        targetX = x;</span>
+<span class="fc" id="L138">        targetY = y;</span>
+<span class="fc" id="L139">        targetZ = z;</span>
+<span class="fc" id="L140">        return this;</span>
+    }
+
+    /// The camera up vector (defaults to 0,1,0).
+    public GameCamera setUp(float x, float y, float z) {
+<span class="fc" id="L145">        upX = x;</span>
+<span class="fc" id="L146">        upY = y;</span>
+<span class="fc" id="L147">        upZ = z;</span>
+<span class="fc" id="L148">        return this;</span>
+    }
+
+    public float getEyeX() {
+<span class="fc" id="L152">        return eyeX;</span>
+    }
+
+    public float getEyeY() {
+<span class="fc" id="L156">        return eyeY;</span>
+    }
+
+    public float getEyeZ() {
+<span class="fc" id="L160">        return eyeZ;</span>
+    }
+
+    public float getTargetX() {
+<span class="fc" id="L164">        return targetX;</span>
+    }
+
+    public float getTargetY() {
+<span class="fc" id="L168">        return targetY;</span>
+    }
+
+    public float getTargetZ() {
+<span class="fc" id="L172">        return targetZ;</span>
+    }
+
+    public float getFov() {
+<span class="fc" id="L176">        return fov;</span>
+    }
+
+    /// Configures the underlying `com.codename1.gpu.Camera` from this camera's
+    /// current state. In 2D mode it sets up the pixel-space orthographic projection
+    /// the `SpriteRenderer` expects; in 3D mode it sets the perspective lens and
+    /// view. Called by the renderer each frame.
+    void apply(Camera cam, int viewWidth, int viewHeight) {
+<span class="fc" id="L184">        float aspect = (float) viewWidth / Math.max(1, viewHeight);</span>
+<span class="fc bfc" id="L185" title="All 2 branches covered.">        if (mode == MODE_PERSPECTIVE) {</span>
+<span class="fc" id="L186">            cam.setPerspective(fov, near, far)</span>
+<span class="fc" id="L187">                    .setAspect(aspect)</span>
+<span class="fc" id="L188">                    .setPosition(eyeX, eyeY, eyeZ)</span>
+<span class="fc" id="L189">                    .setTarget(targetX, targetY, targetZ)</span>
+<span class="fc" id="L190">                    .setUp(upX, upY, upZ);</span>
+<span class="fc" id="L191">            updateBasis();</span>
+        } else {
+            // pixel-space orthographic: 1 world unit == 1 pixel, y up internally;
+            // the SpriteRenderer flips y when it places sprites.
+<span class="fc" id="L195">            cam.setOrthographic(viewHeight, -1000f, 1000f)</span>
+<span class="fc" id="L196">                    .setAspect(aspect)</span>
+<span class="fc" id="L197">                    .setPosition(0f, 0f, 1f)</span>
+<span class="fc" id="L198">                    .setTarget(0f, 0f, 0f)</span>
+<span class="fc" id="L199">                    .setUp(0f, 1f, 0f);</span>
+        }
+<span class="fc" id="L201">    }</span>
+
+    /// Recomputes the billboard basis (camera right/up/toward-camera axes) from the
+    /// current eye, target and up vectors.
+    private void updateBasis() {
+<span class="fc" id="L206">        float fx = targetX - eyeX;</span>
+<span class="fc" id="L207">        float fy = targetY - eyeY;</span>
+<span class="fc" id="L208">        float fz = targetZ - eyeZ;</span>
+<span class="fc" id="L209">        float fl = (float) Math.sqrt(fx * fx + fy * fy + fz * fz);</span>
+<span class="pc bpc" id="L210" title="1 of 2 branches missed.">        if (fl &lt; 1e-6f) {</span>
+<span class="nc" id="L211">            fz = -1f;</span>
+<span class="nc" id="L212">            fl = 1f;</span>
+        }
+<span class="fc" id="L214">        fx /= fl;</span>
+<span class="fc" id="L215">        fy /= fl;</span>
+<span class="fc" id="L216">        fz /= fl;</span>
+
+        // right = normalize(forward x up)
+<span class="fc" id="L219">        float rx = fy * upZ - fz * upY;</span>
+<span class="fc" id="L220">        float ry = fz * upX - fx * upZ;</span>
+<span class="fc" id="L221">        float rz = fx * upY - fy * upX;</span>
+<span class="fc" id="L222">        float rl = (float) Math.sqrt(rx * rx + ry * ry + rz * rz);</span>
+<span class="pc bpc" id="L223" title="1 of 2 branches missed.">        if (rl &lt; 1e-6f) {</span>
+<span class="nc" id="L224">            rx = 1f;</span>
+<span class="nc" id="L225">            ry = 0f;</span>
+<span class="nc" id="L226">            rz = 0f;</span>
+<span class="nc" id="L227">            rl = 1f;</span>
+        }
+<span class="fc" id="L229">        rx /= rl;</span>
+<span class="fc" id="L230">        ry /= rl;</span>
+<span class="fc" id="L231">        rz /= rl;</span>
+
+        // up' = right x forward
+<span class="fc" id="L234">        float ux = ry * fz - rz * fy;</span>
+<span class="fc" id="L235">        float uy = rz * fx - rx * fz;</span>
+<span class="fc" id="L236">        float uz = rx * fy - ry * fx;</span>
+
+        // columns: right | up' | toCamera(-forward)
+<span class="fc" id="L239">        basis[0] = rx;</span>
+<span class="fc" id="L240">        basis[1] = ry;</span>
+<span class="fc" id="L241">        basis[2] = rz;</span>
+<span class="fc" id="L242">        basis[3] = 0f;</span>
+<span class="fc" id="L243">        basis[4] = ux;</span>
+<span class="fc" id="L244">        basis[5] = uy;</span>
+<span class="fc" id="L245">        basis[6] = uz;</span>
+<span class="fc" id="L246">        basis[7] = 0f;</span>
+<span class="fc" id="L247">        basis[8] = -fx;</span>
+<span class="fc" id="L248">        basis[9] = -fy;</span>
+<span class="fc" id="L249">        basis[10] = -fz;</span>
+<span class="fc" id="L250">        basis[11] = 0f;</span>
+<span class="fc" id="L251">        basis[12] = 0f;</span>
+<span class="fc" id="L252">        basis[13] = 0f;</span>
+<span class="fc" id="L253">        basis[14] = 0f;</span>
+<span class="fc" id="L254">        basis[15] = 1f;</span>
+<span class="fc" id="L255">    }</span>
+
+    /// The billboard orientation matrix (column-major float[16]) that makes a quad in
+    /// the XY plane face the camera. Valid after `#apply` in perspective mode. The
+    /// returned array is reused -- copy it if you need to keep it.
+    float[] getBillboardBasis() {
+<span class="nc" id="L261">        return basis;</span>
+    }
+
+    // ---- Following a target ----------------------------------------------
+
+    private double viewX;
+    private double viewY;
+    private double viewWidth;
+    private double viewHeight;
+    private double minX;
+    private double minY;
+<span class="fc" id="L272">    private double maxX = Double.MAX_VALUE;</span>
+<span class="fc" id="L273">    private double maxY = Double.MAX_VALUE;</span>
+<span class="fc" id="L274">    private double deadZoneWidth = 0.15;</span>
+<span class="fc" id="L275">    private double deadZoneHeight = 0.25;</span>
+<span class="fc" id="L276">    private double lookAhead = 0.12;</span>
+<span class="fc" id="L277">    private double smoothing = 8;</span>
+    private double lead;
+    private double shakeAmplitude;
+    private double shakeTime;
+    private double shakeDuration;
+    private double offsetX;
+    private double offsetY;
+<span class="fc" id="L284">    private long shakeSeed = 0x2545F4914F6CDD1DL;</span>
+    private boolean placed;
+
+    /// Sets the size of the view in world pixels.
+    ///
+    /// #### Parameters
+    ///
+    /// - `width`: the width
+    /// - `height`: the height
+    public void setViewSize(double width, double height) {
+<span class="fc" id="L294">        this.viewWidth = width;</span>
+<span class="fc" id="L295">        this.viewHeight = height;</span>
+<span class="fc" id="L296">    }</span>
+
+    /// Keeps the view inside a rectangle, normally the level.
+    ///
+    /// #### Parameters
+    ///
+    /// - `left`: the left edge
+    /// - `top`: the top edge
+    /// - `right`: the right edge
+    /// - `bottom`: the bottom edge
+    public void setBounds(double left, double top, double right, double bottom) {
+<span class="fc" id="L307">        minX = left;</span>
+<span class="fc" id="L308">        minY = top;</span>
+<span class="fc" id="L309">        maxX = right;</span>
+<span class="fc" id="L310">        maxY = bottom;</span>
+<span class="fc" id="L311">    }</span>
+
+    /// Sets the dead zone, as fractions of the view, inside which the target moves
+    /// without moving the camera.
+    ///
+    /// #### Parameters
+    ///
+    /// - `width`: fraction of the view width
+    /// - `height`: fraction of the view height
+    public void setDeadZone(double width, double height) {
+<span class="nc" id="L321">        deadZoneWidth = width;</span>
+<span class="nc" id="L322">        deadZoneHeight = height;</span>
+<span class="nc" id="L323">    }</span>
+
+    /// How far ahead of the target the camera leads, as a fraction of the view
+    /// width.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fraction`: 0 for none
+    public void setLookAhead(double fraction) {
+<span class="fc" id="L332">        lookAhead = fraction;</span>
+<span class="fc" id="L333">    }</span>
+
+    /// How quickly the camera catches up; higher is snappier, 0 snaps at once.
+    ///
+    /// #### Parameters
+    ///
+    /// - `rate`: per second
+    public void setSmoothing(double rate) {
+<span class="fc" id="L341">        smoothing = rate;</span>
+<span class="fc" id="L342">    }</span>
+
+    /// Starts a shake that fades out.
+    ///
+    /// #### Parameters
+    ///
+    /// - `amplitude`: the strongest offset in pixels
+    /// - `seconds`: how long it lasts
+    public void shake(double amplitude, double seconds) {
+<span class="pc bpc" id="L351" title="1 of 2 branches missed.">        if (amplitude &gt;= shakeAmplitude * remainingShake()) {</span>
+<span class="fc" id="L352">            shakeAmplitude = amplitude;</span>
+<span class="fc" id="L353">            shakeDuration = seconds;</span>
+<span class="fc" id="L354">            shakeTime = seconds;</span>
+        }
+<span class="fc" id="L356">    }</span>
+
+    private double remainingShake() {
+<span class="fc bfc" id="L359" title="All 2 branches covered.">        return shakeDuration &lt;= 0 ? 0 : shakeTime / shakeDuration;</span>
+    }
+
+    /// Jumps straight to a target, as at the start of a level or after a respawn.
+    ///
+    /// #### Parameters
+    ///
+    /// - `targetX`: the target's center
+    /// - `targetY`: the target's center
+    public void snapTo(double targetX, double targetY) {
+<span class="fc" id="L369">        viewX = targetX - viewWidth / 2;</span>
+<span class="fc" id="L370">        viewY = targetY - viewHeight / 2;</span>
+<span class="fc" id="L371">        lead = 0;</span>
+<span class="fc" id="L372">        clamp();</span>
+<span class="fc" id="L373">        placed = true;</span>
+<span class="fc" id="L374">    }</span>
+
+    /// Moves the camera for one frame.
+    ///
+    /// #### Parameters
+    ///
+    /// - `targetX`: the target's center
+    /// - `targetY`: the target's center
+    /// - `facing`: 1 right, -1 left
+    /// - `seconds`: time since the last frame
+    public void follow(double targetX, double targetY, int facing, double seconds) {
+<span class="pc bpc" id="L385" title="1 of 2 branches missed.">        if (!placed) {</span>
+<span class="nc" id="L386">            snapTo(targetX, targetY);</span>
+        }
+<span class="fc" id="L388">        double wantLead = facing * lookAhead * viewWidth;</span>
+<span class="pc bpc" id="L389" title="1 of 2 branches missed.">        double k = smoothing &lt;= 0 ? 1 : Math.min(1, smoothing * seconds);</span>
+<span class="fc" id="L390">        lead += (wantLead - lead) * k * 0.5;</span>
+<span class="fc" id="L391">        double cx = viewX + viewWidth / 2 - lead;</span>
+<span class="fc" id="L392">        double cy = viewY + viewHeight / 2;</span>
+<span class="fc" id="L393">        double hw = deadZoneWidth * viewWidth / 2;</span>
+<span class="fc" id="L394">        double hh = deadZoneHeight * viewHeight / 2;</span>
+<span class="fc" id="L395">        double wantX = viewX;</span>
+<span class="fc" id="L396">        double wantY = viewY;</span>
+<span class="fc bfc" id="L397" title="All 2 branches covered.">        if (targetX &gt; cx + hw) {</span>
+<span class="fc" id="L398">            wantX += targetX - (cx + hw);</span>
+<span class="pc bpc" id="L399" title="1 of 2 branches missed.">        } else if (targetX &lt; cx - hw) {</span>
+<span class="nc" id="L400">            wantX += targetX - (cx - hw);</span>
+        }
+<span class="pc bpc" id="L402" title="1 of 2 branches missed.">        if (targetY &gt; cy + hh) {</span>
+<span class="nc" id="L403">            wantY += targetY - (cy + hh);</span>
+<span class="pc bpc" id="L404" title="1 of 2 branches missed.">        } else if (targetY &lt; cy - hh) {</span>
+<span class="nc" id="L405">            wantY += targetY - (cy - hh);</span>
+        }
+<span class="fc" id="L407">        viewX += (wantX - viewX) * k;</span>
+<span class="fc" id="L408">        viewY += (wantY - viewY) * k;</span>
+<span class="fc" id="L409">        clamp();</span>
+<span class="fc" id="L410">        offsetX = 0;</span>
+<span class="fc" id="L411">        offsetY = 0;</span>
+<span class="fc bfc" id="L412" title="All 2 branches covered.">        if (shakeTime &gt; 0) {</span>
+<span class="fc" id="L413">            shakeTime = Math.max(0, shakeTime - seconds);</span>
+<span class="fc" id="L414">            double a = shakeAmplitude * remainingShake();</span>
+<span class="fc" id="L415">            offsetX = (nextUnit() * 2 - 1) * a;</span>
+<span class="fc" id="L416">            offsetY = (nextUnit() * 2 - 1) * a;</span>
+        }
+<span class="fc" id="L418">    }</span>
+
+    private double nextUnit() {
+<span class="fc" id="L421">        shakeSeed ^= shakeSeed &lt;&lt; 13;</span>
+<span class="fc" id="L422">        shakeSeed ^= shakeSeed &gt;&gt;&gt; 7;</span>
+<span class="fc" id="L423">        shakeSeed ^= shakeSeed &lt;&lt; 17;</span>
+<span class="fc" id="L424">        return ((shakeSeed &gt;&gt;&gt; 11) &amp; 0xfffff) / (double) 0x100000;</span>
+    }
+
+    private void clamp() {
+<span class="fc" id="L428">        double right = maxX - viewWidth;</span>
+<span class="fc" id="L429">        double bottom = maxY - viewHeight;</span>
+<span class="fc bfc" id="L430" title="All 2 branches covered.">        viewX = right &lt; minX ? (minX + maxX - viewWidth) / 2 : Math.max(minX, Math.min(right, viewX));</span>
+        // A level shorter than the view keeps its floor on the bottom edge: the
+        // extra room goes to the sky above, never to a void under the ground.
+<span class="fc bfc" id="L433" title="All 2 branches covered.">        viewY = bottom &lt; minY ? bottom : Math.max(minY, Math.min(bottom, viewY));</span>
+<span class="fc" id="L434">    }</span>
+
+    /// The left edge of the view, shake included.
+    ///
+    /// #### Returns
+    ///
+    /// world pixels
+    public double getViewX() {
+<span class="fc" id="L442">        return viewX + offsetX;</span>
+    }
+
+    /// The top edge of the view, shake included.
+    ///
+    /// #### Returns
+    ///
+    /// world pixels
+    public double getViewY() {
+<span class="fc" id="L451">        return viewY + offsetY;</span>
+    }
+
+    /// The view width.
+    ///
+    /// #### Returns
+    ///
+    /// world pixels
+    public double getViewWidth() {
+<span class="nc" id="L460">        return viewWidth;</span>
+    }
+
+    /// The view height.
+    ///
+    /// #### Returns
+    ///
+    /// world pixels
+    public double getViewHeight() {
+<span class="nc" id="L469">        return viewHeight;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

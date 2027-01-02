@@ -1,0 +1,887 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DojoTerminal.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.payment.terminal.dojo</a> &gt; <span class="el_source">DojoTerminal.java</span></div><h1>DojoTerminal.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.payment.terminal.dojo;
+
+import com.codename1.io.JSONParser;
+import com.codename1.io.Util;
+import com.codename1.payment.terminal.CardReceipt;
+import com.codename1.payment.terminal.HttpTerminalTransport;
+import com.codename1.payment.terminal.PaymentTerminal;
+import com.codename1.payment.terminal.TerminalFactory;
+import com.codename1.payment.terminal.TerminalOperation;
+import com.codename1.payment.terminal.TerminalOutcomeUnknownException;
+import com.codename1.payment.terminal.TerminalPaymentRequest;
+import com.codename1.payment.terminal.TerminalRefundRequest;
+import com.codename1.payment.terminal.TerminalRegistry;
+import com.codename1.payment.terminal.TerminalResult;
+import com.codename1.payment.terminal.TerminalSettings;
+import com.codename1.payment.terminal.TerminalTransport;
+import com.codename1.ui.CN;
+import com.codename1.util.AsyncResource;
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
+import com.codename1.io.JSONWriter;
+import static com.codename1.payment.terminal.ProviderSupport.string;
+import static com.codename1.payment.terminal.ProviderSupport.map;
+import static com.codename1.payment.terminal.ProviderSupport.idempotencyKey;
+import static com.codename1.payment.terminal.ProviderSupport.asciiUpper;
+
+/// A Dojo card machine, driven through Dojo's Pay at Counter API.
+///
+/// Each sale creates a payment intent, starts a terminal session for it on
+/// the card machine and polls the session until the customer has paid or
+/// it ended. It is plain HTTPS and JSON, so it works on every platform
+/// with no native SDK.
+///
+/// #### Credentials
+///
+/// Dojo's API takes a secret key (`sk_sandbox_...` or `sk_prod_...`; the
+/// key selects the environment), which must not ship in an app a customer
+/// can install. Point [#setApiBase(String)] at your own server, which adds
+/// the key and forwards the same paths to Dojo, and pass a null key. The
+/// terminal endpoints also need the software house and reseller IDs Dojo
+/// assigns ([#setPartnerIds(String, String)]).
+///
+/// ```java
+/// String secretKey = null; // null: your server adds the key
+/// DojoTerminal terminal = new DojoTerminal(&quot;tm_sandbox_65c5fe8a104a1222b2d8b968&quot;, secretKey);
+/// terminal.setPartnerIds(&quot;softwareHouse1&quot;, &quot;reseller1&quot;);
+/// terminal.collect(new TerminalPaymentRequest(1250, &quot;GBP&quot;).setReference(&quot;order-7&quot;))
+///         .ready(result -&gt; System.out.println(result));
+/// ```
+///
+/// #### What it does
+///
+/// - Sales.
+/// - Pre-authorizations (a manual-capture payment intent), then
+///   [#capture(String, long, String)] captures them, releasing any
+///   remainder to the cardholder.
+/// - [#reverse(String)] reverses a payment intent.
+/// - [#refund(TerminalRefundRequest)] refunds a payment intent through the
+///   API, with no card needed.
+/// - [#lookup(String)] reads a payment intent by its ID.
+/// - [#cancel()] cancels the terminal session before a card is presented.
+/// - [#verifySignature(boolean)] answers a signature check. Unanswered,
+///   Dojo accepts the signature after 80 seconds.
+///
+/// Refunds carry an idempotency key and are repeated with it when their
+/// answer is lost. Dojo documents no such key for starting a terminal
+/// session or capturing, so those are never repeated: a lost answer is an
+/// unknown outcome rather than a second charge.
+public class DojoTerminal extends PaymentTerminal {
+    private static final String API = &quot;https://api.dojo.tech&quot;;
+    /// The API version the Pay at Counter examples use.
+    private static final String VERSION = &quot;2024-02-05&quot;;
+    /// Retries of a request whose answer was lost, where repeating it is safe.
+    private static final int RETRIES = 3;
+
+    private final String terminalId;
+    private final String secretKey;
+<span class="fc" id="L101">    private String apiBase = API;</span>
+    private String softwareHouseId;
+    private String resellerId;
+<span class="fc" id="L104">    private TerminalTransport transport = new HttpTerminalTransport();</span>
+<span class="fc" id="L105">    private int pollInterval = 1000;</span>
+<span class="fc" id="L106">    private long maxWait = 5 * 60 * 1000L;</span>
+    private Sale current;
+
+    /// #### Parameters
+    ///
+    /// - `terminalId`: the card machine's terminal ID
+    ///
+    /// - `secretKey`: sent as `Authorization: Basic &lt;key&gt;`, as Dojo
+    ///   specifies; may be null when your own server adds it
+<span class="fc" id="L115">    public DojoTerminal(String terminalId, String secretKey) {</span>
+<span class="pc bpc" id="L116" title="2 of 4 branches missed.">        if (terminalId == null || terminalId.length() == 0) {</span>
+<span class="nc" id="L117">            throw new IllegalArgumentException(&quot;terminalId&quot;);</span>
+        }
+<span class="fc" id="L119">        this.terminalId = terminalId;</span>
+<span class="fc" id="L120">        this.secretKey = secretKey;</span>
+<span class="fc" id="L121">    }</span>
+
+    /// Sends requests to another base URL, such as a server of yours that
+    /// adds the secret key.
+    ///
+    /// #### Parameters
+    ///
+    /// - `apiBase`: the base URL, with no trailing slash
+    public void setApiBase(String apiBase) {
+<span class="nc" id="L130">        this.apiBase = apiBase;</span>
+<span class="nc" id="L131">    }</span>
+
+    /// The software house and reseller IDs the terminal endpoints require.
+    /// In the sandbox they are `softwareHouse1` and `reseller1`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `softwareHouseId`: the software house ID
+    ///
+    /// - `resellerId`: the reseller ID
+    public void setPartnerIds(String softwareHouseId, String resellerId) {
+<span class="fc" id="L142">        this.softwareHouseId = softwareHouseId;</span>
+<span class="fc" id="L143">        this.resellerId = resellerId;</span>
+<span class="fc" id="L144">    }</span>
+
+    /// Replaces the HTTP transport.
+    ///
+    /// #### Parameters
+    ///
+    /// - `transport`: the transport
+    public void setTransport(TerminalTransport transport) {
+<span class="fc" id="L152">        this.transport = transport;</span>
+<span class="fc" id="L153">    }</span>
+
+    /// How often the terminal session is polled, in milliseconds.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pollInterval`: the interval in milliseconds
+    public void setPollInterval(int pollInterval) {
+<span class="nc" id="L161">        this.pollInterval = pollInterval;</span>
+<span class="nc" id="L162">    }</span>
+
+    /// How long to keep polling a session before its outcome is reported
+    /// unknown. Defaults to five minutes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `maxWait`: the limit in milliseconds
+    public void setMaxWait(long maxWait) {
+<span class="fc" id="L171">        this.maxWait = maxWait;</span>
+<span class="fc" id="L172">    }</span>
+
+    @Override
+    public boolean supports(TerminalOperation operation) {
+<span class="fc bfc" id="L176" title="All 2 branches covered.">        switch (operation) {</span>
+            case SALE:
+            case PRE_AUTHORIZATION:
+            case CAPTURE:
+            case REVERSAL:
+            case REFUND:
+            case LOOKUP:
+            case RECEIPT_DATA:
+<span class="fc" id="L184">                return true;</span>
+            default:
+<span class="fc" id="L186">                return false;</span>
+        }
+    }
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; collect(TerminalPaymentRequest request) {
+<span class="fc" id="L192">        TerminalOperation missing = missingCapability(request);</span>
+<span class="fc bfc" id="L193" title="All 2 branches covered.">        if (missing != null) {</span>
+<span class="fc" id="L194">            return unsupported(missing);</span>
+        }
+<span class="fc" id="L196">        AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="fc bfc" id="L197" title="All 2 branches covered.">        if (current != null) {</span>
+<span class="fc" id="L198">            out.error(new IllegalStateException(&quot;A payment is already in progress on &quot; + terminalId));</span>
+<span class="fc" id="L199">            return out;</span>
+        }
+<span class="fc" id="L201">        Sale s = new Sale(out, request.getReference(), request.isPreAuthorization());</span>
+<span class="fc" id="L202">        s.giveUpAt = System.currentTimeMillis() + maxWait;</span>
+<span class="fc" id="L203">        current = s;</span>
+        // Dojo requires a reference on every payment intent.
+<span class="fc bfc" id="L205" title="All 2 branches covered.">        String reference = request.getReference() != null ? request.getReference() : idempotencyKey();</span>
+<span class="fc" id="L206">        String body = &quot;{\&quot;amount\&quot;:&quot; + money(request.getAmount(), request.getCurrency())</span>
+<span class="fc" id="L207">                + &quot;,\&quot;reference\&quot;:&quot; + JSONWriter.toJson(reference)</span>
+<span class="fc bfc" id="L208" title="All 2 branches covered.">                + &quot;,\&quot;captureMode\&quot;:\&quot;&quot; + (request.isPreAuthorization() ? &quot;Manual&quot; : &quot;Auto&quot;) + &quot;\&quot;}&quot;;</span>
+        // A payment intent moves no money by itself, so creating one may be
+        // repeated, and losing it for good is a plain error.
+<span class="fc" id="L211">        send(&quot;POST&quot;, &quot;/payment-intents&quot;, body, null, RETRIES, new IntentAnswer(this, s));</span>
+<span class="fc" id="L212">        return out;</span>
+    }
+
+    void intentCreated(Sale s, Map&lt;String, Object&gt; json) {
+<span class="fc" id="L216">        String id = string(json.get(&quot;id&quot;));</span>
+<span class="pc bpc" id="L217" title="1 of 2 branches missed.">        if (id == null) {</span>
+<span class="nc" id="L218">            fail(s, new IOException(&quot;Dojo answered no payment intent ID&quot;));</span>
+<span class="nc" id="L219">            return;</span>
+        }
+<span class="fc" id="L221">        s.paymentIntentId = id;</span>
+<span class="pc bpc" id="L222" title="1 of 2 branches missed.">        if (s.cancelRequested) {</span>
+<span class="nc" id="L223">            finish(s, new TerminalResult.Builder(TerminalResult.Status.CANCELED).transactionId(id)</span>
+<span class="nc" id="L224">                    .reference(s.reference).build());</span>
+<span class="nc" id="L225">            return;</span>
+        }
+<span class="fc" id="L227">        String body = &quot;{\&quot;terminalId\&quot;:&quot; + JSONWriter.toJson(terminalId) + &quot;,\&quot;details\&quot;:{\&quot;sale\&quot;:{\&quot;paymentIntentId\&quot;:&quot;</span>
+<span class="fc" id="L228">                + JSONWriter.toJson(id) + &quot;},\&quot;sessionType\&quot;:\&quot;Sale\&quot;}}&quot;;</span>
+<span class="fc" id="L229">        send(&quot;POST&quot;, &quot;/terminal-sessions&quot;, body, null, 0, new SessionAnswer(this, s));</span>
+<span class="fc" id="L230">    }</span>
+
+    void sessionCreated(Sale s, Map&lt;String, Object&gt; json) {
+<span class="fc" id="L233">        String id = string(json.get(&quot;id&quot;));</span>
+<span class="pc bpc" id="L234" title="1 of 2 branches missed.">        if (id == null) {</span>
+<span class="nc" id="L235">            fail(s, new TerminalOutcomeUnknownException(&quot;Dojo started a session without an ID; check payment&quot;</span>
+                    + &quot; intent &quot; + s.paymentIntentId + &quot; before charging again&quot;, s.paymentIntentId));
+<span class="nc" id="L237">            return;</span>
+        }
+<span class="fc" id="L239">        s.sessionId = id;</span>
+<span class="pc bpc" id="L240" title="1 of 2 branches missed.">        if (s.cancelRequested) {</span>
+<span class="nc" id="L241">            sendCancel(s);</span>
+        }
+<span class="fc" id="L243">        schedulePoll(s);</span>
+<span class="fc" id="L244">    }</span>
+
+    @Override
+    public void cancel() {
+<span class="fc" id="L248">        Sale s = current;</span>
+<span class="pc bpc" id="L249" title="2 of 4 branches missed.">        if (s == null || s.cancelRequested) {</span>
+<span class="nc" id="L250">            return;</span>
+        }
+<span class="fc" id="L252">        s.cancelRequested = true;</span>
+<span class="pc bpc" id="L253" title="1 of 2 branches missed.">        if (s.sessionId != null) {</span>
+<span class="fc" id="L254">            sendCancel(s);</span>
+        }
+<span class="fc" id="L256">    }</span>
+
+    private void sendCancel(Sale s) {
+        // The next poll reads the outcome.
+<span class="fc" id="L260">        transport.send(&quot;PUT&quot;, apiBase + &quot;/terminal-sessions/&quot; + Util.encodeUrl(s.sessionId) + &quot;/cancel&quot;,</span>
+<span class="fc" id="L261">                headers(true, null), &quot;application/json&quot;, &quot;{}&quot;, TerminalTransport.IGNORE);</span>
+<span class="fc" id="L262">    }</span>
+
+    /// Answers the signature check of the session in progress, when its
+    /// status was `SignatureVerificationRequired`. Does nothing when no
+    /// session is in progress.
+    ///
+    /// #### Parameters
+    ///
+    /// - `accepted`: true when the signature matches the card
+    public void verifySignature(boolean accepted) {
+<span class="fc" id="L272">        Sale s = current;</span>
+<span class="pc bpc" id="L273" title="2 of 4 branches missed.">        if (s == null || s.sessionId == null) {</span>
+<span class="nc" id="L274">            return;</span>
+        }
+<span class="fc" id="L276">        transport.send(&quot;PUT&quot;, apiBase + &quot;/terminal-sessions/&quot; + Util.encodeUrl(s.sessionId) + &quot;/signature&quot;,</span>
+<span class="fc" id="L277">                headers(true, null), &quot;application/json&quot;, &quot;{\&quot;accepted\&quot;:&quot; + accepted + &quot;}&quot;,</span>
+                TerminalTransport.IGNORE);
+<span class="fc" id="L279">    }</span>
+
+    void schedulePoll(Sale s) {
+<span class="fc" id="L282">        schedule(pollInterval, new PollTask(this, s));</span>
+<span class="fc" id="L283">    }</span>
+
+    void poll(Sale s) {
+<span class="pc bpc" id="L286" title="1 of 2 branches missed.">        if (s.done) {</span>
+<span class="nc" id="L287">            return;</span>
+        }
+<span class="fc bfc" id="L289" title="All 2 branches covered.">        if (System.currentTimeMillis() &gt; s.giveUpAt) {</span>
+<span class="fc" id="L290">            fail(s, new TerminalOutcomeUnknownException(&quot;Dojo stopped answering about payment intent &quot;</span>
+                    + s.paymentIntentId + &quot;; check it before charging again&quot;, s.paymentIntentId));
+<span class="fc" id="L292">            return;</span>
+        }
+<span class="fc" id="L294">        transport.send(&quot;GET&quot;, apiBase + &quot;/terminal-sessions/&quot; + Util.encodeUrl(s.sessionId), headers(true, null),</span>
+                null, null, new PollCallback(this, s));
+<span class="fc" id="L296">    }</span>
+
+    void polled(Sale s, int status, String body) {
+<span class="pc bpc" id="L299" title="1 of 2 branches missed.">        if (s.done) {</span>
+<span class="nc" id="L300">            return;</span>
+        }
+<span class="fc" id="L302">        Map&lt;String, Object&gt; json = null;</span>
+<span class="pc bpc" id="L303" title="2 of 4 branches missed.">        if (status &gt;= 200 &amp;&amp; status &lt; 300) {</span>
+            try {
+<span class="pc bpc" id="L305" title="1 of 2 branches missed.">                json = JSONParser.parseJSON(body == null ? &quot;{}&quot; : body);</span>
+<span class="nc" id="L306">            } catch (IOException e) {</span>
+<span class="nc" id="L307">                json = null;</span>
+<span class="fc" id="L308">            }</span>
+        }
+<span class="pc bpc" id="L310" title="1 of 4 branches missed.">        if (json == null || !evaluate(s, string(json.get(&quot;status&quot;)))) {</span>
+            // Keep polling through errors and in-flight states.
+<span class="fc" id="L312">            schedulePoll(s);</span>
+        }
+<span class="fc" id="L314">    }</span>
+
+    /// Applies a terminal session status; true when it is final.
+    /// Package-private for the tests.
+    boolean evaluate(Sale s, String status) {
+<span class="fc bfc" id="L319" title="All 6 branches covered.">        if (&quot;Captured&quot;.equals(status) || (&quot;Authorized&quot;.equals(status) &amp;&amp; s.manual)) {</span>
+<span class="fc" id="L320">            completed(s);</span>
+<span class="fc" id="L321">            return true;</span>
+        }
+<span class="fc" id="L323">        TerminalResult.Status r = null;</span>
+<span class="fc bfc" id="L324" title="All 2 branches covered.">        if (&quot;Declined&quot;.equals(status)) {</span>
+<span class="fc" id="L325">            r = TerminalResult.Status.DECLINED;</span>
+<span class="fc bfc" id="L326" title="All 2 branches covered.">        } else if (&quot;Canceled&quot;.equals(status)) {</span>
+<span class="fc" id="L327">            r = TerminalResult.Status.CANCELED;</span>
+<span class="fc bfc" id="L328" title="All 2 branches covered.">        } else if (&quot;Expired&quot;.equals(status)) {</span>
+<span class="pc bpc" id="L329" title="1 of 2 branches missed.">            r = s.cancelRequested ? TerminalResult.Status.CANCELED : TerminalResult.Status.FAILED;</span>
+        }
+<span class="fc bfc" id="L331" title="All 2 branches covered.">        if (r == null) {</span>
+            // InitiateRequested, Initiated, CancelRequested, the signature
+            // states, and Authorized on an auto-capture sale (Captured
+            // follows): still in flight.
+<span class="fc" id="L335">            return false;</span>
+        }
+<span class="fc" id="L337">        finish(s, new TerminalResult.Builder(r).transactionId(s.paymentIntentId).message(status)</span>
+<span class="fc" id="L338">                .reference(s.reference).build());</span>
+<span class="fc" id="L339">        return true;</span>
+    }
+
+    /// The payment went through: reads the payment intent for its amounts
+    /// and card. The money has moved, so a failure to read it still
+    /// approves.
+    private void completed(Sale s) {
+<span class="fc" id="L346">        s.done = true;</span>
+<span class="fc" id="L347">        transport.send(&quot;GET&quot;, apiBase + &quot;/payment-intents/&quot; + Util.encodeUrl(s.paymentIntentId),</span>
+<span class="fc" id="L348">                headers(false, null), null, null, new CompletedCallback(this, s));</span>
+<span class="fc" id="L349">    }</span>
+
+    void settle(Sale s, TerminalResult read) {
+<span class="pc bpc" id="L352" title="1 of 2 branches missed.">        if (current == s) { //NOPMD CompareObjectsWithEquals - identity: is this still the sale in flight</span>
+<span class="fc" id="L353">            current = null;</span>
+        }
+<span class="pc bpc" id="L355" title="2 of 4 branches missed.">        if (read != null &amp;&amp; read.isApproved()) {</span>
+<span class="fc" id="L356">            s.out.complete(read);</span>
+        } else {
+<span class="nc" id="L358">            s.out.complete(new TerminalResult.Builder(TerminalResult.Status.APPROVED)</span>
+<span class="nc" id="L359">                    .transactionId(s.paymentIntentId).reference(s.reference).build());</span>
+        }
+<span class="fc" id="L361">    }</span>
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; capture(String transactionId, long amount, String currency) {
+<span class="pc bpc" id="L365" title="2 of 4 branches missed.">        if (transactionId == null || transactionId.length() == 0) {</span>
+<span class="nc" id="L366">            return failed(new IllegalArgumentException(&quot;transactionId&quot;));</span>
+        }
+<span class="fc" id="L368">        return intentCall(&quot;/payment-intents/&quot; + Util.encodeUrl(transactionId) + &quot;/captures&quot;,</span>
+                &quot;{\&quot;amount\&quot;:&quot; + amount + &quot;}&quot;, null, transactionId, amount, currency);
+    }
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; reverse(String transactionId) {
+<span class="pc bpc" id="L374" title="2 of 4 branches missed.">        if (transactionId == null || transactionId.length() == 0) {</span>
+<span class="nc" id="L375">            return failed(new IllegalArgumentException(&quot;transactionId&quot;));</span>
+        }
+<span class="fc" id="L377">        return intentCall(&quot;/payment-intents/&quot; + Util.encodeUrl(transactionId) + &quot;/reversal&quot;, &quot;{}&quot;, null,</span>
+                transactionId, 0, null);
+    }
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; refund(TerminalRefundRequest request) {
+<span class="fc bfc" id="L383" title="All 2 branches covered.">        if (request.isUnlinked()) {</span>
+            // Dojo's unlinked refund session is documented without its
+            // request layout, so it is not offered.
+<span class="fc" id="L386">            return unsupported(TerminalOperation.UNLINKED_REFUND);</span>
+        }
+<span class="fc" id="L388">        String id = request.getOriginalTransactionId();</span>
+<span class="fc" id="L389">        StringBuilder body = new StringBuilder();</span>
+<span class="fc" id="L390">        body.append(&quot;{\&quot;amount\&quot;:&quot;).append(request.getAmount());</span>
+<span class="pc bpc" id="L391" title="1 of 2 branches missed.">        if (request.getReference() != null) {</span>
+<span class="nc" id="L392">            body.append(&quot;,\&quot;refundReason\&quot;:&quot;).append(JSONWriter.toJson(request.getReference()));</span>
+        }
+<span class="fc" id="L394">        body.append('}');</span>
+<span class="fc" id="L395">        return intentCall(&quot;/payment-intents/&quot; + Util.encodeUrl(id) + &quot;/refunds&quot;, body.toString(), idempotencyKey(), id,</span>
+<span class="fc" id="L396">                request.getAmount(), asciiUpper(request.getCurrency()));</span>
+    }
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; lookup(String reference) {
+<span class="fc" id="L401">        AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="pc bpc" id="L402" title="2 of 4 branches missed.">        if (reference == null || reference.length() == 0) {</span>
+<span class="nc" id="L403">            out.error(new IllegalArgumentException(&quot;reference&quot;));</span>
+<span class="nc" id="L404">            return out;</span>
+        }
+<span class="fc" id="L406">        send(&quot;GET&quot;, &quot;/payment-intents/&quot; + Util.encodeUrl(reference), null, null, RETRIES, new LookupAnswer(out));</span>
+<span class="fc" id="L407">        return out;</span>
+    }
+
+    /// Captures, reverses or refunds; repeated only with an idempotency
+    /// key, and a lost answer is an unknown outcome.
+    private AsyncResource&lt;TerminalResult&gt; intentCall(String path, String body, String idempotencyKey,
+            String paymentIntentId, long amount, String currency) {
+<span class="fc" id="L414">        AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="fc bfc" id="L415" title="All 2 branches covered.">        send(&quot;POST&quot;, path, body, idempotencyKey, idempotencyKey != null ? RETRIES : 0,</span>
+                new IntentCallAnswer(out, paymentIntentId, amount, currency));
+<span class="fc" id="L417">        return out;</span>
+    }
+
+    void send(String method, String path, String body, String idempotencyKey, int retries, Answer answer) {
+<span class="fc" id="L421">        boolean terminal = path.startsWith(&quot;/terminal-sessions&quot;);</span>
+<span class="fc bfc" id="L422" title="All 2 branches covered.">        transport.send(method, apiBase + path, headers(terminal, idempotencyKey),</span>
+                body == null ? null : &quot;application/json&quot;, body,
+                new SendCallback(this, method, path, body, idempotencyKey, retries, answer));
+<span class="fc" id="L425">    }</span>
+
+    /// Runs `task` on the EDT after `delay` milliseconds. Overridable so a
+    /// subclass can drive the polling from its own clock.
+    ///
+    /// #### Parameters
+    ///
+    /// - `delay`: the delay in milliseconds
+    ///
+    /// - `task`: what to run
+    protected void schedule(int delay, Runnable task) {
+<span class="nc" id="L436">        CN.setTimeout(delay, task);</span>
+<span class="nc" id="L437">    }</span>
+
+    /// Maps a Dojo payment intent; null while it is only created.
+    /// Package-private for the tests.
+    static TerminalResult intentResult(Map&lt;String, Object&gt; intent) {
+<span class="pc bpc" id="L442" title="1 of 2 branches missed.">        if (intent == null) {</span>
+<span class="nc" id="L443">            return null;</span>
+        }
+<span class="fc" id="L445">        String status = string(intent.get(&quot;status&quot;));</span>
+        TerminalResult.Status s;
+<span class="pc bpc" id="L447" title="3 of 6 branches missed.">        if (&quot;Captured&quot;.equals(status) || &quot;Authorized&quot;.equals(status) || &quot;Refunded&quot;.equals(status)) {</span>
+<span class="fc" id="L448">            s = TerminalResult.Status.APPROVED;</span>
+<span class="nc bnc" id="L449" title="All 4 branches missed.">        } else if (&quot;Canceled&quot;.equals(status) || &quot;Reversed&quot;.equals(status)) {</span>
+<span class="nc" id="L450">            s = TerminalResult.Status.CANCELED;</span>
+        } else {
+<span class="nc" id="L452">            return null;</span>
+        }
+<span class="fc" id="L454">        TerminalResult.Builder b = new TerminalResult.Builder(s).transactionId(string(intent.get(&quot;id&quot;)))</span>
+<span class="fc" id="L455">                .reference(string(intent.get(&quot;reference&quot;))).message(status);</span>
+<span class="fc" id="L456">        Map&lt;String, Object&gt; total = map(intent.get(&quot;totalAmount&quot;));</span>
+<span class="fc bfc" id="L457" title="All 2 branches covered.">        if (total == null) {</span>
+<span class="fc" id="L458">            total = map(intent.get(&quot;amount&quot;));</span>
+        }
+<span class="pc bpc" id="L460" title="2 of 4 branches missed.">        if (total != null &amp;&amp; total.get(&quot;value&quot;) instanceof Number) {</span>
+<span class="fc" id="L461">            b.amount(((Number) total.get(&quot;value&quot;)).longValue(), string(total.get(&quot;currencyCode&quot;)));</span>
+        }
+<span class="fc" id="L463">        Map&lt;String, Object&gt; tips = map(intent.get(&quot;tipsAmount&quot;));</span>
+<span class="pc bpc" id="L464" title="1 of 4 branches missed.">        if (tips != null &amp;&amp; tips.get(&quot;value&quot;) instanceof Number) {</span>
+<span class="fc" id="L465">            b.tip(((Number) tips.get(&quot;value&quot;)).longValue());</span>
+        }
+<span class="fc" id="L467">        Map&lt;String, Object&gt; details = map(intent.get(&quot;paymentDetails&quot;));</span>
+<span class="fc bfc" id="L468" title="All 2 branches covered.">        if (details != null) {</span>
+<span class="fc" id="L469">            b.receipt(receipt(details));</span>
+        }
+<span class="fc" id="L471">        return b.build();</span>
+    }
+
+    private static CardReceipt receipt(Map&lt;String, Object&gt; details) {
+<span class="fc" id="L475">        CardReceipt r = new CardReceipt();</span>
+<span class="fc" id="L476">        r.setAuthorizationCode(string(details.get(&quot;authCode&quot;)));</span>
+<span class="fc" id="L477">        Map&lt;String, Object&gt; card = map(details.get(&quot;card&quot;));</span>
+<span class="pc bpc" id="L478" title="1 of 2 branches missed.">        if (card != null) {</span>
+<span class="fc" id="L479">            r.setBrand(string(card.get(&quot;cardType&quot;)));</span>
+<span class="fc" id="L480">            r.setMaskedPan(string(card.get(&quot;cardNumber&quot;)));</span>
+<span class="fc" id="L481">            String entry = string(card.get(&quot;entryMode&quot;));</span>
+<span class="pc bpc" id="L482" title="1 of 2 branches missed.">            if (&quot;Contactless&quot;.equalsIgnoreCase(entry)) {</span>
+<span class="fc" id="L483">                r.setEntryMode(CardReceipt.EntryMode.CONTACTLESS);</span>
+<span class="nc bnc" id="L484" title="All 4 branches missed.">            } else if (&quot;Chip&quot;.equalsIgnoreCase(entry) || &quot;Icc&quot;.equalsIgnoreCase(entry)) {</span>
+<span class="nc" id="L485">                r.setEntryMode(CardReceipt.EntryMode.CHIP);</span>
+<span class="nc bnc" id="L486" title="All 4 branches missed.">            } else if (&quot;Swipe&quot;.equalsIgnoreCase(entry) || &quot;Magstripe&quot;.equalsIgnoreCase(entry)) {</span>
+<span class="nc" id="L487">                r.setEntryMode(CardReceipt.EntryMode.MAGSTRIPE);</span>
+            }
+<span class="fc" id="L489">            String cvm = string(card.get(&quot;verificationMethod&quot;));</span>
+<span class="pc bpc" id="L490" title="1 of 2 branches missed.">            if (&quot;Pin&quot;.equalsIgnoreCase(cvm)) {</span>
+<span class="fc" id="L491">                r.setVerification(CardReceipt.Verification.PIN);</span>
+<span class="nc bnc" id="L492" title="All 2 branches missed.">            } else if (&quot;Signature&quot;.equalsIgnoreCase(cvm)) {</span>
+<span class="nc" id="L493">                r.setVerification(CardReceipt.Verification.SIGNATURE);</span>
+<span class="nc bnc" id="L494" title="All 2 branches missed.">            } else if (&quot;None&quot;.equalsIgnoreCase(cvm)) {</span>
+<span class="nc" id="L495">                r.setVerification(CardReceipt.Verification.NONE);</span>
+            }
+        }
+<span class="fc" id="L498">        return r;</span>
+    }
+
+    void finish(Sale s, TerminalResult r) {
+<span class="pc bpc" id="L502" title="1 of 2 branches missed.">        if (s.done) {</span>
+<span class="nc" id="L503">            return;</span>
+        }
+<span class="fc" id="L505">        s.done = true;</span>
+<span class="pc bpc" id="L506" title="1 of 2 branches missed.">        if (current == s) { //NOPMD CompareObjectsWithEquals - identity: is this still the sale in flight</span>
+<span class="fc" id="L507">            current = null;</span>
+        }
+<span class="fc" id="L509">        s.out.complete(r);</span>
+<span class="fc" id="L510">    }</span>
+
+    void fail(Sale s, Throwable t) {
+<span class="pc bpc" id="L513" title="1 of 2 branches missed.">        if (s.done) {</span>
+<span class="nc" id="L514">            return;</span>
+        }
+<span class="fc" id="L516">        s.done = true;</span>
+<span class="pc bpc" id="L517" title="1 of 2 branches missed.">        if (current == s) { //NOPMD CompareObjectsWithEquals - identity: is this still the sale in flight</span>
+<span class="fc" id="L518">            current = null;</span>
+        }
+<span class="fc" id="L520">        s.out.error(t);</span>
+<span class="fc" id="L521">    }</span>
+
+    private Map&lt;String, String&gt; headers(boolean terminal, String idempotencyKey) {
+<span class="fc" id="L524">        Map&lt;String, String&gt; h = new HashMap&lt;String, String&gt;();</span>
+<span class="fc bfc" id="L525" title="All 2 branches covered.">        if (secretKey != null) {</span>
+<span class="fc" id="L526">            h.put(&quot;Authorization&quot;, &quot;Basic &quot; + secretKey);</span>
+        }
+<span class="fc" id="L528">        h.put(&quot;version&quot;, VERSION);</span>
+<span class="fc" id="L529">        h.put(&quot;Accept&quot;, &quot;application/json&quot;);</span>
+<span class="fc bfc" id="L530" title="All 2 branches covered.">        if (terminal) {</span>
+<span class="fc bfc" id="L531" title="All 2 branches covered.">            if (softwareHouseId != null) {</span>
+<span class="fc" id="L532">                h.put(&quot;software-house-id&quot;, softwareHouseId);</span>
+            }
+<span class="fc bfc" id="L534" title="All 2 branches covered.">            if (resellerId != null) {</span>
+<span class="fc" id="L535">                h.put(&quot;reseller-id&quot;, resellerId);</span>
+            }
+        }
+<span class="fc bfc" id="L538" title="All 2 branches covered.">        if (idempotencyKey != null) {</span>
+<span class="fc" id="L539">            h.put(&quot;IdempotencyKey&quot;, idempotencyKey);</span>
+        }
+<span class="fc" id="L541">        return h;</span>
+    }
+
+    private static String money(long amount, String currency) {
+<span class="fc" id="L545">        return &quot;{\&quot;value\&quot;:&quot; + amount + &quot;,\&quot;currencyCode\&quot;:&quot; + JSONWriter.toJson(asciiUpper(currency)) + &quot;}&quot;;</span>
+    }
+
+
+    /// Dojo's error bodies are not specified for these endpoints, so the
+    /// common fields are tried before the HTTP status.
+    static String errorMessage(Map&lt;String, Object&gt; json, int status) {
+<span class="fc" id="L552">        String[] keys = {&quot;message&quot;, &quot;detail&quot;, &quot;title&quot;};</span>
+<span class="pc bpc" id="L553" title="1 of 2 branches missed.">        for (String k : keys) {</span>
+<span class="pc bpc" id="L554" title="1 of 2 branches missed.">            if (string(json.get(k)) != null) {</span>
+<span class="fc" id="L555">                return string(json.get(k));</span>
+            }
+        }
+<span class="nc" id="L558">        return &quot;Dojo answered HTTP &quot; + status;</span>
+    }
+
+
+
+
+
+    /// One sale's state. Package-private for the tests.
+    static final class Sale {
+        final AsyncResource&lt;TerminalResult&gt; out;
+        final String reference;
+        final boolean manual;
+        String paymentIntentId;
+        String sessionId;
+        long giveUpAt;
+        boolean cancelRequested;
+        boolean done;
+
+<span class="fc" id="L576">        Sale(AsyncResource&lt;TerminalResult&gt; out, String reference, boolean manual) {</span>
+<span class="fc" id="L577">            this.out = out;</span>
+<span class="fc" id="L578">            this.reference = reference;</span>
+<span class="fc" id="L579">            this.manual = manual;</span>
+<span class="fc" id="L580">        }</span>
+    }
+
+    /// What a request's final answer is: a 2xx JSON body, a 4xx refusal, or
+    /// nothing usable.
+<span class="fc" id="L585">    abstract static class Answer {</span>
+        abstract void ok(Map&lt;String, Object&gt; json);
+
+        abstract void error(int status, String message);
+
+        abstract void lost(Throwable why);
+    }
+
+    private static final class IntentAnswer extends Answer {
+        private final DojoTerminal t;
+        private final Sale s;
+
+<span class="fc" id="L597">        IntentAnswer(DojoTerminal t, Sale s) {</span>
+<span class="fc" id="L598">            this.t = t;</span>
+<span class="fc" id="L599">            this.s = s;</span>
+<span class="fc" id="L600">        }</span>
+
+        @Override
+        void ok(Map&lt;String, Object&gt; json) {
+<span class="fc" id="L604">            t.intentCreated(s, json);</span>
+<span class="fc" id="L605">        }</span>
+
+        @Override
+        void error(int status, String message) {
+<span class="nc" id="L609">            t.fail(s, new IOException(message));</span>
+<span class="nc" id="L610">        }</span>
+
+        @Override
+        void lost(Throwable why) {
+            // No session was started, so nothing can be charged.
+<span class="fc" id="L615">            IOException e = new IOException(&quot;Dojo did not answer the payment intent&quot;);</span>
+<span class="fc" id="L616">            e.initCause(why);</span>
+<span class="fc" id="L617">            t.fail(s, e);</span>
+<span class="fc" id="L618">        }</span>
+    }
+
+    private static final class SessionAnswer extends Answer {
+        private final DojoTerminal t;
+        private final Sale s;
+
+<span class="fc" id="L625">        SessionAnswer(DojoTerminal t, Sale s) {</span>
+<span class="fc" id="L626">            this.t = t;</span>
+<span class="fc" id="L627">            this.s = s;</span>
+<span class="fc" id="L628">        }</span>
+
+        @Override
+        void ok(Map&lt;String, Object&gt; json) {
+<span class="fc" id="L632">            t.sessionCreated(s, json);</span>
+<span class="fc" id="L633">        }</span>
+
+        @Override
+        void error(int status, String message) {
+<span class="fc" id="L637">            t.fail(s, new IOException(message));</span>
+<span class="fc" id="L638">        }</span>
+
+        @Override
+        void lost(Throwable why) {
+            // The session may be on the card machine: the customer can pay it.
+<span class="fc" id="L643">            TerminalOutcomeUnknownException e = new TerminalOutcomeUnknownException(&quot;Dojo's answer was lost;&quot;</span>
+                    + &quot; the payment may be on the card machine. Check payment intent &quot; + s.paymentIntentId
+                    + &quot; before charging again&quot;, s.paymentIntentId);
+<span class="fc" id="L646">            e.initCause(why);</span>
+<span class="fc" id="L647">            t.fail(s, e);</span>
+<span class="fc" id="L648">        }</span>
+    }
+
+    private static final class IntentCallAnswer extends Answer {
+        private final AsyncResource&lt;TerminalResult&gt; out;
+        private final String id;
+        private final long amount;
+        private final String currency;
+
+<span class="fc" id="L657">        IntentCallAnswer(AsyncResource&lt;TerminalResult&gt; out, String id, long amount, String currency) {</span>
+<span class="fc" id="L658">            this.out = out;</span>
+<span class="fc" id="L659">            this.id = id;</span>
+<span class="fc" id="L660">            this.amount = amount;</span>
+<span class="fc" id="L661">            this.currency = currency;</span>
+<span class="fc" id="L662">        }</span>
+
+        @Override
+        void ok(Map&lt;String, Object&gt; json) {
+<span class="fc" id="L666">            TerminalResult.Builder b = new TerminalResult.Builder(TerminalResult.Status.APPROVED).transactionId(id)</span>
+<span class="fc" id="L667">                    .message(string(json.get(&quot;message&quot;)));</span>
+<span class="fc bfc" id="L668" title="All 2 branches covered.">            if (currency != null) {</span>
+<span class="fc" id="L669">                b.amount(amount, currency);</span>
+            }
+<span class="fc" id="L671">            out.complete(b.build());</span>
+<span class="fc" id="L672">        }</span>
+
+        @Override
+        void error(int status, String message) {
+<span class="nc" id="L676">            out.complete(new TerminalResult.Builder(TerminalResult.Status.FAILED).transactionId(id)</span>
+<span class="nc" id="L677">                    .message(message).build());</span>
+<span class="nc" id="L678">        }</span>
+
+        @Override
+        void lost(Throwable why) {
+<span class="fc" id="L682">            TerminalOutcomeUnknownException e = new TerminalOutcomeUnknownException(&quot;Dojo's answer was lost;&quot;</span>
+                    + &quot; check &quot; + id + &quot; before retrying&quot;, id);
+<span class="fc" id="L684">            e.initCause(why);</span>
+<span class="fc" id="L685">            out.error(e);</span>
+<span class="fc" id="L686">        }</span>
+    }
+
+    private static final class LookupAnswer extends Answer {
+        private final AsyncResource&lt;TerminalResult&gt; out;
+
+<span class="fc" id="L692">        LookupAnswer(AsyncResource&lt;TerminalResult&gt; out) {</span>
+<span class="fc" id="L693">            this.out = out;</span>
+<span class="fc" id="L694">        }</span>
+
+        @Override
+        void ok(Map&lt;String, Object&gt; json) {
+<span class="fc" id="L698">            TerminalResult r = intentResult(json);</span>
+<span class="pc bpc" id="L699" title="1 of 2 branches missed.">            if (r == null) {</span>
+<span class="nc" id="L700">                out.error(new IOException(&quot;That payment intent has not been paid&quot;));</span>
+            } else {
+<span class="fc" id="L702">                out.complete(r);</span>
+            }
+<span class="fc" id="L704">        }</span>
+
+        @Override
+        void error(int status, String message) {
+<span class="nc" id="L708">            out.error(new IOException(message));</span>
+<span class="nc" id="L709">        }</span>
+
+        @Override
+        void lost(Throwable why) {
+<span class="nc" id="L713">            out.error(why);</span>
+<span class="nc" id="L714">        }</span>
+    }
+
+    private static final class SendCallback implements TerminalTransport.Callback {
+        private final DojoTerminal t;
+        private final String method;
+        private final String path;
+        private final String body;
+        private final String idempotencyKey;
+        private final int retries;
+        private final Answer answer;
+
+        SendCallback(DojoTerminal t, String method, String path, String body, String idempotencyKey,
+<span class="fc" id="L727">                int retries, Answer answer) {</span>
+<span class="fc" id="L728">            this.t = t;</span>
+<span class="fc" id="L729">            this.method = method;</span>
+<span class="fc" id="L730">            this.path = path;</span>
+<span class="fc" id="L731">            this.body = body;</span>
+<span class="fc" id="L732">            this.idempotencyKey = idempotencyKey;</span>
+<span class="fc" id="L733">            this.retries = retries;</span>
+<span class="fc" id="L734">            this.answer = answer;</span>
+<span class="fc" id="L735">        }</span>
+
+        private boolean retry() {
+<span class="fc bfc" id="L738" title="All 2 branches covered.">            if (retries &lt;= 0) {</span>
+<span class="fc" id="L739">                return false;</span>
+            }
+<span class="fc" id="L741">            t.schedule(t.pollInterval, new RetryTask(this));</span>
+<span class="fc" id="L742">            return true;</span>
+        }
+
+        void resend() {
+<span class="fc" id="L746">            t.send(method, path, body, idempotencyKey, retries - 1, answer);</span>
+<span class="fc" id="L747">        }</span>
+
+        @Override
+        public void onResponse(int status, String text) {
+<span class="pc bpc" id="L751" title="4 of 6 branches missed.">            if ((status == 429 || status &gt;= 500) &amp;&amp; retry()) {</span>
+<span class="nc" id="L752">                return;</span>
+            }
+            Map&lt;String, Object&gt; json;
+            try {
+<span class="pc bpc" id="L756" title="2 of 4 branches missed.">                json = JSONParser.parseJSON(text == null || text.length() == 0 ? &quot;{}&quot; : text);</span>
+<span class="nc" id="L757">            } catch (IOException e) {</span>
+<span class="nc bnc" id="L758" title="All 2 branches missed.">                if (!retry()) {</span>
+<span class="nc" id="L759">                    answer.lost(e);</span>
+                }
+<span class="nc" id="L761">                return;</span>
+<span class="fc" id="L762">            }</span>
+<span class="pc bpc" id="L763" title="2 of 4 branches missed.">            if (status == 429 || status &gt;= 500) {</span>
+<span class="nc" id="L764">                answer.lost(new IOException(&quot;Dojo answered HTTP &quot; + status));</span>
+<span class="pc bpc" id="L765" title="4 of 10 branches missed.">            } else if ((status &lt; 200 || status &gt;= 300) &amp;&amp; &quot;POST&quot;.equals(method) &amp;&amp; retries &lt; RETRIES</span>
+<span class="pc bpc" id="L766" title="1 of 2 branches missed.">                    &amp;&amp; (idempotencyKey != null || &quot;/payment-intents&quot;.equals(path))) {</span>
+                // A retried POST refused (key in use) says nothing about the
+                // first attempt, which may have gone through.
+<span class="nc" id="L769">                answer.lost(new IOException(errorMessage(json, status)));</span>
+<span class="pc bpc" id="L770" title="1 of 4 branches missed.">            } else if (status &lt; 200 || status &gt;= 300) {</span>
+<span class="fc" id="L771">                answer.error(status, errorMessage(json, status));</span>
+            } else {
+<span class="fc" id="L773">                answer.ok(json);</span>
+            }
+<span class="fc" id="L775">        }</span>
+
+        @Override
+        public void onError(Throwable error) {
+<span class="fc bfc" id="L779" title="All 2 branches covered.">            if (!retry()) {</span>
+<span class="fc" id="L780">                answer.lost(error);</span>
+            }
+<span class="fc" id="L782">        }</span>
+    }
+
+    private static final class RetryTask implements Runnable {
+        private final SendCallback callback;
+
+<span class="fc" id="L788">        RetryTask(SendCallback callback) {</span>
+<span class="fc" id="L789">            this.callback = callback;</span>
+<span class="fc" id="L790">        }</span>
+
+        @Override
+        public void run() {
+<span class="fc" id="L794">            callback.resend();</span>
+<span class="fc" id="L795">        }</span>
+    }
+
+    private static final class PollTask implements Runnable {
+        private final DojoTerminal t;
+        private final Sale s;
+
+<span class="fc" id="L802">        PollTask(DojoTerminal t, Sale s) {</span>
+<span class="fc" id="L803">            this.t = t;</span>
+<span class="fc" id="L804">            this.s = s;</span>
+<span class="fc" id="L805">        }</span>
+
+        @Override
+        public void run() {
+<span class="fc" id="L809">            t.poll(s);</span>
+<span class="fc" id="L810">        }</span>
+    }
+
+    private static final class PollCallback implements TerminalTransport.Callback {
+        private final DojoTerminal t;
+        private final Sale s;
+
+<span class="fc" id="L817">        PollCallback(DojoTerminal t, Sale s) {</span>
+<span class="fc" id="L818">            this.t = t;</span>
+<span class="fc" id="L819">            this.s = s;</span>
+<span class="fc" id="L820">        }</span>
+
+        @Override
+        public void onResponse(int status, String body) {
+<span class="fc" id="L824">            t.polled(s, status, body);</span>
+<span class="fc" id="L825">        }</span>
+
+        @Override
+        public void onError(Throwable error) {
+<span class="nc bnc" id="L829" title="All 2 branches missed.">            if (!s.done) {</span>
+<span class="nc" id="L830">                t.schedulePoll(s);</span>
+            }
+<span class="nc" id="L832">        }</span>
+    }
+
+    private static final class CompletedCallback implements TerminalTransport.Callback {
+        private final DojoTerminal t;
+        private final Sale s;
+
+<span class="fc" id="L839">        CompletedCallback(DojoTerminal t, Sale s) {</span>
+<span class="fc" id="L840">            this.t = t;</span>
+<span class="fc" id="L841">            this.s = s;</span>
+<span class="fc" id="L842">        }</span>
+
+        @Override
+        public void onResponse(int status, String body) {
+<span class="fc" id="L846">            TerminalResult r = null;</span>
+<span class="pc bpc" id="L847" title="2 of 4 branches missed.">            if (status &gt;= 200 &amp;&amp; status &lt; 300) {</span>
+                try {
+<span class="pc bpc" id="L849" title="1 of 2 branches missed.">                    r = intentResult(JSONParser.parseJSON(body == null ? &quot;{}&quot; : body));</span>
+<span class="nc" id="L850">                } catch (IOException e) {</span>
+<span class="nc" id="L851">                    r = null;</span>
+<span class="fc" id="L852">                }</span>
+            }
+<span class="fc" id="L854">            t.settle(s, r);</span>
+<span class="fc" id="L855">        }</span>
+
+        @Override
+        public void onError(Throwable error) {
+<span class="nc" id="L859">            t.settle(s, null);</span>
+<span class="nc" id="L860">        }</span>
+    }
+
+    /// Registers this provider with [TerminalRegistry] as &quot;dojo&quot;. Its
+    /// settings:
+    ///
+    /// - `terminalId`: the card machine's terminal ID (required)
+    /// - `secretKey`: the secret key, or absent when your server adds it
+    /// - `softwareHouseId` and `resellerId`: the partner IDs Dojo assigned
+    /// - `apiBase`: your server's base URL, when it forwards to Dojo
+    public static void register() {
+<span class="fc" id="L871">        TerminalRegistry.register(&quot;dojo&quot;, new Factory());</span>
+<span class="fc" id="L872">    }</span>
+
+    private static final class Factory implements TerminalFactory {
+        @Override
+        public PaymentTerminal create(TerminalSettings s) {
+<span class="fc" id="L877">            DojoTerminal t = new DojoTerminal(s.require(&quot;terminalId&quot;), s.get(&quot;secretKey&quot;));</span>
+<span class="fc" id="L878">            t.setPartnerIds(s.get(&quot;softwareHouseId&quot;), s.get(&quot;resellerId&quot;));</span>
+<span class="fc" id="L879">            String base = s.get(&quot;apiBase&quot;);</span>
+<span class="pc bpc" id="L880" title="1 of 2 branches missed.">            if (base != null) {</span>
+<span class="nc" id="L881">                t.setApiBase(base);</span>
+            }
+<span class="fc" id="L883">            return t;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

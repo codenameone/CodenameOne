@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Vector4.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">Vector4.java</span></div><h1>Vector4.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+/// A 4D vector, as three.js `Vector4`: homogeneous points and packed values.
+/// Methods change this vector and return it, so calls chain.
+public class Vector4 {
+    /// The x component.
+    public float x;
+    /// The y component.
+    public float y;
+    /// The z component.
+    public float z;
+    /// The w component.
+<span class="nc" id="L35">    public float w = 1f;</span>
+
+    /// Creates (0, 0, 0, 1).
+<span class="nc" id="L38">    public Vector4() {</span>
+<span class="nc" id="L39">    }</span>
+
+    /// Creates a vector.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: x
+    ///
+    /// - `y`: y
+    ///
+    /// - `z`: z
+    ///
+    /// - `w`: w
+<span class="nc" id="L52">    public Vector4(float x, float y, float z, float w) {</span>
+<span class="nc" id="L53">        set(x, y, z, w);</span>
+<span class="nc" id="L54">    }</span>
+
+    /// Sets every component.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: x
+    ///
+    /// - `y`: y
+    ///
+    /// - `z`: z
+    ///
+    /// - `w`: w
+    ///
+    /// #### Returns
+    ///
+    /// this vector
+    public Vector4 set(float x, float y, float z, float w) {
+<span class="nc" id="L72">        this.x = x;</span>
+<span class="nc" id="L73">        this.y = y;</span>
+<span class="nc" id="L74">        this.z = z;</span>
+<span class="nc" id="L75">        this.w = w;</span>
+<span class="nc" id="L76">        return this;</span>
+    }
+
+    /// Copies another vector into this one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `v`: the source
+    ///
+    /// #### Returns
+    ///
+    /// this vector
+    public Vector4 copyFrom(Vector4 v) {
+<span class="nc" id="L89">        return set(v.x, v.y, v.z, v.w);</span>
+    }
+
+    /// Returns a new vector with the same components.
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Vector4 copy() {
+<span class="nc" id="L98">        return new Vector4(x, y, z, w);</span>
+    }
+
+    /// Adds another vector.
+    ///
+    /// #### Parameters
+    ///
+    /// - `v`: the vector to add
+    ///
+    /// #### Returns
+    ///
+    /// this vector
+    public Vector4 add(Vector4 v) {
+<span class="nc" id="L111">        return set(x + v.x, y + v.y, z + v.z, w + v.w);</span>
+    }
+
+    /// Multiplies every component.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: the factor
+    ///
+    /// #### Returns
+    ///
+    /// this vector
+    public Vector4 multiplyScalar(float s) {
+<span class="nc" id="L124">        return set(x * s, y * s, z * s, w * s);</span>
+    }
+
+    /// Returns the dot product.
+    ///
+    /// #### Parameters
+    ///
+    /// - `v`: the other vector
+    ///
+    /// #### Returns
+    ///
+    /// the dot product
+    public float dot(Vector4 v) {
+<span class="nc" id="L137">        return x * v.x + y * v.y + z * v.z + w * v.w;</span>
+    }
+
+    /// Returns the length.
+    ///
+    /// #### Returns
+    ///
+    /// the length
+    public float length() {
+<span class="nc" id="L146">        return (float) Math.sqrt(dot(this));</span>
+    }
+
+    /// Transforms by a column-major 4x4 matrix.
+    ///
+    /// #### Parameters
+    ///
+    /// - `m`: the matrix, 16 floats
+    ///
+    /// #### Returns
+    ///
+    /// this vector
+    public Vector4 applyMatrix4(float[] m) {
+<span class="nc" id="L159">        return set(m[0] * x + m[4] * y + m[8] * z + m[12] * w,</span>
+                m[1] * x + m[5] * y + m[9] * z + m[13] * w,
+                m[2] * x + m[6] * y + m[10] * z + m[14] * w,
+                m[3] * x + m[7] * y + m[11] * z + m[15] * w);
+    }
+
+    @Override
+    public String toString() {
+<span class="nc" id="L167">        return &quot;(&quot; + x + &quot;, &quot; + y + &quot;, &quot; + z + &quot;, &quot; + w + &quot;)&quot;;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

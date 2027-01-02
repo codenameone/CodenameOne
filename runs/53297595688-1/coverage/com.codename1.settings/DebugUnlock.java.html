@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DebugUnlock.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.settings</a> &gt; <span class="el_source">DebugUnlock.java</span></div><h1>DebugUnlock.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.settings;
+
+/// Decides how a user reveals the settings marked `Setting#VISIBILITY_DEBUG`.
+///
+/// Debug settings are for the developers and testers of an application: a
+/// server switch, verbose logging, a &quot;crash now&quot; button. They stay out of the
+/// settings screen until they are unlocked, and the unlocked state is
+/// remembered across launches until the user hides them again from the
+/// settings screen. Pick the policy with `Settings#setDebugUnlock(DebugUnlock)`;
+/// the default is `#tapSequence(int)` with seven taps, unlocked from the start
+/// in the simulator.
+///
+/// ```java
+/// import com.codename1.settings.DebugUnlock;
+/// import com.codename1.settings.Settings;
+///
+/// // Testers tap the version row seven times and type the code.
+/// Settings.setDebugUnlock(DebugUnlock.tapSequence(7).withPasscode(&quot;4711&quot;));
+/// ```
+///
+/// A passcode keeps a curious user from stumbling into the debug settings. It
+/// is compiled into the application and is not a security boundary; never put
+/// anything behind it that an end user must not reach. To ship a build with no
+/// debug settings at all, set the `settings.debug` build hint to `strip`, which
+/// leaves the `@Preference` fields marked debug out of the build.
+public final class DebugUnlock {
+    static final int NEVER = 0;
+    static final int ALWAYS = 1;
+    static final int TAPS = 2;
+
+    private final int mode;
+    private final int taps;
+    private String passcode;
+<span class="fc" id="L56">    private boolean unlockedInSimulator = true;</span>
+
+<span class="fc" id="L58">    private DebugUnlock(int mode, int taps) {</span>
+<span class="fc" id="L59">        this.mode = mode;</span>
+<span class="fc" id="L60">        this.taps = taps;</span>
+<span class="fc" id="L61">    }</span>
+
+    /// Debug settings are never shown, not even in the simulator.
+    public static DebugUnlock never() {
+<span class="fc" id="L65">        DebugUnlock d = new DebugUnlock(NEVER, 0);</span>
+<span class="fc" id="L66">        d.unlockedInSimulator = false;</span>
+<span class="fc" id="L67">        return d;</span>
+    }
+
+    /// Debug settings are always shown -- for an internal or tester build.
+    public static DebugUnlock always() {
+<span class="fc" id="L72">        return new DebugUnlock(ALWAYS, 0);</span>
+    }
+
+    /// Debug settings appear after the user taps the version row at the bottom
+    /// of the settings screen `count` times in a row.
+    ///
+    /// #### Parameters
+    ///
+    /// - `count`: the number of taps, at least 1
+    public static DebugUnlock tapSequence(int count) {
+<span class="pc bpc" id="L82" title="1 of 2 branches missed.">        if (count &lt; 1) {</span>
+<span class="nc" id="L83">            throw new IllegalArgumentException(&quot;count must be at least 1&quot;);</span>
+        }
+<span class="fc" id="L85">        return new DebugUnlock(TAPS, count);</span>
+    }
+
+    /// Additionally asks for a passcode once the taps are done.
+    ///
+    /// #### Parameters
+    ///
+    /// - `code`: the passcode the user has to type
+    ///
+    /// #### Returns
+    ///
+    /// this policy, for chaining
+    public DebugUnlock withPasscode(String code) {
+<span class="pc bpc" id="L98" title="1 of 2 branches missed.">        if (mode != TAPS) {</span>
+<span class="fc" id="L99">            throw new IllegalStateException(&quot;A passcode applies to a tap sequence only&quot;);</span>
+        }
+<span class="nc" id="L101">        this.passcode = code;</span>
+<span class="nc" id="L102">        return this;</span>
+    }
+
+    /// Whether the simulator starts with debug settings unlocked; true by
+    /// default except for `#never()`.
+    ///
+    /// #### Returns
+    ///
+    /// this policy, for chaining
+    public DebugUnlock unlockedInSimulator(boolean unlocked) {
+<span class="fc" id="L112">        this.unlockedInSimulator = unlocked;</span>
+<span class="fc" id="L113">        return this;</span>
+    }
+
+    int getMode() {
+<span class="fc" id="L117">        return mode;</span>
+    }
+
+    int getTaps() {
+<span class="fc" id="L121">        return taps;</span>
+    }
+
+    String getPasscode() {
+<span class="fc" id="L125">        return passcode;</span>
+    }
+
+    boolean isUnlockedInSimulator() {
+<span class="fc" id="L129">        return unlockedInSimulator;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

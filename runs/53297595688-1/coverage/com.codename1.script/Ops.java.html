@@ -1,0 +1,1206 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Ops.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.script</a> &gt; <span class="el_source">Ops.java</span></div><h1>Ops.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.script;
+
+import com.codename1.util.MathUtil;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/// Value semantics of both dialects: truth, arithmetic, comparison, conversion to text,
+/// indexing and iteration.
+final class Ops {
+    private Ops() {
+    }
+
+    static boolean isNum(Object o) {
+<span class="fc bfc" id="L39" title="All 4 branches covered.">        return o instanceof Double || o instanceof Long;</span>
+    }
+
+    static boolean truthy(Object v, boolean py) {
+<span class="fc bfc" id="L43" title="All 2 branches covered.">        if (v == null) {</span>
+<span class="fc" id="L44">            return false;</span>
+        }
+<span class="fc bfc" id="L46" title="All 2 branches covered.">        if (v instanceof Boolean) {</span>
+<span class="fc" id="L47">            return ((Boolean) v).booleanValue();</span>
+        }
+<span class="fc bfc" id="L49" title="All 2 branches covered.">        if (v instanceof Long) {</span>
+<span class="fc bfc" id="L50" title="All 2 branches covered.">            return ((Long) v).longValue() != 0;</span>
+        }
+<span class="fc bfc" id="L52" title="All 2 branches covered.">        if (v instanceof Double) {</span>
+<span class="fc" id="L53">            double d = ((Double) v).doubleValue();</span>
+            // NaN is false in JavaScript only
+<span class="fc bfc" id="L55" title="All 6 branches covered.">            return d != 0 &amp;&amp; (py || !Double.isNaN(d));</span>
+        }
+<span class="pc bpc" id="L57" title="1 of 2 branches missed.">        if (v instanceof String) {</span>
+<span class="nc bnc" id="L58" title="All 2 branches missed.">            return ((String) v).length() &gt; 0;</span>
+        }
+<span class="pc bpc" id="L60" title="1 of 2 branches missed.">        if (py) {</span>
+<span class="nc bnc" id="L61" title="All 2 branches missed.">            if (v instanceof List) {</span>
+<span class="nc bnc" id="L62" title="All 2 branches missed.">                return !((List&lt;?&gt;) v).isEmpty();</span>
+            }
+<span class="nc bnc" id="L64" title="All 2 branches missed.">            if (v instanceof Map) {</span>
+<span class="nc bnc" id="L65" title="All 2 branches missed.">                return !((Map&lt;?, ?&gt;) v).isEmpty();</span>
+            }
+<span class="nc bnc" id="L67" title="All 2 branches missed.">            if (v instanceof Range) {</span>
+<span class="nc bnc" id="L68" title="All 2 branches missed.">                return ((Range) v).size() &gt; 0;</span>
+            }
+        }
+<span class="fc" id="L71">        return true;</span>
+    }
+
+    /// A JavaScript number, or a Python float.
+    static double toDouble(Object v, Ctx c, int line) {
+<span class="fc bfc" id="L76" title="All 2 branches covered.">        if (v instanceof Double) {</span>
+<span class="fc" id="L77">            return ((Double) v).doubleValue();</span>
+        }
+<span class="fc bfc" id="L79" title="All 2 branches covered.">        if (v instanceof Long) {</span>
+<span class="fc" id="L80">            return ((Long) v).longValue();</span>
+        }
+<span class="fc bfc" id="L82" title="All 2 branches covered.">        if (v instanceof Boolean) {</span>
+<span class="pc bpc" id="L83" title="1 of 2 branches missed.">            return ((Boolean) v).booleanValue() ? 1 : 0;</span>
+        }
+<span class="fc bfc" id="L85" title="All 2 branches covered.">        if (c.py) {</span>
+<span class="fc" id="L86">            throw c.error(&quot;TypeError&quot;, &quot;expected a number, got &quot; + typeName(v, true), line);</span>
+        }
+<span class="pc bpc" id="L88" title="1 of 2 branches missed.">        if (v == null) {</span>
+<span class="nc" id="L89">            return 0;</span>
+        }
+<span class="pc bpc" id="L91" title="1 of 2 branches missed.">        if (v instanceof String) {</span>
+<span class="fc" id="L92">            return parseNumber(((String) v).trim());</span>
+        }
+<span class="nc" id="L94">        return Double.NaN;</span>
+    }
+
+    static double parseNumber(String s) {
+<span class="fc bfc" id="L98" title="All 2 branches covered.">        if (s.length() == 0) {</span>
+<span class="fc" id="L99">            return 0;</span>
+        }
+        try {
+<span class="pc bpc" id="L102" title="1 of 4 branches missed.">            if (s.startsWith(&quot;0x&quot;) || s.startsWith(&quot;0X&quot;)) {</span>
+<span class="fc" id="L103">                return digits(s.substring(2), 16);</span>
+            }
+<span class="pc bpc" id="L105" title="1 of 4 branches missed.">            if (&quot;Infinity&quot;.equals(s) || &quot;+Infinity&quot;.equals(s)) {</span>
+<span class="fc" id="L106">                return Double.POSITIVE_INFINITY;</span>
+            }
+<span class="pc bpc" id="L108" title="1 of 2 branches missed.">            if (&quot;-Infinity&quot;.equals(s)) {</span>
+<span class="nc" id="L109">                return Double.NEGATIVE_INFINITY;</span>
+            }
+<span class="fc bfc" id="L111" title="All 2 branches covered.">            return isDecimal(s) ? Double.parseDouble(s) : Double.NaN;</span>
+<span class="nc" id="L112">        } catch (NumberFormatException e) {</span>
+<span class="nc" id="L113">            return Double.NaN;</span>
+        }
+    }
+
+    /// The value of a run of digits, or NaN when a character is not one or there are none.
+    static double digits(String s, int radix) {
+<span class="fc" id="L119">        double v = 0;</span>
+<span class="fc bfc" id="L120" title="All 2 branches covered.">        for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="fc" id="L121">            int d = Character.digit(s.charAt(i), radix);</span>
+<span class="pc bpc" id="L122" title="1 of 2 branches missed.">            if (d &lt; 0) {</span>
+<span class="nc" id="L123">                return Double.NaN;</span>
+            }
+<span class="fc" id="L125">            v = v * radix + d;</span>
+        }
+<span class="fc bfc" id="L127" title="All 2 branches covered.">        return s.length() == 0 ? Double.NaN : v;</span>
+    }
+
+    /// Whether `s` is a decimal number as both languages write one. Java's own parser also
+    /// takes `12f`, `12d` and hexadecimal floats.
+    static boolean isDecimal(String s) {
+<span class="pc bpc" id="L133" title="3 of 6 branches missed.">        int i = s.length() &gt; 0 &amp;&amp; (s.charAt(0) == '-' || s.charAt(0) == '+') ? 1 : 0;</span>
+<span class="fc" id="L134">        int seen = 0;</span>
+<span class="fc" id="L135">        boolean dot = false;</span>
+<span class="fc bfc" id="L136" title="All 2 branches covered.">        for (; i &lt; s.length(); i++) {</span>
+<span class="fc" id="L137">            char ch = s.charAt(i);</span>
+<span class="pc bpc" id="L138" title="1 of 4 branches missed.">            if (ch &gt;= '0' &amp;&amp; ch &lt;= '9') {</span>
+<span class="fc" id="L139">                seen++;</span>
+<span class="pc bpc" id="L140" title="3 of 4 branches missed.">            } else if (ch == '.' &amp;&amp; !dot) {</span>
+<span class="nc" id="L141">                dot = true;</span>
+<span class="pc bpc" id="L142" title="4 of 6 branches missed.">            } else if ((ch == 'e' || ch == 'E') &amp;&amp; seen &gt; 0) {</span>
+<span class="nc" id="L143">                int e = i + 1;</span>
+<span class="nc bnc" id="L144" title="All 6 branches missed.">                if (e &lt; s.length() &amp;&amp; (s.charAt(e) == '-' || s.charAt(e) == '+')) {</span>
+<span class="nc" id="L145">                    e++;</span>
+                }
+<span class="nc" id="L147">                int from = e;</span>
+<span class="nc bnc" id="L148" title="All 6 branches missed.">                while (e &lt; s.length() &amp;&amp; s.charAt(e) &gt;= '0' &amp;&amp; s.charAt(e) &lt;= '9') {</span>
+<span class="nc" id="L149">                    e++;</span>
+                }
+<span class="nc bnc" id="L151" title="All 4 branches missed.">                return e &gt; from &amp;&amp; e == s.length();</span>
+            } else {
+<span class="fc" id="L153">                return false;</span>
+            }
+        }
+<span class="pc bpc" id="L156" title="1 of 2 branches missed.">        return seen &gt; 0;</span>
+    }
+
+    /// The 32 bit integer JavaScript's bitwise operators work on: the value modulo 2^32.
+    static int toInt32(double d) {
+<span class="pc bpc" id="L161" title="1 of 4 branches missed.">        if (Double.isNaN(d) || Double.isInfinite(d)) {</span>
+<span class="fc" id="L162">            return 0;</span>
+        }
+<span class="fc bfc" id="L164" title="All 2 branches covered.">        return (int) (long) (Math.abs(d) &lt; 9.2e18 ? d : d % 4294967296.0);</span>
+    }
+
+    static boolean isPyInt(Object v) {
+<span class="fc bfc" id="L168" title="All 4 branches covered.">        return v instanceof Long || v instanceof Boolean;</span>
+    }
+
+    static long toLong(Object v) {
+<span class="fc bfc" id="L172" title="All 2 branches covered.">        if (v instanceof Long) {</span>
+<span class="fc" id="L173">            return ((Long) v).longValue();</span>
+        }
+<span class="fc bfc" id="L175" title="All 2 branches covered.">        if (v instanceof Boolean) {</span>
+<span class="fc bfc" id="L176" title="All 2 branches covered.">            return ((Boolean) v).booleanValue() ? 1 : 0;</span>
+        }
+<span class="pc bpc" id="L178" title="1 of 2 branches missed.">        if (v instanceof Double) {</span>
+<span class="fc" id="L179">            return (long) ((Double) v).doubleValue();</span>
+        }
+<span class="nc" id="L181">        return 0;</span>
+    }
+
+    static Object num(double d) {
+<span class="fc" id="L185">        return Double.valueOf(d);</span>
+    }
+
+    static Object add(Object a, Object b, Ctx c, int line) {
+<span class="fc bfc" id="L189" title="All 2 branches covered.">        if (c.py) {</span>
+<span class="pc bpc" id="L190" title="1 of 4 branches missed.">            if (isPyInt(a) &amp;&amp; isPyInt(b)) {</span>
+<span class="fc" id="L191">                return Long.valueOf(toLong(a) + toLong(b));</span>
+            }
+<span class="pc bpc" id="L193" title="1 of 4 branches missed.">            if (a instanceof String &amp;&amp; b instanceof String) {</span>
+<span class="fc" id="L194">                chargeConcat(c, line, ((String) a).length() + (long) ((String) b).length());</span>
+<span class="fc" id="L195">                return (String) a + (String) b;</span>
+            }
+<span class="pc bpc" id="L197" title="1 of 4 branches missed.">            if (a instanceof List &amp;&amp; b instanceof List) {</span>
+<span class="fc" id="L198">                chargeList(c, line, ((List&lt;?&gt;) a).size() + (long) ((List&lt;?&gt;) b).size());</span>
+<span class="fc" id="L199">                List&lt;Object&gt; r = new ArrayList&lt;Object&gt;((List&lt;?&gt;) a);</span>
+<span class="fc" id="L200">                r.addAll((List&lt;?&gt;) b);</span>
+<span class="fc" id="L201">                return r;</span>
+            }
+<span class="pc bpc" id="L203" title="2 of 4 branches missed.">            if (isNumeric(a) &amp;&amp; isNumeric(b)) {</span>
+<span class="fc" id="L204">                return num(toDouble(a, c, line) + toDouble(b, c, line));</span>
+            }
+<span class="nc" id="L206">            throw c.error(&quot;TypeError&quot;, &quot;unsupported operand types for +: &quot;</span>
+<span class="nc" id="L207">                    + typeName(a, true) + &quot; and &quot; + typeName(b, true), line);</span>
+        }
+<span class="pc bpc" id="L209" title="2 of 8 branches missed.">        if (a instanceof String || b instanceof String || !isPrimitive(a) || !isPrimitive(b)) {</span>
+<span class="fc" id="L210">            String x = toStr(a, false, c);</span>
+<span class="fc" id="L211">            String y = toStr(b, false, c);</span>
+<span class="fc" id="L212">            chargeConcat(c, line, x.length() + (long) y.length());</span>
+<span class="fc" id="L213">            return x + y;</span>
+        }
+<span class="fc" id="L215">        return num(toDouble(a, c, line) + toDouble(b, c, line));</span>
+    }
+
+    private static boolean isNumeric(Object o) {
+<span class="fc bfc" id="L219" title="All 4 branches covered.">        return isNum(o) || o instanceof Boolean;</span>
+    }
+
+    private static boolean isPrimitive(Object o) {
+<span class="pc bpc" id="L223" title="3 of 8 branches missed.">        return o == null || o instanceof Boolean || isNum(o) || o instanceof String;</span>
+    }
+
+    static Object arith(String op, Object a, Object b, Ctx c, int line) {
+<span class="fc bfc" id="L227" title="All 2 branches covered.">        if (&quot;+&quot;.equals(op)) {</span>
+<span class="fc" id="L228">            return add(a, b, c, line);</span>
+        }
+<span class="fc bfc" id="L230" title="All 4 branches covered.">        if (c.py &amp;&amp; &quot;*&quot;.equals(op)) {</span>
+<span class="pc bpc" id="L231" title="1 of 4 branches missed.">            if (a instanceof String &amp;&amp; isPyInt(b)) {</span>
+<span class="fc" id="L232">                return repeat(c, line, (String) a, toLong(b));</span>
+            }
+<span class="pc bpc" id="L234" title="1 of 4 branches missed.">            if (b instanceof String &amp;&amp; isPyInt(a)) {</span>
+<span class="nc" id="L235">                return repeat(c, line, (String) b, toLong(a));</span>
+            }
+<span class="pc bpc" id="L237" title="1 of 4 branches missed.">            if (a instanceof List &amp;&amp; isPyInt(b)) {</span>
+<span class="fc" id="L238">                return repeatList(c, line, (List&lt;?&gt;) a, toLong(b));</span>
+            }
+<span class="pc bpc" id="L240" title="3 of 4 branches missed.">            if (b instanceof List &amp;&amp; isPyInt(a)) {</span>
+<span class="nc" id="L241">                return repeatList(c, line, (List&lt;?&gt;) b, toLong(a));</span>
+            }
+        }
+<span class="fc bfc" id="L244" title="All 6 branches covered.">        if (c.py &amp;&amp; &quot;%&quot;.equals(op) &amp;&amp; a instanceof String) {</span>
+<span class="fc" id="L245">            return Builtins.percentFormat((String) a, b, c, line);</span>
+        }
+<span class="pc bpc" id="L247" title="2 of 6 branches missed.">        if (c.py &amp;&amp; !(isNumeric(a) &amp;&amp; isNumeric(b))) {</span>
+<span class="nc" id="L248">            throw c.error(&quot;TypeError&quot;, &quot;unsupported operand types for &quot; + op + &quot;: &quot;</span>
+<span class="nc" id="L249">                    + typeName(a, true) + &quot; and &quot; + typeName(b, true), line);</span>
+        }
+<span class="fc bfc" id="L251" title="All 6 branches covered.">        if (c.py &amp;&amp; isPyInt(a) &amp;&amp; isPyInt(b)) {</span>
+<span class="fc" id="L252">            long x = toLong(a);</span>
+<span class="fc" id="L253">            long y = toLong(b);</span>
+<span class="fc bfc" id="L254" title="All 2 branches covered.">            if (&quot;-&quot;.equals(op)) {</span>
+<span class="fc" id="L255">                return Long.valueOf(x - y);</span>
+            }
+<span class="fc bfc" id="L257" title="All 2 branches covered.">            if (&quot;*&quot;.equals(op)) {</span>
+<span class="fc" id="L258">                return Long.valueOf(x * y);</span>
+            }
+<span class="fc bfc" id="L260" title="All 4 branches covered.">            if (&quot;//&quot;.equals(op) || &quot;%&quot;.equals(op)) {</span>
+<span class="fc bfc" id="L261" title="All 2 branches covered.">                if (y == 0) {</span>
+<span class="fc" id="L262">                    throw c.error(&quot;ZeroDivisionError&quot;, &quot;integer division or modulo by zero&quot;,</span>
+                            line);
+                }
+<span class="fc bfc" id="L265" title="All 2 branches covered.">                if (y == -1) {</span>
+                    // MIN_VALUE / -1 traps on x86 under ParparVM, whose division is raw C
+<span class="fc bfc" id="L267" title="All 2 branches covered.">                    return &quot;//&quot;.equals(op) ? Long.valueOf(-x) : Long.valueOf(0);</span>
+                }
+<span class="fc" id="L269">                long q = x / y;</span>
+<span class="pc bpc" id="L270" title="1 of 8 branches missed.">                if ((x % y != 0) &amp;&amp; ((x &lt; 0) != (y &lt; 0))) {</span>
+<span class="fc" id="L271">                    q--;</span>
+                }
+<span class="fc bfc" id="L273" title="All 2 branches covered.">                return &quot;//&quot;.equals(op) ? Long.valueOf(q) : Long.valueOf(x - q * y);</span>
+            }
+<span class="fc bfc" id="L275" title="All 4 branches covered.">            if (&quot;**&quot;.equals(op) &amp;&amp; y &gt;= 0) {</span>
+<span class="fc" id="L276">                long r = 1;</span>
+<span class="fc" id="L277">                long base = x;</span>
+<span class="fc bfc" id="L278" title="All 2 branches covered.">                for (long e = y; e &gt; 0; e &gt;&gt;= 1) {</span>
+<span class="fc bfc" id="L279" title="All 2 branches covered.">                    if ((e &amp; 1) != 0) {</span>
+<span class="fc" id="L280">                        r *= base;</span>
+                    }
+<span class="fc" id="L282">                    base *= base;</span>
+                }
+<span class="fc" id="L284">                return Long.valueOf(r);</span>
+            }
+<span class="pc bpc" id="L286" title="1 of 8 branches missed.">            if (a instanceof Boolean &amp;&amp; b instanceof Boolean &amp;&amp; (&quot;&amp;&quot;.equals(op) || &quot;|&quot;.equals(op)</span>
+<span class="pc bpc" id="L287" title="1 of 2 branches missed.">                    || &quot;^&quot;.equals(op))) {</span>
+<span class="pc bpc" id="L288" title="1 of 6 branches missed.">                return Boolean.valueOf((&quot;&amp;&quot;.equals(op) ? x &amp; y : &quot;|&quot;.equals(op) ? x | y : x ^ y) != 0);</span>
+            }
+<span class="fc bfc" id="L290" title="All 2 branches covered.">            if (&quot;&amp;&quot;.equals(op)) {</span>
+<span class="fc" id="L291">                return Long.valueOf(x &amp; y);</span>
+            }
+<span class="fc bfc" id="L293" title="All 2 branches covered.">            if (&quot;|&quot;.equals(op)) {</span>
+<span class="fc" id="L294">                return Long.valueOf(x | y);</span>
+            }
+<span class="fc bfc" id="L296" title="All 2 branches covered.">            if (&quot;^&quot;.equals(op)) {</span>
+<span class="fc" id="L297">                return Long.valueOf(x ^ y);</span>
+            }
+<span class="fc bfc" id="L299" title="All 4 branches covered.">            if (&quot;&lt;&lt;&quot;.equals(op) || &quot;&gt;&gt;&quot;.equals(op)) {</span>
+<span class="fc bfc" id="L300" title="All 2 branches covered.">                if (y &lt; 0) {</span>
+<span class="fc" id="L301">                    throw c.error(&quot;ValueError&quot;, &quot;negative shift count&quot;, line);</span>
+                }
+                // Java shifts by the count modulo 64
+<span class="fc bfc" id="L304" title="All 2 branches covered.">                if (&quot;&lt;&lt;&quot;.equals(op)) {</span>
+<span class="pc bpc" id="L305" title="1 of 2 branches missed.">                    return Long.valueOf(y &gt; 63 ? 0 : x &lt;&lt; y);</span>
+                }
+<span class="fc" id="L307">                return Long.valueOf(x &gt;&gt; Math.min(y, 63));</span>
+            }
+        }
+<span class="fc" id="L310">        double x = toDouble(a, c, line);</span>
+<span class="fc" id="L311">        double y = toDouble(b, c, line);</span>
+<span class="fc bfc" id="L312" title="All 2 branches covered.">        if (&quot;-&quot;.equals(op)) {</span>
+<span class="fc" id="L313">            return num(x - y);</span>
+        }
+<span class="fc bfc" id="L315" title="All 2 branches covered.">        if (&quot;*&quot;.equals(op)) {</span>
+<span class="fc" id="L316">            return num(x * y);</span>
+        }
+<span class="fc bfc" id="L318" title="All 2 branches covered.">        if (&quot;/&quot;.equals(op)) {</span>
+<span class="fc bfc" id="L319" title="All 4 branches covered.">            if (c.py &amp;&amp; y == 0) {</span>
+<span class="fc" id="L320">                throw c.error(&quot;ZeroDivisionError&quot;, &quot;division by zero&quot;, line);</span>
+            }
+<span class="fc" id="L322">            return num(x / y);</span>
+        }
+<span class="fc bfc" id="L324" title="All 2 branches covered.">        if (&quot;%&quot;.equals(op)) {</span>
+<span class="pc bpc" id="L325" title="1 of 2 branches missed.">            if (c.py) {</span>
+<span class="nc bnc" id="L326" title="All 2 branches missed.">                if (y == 0) {</span>
+<span class="nc" id="L327">                    throw c.error(&quot;ZeroDivisionError&quot;, &quot;float modulo&quot;, line);</span>
+                }
+<span class="nc" id="L329">                return num(x - Math.floor(x / y) * y);</span>
+            }
+<span class="fc" id="L331">            return num(x % y);</span>
+        }
+<span class="fc bfc" id="L333" title="All 2 branches covered.">        if (&quot;//&quot;.equals(op)) {</span>
+<span class="pc bpc" id="L334" title="1 of 2 branches missed.">            if (y == 0) {</span>
+<span class="fc" id="L335">                throw c.error(&quot;ZeroDivisionError&quot;, &quot;float floor division by zero&quot;, line);</span>
+            }
+<span class="nc" id="L337">            return num(Math.floor(x / y));</span>
+        }
+<span class="fc bfc" id="L339" title="All 2 branches covered.">        if (&quot;**&quot;.equals(op)) {</span>
+<span class="pc bpc" id="L340" title="1 of 6 branches missed.">            if (c.py &amp;&amp; x == 0 &amp;&amp; y &lt; 0) {</span>
+<span class="fc" id="L341">                throw c.error(&quot;ZeroDivisionError&quot;, &quot;0.0 cannot be raised to a negative power&quot;, line);</span>
+            }
+<span class="fc bfc" id="L343" title="All 2 branches covered.">            double r = c.py ? pyPow(x, y) : MathUtil.pow(x, y);</span>
+<span class="pc bpc" id="L344" title="1 of 8 branches missed.">            if (c.py &amp;&amp; x &lt; 0 &amp;&amp; Double.isNaN(r) &amp;&amp; !Double.isNaN(y)) {</span>
+<span class="fc" id="L345">                throw c.error(&quot;ValueError&quot;, &quot;a negative number to a fractional power is complex,&quot;</span>
+                        + &quot; which is not supported&quot;, line);
+            }
+<span class="fc" id="L348">            return num(r);</span>
+        }
+<span class="fc bfc" id="L350" title="All 2 branches covered.">        if (c.py) {</span>
+<span class="fc" id="L351">            throw c.error(&quot;TypeError&quot;, &quot;unsupported operand types for &quot; + op + &quot;: &quot;</span>
+<span class="fc" id="L352">                    + typeName(a, true) + &quot; and &quot; + typeName(b, true), line);</span>
+        }
+<span class="fc" id="L354">        int ix = toInt32(x);</span>
+<span class="fc" id="L355">        int iy = toInt32(y);</span>
+<span class="fc bfc" id="L356" title="All 2 branches covered.">        if (&quot;&amp;&quot;.equals(op)) {</span>
+<span class="fc" id="L357">            return num(ix &amp; iy);</span>
+        }
+<span class="fc bfc" id="L359" title="All 2 branches covered.">        if (&quot;|&quot;.equals(op)) {</span>
+<span class="fc" id="L360">            return num(ix | iy);</span>
+        }
+<span class="fc bfc" id="L362" title="All 2 branches covered.">        if (&quot;^&quot;.equals(op)) {</span>
+<span class="fc" id="L363">            return num(ix ^ iy);</span>
+        }
+<span class="fc bfc" id="L365" title="All 2 branches covered.">        if (&quot;&lt;&lt;&quot;.equals(op)) {</span>
+<span class="fc" id="L366">            return num(ix &lt;&lt; (iy &amp; 31));</span>
+        }
+<span class="fc bfc" id="L368" title="All 2 branches covered.">        if (&quot;&gt;&gt;&quot;.equals(op)) {</span>
+<span class="fc" id="L369">            return num(ix &gt;&gt; (iy &amp; 31));</span>
+        }
+<span class="pc bpc" id="L371" title="1 of 2 branches missed.">        if (&quot;&gt;&gt;&gt;&quot;.equals(op)) {</span>
+<span class="fc" id="L372">            return num((((long) ix) &amp; 0xffffffffL) &gt;&gt;&gt; (iy &amp; 31));</span>
+        }
+<span class="nc" id="L374">        throw c.error(&quot;SyntaxError&quot;, &quot;unknown operator &quot; + op, line);</span>
+    }
+
+    private static String repeat(Ctx c, int line, String s, long n) {
+<span class="fc bfc" id="L378" title="All 2 branches covered.">        if (s.length() == 0) {</span>
+            // costs nothing to charge, and would still go round the loop n times
+<span class="fc" id="L380">            return &quot;&quot;;</span>
+        }
+<span class="fc" id="L382">        chargeRepeat(c, line, s.length(), n);</span>
+<span class="fc" id="L383">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc bfc" id="L384" title="All 2 branches covered.">        for (long i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L385">            sb.append(s);</span>
+        }
+<span class="fc" id="L387">        return sb.toString();</span>
+    }
+
+    /// A concatenation copies both sides, so a loop doubling a string pays for what it builds:
+    /// one step per thousand characters or elements, and a small result costs nothing extra.
+    static void chargeConcat(Ctx c, int line, long size) {
+<span class="fc" id="L393">        chargeText(c, line, size, size);</span>
+<span class="fc" id="L394">    }</span>
+
+    /// Pays for adding `added` characters to a text that is `total` long with them.
+    static void chargeText(Ctx c, int line, long added, long total) {
+<span class="fc" id="L398">        c.limitSize(total, line);</span>
+<span class="fc" id="L399">        c.made(added, line);</span>
+<span class="fc bfc" id="L400" title="All 2 branches covered.">        if (added &gt; 1024) {</span>
+<span class="fc" id="L401">            c.charge(added / 1024, line);</span>
+        }
+<span class="fc" id="L403">    }</span>
+
+    /// Appends `s` to a text a script is building, paid for first.
+    static void append(Ctx c, int line, StringBuilder sb, String s) {
+<span class="fc" id="L407">        chargeText(c, line, s.length(), sb.length() + (long) s.length());</span>
+<span class="fc" id="L408">        sb.append(s);</span>
+<span class="fc" id="L409">    }</span>
+
+    /// Puts a value in a map, and pays for the entry when it is a new one.
+    static void put(Ctx c, int line, Map&lt;Object, Object&gt; m, Object key, Object value) {
+<span class="fc" id="L413">        int before = m.size();</span>
+<span class="fc" id="L414">        m.put(key, value);</span>
+<span class="fc bfc" id="L415" title="All 2 branches covered.">        if (m.size() &gt; before) {</span>
+<span class="fc" id="L416">            c.made(100, line);</span>
+        }
+<span class="fc" id="L418">    }</span>
+
+    /// Python's power of two floats: 1 to any power is 1, and so is -1 to an infinite one,
+    /// where IEEE 754 as JavaScript has it answers NaN.
+    static double pyPow(double x, double y) {
+<span class="pc bpc" id="L423" title="1 of 6 branches missed.">        return x == 1 || x == -1 &amp;&amp; Double.isInfinite(y) ? 1 : MathUtil.pow(x, y);</span>
+    }
+
+    /// Pays for copying `size` list elements, before they are copied: one step for sixteen,
+    /// as an element is a reference and not a character.
+    static void chargeList(Ctx c, int line, long size) {
+<span class="fc" id="L429">        c.limitSize(size, line);</span>
+<span class="fc" id="L430">        c.made(size * 8, line);</span>
+<span class="fc" id="L431">        c.charge(size / 16, line);</span>
+<span class="fc" id="L432">    }</span>
+
+    /// What a repeat builds is charged before it is built: the count is the script's.
+    static void chargeRepeat(Ctx c, int line, int size, long n) {
+<span class="fc bfc" id="L436" title="All 4 branches covered.">        if (n &gt; 0 &amp;&amp; size &gt; 0) {</span>
+<span class="pc bpc" id="L437" title="1 of 2 branches missed.">            c.charge(n &gt; Long.MAX_VALUE / size ? Long.MAX_VALUE : n * size, line);</span>
+        }
+<span class="fc" id="L439">    }</span>
+
+    /// Python's `l *= n`, which changes the list itself, as `+=` does.
+    static void repeatInPlace(Ctx c, int line, List&lt;Object&gt; l, long n) {
+<span class="fc" id="L443">        chargeRepeat(c, line, l.size(), n);</span>
+<span class="fc bfc" id="L444" title="All 2 branches covered.">        if (n &lt;= 0) {</span>
+<span class="fc" id="L445">            l.clear();</span>
+<span class="fc" id="L446">            return;</span>
+        }
+<span class="fc" id="L448">        List&lt;Object&gt; once = new ArrayList&lt;Object&gt;(l);</span>
+<span class="pc bpc" id="L449" title="1 of 4 branches missed.">        for (long i = 1; i &lt; n &amp;&amp; !once.isEmpty(); i++) {</span>
+<span class="fc" id="L450">            l.addAll(once);</span>
+        }
+<span class="fc" id="L452">    }</span>
+
+    private static List&lt;Object&gt; repeatList(Ctx c, int line, List&lt;?&gt; l, long n) {
+<span class="fc" id="L455">        chargeRepeat(c, line, l.size(), n);</span>
+<span class="fc" id="L456">        List&lt;Object&gt; r = new ArrayList&lt;Object&gt;();</span>
+<span class="fc bfc" id="L457" title="All 4 branches covered.">        for (long i = 0; i &lt; n &amp;&amp; !l.isEmpty(); i++) {</span>
+<span class="fc" id="L458">            r.addAll(l);</span>
+        }
+<span class="fc" id="L460">        return r;</span>
+    }
+
+    /// Pays for the string objects of `count` pieces a text was cut into.
+    static void chargePieces(Ctx c, int line, long count) {
+<span class="fc" id="L465">        chargeList(c, line, count);</span>
+<span class="fc" id="L466">        c.made(count * 40, line);</span>
+<span class="fc" id="L467">    }</span>
+
+    static boolean equal(Object a, Object b, boolean strict, Ctx c, int line) {
+<span class="fc" id="L470">        return equal(a, b, strict, c, line, 0);</span>
+    }
+
+    /// Lists and dictionaries compare by content in Python, a step for each element: two
+    /// small graphs that share their parts can have more paths to compare than time allows.
+    private static boolean equal(Object a, Object b, boolean strict, Ctx c, int line, int nest) {
+<span class="fc" id="L476">        boolean py = c.py;</span>
+<span class="pc bpc" id="L477" title="1 of 4 branches missed.">        if (a == null || b == null) {</span>
+<span class="pc bpc" id="L478" title="1 of 4 branches missed.">            return a == null &amp;&amp; b == null;</span>
+        }
+<span class="fc bfc" id="L480" title="All 8 branches covered.">        if (isNumeric(a) &amp;&amp; isNumeric(b) &amp;&amp; (py || !strict</span>
+<span class="pc bpc" id="L481" title="1 of 2 branches missed.">                || isNum(a) == isNum(b))) {</span>
+<span class="pc bpc" id="L482" title="3 of 6 branches missed.">            if (!py &amp;&amp; (a instanceof Boolean) != (b instanceof Boolean) &amp;&amp; strict) {</span>
+<span class="nc" id="L483">                return false;</span>
+            }
+<span class="pc bpc" id="L485" title="1 of 4 branches missed.">            if (a instanceof Long &amp;&amp; b instanceof Long) {</span>
+<span class="pc bpc" id="L486" title="1 of 2 branches missed.">                return ((Long) a).longValue() == ((Long) b).longValue();</span>
+            }
+<span class="fc bfc" id="L488" title="All 2 branches covered.">            return dbl(a) == dbl(b);</span>
+        }
+<span class="fc bfc" id="L490" title="All 4 branches covered.">        if (!py &amp;&amp; !strict) {</span>
+<span class="fc bfc" id="L491" title="All 4 branches covered.">            if (a instanceof Boolean || b instanceof Boolean) {</span>
+                // `==` takes a boolean as the number 0 or 1 and compares again
+<span class="fc bfc" id="L493" title="All 4 branches covered.">                return equal(a instanceof Boolean ? num(dbl(a)) : a,</span>
+<span class="fc" id="L494">                        b instanceof Boolean ? num(dbl(b)) : b, false, c, line, nest);</span>
+            }
+<span class="pc bpc" id="L496" title="1 of 2 branches missed.">            if (isPrimitive(a) != isPrimitive(b)) {</span>
+<span class="nc bnc" id="L497" title="All 2 branches missed.">                return equal(isPrimitive(a) ? a : toStr(a, false, c),</span>
+<span class="nc bnc" id="L498" title="All 2 branches missed.">                        isPrimitive(b) ? b : toStr(b, false, c), false, c, line, nest);</span>
+            }
+<span class="pc bpc" id="L500" title="1 of 4 branches missed.">            if (isNum(a) &amp;&amp; b instanceof String) {</span>
+<span class="pc bpc" id="L501" title="1 of 2 branches missed.">                return dbl(a) == parseNumber(((String) b).trim());</span>
+            }
+<span class="pc bpc" id="L503" title="1 of 4 branches missed.">            if (isNum(b) &amp;&amp; a instanceof String) {</span>
+<span class="pc bpc" id="L504" title="1 of 2 branches missed.">                return dbl(b) == parseNumber(((String) a).trim());</span>
+            }
+        }
+<span class="pc bpc" id="L507" title="1 of 6 branches missed.">        if (py &amp;&amp; a instanceof List &amp;&amp; b instanceof List) {</span>
+<span class="fc" id="L508">            List&lt;?&gt; x = (List&lt;?&gt;) a;</span>
+<span class="fc" id="L509">            List&lt;?&gt; y = (List&lt;?&gt;) b;</span>
+<span class="pc bpc" id="L510" title="1 of 2 branches missed.">            if (x.size() != y.size()) {</span>
+<span class="nc" id="L511">                return false;</span>
+            }
+<span class="fc" id="L513">            checkNest(nest, line);</span>
+<span class="fc bfc" id="L514" title="All 2 branches covered.">            for (int i = 0; i &lt; x.size(); i++) {</span>
+<span class="pc bpc" id="L515" title="1 of 2 branches missed.">                if (!equalElement(x.get(i), y.get(i), c, line, nest + 1)) {</span>
+<span class="nc" id="L516">                    return false;</span>
+                }
+            }
+<span class="fc" id="L519">            return true;</span>
+        }
+<span class="pc bpc" id="L521" title="1 of 6 branches missed.">        if (py &amp;&amp; a instanceof Map &amp;&amp; b instanceof Map) {</span>
+<span class="fc" id="L522">            Map&lt;?, ?&gt; x = (Map&lt;?, ?&gt;) a;</span>
+<span class="fc" id="L523">            Map&lt;?, ?&gt; y = (Map&lt;?, ?&gt;) b;</span>
+<span class="pc bpc" id="L524" title="1 of 2 branches missed.">            if (x.size() != y.size()) {</span>
+<span class="nc" id="L525">                return false;</span>
+            }
+<span class="fc" id="L527">            checkNest(nest, line);</span>
+<span class="pc bpc" id="L528" title="1 of 2 branches missed.">            for (Map.Entry&lt;?, ?&gt; e : x.entrySet()) {</span>
+<span class="pc bpc" id="L529" title="1 of 2 branches missed.">                if (!y.containsKey(e.getKey())</span>
+<span class="nc bnc" id="L530" title="All 2 branches missed.">                        || !equalElement(e.getValue(), y.get(e.getKey()), c, line, nest + 1)) {</span>
+<span class="nc" id="L531">                    return false;</span>
+                }
+<span class="nc" id="L533">            }</span>
+<span class="nc" id="L534">            return true;</span>
+        }
+<span class="pc bpc" id="L536" title="1 of 6 branches missed.">        if (py &amp;&amp; a instanceof Range &amp;&amp; b instanceof Range) {</span>
+<span class="fc" id="L537">            Range x = (Range) a;</span>
+<span class="fc" id="L538">            Range y = (Range) b;</span>
+<span class="pc bpc" id="L539" title="3 of 6 branches missed.">            return x.size() == y.size() &amp;&amp; (x.size() == 0 || x.start == y.start</span>
+<span class="pc bpc" id="L540" title="2 of 4 branches missed.">                    &amp;&amp; (x.size() == 1 || x.step == y.step));</span>
+        }
+<span class="fc bfc" id="L542" title="All 2 branches covered.">        if (a instanceof String) {</span>
+<span class="fc" id="L543">            c.scan(((String) a).length(), line);</span>
+<span class="fc" id="L544">            return a.equals(b);</span>
+        }
+<span class="pc bpc" id="L546" title="1 of 4 branches missed.">        if (a instanceof Boolean || Builtins.isType(a)) {</span>
+<span class="fc" id="L547">            return a.equals(b);</span>
+        }
+<span class="pc bpc" id="L549" title="1 of 2 branches missed.">        return a == b; //NOPMD CompareObjectsWithEquals - objects compare by identity</span>
+    }
+
+    /// Whether two elements are equal, as Python compares them inside a container: the same
+    /// object is equal to itself without looking into it, a NaN included.
+    private static boolean equalElement(Object a, Object b, Ctx c, int line, int nest) {
+<span class="fc" id="L555">        c.charge(1, line);</span>
+<span class="fc bfc" id="L556" title="All 4 branches covered.">        return a == b || equal(a, b, true, c, line, nest); //NOPMD CompareObjectsWithEquals - identity first, as Python</span>
+    }
+
+    private static void checkNest(int nest, int line) {
+<span class="fc bfc" id="L560" title="All 2 branches covered.">        if (nest &gt;= MAX_NEST) {</span>
+<span class="fc" id="L561">            throw new ScriptException(&quot;RecursionError: maximum recursion depth exceeded&quot;, line,</span>
+                    new ScriptError(&quot;RecursionError&quot;, &quot;maximum recursion depth exceeded&quot;));
+        }
+<span class="fc" id="L564">    }</span>
+
+    private static double dbl(Object o) {
+<span class="fc bfc" id="L567" title="All 2 branches covered.">        if (o instanceof Long) {</span>
+<span class="fc" id="L568">            return ((Long) o).longValue();</span>
+        }
+<span class="fc bfc" id="L570" title="All 2 branches covered.">        if (o instanceof Boolean) {</span>
+<span class="fc bfc" id="L571" title="All 2 branches covered.">            return ((Boolean) o).booleanValue() ? 1 : 0;</span>
+        }
+<span class="fc" id="L573">        return ((Double) o).doubleValue();</span>
+    }
+
+    /// Negative, zero or positive; NaN comparisons answer `Integer.MIN_VALUE`.
+    static int compare(Object a, Object b, Ctx c, int line) {
+<span class="fc" id="L578">        return compare(a, b, c, line, 0);</span>
+    }
+
+    private static int compare(Object a, Object b, Ctx c, int line, int nest) {
+<span class="pc bpc" id="L582" title="1 of 4 branches missed.">        if (a instanceof String &amp;&amp; b instanceof String) {</span>
+<span class="fc" id="L583">            c.scan(Math.min(((String) a).length(), ((String) b).length()), line);</span>
+<span class="fc" id="L584">            return ((String) a).compareTo((String) b);</span>
+        }
+<span class="pc bpc" id="L586" title="1 of 6 branches missed.">        if (c.py &amp;&amp; a instanceof List &amp;&amp; b instanceof List) {</span>
+<span class="fc" id="L587">            List&lt;?&gt; x = (List&lt;?&gt;) a;</span>
+<span class="fc" id="L588">            List&lt;?&gt; y = (List&lt;?&gt;) b;</span>
+<span class="fc" id="L589">            checkNest(nest, line);</span>
+<span class="pc bpc" id="L590" title="2 of 4 branches missed.">            for (int i = 0; i &lt; x.size() &amp;&amp; i &lt; y.size(); i++) {</span>
+                // the first pair that is not equal decides, so equal pairs that have no
+                // order, such as two Nones, are passed over
+<span class="fc bfc" id="L593" title="All 2 branches covered.">                if (!equalElement(x.get(i), y.get(i), c, line, nest + 1)) {</span>
+<span class="fc" id="L594">                    return compare(x.get(i), y.get(i), c, line, nest + 1);</span>
+                }
+            }
+<span class="nc" id="L597">            return x.size() - y.size();</span>
+        }
+<span class="pc bpc" id="L599" title="2 of 6 branches missed.">        if (c.py &amp;&amp; !(isNumeric(a) &amp;&amp; isNumeric(b))) {</span>
+<span class="nc" id="L600">            throw c.error(&quot;TypeError&quot;, &quot;cannot compare &quot; + typeName(a, true) + &quot; and &quot;</span>
+<span class="nc" id="L601">                    + typeName(b, true), line);</span>
+        }
+<span class="pc bpc" id="L603" title="1 of 4 branches missed.">        if (a instanceof Long &amp;&amp; b instanceof Long) {</span>
+<span class="fc" id="L604">            long x = ((Long) a).longValue();</span>
+<span class="fc" id="L605">            long y = ((Long) b).longValue();</span>
+<span class="fc bfc" id="L606" title="All 4 branches covered.">            return x &lt; y ? -1 : x &gt; y ? 1 : 0;</span>
+        }
+<span class="fc" id="L608">        double x = toDouble(a, c, line);</span>
+<span class="fc" id="L609">        double y = toDouble(b, c, line);</span>
+<span class="pc bpc" id="L610" title="2 of 4 branches missed.">        if (Double.isNaN(x) || Double.isNaN(y)) {</span>
+<span class="nc" id="L611">            return Integer.MIN_VALUE;</span>
+        }
+<span class="fc bfc" id="L613" title="All 4 branches covered.">        return x &lt; y ? -1 : x &gt; y ? 1 : 0;</span>
+    }
+
+    static String typeName(Object v, boolean py) {
+<span class="fc bfc" id="L617" title="All 2 branches covered.">        if (v == null) {</span>
+<span class="fc bfc" id="L618" title="All 2 branches covered.">            return py ? &quot;NoneType&quot; : &quot;undefined&quot;;</span>
+        }
+<span class="pc bpc" id="L620" title="1 of 2 branches missed.">        if (v instanceof Boolean) {</span>
+<span class="nc bnc" id="L621" title="All 2 branches missed.">            return py ? &quot;bool&quot; : &quot;boolean&quot;;</span>
+        }
+<span class="fc bfc" id="L623" title="All 2 branches covered.">        if (v instanceof Long) {</span>
+<span class="pc bpc" id="L624" title="1 of 2 branches missed.">            return py ? &quot;int&quot; : &quot;number&quot;;</span>
+        }
+<span class="fc bfc" id="L626" title="All 2 branches covered.">        if (v instanceof Double) {</span>
+<span class="fc bfc" id="L627" title="All 2 branches covered.">            return py ? &quot;float&quot; : &quot;number&quot;;</span>
+        }
+<span class="fc bfc" id="L629" title="All 2 branches covered.">        if (v instanceof String) {</span>
+<span class="pc bpc" id="L630" title="1 of 2 branches missed.">            return py ? &quot;str&quot; : &quot;string&quot;;</span>
+        }
+<span class="fc bfc" id="L632" title="All 2 branches covered.">        if (v instanceof List) {</span>
+<span class="pc bpc" id="L633" title="1 of 2 branches missed.">            return py ? &quot;list&quot; : &quot;object&quot;;</span>
+        }
+<span class="pc bpc" id="L635" title="1 of 2 branches missed.">        if (v instanceof Map) {</span>
+<span class="nc bnc" id="L636" title="All 2 branches missed.">            return py ? &quot;dict&quot; : &quot;object&quot;;</span>
+        }
+<span class="pc bpc" id="L638" title="1 of 2 branches missed.">        if (v instanceof Range) {</span>
+<span class="nc" id="L639">            return &quot;range&quot;;</span>
+        }
+<span class="pc bpc" id="L641" title="1 of 2 branches missed.">        if (v instanceof ScriptFunction) {</span>
+<span class="fc" id="L642">            return &quot;function&quot;;</span>
+        }
+<span class="nc" id="L644">        return &quot;object&quot;;</span>
+    }
+
+    static String numStr(double d, boolean py) {
+<span class="fc bfc" id="L648" title="All 2 branches covered.">        if (Double.isNaN(d)) {</span>
+<span class="fc bfc" id="L649" title="All 2 branches covered.">            return py ? &quot;nan&quot; : &quot;NaN&quot;;</span>
+        }
+<span class="fc bfc" id="L651" title="All 2 branches covered.">        if (Double.isInfinite(d)) {</span>
+<span class="pc bpc" id="L652" title="1 of 6 branches missed.">            return d &gt; 0 ? (py ? &quot;inf&quot; : &quot;Infinity&quot;) : (py ? &quot;-inf&quot; : &quot;-Infinity&quot;);</span>
+        }
+<span class="fc bfc" id="L654" title="All 4 branches covered.">        if (d == Math.floor(d) &amp;&amp; Math.abs(d) &lt; 1e15) {</span>
+<span class="fc" id="L655">            String s = Long.toString((long) d);</span>
+<span class="fc bfc" id="L656" title="All 2 branches covered.">            if (py) {</span>
+<span class="fc bfc" id="L657" title="All 4 branches covered.">                return (d == 0 &amp;&amp; 1 / d &lt; 0 ? &quot;-&quot; : &quot;&quot;) + s + &quot;.0&quot;;</span>
+            }
+<span class="fc" id="L659">            return s;</span>
+        }
+<span class="fc" id="L661">        int[] point = new int[1];</span>
+<span class="fc" id="L662">        String digits = digits(Math.abs(d), point);</span>
+<span class="fc" id="L663">        int n = digits.length();</span>
+<span class="fc" id="L664">        int p = point[0];</span>
+<span class="fc bfc" id="L665" title="All 2 branches covered.">        StringBuilder sb = new StringBuilder(d &lt; 0 ? &quot;-&quot; : &quot;&quot;);</span>
+<span class="fc bfc" id="L666" title="All 8 branches covered.">        if (p &gt; (py ? 16 : 21) || p &lt; (py ? -3 : -5)) {</span>
+<span class="fc" id="L667">            sb.append(digits.charAt(0));</span>
+<span class="fc bfc" id="L668" title="All 2 branches covered.">            if (n &gt; 1) {</span>
+<span class="fc" id="L669">                sb.append('.').append(digits.substring(1));</span>
+            }
+<span class="fc" id="L671">            return sb.append(exponent(p - 1, py)).toString();</span>
+        }
+<span class="fc bfc" id="L673" title="All 2 branches covered.">        if (p &lt;= 0) {</span>
+<span class="fc" id="L674">            sb.append(&quot;0.&quot;);</span>
+<span class="fc" id="L675">            zeros(sb, -p);</span>
+<span class="fc" id="L676">            return sb.append(digits).toString();</span>
+        }
+<span class="fc bfc" id="L678" title="All 2 branches covered.">        if (p &lt; n) {</span>
+<span class="fc" id="L679">            return sb.append(digits.substring(0, p)).append('.').append(digits.substring(p)).toString();</span>
+        }
+<span class="fc" id="L681">        sb.append(digits);</span>
+<span class="fc" id="L682">        zeros(sb, p - n);</span>
+<span class="fc bfc" id="L683" title="All 2 branches covered.">        return py ? sb.append(&quot;.0&quot;).toString() : sb.toString();</span>
+    }
+
+    private static void zeros(StringBuilder sb, int n) {
+<span class="fc bfc" id="L687" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L688">            sb.append('0');</span>
+        }
+<span class="fc" id="L690">    }</span>
+
+    /// An exponent as the language writes it: `e+21`, and in Python at least two digits.
+    static String exponent(int e, boolean py) {
+<span class="fc" id="L694">        String s = Integer.toString(Math.abs(e));</span>
+<span class="fc bfc" id="L695" title="All 6 branches covered.">        return (e &lt; 0 ? &quot;e-&quot; : &quot;e+&quot;) + (py &amp;&amp; s.length() &lt; 2 ? &quot;0&quot; : &quot;&quot;) + s;</span>
+    }
+
+    /// The significant digits Java prints `d` with, and in `point[0]` where the decimal point
+    /// is: the value is `0.DIGITS * 10^point`. Java's own notation switches to an exponent
+    /// at ten million, where neither language does.
+    static String digits(double d, int[] point) {
+<span class="fc" id="L702">        String s = Double.toString(d);</span>
+<span class="fc" id="L703">        int e = s.indexOf('E');</span>
+<span class="fc" id="L704">        int exp = 0;</span>
+<span class="fc bfc" id="L705" title="All 2 branches covered.">        if (e &gt;= 0) {</span>
+<span class="pc bpc" id="L706" title="1 of 2 branches missed.">            exp = Integer.parseInt(s.charAt(e + 1) == '+' ? s.substring(e + 2) : s.substring(e + 1));</span>
+<span class="fc" id="L707">            s = s.substring(0, e);</span>
+        }
+<span class="fc" id="L709">        int dot = s.indexOf('.');</span>
+<span class="pc bpc" id="L710" title="1 of 2 branches missed.">        int whole = dot &lt; 0 ? s.length() : dot;</span>
+<span class="pc bpc" id="L711" title="1 of 2 branches missed.">        String all = dot &lt; 0 ? s : s.substring(0, dot) + s.substring(dot + 1);</span>
+<span class="fc" id="L712">        int from = 0;</span>
+<span class="fc bfc" id="L713" title="All 4 branches covered.">        while (from &lt; all.length() - 1 &amp;&amp; all.charAt(from) == '0') {</span>
+<span class="fc" id="L714">            from++;</span>
+        }
+<span class="fc" id="L716">        int to = all.length();</span>
+<span class="fc bfc" id="L717" title="All 4 branches covered.">        while (to &gt; from + 1 &amp;&amp; all.charAt(to - 1) == '0') {</span>
+<span class="fc" id="L718">            to--;</span>
+        }
+<span class="fc" id="L720">        point[0] = whole - from + exp;</span>
+<span class="fc" id="L721">        return all.substring(from, to);</span>
+    }
+
+    /// The string of a value for the host (a debugger view, an error message): nothing is
+    /// charged to a running script.
+    static String toStr(Object v, boolean py) {
+<span class="fc" id="L727">        return toStr(v, py, null, null);</span>
+    }
+
+    /// The string of a value as a running script asks for it. Writing a list or map is charged
+    /// to `c` element by element: a list holding the same list twice at every level is tiny
+    /// in memory and exponential to write.
+    static String toStr(Object v, boolean py, Ctx c) {
+<span class="fc" id="L734">        return toStr(v, py, c, null);</span>
+    }
+
+    /// Charges one element written into a list's or map's string, and what it added.
+    private static void chargeElement(Ctx c, StringBuilder sb, String written) {
+<span class="fc bfc" id="L739" title="All 2 branches covered.">        if (c != null) {</span>
+<span class="fc" id="L740">            c.charge(1, 0); // 0: the line of the last step</span>
+<span class="fc" id="L741">            chargeText(c, 0, written.length(), sb.length() + (long) written.length());</span>
+        }
+<span class="fc" id="L743">    }</span>
+
+    /// How deep `toStr`, `repr` and the JSON writer go into nested lists and maps before the
+    /// script gets a RecursionError, rather than the host's stack running out.
+    static final int MAX_NEST = 1000;
+
+    /// Whether `v` is being written further up: a list that holds itself is written once.
+    /// `open` holds the containers being written, outermost first; a deeper one than
+    /// [#MAX_NEST] ends the script.
+    static boolean enter(List&lt;Object&gt; open, Object v) {
+<span class="fc bfc" id="L753" title="All 2 branches covered.">        for (Object o : open) {</span>
+<span class="fc bfc" id="L754" title="All 2 branches covered.">            if (o == v) { //NOPMD CompareObjectsWithEquals - a cycle is the same object</span>
+<span class="fc" id="L755">                return false;</span>
+            }
+<span class="fc" id="L757">        }</span>
+<span class="fc bfc" id="L758" title="All 2 branches covered.">        if (open.size() &gt;= MAX_NEST) {</span>
+<span class="fc" id="L759">            throw new ScriptException(&quot;RecursionError: maximum recursion depth exceeded&quot;, 0,</span>
+                    new ScriptError(&quot;RecursionError&quot;, &quot;maximum recursion depth exceeded&quot;));
+        }
+<span class="fc" id="L762">        open.add(v);</span>
+<span class="fc" id="L763">        return true;</span>
+    }
+
+    private static String toStr(Object v, boolean py, Ctx c, List&lt;Object&gt; open) {
+<span class="fc bfc" id="L767" title="All 2 branches covered.">        if (v == null) {</span>
+<span class="pc bpc" id="L768" title="1 of 2 branches missed.">            return py ? &quot;None&quot; : &quot;null&quot;;</span>
+        }
+<span class="fc bfc" id="L770" title="All 2 branches covered.">        if (v instanceof String) {</span>
+<span class="fc" id="L771">            return (String) v;</span>
+        }
+<span class="fc bfc" id="L773" title="All 2 branches covered.">        if (v instanceof Boolean) {</span>
+<span class="fc" id="L774">            boolean b = ((Boolean) v).booleanValue();</span>
+<span class="fc bfc" id="L775" title="All 6 branches covered.">            return py ? (b ? &quot;True&quot; : &quot;False&quot;) : (b ? &quot;true&quot; : &quot;false&quot;);</span>
+        }
+<span class="fc bfc" id="L777" title="All 2 branches covered.">        if (v instanceof Long) {</span>
+<span class="fc" id="L778">            return Long.toString(((Long) v).longValue());</span>
+        }
+<span class="fc bfc" id="L780" title="All 2 branches covered.">        if (v instanceof Double) {</span>
+<span class="fc" id="L781">            return numStr(((Double) v).doubleValue(), py);</span>
+        }
+<span class="fc bfc" id="L783" title="All 2 branches covered.">        if (v instanceof ScriptError) {</span>
+<span class="fc" id="L784">            ScriptError e = (ScriptError) v;</span>
+<span class="pc bpc" id="L785" title="1 of 2 branches missed.">            return py ? e.message : e.toString();</span>
+        }
+<span class="fc bfc" id="L787" title="All 2 branches covered.">        if (py) {</span>
+<span class="fc" id="L788">            return repr(v, c, open);</span>
+        }
+<span class="fc bfc" id="L790" title="All 2 branches covered.">        if (v instanceof List) {</span>
+<span class="fc bfc" id="L791" title="All 2 branches covered.">            if (open == null) {</span>
+<span class="fc" id="L792">                open = new ArrayList&lt;Object&gt;();</span>
+            }
+            // as Array.prototype.join: an array met again inside itself joins as empty
+<span class="fc bfc" id="L795" title="All 2 branches covered.">            if (!enter(open, v)) {</span>
+<span class="fc" id="L796">                return &quot;&quot;;</span>
+            }
+<span class="fc" id="L798">            StringBuilder sb = new StringBuilder();</span>
+<span class="fc" id="L799">            List&lt;?&gt; l = (List&lt;?&gt;) v;</span>
+<span class="fc bfc" id="L800" title="All 2 branches covered.">            for (int i = 0; i &lt; l.size(); i++) {</span>
+<span class="fc bfc" id="L801" title="All 2 branches covered.">                if (i &gt; 0) {</span>
+<span class="fc" id="L802">                    sb.append(',');</span>
+                }
+<span class="fc" id="L804">                Object o = l.get(i);</span>
+<span class="pc bpc" id="L805" title="1 of 2 branches missed.">                if (o != null) {</span>
+<span class="fc" id="L806">                    String w = toStr(o, false, c, open);</span>
+<span class="fc" id="L807">                    chargeElement(c, sb, w);</span>
+<span class="fc" id="L808">                    sb.append(w);</span>
+                }
+            }
+<span class="fc" id="L811">            open.remove(open.size() - 1);</span>
+<span class="fc" id="L812">            return sb.toString();</span>
+        }
+<span class="pc bpc" id="L814" title="1 of 2 branches missed.">        if (v instanceof Map) {</span>
+<span class="nc" id="L815">            return &quot;[object Object]&quot;;</span>
+        }
+<span class="fc" id="L817">        return String.valueOf(v);</span>
+    }
+
+    /// Python's repr.
+    static String repr(Object v) {
+<span class="nc" id="L822">        return repr(v, null, null);</span>
+    }
+
+    /// Python's repr as a running script asks for it, charged as [#toStr(Object, boolean, Ctx)].
+    static String repr(Object v, Ctx c) {
+<span class="fc" id="L827">        return repr(v, c, null);</span>
+    }
+
+    private static String repr(Object v, Ctx c, List&lt;Object&gt; open) {
+<span class="fc bfc" id="L831" title="All 2 branches covered.">        if (v instanceof String) {</span>
+<span class="fc bfc" id="L832" title="All 2 branches covered.">            if (c != null) {</span>
+<span class="fc" id="L833">                chargeText(c, 0, ((String) v).length(), ((String) v).length());</span>
+            }
+<span class="fc" id="L835">            String text = (String) v;</span>
+<span class="pc bpc" id="L836" title="1 of 4 branches missed.">            return quote(text, text.indexOf('\'') &gt;= 0 &amp;&amp; text.indexOf('&quot;') &lt; 0 ? '&quot;' : '\'');</span>
+        }
+<span class="fc bfc" id="L838" title="All 6 branches covered.">        if ((v instanceof List || v instanceof Map) &amp;&amp; open == null) {</span>
+<span class="fc" id="L839">            open = new ArrayList&lt;Object&gt;();</span>
+        }
+<span class="fc bfc" id="L841" title="All 2 branches covered.">        if (v instanceof List) {</span>
+            // as Python: a list met again inside itself is written [...]
+<span class="fc bfc" id="L843" title="All 2 branches covered.">            if (!enter(open, v)) {</span>
+<span class="fc" id="L844">                return &quot;[...]&quot;;</span>
+            }
+<span class="fc" id="L846">            StringBuilder sb = new StringBuilder(&quot;[&quot;);</span>
+<span class="fc" id="L847">            List&lt;?&gt; l = (List&lt;?&gt;) v;</span>
+<span class="fc bfc" id="L848" title="All 2 branches covered.">            for (int i = 0; i &lt; l.size(); i++) {</span>
+<span class="fc bfc" id="L849" title="All 2 branches covered.">                if (i &gt; 0) {</span>
+<span class="fc" id="L850">                    sb.append(&quot;, &quot;);</span>
+                }
+<span class="fc" id="L852">                String w = repr(l.get(i), c, open);</span>
+<span class="fc" id="L853">                chargeElement(c, sb, w);</span>
+<span class="fc" id="L854">                sb.append(w);</span>
+            }
+<span class="fc" id="L856">            open.remove(open.size() - 1);</span>
+<span class="fc" id="L857">            return sb.append(']').toString();</span>
+        }
+<span class="fc bfc" id="L859" title="All 2 branches covered.">        if (v instanceof Map) {</span>
+<span class="fc bfc" id="L860" title="All 2 branches covered.">            if (!enter(open, v)) {</span>
+<span class="fc" id="L861">                return &quot;{...}&quot;;</span>
+            }
+<span class="fc" id="L863">            StringBuilder sb = new StringBuilder(&quot;{&quot;);</span>
+<span class="fc" id="L864">            boolean first = true;</span>
+<span class="fc bfc" id="L865" title="All 2 branches covered.">            for (Map.Entry&lt;?, ?&gt; e : ((Map&lt;?, ?&gt;) v).entrySet()) {</span>
+<span class="fc bfc" id="L866" title="All 2 branches covered.">                if (!first) {</span>
+<span class="fc" id="L867">                    sb.append(&quot;, &quot;);</span>
+                }
+<span class="fc" id="L869">                first = false;</span>
+<span class="fc" id="L870">                String w = repr(e.getKey(), c, open) + &quot;: &quot; + repr(e.getValue(), c, open);</span>
+<span class="fc" id="L871">                chargeElement(c, sb, w);</span>
+<span class="fc" id="L872">                sb.append(w);</span>
+<span class="fc" id="L873">            }</span>
+<span class="fc" id="L874">            open.remove(open.size() - 1);</span>
+<span class="fc" id="L875">            return sb.append('}').toString();</span>
+        }
+<span class="pc bpc" id="L877" title="1 of 2 branches missed.">        if (v instanceof Range) {</span>
+<span class="nc" id="L878">            Range r = (Range) v;</span>
+<span class="nc bnc" id="L879" title="All 2 branches missed.">            return &quot;range(&quot; + r.start + &quot;, &quot; + r.stop + (r.step == 1 ? &quot;&quot; : &quot;, &quot; + r.step)</span>
+                    + &quot;)&quot;;
+        }
+<span class="pc bpc" id="L882" title="1 of 2 branches missed.">        if (v instanceof ScriptError) {</span>
+<span class="nc" id="L883">            ScriptError e = (ScriptError) v;</span>
+<span class="nc" id="L884">            return e.type + &quot;(&quot; + quote(e.message, '\'') + &quot;)&quot;;</span>
+        }
+<span class="fc bfc" id="L886" title="All 2 branches covered.">        if (v instanceof Closure) {</span>
+<span class="fc" id="L887">            String n = ((Closure) v).name;</span>
+<span class="fc bfc" id="L888" title="All 2 branches covered.">            return &quot;&lt;function &quot; + (n == null ? &quot;&lt;lambda&gt;&quot; : n) + &quot;&gt;&quot;;</span>
+        }
+<span class="pc bpc" id="L890" title="1 of 8 branches missed.">        if (v == null || v instanceof Boolean || v instanceof Long || v instanceof Double) {</span>
+<span class="fc" id="L891">            return toStr(v, true, c, open);</span>
+        }
+        // anything else ends here: toStr writes a Python value through repr, so handing it
+        // back to toStr would recurse until the stack runs out
+<span class="fc" id="L895">        return String.valueOf(v);</span>
+    }
+
+    static String quote(String s, char q) {
+<span class="fc" id="L899">        StringBuilder sb = new StringBuilder(s.length() + 2);</span>
+<span class="fc" id="L900">        sb.append(q);</span>
+<span class="fc bfc" id="L901" title="All 2 branches covered.">        for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="fc" id="L902">            char ch = s.charAt(i);</span>
+<span class="pc bpc" id="L903" title="2 of 4 branches missed.">            if (ch == q || ch == '\\') {</span>
+<span class="nc" id="L904">                sb.append('\\').append(ch);</span>
+<span class="pc bpc" id="L905" title="1 of 2 branches missed.">            } else if (ch == '\n') {</span>
+<span class="nc" id="L906">                sb.append(&quot;\\n&quot;);</span>
+<span class="pc bpc" id="L907" title="1 of 2 branches missed.">            } else if (ch == '\t') {</span>
+<span class="nc" id="L908">                sb.append(&quot;\\t&quot;);</span>
+<span class="pc bpc" id="L909" title="1 of 2 branches missed.">            } else if (ch == '\r') {</span>
+<span class="nc" id="L910">                sb.append(&quot;\\r&quot;);</span>
+            } else {
+<span class="fc" id="L912">                sb.append(ch);</span>
+            }
+        }
+<span class="fc" id="L915">        return sb.append(q).toString();</span>
+    }
+
+    /// A map key: JavaScript keys are strings; Python numbers that are equal are one key.
+    static Object key(Object k, boolean py, Ctx c) {
+<span class="fc bfc" id="L920" title="All 2 branches covered.">        if (!py) {</span>
+<span class="fc" id="L921">            return toStr(k, false, c);</span>
+        }
+<span class="fc bfc" id="L923" title="All 2 branches covered.">        if (k instanceof Double) {</span>
+<span class="fc" id="L924">            double d = ((Double) k).doubleValue();</span>
+            // only a value a long holds exactly: a larger one saturates, and 1e20 and 2e20
+            // would become one key
+<span class="pc bpc" id="L927" title="2 of 6 branches missed.">            if (d == Math.floor(d) &amp;&amp; d &gt;= -9.223372036854775808E18</span>
+                    &amp;&amp; d &lt; 9.223372036854775808E18) {
+<span class="fc" id="L929">                return Long.valueOf((long) d);</span>
+            }
+        }
+<span class="fc bfc" id="L932" title="All 2 branches covered.">        if (k instanceof Boolean) {</span>
+<span class="pc bpc" id="L933" title="1 of 2 branches missed.">            return Long.valueOf(((Boolean) k).booleanValue() ? 1 : 0);</span>
+        }
+<span class="fc bfc" id="L935" title="All 2 branches covered.">        if (k instanceof List) {</span>
+<span class="fc" id="L936">            return listKey((List&lt;?&gt;) k, c, 0);</span>
+        }
+<span class="fc bfc" id="L938" title="All 2 branches covered.">        if (k instanceof Map) {</span>
+<span class="fc" id="L939">            throw c.error(&quot;TypeError&quot;, &quot;unhashable type: 'dict'&quot;, c.lastLine);</span>
+        }
+<span class="fc" id="L941">        return k;</span>
+    }
+
+    /// A list as a dictionary key. A tuple is a list in this interpreter, so a list cannot be
+    /// refused as CPython refuses it without refusing `d[(1, 2)]` too. The key is a copy
+    /// instead: changing the list later cannot lose the entry, and making the copy is charged,
+    /// which bounds the hashing Java then does on it.
+    private static Object listKey(List&lt;?&gt; l, Ctx c, int nest) {
+<span class="fc" id="L949">        checkNest(nest, c.lastLine);</span>
+<span class="fc" id="L950">        List&lt;Object&gt; copy = new ArrayList&lt;Object&gt;();</span>
+<span class="fc bfc" id="L951" title="All 2 branches covered.">        for (Object o : l) {</span>
+<span class="fc" id="L952">            c.charge(1, 0);</span>
+<span class="fc bfc" id="L953" title="All 2 branches covered.">            copy.add(o instanceof List ? listKey((List&lt;?&gt;) o, c, nest + 1) : key(o, true, c));</span>
+<span class="fc" id="L954">        }</span>
+<span class="fc" id="L955">        return copy;</span>
+    }
+
+    static int index(Object idx, int size, Ctx c, int line, boolean wrap) {
+<span class="fc bfc" id="L959" title="All 2 branches covered.">        if (!isNumeric(idx)) {</span>
+<span class="pc bpc" id="L960" title="2 of 4 branches missed.">            if (!c.py &amp;&amp; idx instanceof String) {</span>
+<span class="fc" id="L961">                double d = parseNumber((String) idx);</span>
+<span class="pc bpc" id="L962" title="1 of 2 branches missed.">                if (d == Math.floor(d)) {</span>
+<span class="fc" id="L963">                    return (int) d;</span>
+                }
+<span class="nc" id="L965">                return -1;</span>
+            }
+<span class="nc" id="L967">            throw c.error(&quot;TypeError&quot;, &quot;indices must be integers, not &quot; + typeName(idx, c.py),</span>
+                    line);
+        }
+<span class="fc bfc" id="L970" title="All 4 branches covered.">        if (c.py &amp;&amp; !isPyInt(idx)) {</span>
+<span class="fc" id="L971">            throw c.error(&quot;TypeError&quot;, &quot;indices must be integers, not float&quot;, line);</span>
+        }
+<span class="fc" id="L973">        double d = dbl(idx);</span>
+<span class="fc bfc" id="L974" title="All 2 branches covered.">        if (d != Math.floor(d)) {</span>
+            // in JavaScript a[0.5] names a property, which no array has
+<span class="fc" id="L976">            return -1;</span>
+        }
+<span class="fc bfc" id="L978" title="All 2 branches covered.">        long i = idx instanceof Long ? ((Long) idx).longValue() : (long) d;</span>
+<span class="fc bfc" id="L979" title="All 4 branches covered.">        if (wrap &amp;&amp; i &lt; 0) {</span>
+<span class="fc" id="L980">            i += size;</span>
+        }
+<span class="pc bpc" id="L982" title="2 of 4 branches missed.">        return i &lt; Integer.MIN_VALUE || i &gt; Integer.MAX_VALUE ? -1 : (int) i;</span>
+    }
+
+    static Object getIndex(Object o, Object idx, Ctx c, int line) {
+<span class="fc bfc" id="L986" title="All 2 branches covered.">        if (o instanceof List) {</span>
+<span class="fc" id="L987">            List&lt;?&gt; l = (List&lt;?&gt;) o;</span>
+<span class="pc bpc" id="L988" title="2 of 8 branches missed.">            if (!c.py &amp;&amp; !isNum(idx) &amp;&amp; !(idx instanceof String &amp;&amp; isIndexString((String) idx))) {</span>
+<span class="fc" id="L989">                return Builtins.member(o, toStr(idx, false, c), c, line);</span>
+            }
+<span class="fc" id="L991">            int i = index(idx, l.size(), c, line, c.py);</span>
+<span class="fc bfc" id="L992" title="All 4 branches covered.">            if (i &lt; 0 || i &gt;= l.size()) {</span>
+<span class="fc bfc" id="L993" title="All 2 branches covered.">                if (c.py) {</span>
+<span class="fc" id="L994">                    throw c.error(&quot;IndexError&quot;, &quot;list index out of range&quot;, line);</span>
+                }
+<span class="fc" id="L996">                return null;</span>
+            }
+<span class="fc" id="L998">            return l.get(i);</span>
+        }
+<span class="fc bfc" id="L1000" title="All 2 branches covered.">        if (o instanceof String) {</span>
+<span class="fc" id="L1001">            String s = (String) o;</span>
+<span class="pc bpc" id="L1002" title="3 of 8 branches missed.">            if (!c.py &amp;&amp; !isNum(idx) &amp;&amp; !(idx instanceof String &amp;&amp; isIndexString((String) idx))) {</span>
+<span class="fc" id="L1003">                return Builtins.member(o, toStr(idx, false, c), c, line);</span>
+            }
+<span class="fc" id="L1005">            int i = index(idx, s.length(), c, line, c.py);</span>
+<span class="pc bpc" id="L1006" title="2 of 4 branches missed.">            if (i &lt; 0 || i &gt;= s.length()) {</span>
+<span class="nc bnc" id="L1007" title="All 2 branches missed.">                if (c.py) {</span>
+<span class="nc" id="L1008">                    throw c.error(&quot;IndexError&quot;, &quot;string index out of range&quot;, line);</span>
+                }
+<span class="nc" id="L1010">                return null;</span>
+            }
+<span class="fc" id="L1012">            return String.valueOf(s.charAt(i));</span>
+        }
+<span class="fc bfc" id="L1014" title="All 2 branches covered.">        if (o instanceof Map) {</span>
+<span class="fc" id="L1015">            Map&lt;?, ?&gt; m = (Map&lt;?, ?&gt;) o;</span>
+<span class="fc" id="L1016">            Object k = key(idx, c.py, c);</span>
+<span class="fc bfc" id="L1017" title="All 2 branches covered.">            if (!m.containsKey(k)) {</span>
+<span class="pc bpc" id="L1018" title="1 of 2 branches missed.">                if (c.py) {</span>
+<span class="nc" id="L1019">                    throw c.error(&quot;KeyError&quot;, repr(idx, c), line);</span>
+                }
+<span class="fc" id="L1021">                return null;</span>
+            }
+<span class="fc" id="L1023">            return m.get(k);</span>
+        }
+<span class="fc bfc" id="L1025" title="All 2 branches covered.">        if (o instanceof Range) {</span>
+<span class="fc" id="L1026">            Range r = (Range) o;</span>
+<span class="fc" id="L1027">            long n = r.size();</span>
+<span class="pc bpc" id="L1028" title="1 of 2 branches missed.">            if (!isPyInt(idx)) {</span>
+<span class="fc" id="L1029">                throw c.error(&quot;TypeError&quot;, &quot;range indices must be integers, not &quot;</span>
+<span class="fc" id="L1030">                        + typeName(idx, true), line);</span>
+            }
+<span class="nc" id="L1032">            long i = toLong(idx);</span>
+<span class="nc bnc" id="L1033" title="All 2 branches missed.">            if (i &lt; 0) {</span>
+<span class="nc" id="L1034">                i += n;</span>
+            }
+<span class="nc bnc" id="L1036" title="All 4 branches missed.">            if (i &lt; 0 || i &gt;= n) {</span>
+<span class="nc" id="L1037">                throw c.error(&quot;IndexError&quot;, &quot;range object index out of range&quot;, line);</span>
+            }
+<span class="nc" id="L1039">            return Long.valueOf(r.get(i));</span>
+        }
+<span class="pc bpc" id="L1041" title="1 of 2 branches missed.">        if (o instanceof ScriptObject) {</span>
+<span class="fc" id="L1042">            return c.engine.fromHost(((ScriptObject) o).getMember(toStr(idx, c.py, c)));</span>
+        }
+<span class="nc bnc" id="L1044" title="All 2 branches missed.">        if (o == null) {</span>
+<span class="nc" id="L1045">            throw c.error(&quot;TypeError&quot;, &quot;cannot index &quot; + typeName(null, c.py), line);</span>
+        }
+<span class="nc bnc" id="L1047" title="All 2 branches missed.">        if (c.py) {</span>
+<span class="nc" id="L1048">            throw c.error(&quot;TypeError&quot;, &quot;'&quot; + typeName(o, true) + &quot;' object is not subscriptable&quot;,</span>
+                    line);
+        }
+<span class="nc" id="L1051">        return null;</span>
+    }
+
+    /// Whether a property name is an index written as JavaScript writes it: `&quot;01&quot;` is not.
+    private static boolean isIndexString(String s) {
+<span class="pc bpc" id="L1056" title="1 of 6 branches missed.">        if (s.length() == 0 || s.length() &gt; 1 &amp;&amp; s.charAt(0) == '0') {</span>
+<span class="fc" id="L1057">            return false;</span>
+        }
+<span class="fc bfc" id="L1059" title="All 2 branches covered.">        for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="pc bpc" id="L1060" title="1 of 4 branches missed.">            if (s.charAt(i) &lt; '0' || s.charAt(i) &gt; '9') {</span>
+<span class="fc" id="L1061">                return false;</span>
+            }
+        }
+<span class="fc" id="L1064">        return true;</span>
+    }
+
+    @SuppressWarnings(&quot;unchecked&quot;)
+    static void setIndex(Object o, Object idx, Object v, Ctx c, int line) {
+<span class="fc bfc" id="L1069" title="All 2 branches covered.">        if (o instanceof List) {</span>
+<span class="fc" id="L1070">            List&lt;Object&gt; l = (List&lt;Object&gt;) o;</span>
+<span class="fc" id="L1071">            int i = index(idx, l.size(), c, line, c.py);</span>
+<span class="pc bpc" id="L1072" title="2 of 6 branches missed.">            if (c.py &amp;&amp; (i &lt; 0 || i &gt;= l.size())) {</span>
+<span class="nc" id="L1073">                throw c.error(&quot;IndexError&quot;, &quot;list assignment index out of range&quot;, line);</span>
+            }
+<span class="pc bpc" id="L1075" title="1 of 2 branches missed.">            if (i &lt; 0) {</span>
+<span class="nc" id="L1076">                return;</span>
+            }
+<span class="fc bfc" id="L1078" title="All 2 branches covered.">            if (i &gt;= l.size()) {</span>
+                // the gap is paid for before it is filled, as growing `length` is
+<span class="nc" id="L1080">                c.charge(i + 1L - l.size(), line);</span>
+            }
+<span class="pc bpc" id="L1082" title="1 of 2 branches missed.">            while (l.size() &lt;= i) {</span>
+<span class="nc" id="L1083">                l.add(null);</span>
+            }
+<span class="fc" id="L1085">            l.set(i, v);</span>
+<span class="fc" id="L1086">            return;</span>
+        }
+<span class="pc bpc" id="L1088" title="1 of 2 branches missed.">        if (o instanceof Map) {</span>
+<span class="fc" id="L1089">            put(c, line, (Map&lt;Object, Object&gt;) o, key(idx, c.py, c), v);</span>
+<span class="fc" id="L1090">            return;</span>
+        }
+<span class="nc bnc" id="L1092" title="All 2 branches missed.">        if (o instanceof ScriptObject) {</span>
+<span class="nc bnc" id="L1093" title="All 2 branches missed.">            if (!((ScriptObject) o).setMember(toStr(idx, c.py, c), c.engine.toHost(v))) {</span>
+<span class="nc" id="L1094">                throw c.error(&quot;TypeError&quot;, &quot;cannot assign &quot; + toStr(idx, c.py, c), line);</span>
+            }
+<span class="nc" id="L1096">            return;</span>
+        }
+<span class="nc" id="L1098">        throw c.error(&quot;TypeError&quot;, &quot;cannot assign into &quot; + typeName(o, c.py), line);</span>
+    }
+
+    /// The values a `for` loop visits.
+    static List&lt;Object&gt; iterate(Object v, Ctx c, int line, boolean keys) {
+<span class="fc" id="L1103">        List&lt;Object&gt; out = new ArrayList&lt;Object&gt;();</span>
+<span class="fc bfc" id="L1104" title="All 2 branches covered.">        if (v instanceof List) {</span>
+<span class="fc" id="L1105">            List&lt;?&gt; l = (List&lt;?&gt;) v;</span>
+<span class="fc" id="L1106">            chargeList(c, line, l.size());</span>
+<span class="pc bpc" id="L1107" title="1 of 2 branches missed.">            if (keys) {</span>
+<span class="nc bnc" id="L1108" title="All 2 branches missed.">                for (int i = 0; i &lt; l.size(); i++) {</span>
+<span class="nc" id="L1109">                    out.add(String.valueOf(i));</span>
+                }
+            } else {
+<span class="fc" id="L1112">                out.addAll(l);</span>
+            }
+<span class="fc bfc" id="L1114" title="All 2 branches covered.">        } else if (v instanceof Map) {</span>
+<span class="fc" id="L1115">            chargeList(c, line, ((Map&lt;?, ?&gt;) v).size());</span>
+<span class="fc" id="L1116">            out.addAll(((Map&lt;?, ?&gt;) v).keySet());</span>
+<span class="fc bfc" id="L1117" title="All 2 branches covered.">        } else if (v instanceof String) {</span>
+<span class="fc" id="L1118">            String s = (String) v;</span>
+<span class="fc" id="L1119">            chargePieces(c, line, s.length());</span>
+<span class="fc bfc" id="L1120" title="All 2 branches covered.">            for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="pc bpc" id="L1121" title="1 of 2 branches missed.">                out.add(keys ? (Object) String.valueOf(i) : String.valueOf(s.charAt(i)));</span>
+            }
+<span class="pc bpc" id="L1123" title="1 of 2 branches missed.">        } else if (v instanceof Range) {</span>
+<span class="fc" id="L1124">            Range r = (Range) v;</span>
+<span class="fc" id="L1125">            long n = r.size();</span>
+            // made whole only here, so the steps are taken before the list is built
+<span class="fc" id="L1127">            c.charge(n, line);</span>
+<span class="fc bfc" id="L1128" title="All 2 branches covered.">            for (long i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L1129">                out.add(Long.valueOf(r.get(i)));</span>
+            }
+<span class="pc bnc" id="L1131" title="All 4 branches missed.">        } else if (v != null || c.py) {</span>
+<span class="nc" id="L1132">            throw c.error(&quot;TypeError&quot;, &quot;'&quot; + typeName(v, c.py) + &quot;' object is not iterable&quot;,</span>
+                    line);
+        }
+<span class="fc" id="L1135">        return out;</span>
+    }
+
+    static boolean contains(Object container, Object item, Ctx c, int line) {
+<span class="pc bpc" id="L1139" title="1 of 2 branches missed.">        if (container instanceof String) {</span>
+<span class="nc bnc" id="L1140" title="All 2 branches missed.">            if (!(item instanceof String)) {</span>
+<span class="nc" id="L1141">                throw c.error(&quot;TypeError&quot;, &quot;'in &lt;string&gt;' requires string as left operand&quot;,</span>
+                        line);
+            }
+<span class="nc" id="L1144">            c.scan(((String) container).length(), line);</span>
+<span class="nc bnc" id="L1145" title="All 2 branches missed.">            return ((String) container).indexOf((String) item) &gt;= 0;</span>
+        }
+<span class="pc bpc" id="L1147" title="1 of 2 branches missed.">        if (container instanceof Map) {</span>
+<span class="nc" id="L1148">            return ((Map&lt;?, ?&gt;) container).containsKey(key(item, c.py, c));</span>
+        }
+<span class="fc bfc" id="L1150" title="All 4 branches covered.">        if (container instanceof List &amp;&amp; !c.py) {</span>
+            // JavaScript's `in` asks for a property: an index or `length`, never a value
+<span class="fc bfc" id="L1152" title="All 2 branches covered.">            if (isNum(item)) {</span>
+<span class="fc" id="L1153">                double d = toDouble(item, c, line);</span>
+<span class="pc bpc" id="L1154" title="2 of 6 branches missed.">                return d &gt;= 0 &amp;&amp; d == Math.floor(d) &amp;&amp; d &lt; ((List&lt;?&gt;) container).size();</span>
+            }
+<span class="fc" id="L1156">            String k = toStr(item, false, c);</span>
+<span class="fc bfc" id="L1157" title="All 2 branches covered.">            if (&quot;length&quot;.equals(k)) {</span>
+<span class="fc" id="L1158">                return true;</span>
+            }
+<span class="fc" id="L1160">            double d = parseNumber(k);</span>
+<span class="pc bpc" id="L1161" title="3 of 6 branches missed.">            return d &gt;= 0 &amp;&amp; d == Math.floor(d) &amp;&amp; d &lt; ((List&lt;?&gt;) container).size()</span>
+<span class="pc bpc" id="L1162" title="1 of 2 branches missed.">                    &amp;&amp; k.equals(numStr(d, false));</span>
+        }
+<span class="fc bfc" id="L1164" title="All 2 branches covered.">        if (container instanceof List) {</span>
+<span class="fc" id="L1165">            chargeList(c, line, ((List&lt;?&gt;) container).size());</span>
+<span class="fc bfc" id="L1166" title="All 2 branches covered.">            for (Object o : (List&lt;?&gt;) container) {</span>
+<span class="pc bpc" id="L1167" title="1 of 4 branches missed.">                if (o == item || equal(o, item, true, c, line)) { //NOPMD CompareObjectsWithEquals - identity first, as Python</span>
+<span class="fc" id="L1168">                    return true;</span>
+                }
+<span class="fc" id="L1170">            }</span>
+<span class="fc" id="L1171">            return false;</span>
+        }
+<span class="pc bpc" id="L1173" title="1 of 2 branches missed.">        if (container instanceof Range) {</span>
+<span class="fc" id="L1174">            Range r = (Range) container;</span>
+<span class="pc bpc" id="L1175" title="1 of 2 branches missed.">            if (!isNumeric(item)) {</span>
+<span class="nc" id="L1176">                return false;</span>
+            }
+            // arithmetic rather than a scan: `-1 in range(10**12)` must not walk the range
+            long v;
+<span class="fc bfc" id="L1180" title="All 2 branches covered.">            if (item instanceof Long) {</span>
+<span class="fc" id="L1181">                v = ((Long) item).longValue();</span>
+            } else {
+<span class="fc" id="L1183">                double d = toDouble(item, c, line);</span>
+<span class="pc bpc" id="L1184" title="2 of 6 branches missed.">                if (d != Math.floor(d) || d &lt; -9.223372036854775808E18</span>
+                        || d &gt;= 9.223372036854775808E18) {
+<span class="fc" id="L1186">                    return false;</span>
+                }
+<span class="fc" id="L1188">                v = (long) d;</span>
+            }
+<span class="pc bpc" id="L1190" title="2 of 10 branches missed.">            if (r.step &gt; 0 ? v &lt; r.start || v &gt;= r.stop : v &gt; r.start || v &lt;= r.stop) {</span>
+<span class="fc" id="L1191">                return false;</span>
+            }
+<span class="fc" id="L1193">            return r.steps(v);</span>
+        }
+<span class="nc bnc" id="L1195" title="All 2 branches missed.">        if (container instanceof ScriptObject) {</span>
+<span class="nc bnc" id="L1196" title="All 2 branches missed.">            return ((ScriptObject) container).getMember(toStr(item, c.py, c)) != null;</span>
+        }
+<span class="nc" id="L1198">        throw c.error(&quot;TypeError&quot;, &quot;argument of type '&quot; + typeName(container, c.py)</span>
+                + &quot;' is not iterable&quot;, line);
+    }
+
+    static Map&lt;Object, Object&gt; newMap() {
+<span class="fc" id="L1203">        return new LinkedHashMap&lt;Object, Object&gt;();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

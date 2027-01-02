@@ -1,0 +1,1278 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OdtReader.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.wordprocessing</a> &gt; <span class="el_source">OdtReader.java</span></div><h1>OdtReader.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.wordprocessing;
+
+import com.codename1.impl.office.OdfText;
+import com.codename1.impl.office.ZipParts;
+import com.codename1.util.StringUtil;
+import com.codename1.impl.xml.XmlScanner;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/// Reads OpenDocument text (`.odt`), the format of LibreOffice Writer.
+///
+/// Reads paragraph and text styles (named and automatic), headings, nested lists with their
+/// start values, tables with spans, framed images, notes, annotations, tracked insertions and
+/// deletions, and the common fields. Sections and frames of text are read as their content.
+final class OdtReader {
+    private static final int MAX_COLUMNS = 1024;
+
+    private static final int MAX_ROWS = 32767;
+
+    private final Map&lt;String, byte[]&gt; parts;
+<span class="fc" id="L49">    private final long[] budget = {XmlScanner.MAX_DOCUMENT};</span>
+<span class="fc" id="L50">    private final Ids ids = new Ids();</span>
+    /// Cells in all tables of the file together, repeats expanded. A repeat count turns a few
+    /// bytes into a row or column of copies, so the totals are what bound memory.
+    private static final int MAX_CELLS = 200000;
+    private int cells;
+<span class="fc" id="L55">    private final Map&lt;String, Style&gt; styles = new HashMap&lt;String, Style&gt;();</span>
+<span class="fc" id="L56">    private final Map&lt;String, String[]&gt; listStyles = new HashMap&lt;String, String[]&gt;();</span>
+<span class="fc" id="L57">    private final Map&lt;String, Revision&gt; changes = new HashMap&lt;String, Revision&gt;();</span>
+<span class="fc" id="L58">    private final Map&lt;String, RichText&gt; deletions = new HashMap&lt;String, RichText&gt;();</span>
+<span class="fc" id="L59">    private final Map&lt;String, Comment&gt; openComments = new HashMap&lt;String, Comment&gt;();</span>
+<span class="fc" id="L60">    private final List&lt;Comment&gt; comments = new ArrayList&lt;Comment&gt;();</span>
+    private String masterLayout;
+<span class="fc" id="L62">    private final Map&lt;String, String&gt; masterPages = new HashMap&lt;String, String&gt;();</span>
+<span class="fc" id="L63">    private final Map&lt;String, PageSpec&gt; layouts = new HashMap&lt;String, PageSpec&gt;();</span>
+    private boolean trackChanges;
+    /// Header and footer blocks: default header, first header, default footer, first footer.
+<span class="fc" id="L66">    @SuppressWarnings(&quot;unchecked&quot;)</span>
+    private final List&lt;Block&gt;[] furniture = new List[4];
+    private boolean inBody;
+    private boolean bodyStarted;
+    private PageSpec firstPage;
+    private PageSpec currentPage;
+    private int noteCounter;
+    private int commentCounter;
+
+<span class="fc" id="L75">    private OdtReader(Map&lt;String, byte[]&gt; parts) {</span>
+<span class="fc" id="L76">        this.parts = parts;</span>
+<span class="fc" id="L77">    }</span>
+
+    static Document read(InputStream in) throws IOException {
+<span class="fc" id="L80">        return new OdtReader(ZipParts.read(in, &quot;OpenDocument text&quot;)).read();</span>
+    }
+
+    /// A style of either family; every field optional so a chain can be overlaid.
+<span class="fc" id="L84">    static final class Style {</span>
+        String name;
+        String display;
+        String parent;
+        String listStyle;
+        Integer outline;
+        String master;
+        String wrap;
+        String horizontal;
+<span class="fc" id="L93">        float distance = -1;</span>
+        int columns;
+<span class="fc" id="L95">        float columnGap = 36;</span>
+        float columnWidth;
+<span class="fc" id="L97">        final DocxReader.Props run = new DocxReader.Props();</span>
+<span class="fc" id="L98">        final DocxReader.Para para = new DocxReader.Para();</span>
+    }
+
+    private XmlScanner scanner(String part) throws IOException {
+<span class="fc" id="L102">        byte[] b = parts.get(part);</span>
+<span class="fc bfc" id="L103" title="All 2 branches covered.">        return b == null ? null : new XmlScanner(new ByteArrayInputStream(b), budget);</span>
+    }
+
+    private Document read() throws IOException {
+<span class="fc" id="L107">        byte[] mime = parts.get(&quot;mimetype&quot;);</span>
+<span class="fc bfc" id="L108" title="All 2 branches covered.">        if (mime != null) {</span>
+<span class="fc" id="L109">            String m = StringUtil.newString(mime).trim();</span>
+<span class="fc bfc" id="L110" title="All 2 branches covered.">            if (!m.startsWith(&quot;application/vnd.oasis.opendocument.text&quot;)) {</span>
+<span class="fc" id="L111">                throw new IOException(&quot;Not an OpenDocument text file: &quot; + m);</span>
+            }
+        }
+<span class="fc bfc" id="L114" title="All 2 branches covered.">        if (!parts.containsKey(&quot;content.xml&quot;)) {</span>
+<span class="fc" id="L115">            throw new IOException(&quot;Not an OpenDocument text file: it has no content.xml&quot;);</span>
+        }
+<span class="fc" id="L117">        XmlScanner s = scanner(&quot;styles.xml&quot;);</span>
+<span class="fc bfc" id="L118" title="All 2 branches covered.">        if (s != null) {</span>
+<span class="fc" id="L119">            readStyles(s);</span>
+        }
+<span class="fc" id="L121">        String title = readTitle();</span>
+<span class="fc" id="L122">        readSettings();</span>
+<span class="fc" id="L123">        XmlScanner x = scanner(&quot;content.xml&quot;);</span>
+<span class="fc" id="L124">        List&lt;Block&gt; blocks = new ArrayList&lt;Block&gt;();</span>
+<span class="fc bfc" id="L125" title="All 2 branches covered.">        for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {</span>
+<span class="fc bfc" id="L126" title="All 2 branches covered.">            if (e != XmlScanner.START) {</span>
+<span class="fc" id="L127">                continue;</span>
+            }
+<span class="fc" id="L129">            String n = x.name;</span>
+<span class="fc bfc" id="L130" title="All 2 branches covered.">            if (&quot;automatic-styles&quot;.equals(n)) {</span>
+<span class="fc" id="L131">                readStyleChildren(x);</span>
+<span class="pc bpc" id="L132" title="1 of 2 branches missed.">            } else if (&quot;tracked-changes&quot;.equals(n)) {</span>
+<span class="nc bnc" id="L133" title="All 2 branches missed.">                trackChanges = !&quot;false&quot;.equals(x.attr(&quot;track-changes&quot;));</span>
+<span class="nc" id="L134">                readChanges(x);</span>
+<span class="fc bfc" id="L135" title="All 2 branches covered.">            } else if (&quot;text&quot;.equals(n)) {</span>
+<span class="fc" id="L136">                inBody = true;</span>
+<span class="fc" id="L137">                content(x, blocks, null);</span>
+<span class="fc" id="L138">                inBody = false;</span>
+<span class="pc bpc" id="L139" title="1 of 4 branches missed.">            } else if (&quot;font-face-decls&quot;.equals(n) || &quot;scripts&quot;.equals(n)) {</span>
+<span class="fc" id="L140">                x.skipElement();</span>
+            }
+        }
+<span class="fc" id="L143">        PageSpec page = firstPage;</span>
+<span class="fc" id="L144">        String layout = masterLayout;</span>
+<span class="pc bpc" id="L145" title="1 of 4 branches missed.">        if (page == null &amp;&amp; layout != null) {</span>
+<span class="fc" id="L146">            page = layouts.get(layout);</span>
+        }
+<span class="fc" id="L148">        Document d = new Document(blocks, page, title, ids.peek(), comments, trackChanges);</span>
+<span class="pc bpc" id="L149" title="3 of 8 branches missed.">        if (furniture[0] != null || furniture[1] != null || furniture[2] != null</span>
+                || furniture[3] != null) {
+<span class="fc" id="L151">            d = d.withHeaders(furniture[0], furniture[2], furniture[1], furniture[3]);</span>
+        }
+<span class="fc" id="L153">        return d.withNextId(Math.max(d.nextId, ids.peek()));</span>
+    }
+
+    private PageSpec masterPage(String master) {
+<span class="pc bpc" id="L157" title="1 of 2 branches missed.">        String layout = master == null ? null : masterPages.get(master);</span>
+<span class="pc bpc" id="L158" title="1 of 2 branches missed.">        return layout == null ? null : layouts.get(layout);</span>
+    }
+
+    private PageSpec pageNow() {
+<span class="pc bpc" id="L162" title="1 of 2 branches missed.">        if (currentPage != null) {</span>
+<span class="nc" id="L163">            return currentPage;</span>
+        }
+<span class="pc bpc" id="L165" title="1 of 2 branches missed.">        PageSpec p = masterLayout == null ? null : layouts.get(masterLayout);</span>
+<span class="pc bpc" id="L166" title="1 of 2 branches missed.">        return p == null ? PageSpec.A4 : p;</span>
+    }
+
+    private String readTitle() throws IOException {
+<span class="fc" id="L170">        XmlScanner x = scanner(&quot;meta.xml&quot;);</span>
+<span class="fc bfc" id="L171" title="All 2 branches covered.">        if (x == null) {</span>
+<span class="fc" id="L172">            return null;</span>
+        }
+<span class="fc bfc" id="L174" title="All 2 branches covered.">        for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {</span>
+<span class="fc bfc" id="L175" title="All 4 branches covered.">            if (e == XmlScanner.START &amp;&amp; &quot;title&quot;.equals(x.name)) {</span>
+<span class="fc" id="L176">                return x.elementText().trim();</span>
+            }
+        }
+<span class="fc" id="L179">        return null;</span>
+    }
+
+    private void readSettings() throws IOException {
+<span class="fc" id="L183">        XmlScanner x = scanner(&quot;settings.xml&quot;);</span>
+<span class="fc bfc" id="L184" title="All 2 branches covered.">        if (x == null) {</span>
+<span class="fc" id="L185">            return;</span>
+        }
+<span class="fc bfc" id="L187" title="All 2 branches covered.">        for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {</span>
+<span class="fc bfc" id="L188" title="All 4 branches covered.">            if (e == XmlScanner.START &amp;&amp; &quot;config-item&quot;.equals(x.name)</span>
+<span class="pc bpc" id="L189" title="1 of 2 branches missed.">                    &amp;&amp; &quot;RecordChanges&quot;.equals(x.attr(&quot;name&quot;))) {</span>
+<span class="fc" id="L190">                trackChanges = &quot;true&quot;.equals(x.elementText().trim());</span>
+            }
+        }
+<span class="fc" id="L193">    }</span>
+
+    // ------------------------------------------------------------------ styles
+
+    private void readStyles(XmlScanner x) throws IOException {
+<span class="fc bfc" id="L198" title="All 2 branches covered.">        for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {</span>
+<span class="fc bfc" id="L199" title="All 2 branches covered.">            if (e != XmlScanner.START) {</span>
+<span class="fc" id="L200">                continue;</span>
+            }
+<span class="fc" id="L202">            String n = x.name;</span>
+<span class="fc bfc" id="L203" title="All 4 branches covered.">            if (&quot;styles&quot;.equals(n) || &quot;automatic-styles&quot;.equals(n)) {</span>
+<span class="fc" id="L204">                readStyleChildren(x);</span>
+<span class="fc bfc" id="L205" title="All 2 branches covered.">            } else if (&quot;master-styles&quot;.equals(n)) {</span>
+<span class="pc bpc" id="L206" title="1 of 4 branches missed.">                for (int f = x.next(); f != XmlScanner.END &amp;&amp; f != XmlScanner.EOF; f = x.next()) {</span>
+<span class="pc bpc" id="L207" title="1 of 2 branches missed.">                    if (f == XmlScanner.START) {</span>
+<span class="pc bpc" id="L208" title="1 of 2 branches missed.">                        if (&quot;master-page&quot;.equals(x.name)) {</span>
+<span class="fc" id="L209">                            String layout = x.attr(&quot;page-layout-name&quot;);</span>
+<span class="fc bfc" id="L210" title="All 2 branches covered.">                            boolean standard = masterLayout == null</span>
+<span class="pc bpc" id="L211" title="1 of 2 branches missed.">                                    || &quot;Standard&quot;.equals(x.attr(&quot;name&quot;));</span>
+<span class="fc" id="L212">                            masterPages.put(x.attr(&quot;name&quot;), layout);</span>
+<span class="fc bfc" id="L213" title="All 2 branches covered.">                            if (standard) {</span>
+<span class="fc" id="L214">                                masterLayout = layout;</span>
+                            }
+<span class="fc" id="L216">                            masterFurniture(x, standard);</span>
+<span class="fc" id="L217">                        } else {</span>
+<span class="nc" id="L218">                            x.skipElement();</span>
+                        }
+                    }
+                }
+            }
+        }
+<span class="fc" id="L224">    }</span>
+
+    /// Reads a master page's header and footer; the model keeps the standard page's.
+    private void masterFurniture(XmlScanner x, boolean keep) throws IOException {
+<span class="fc bfc" id="L228" title="All 2 branches covered.">        for (int e = x.next(); e != XmlScanner.END; e = x.next()) {</span>
+<span class="pc bpc" id="L229" title="1 of 2 branches missed.">            if (e == XmlScanner.EOF) {</span>
+<span class="nc" id="L230">                throw new IOException(&quot;The OpenDocument file is truncated&quot;);</span>
+            }
+<span class="pc bpc" id="L232" title="1 of 2 branches missed.">            if (e != XmlScanner.START) {</span>
+<span class="nc" id="L233">                continue;</span>
+            }
+<span class="fc" id="L235">            String n = x.name;</span>
+<span class="fc bfc" id="L236" title="All 4 branches covered.">            int slot = &quot;header&quot;.equals(n) ? 0 : &quot;header-first&quot;.equals(n) ? 1</span>
+<span class="pc bpc" id="L237" title="3 of 4 branches missed.">                    : &quot;footer&quot;.equals(n) ? 2 : &quot;footer-first&quot;.equals(n) ? 3 : -1;</span>
+<span class="pc bpc" id="L238" title="2 of 6 branches missed.">            if (slot &lt; 0 || !keep || &quot;false&quot;.equals(x.attr(&quot;display&quot;))) {</span>
+<span class="fc" id="L239">                x.skipElement();</span>
+<span class="fc" id="L240">                continue;</span>
+            }
+<span class="fc" id="L242">            List&lt;Block&gt; b = new ArrayList&lt;Block&gt;();</span>
+<span class="fc" id="L243">            content(x, b, null);</span>
+<span class="fc" id="L244">            furniture[slot] = b;</span>
+        }
+<span class="fc" id="L246">    }</span>
+
+    private void readStyleChildren(XmlScanner x) throws IOException {
+<span class="fc bfc" id="L249" title="All 2 branches covered.">        for (int e = x.next(); e != XmlScanner.END; e = x.next()) {</span>
+<span class="pc bpc" id="L250" title="1 of 2 branches missed.">            if (e == XmlScanner.EOF) {</span>
+<span class="nc" id="L251">                throw new IOException(&quot;The OpenDocument file is truncated&quot;);</span>
+            }
+<span class="pc bpc" id="L253" title="1 of 2 branches missed.">            if (e != XmlScanner.START) {</span>
+<span class="nc" id="L254">                continue;</span>
+            }
+<span class="fc" id="L256">            String n = x.name;</span>
+<span class="fc bfc" id="L257" title="All 4 branches covered.">            if (&quot;style&quot;.equals(n) || &quot;default-style&quot;.equals(n)) {</span>
+<span class="fc" id="L258">                Style s = new Style();</span>
+<span class="fc bfc" id="L259" title="All 2 branches covered.">                s.name = &quot;default-style&quot;.equals(n) ? &quot;!default-&quot; + x.attr(&quot;family&quot;)</span>
+<span class="fc" id="L260">                        : x.attr(&quot;name&quot;);</span>
+<span class="fc" id="L261">                s.display = x.attr(&quot;display-name&quot;);</span>
+<span class="fc" id="L262">                s.parent = x.attr(&quot;parent-style-name&quot;);</span>
+<span class="fc bfc" id="L263" title="All 4 branches covered.">                if (s.parent == null &amp;&amp; !&quot;default-style&quot;.equals(n)) {</span>
+<span class="fc" id="L264">                    s.parent = &quot;!default-&quot; + x.attr(&quot;family&quot;);</span>
+                }
+<span class="fc" id="L266">                s.listStyle = x.attr(&quot;list-style-name&quot;);</span>
+<span class="fc" id="L267">                String outline = x.attr(&quot;default-outline-level&quot;);</span>
+<span class="fc bfc" id="L268" title="All 2 branches covered.">                if (outline != null) {</span>
+                    try {
+<span class="fc" id="L270">                        s.outline = Integer.valueOf(Integer.parseInt(outline.trim()));</span>
+<span class="nc" id="L271">                    } catch (NumberFormatException ignored) {</span>
+                        // not a level
+<span class="fc" id="L273">                    }</span>
+                }
+<span class="fc" id="L275">                String master = x.attr(&quot;master-page-name&quot;);</span>
+<span class="pc bpc" id="L276" title="1 of 4 branches missed.">                if (master != null &amp;&amp; master.length() &gt; 0) {</span>
+<span class="fc" id="L277">                    s.master = master;</span>
+                }
+<span class="fc bfc" id="L279" title="All 2 branches covered.">                for (int f = x.next(); f != XmlScanner.END; f = x.next()) {</span>
+<span class="pc bpc" id="L280" title="1 of 2 branches missed.">                    if (f == XmlScanner.EOF) {</span>
+<span class="nc" id="L281">                        throw new IOException(&quot;The OpenDocument file is truncated&quot;);</span>
+                    }
+<span class="pc bpc" id="L283" title="1 of 2 branches missed.">                    if (f != XmlScanner.START) {</span>
+<span class="nc" id="L284">                        continue;</span>
+                    }
+<span class="fc" id="L286">                    String c = x.name;</span>
+<span class="fc bfc" id="L287" title="All 2 branches covered.">                    if (&quot;text-properties&quot;.equals(c)) {</span>
+<span class="fc" id="L288">                        textProps(x, s.run);</span>
+<span class="fc bfc" id="L289" title="All 2 branches covered.">                    } else if (&quot;paragraph-properties&quot;.equals(c)) {</span>
+<span class="fc" id="L290">                        paraProps(x, s.para);</span>
+<span class="fc" id="L291">                        s.para.tabs = tabStops(x);</span>
+<span class="fc" id="L292">                        continue;</span>
+<span class="fc bfc" id="L293" title="All 2 branches covered.">                    } else if (&quot;graphic-properties&quot;.equals(c)) {</span>
+<span class="fc" id="L294">                        String wrap = x.attr(&quot;wrap&quot;);</span>
+<span class="fc" id="L295">                        String run = x.attr(&quot;run-through&quot;);</span>
+<span class="pc bpc" id="L296" title="3 of 4 branches missed.">                        s.wrap = &quot;parallel&quot;.equals(wrap) || &quot;dynamic&quot;.equals(wrap)</span>
+<span class="nc bnc" id="L297" title="All 4 branches missed.">                                || &quot;left&quot;.equals(wrap) || &quot;right&quot;.equals(wrap)</span>
+<span class="pc bnc" id="L298" title="All 2 branches missed.">                                || &quot;biggest&quot;.equals(wrap) ? Picture.SQUARE</span>
+<span class="nc bnc" id="L299" title="All 2 branches missed.">                                : &quot;none&quot;.equals(wrap) ? Picture.TOP_BOTTOM</span>
+<span class="pc bnc" id="L300" title="All 2 branches missed.">                                : &quot;background&quot;.equals(run) ? Picture.BEHIND : Picture.IN_FRONT;</span>
+<span class="fc" id="L301">                        String h = x.attr(&quot;horizontal-pos&quot;);</span>
+<span class="pc bpc" id="L302" title="3 of 4 branches missed.">                        s.horizontal = &quot;right&quot;.equals(h) || &quot;outside&quot;.equals(h) ? Picture.RIGHT</span>
+<span class="pc bnc" id="L303" title="All 2 branches missed.">                                : &quot;center&quot;.equals(h) ? Picture.CENTER : Picture.LEFT;</span>
+<span class="fc" id="L304">                        s.distance = Math.max(length(x.attr(&quot;margin-left&quot;), 0),</span>
+<span class="fc" id="L305">                                length(x.attr(&quot;margin-right&quot;), 0));</span>
+<span class="fc bfc" id="L306" title="All 2 branches covered.">                    } else if (&quot;section-properties&quot;.equals(c)) {</span>
+<span class="fc" id="L307">                        s.columns = columnsOf(x, s);</span>
+<span class="fc" id="L308">                        continue;</span>
+<span class="fc bfc" id="L309" title="All 2 branches covered.">                    } else if (&quot;table-column-properties&quot;.equals(c)) {</span>
+<span class="fc" id="L310">                        s.columnWidth = length(x.attr(&quot;column-width&quot;), 0);</span>
+                    }
+<span class="fc" id="L312">                    x.skipElement();</span>
+                }
+<span class="pc bpc" id="L314" title="1 of 2 branches missed.">                if (s.name != null) {</span>
+<span class="fc" id="L315">                    styles.put(s.name, s);</span>
+                }
+<span class="fc bfc" id="L317" title="All 2 branches covered.">            } else if (&quot;list-style&quot;.equals(n)) {</span>
+<span class="fc" id="L318">                String name = x.attr(&quot;name&quot;);</span>
+<span class="fc" id="L319">                String[] kinds = new String[10];</span>
+<span class="fc bfc" id="L320" title="All 2 branches covered.">                for (int f = x.next(); f != XmlScanner.END; f = x.next()) {</span>
+<span class="pc bpc" id="L321" title="1 of 2 branches missed.">                    if (f == XmlScanner.EOF) {</span>
+<span class="nc" id="L322">                        throw new IOException(&quot;The OpenDocument file is truncated&quot;);</span>
+                    }
+<span class="pc bpc" id="L324" title="1 of 2 branches missed.">                    if (f != XmlScanner.START) {</span>
+<span class="nc" id="L325">                        continue;</span>
+                    }
+<span class="fc" id="L327">                    int level = x.intAttr(&quot;level&quot;, 0);</span>
+<span class="pc bpc" id="L328" title="2 of 4 branches missed.">                    if (level &gt;= 1 &amp;&amp; level &lt;= 10) {</span>
+<span class="fc bfc" id="L329" title="All 2 branches covered.">                        if (&quot;list-level-style-bullet&quot;.equals(x.name)) {</span>
+<span class="fc" id="L330">                            kinds[level - 1] = Paragraph.BULLET;</span>
+<span class="pc bpc" id="L331" title="1 of 2 branches missed.">                        } else if (&quot;list-level-style-number&quot;.equals(x.name)) {</span>
+<span class="fc" id="L332">                            String fmt = x.attr(&quot;num-format&quot;);</span>
+<span class="pc bpc" id="L333" title="2 of 4 branches missed.">                            kinds[level - 1] = fmt == null || fmt.length() == 0</span>
+                                    ? Paragraph.NO_LIST : Paragraph.NUMBERED;
+                        }
+                    }
+<span class="fc" id="L337">                    x.skipElement();</span>
+                }
+<span class="pc bpc" id="L339" title="1 of 2 branches missed.">                if (name != null) {</span>
+<span class="fc" id="L340">                    listStyles.put(name, kinds);</span>
+                }
+<span class="pc bpc" id="L342" title="1 of 2 branches missed.">            } else if (&quot;page-layout&quot;.equals(n)) {</span>
+<span class="fc" id="L343">                String name = x.attr(&quot;name&quot;);</span>
+<span class="fc bfc" id="L344" title="All 2 branches covered.">                for (int f = x.next(); f != XmlScanner.END; f = x.next()) {</span>
+<span class="pc bpc" id="L345" title="1 of 2 branches missed.">                    if (f == XmlScanner.EOF) {</span>
+<span class="nc" id="L346">                        throw new IOException(&quot;The OpenDocument file is truncated&quot;);</span>
+                    }
+<span class="pc bpc" id="L348" title="1 of 2 branches missed.">                    if (f != XmlScanner.START) {</span>
+<span class="nc" id="L349">                        continue;</span>
+                    }
+<span class="pc bpc" id="L351" title="2 of 4 branches missed.">                    if (&quot;page-layout-properties&quot;.equals(x.name) &amp;&amp; name != null) {</span>
+<span class="fc" id="L352">                        float w = length(x.attr(&quot;page-width&quot;), 595.28f);</span>
+<span class="fc" id="L353">                        float h = length(x.attr(&quot;page-height&quot;), 841.89f);</span>
+<span class="fc" id="L354">                        PageSpec spec = null;</span>
+                        try {
+<span class="fc" id="L356">                            spec = new PageSpec(w, h,</span>
+<span class="fc" id="L357">                                    length(x.attr(&quot;margin-top&quot;), 72),</span>
+<span class="fc" id="L358">                                    length(x.attr(&quot;margin-right&quot;), 72),</span>
+<span class="fc" id="L359">                                    length(x.attr(&quot;margin-bottom&quot;), 72),</span>
+<span class="fc" id="L360">                                    length(x.attr(&quot;margin-left&quot;), 72));</span>
+<span class="nc" id="L361">                        } catch (IllegalArgumentException ignored) {</span>
+                            // a layout with no room: keep the default
+<span class="fc" id="L363">                        }</span>
+<span class="fc" id="L364">                        Style cols = new Style();</span>
+<span class="fc" id="L365">                        int count = columnsOf(x, cols);</span>
+<span class="pc bpc" id="L366" title="1 of 2 branches missed.">                        if (spec != null) {</span>
+<span class="fc" id="L367">                            layouts.put(name, spec.withColumns(count, cols.columnGap));</span>
+                        }
+                        continue;
+                    }
+<span class="nc" id="L371">                    x.skipElement();</span>
+                }
+<span class="fc" id="L373">            } else {</span>
+<span class="nc" id="L374">                x.skipElement();</span>
+            }
+        }
+<span class="fc" id="L377">    }</span>
+
+    /// The tab stops among a paragraph-properties element's children, read to its end.
+    private static List&lt;TabStop&gt; tabStops(XmlScanner x) throws IOException {
+<span class="fc" id="L381">        List&lt;TabStop&gt; out = null;</span>
+<span class="fc bfc" id="L382" title="All 2 branches covered.">        for (int e = x.next(); e != XmlScanner.END; e = x.next()) {</span>
+<span class="pc bpc" id="L383" title="1 of 2 branches missed.">            if (e == XmlScanner.EOF) {</span>
+<span class="nc" id="L384">                throw new IOException(&quot;The OpenDocument file is truncated&quot;);</span>
+            }
+<span class="pc bpc" id="L386" title="1 of 2 branches missed.">            if (e != XmlScanner.START) {</span>
+<span class="nc" id="L387">                continue;</span>
+            }
+<span class="pc bpc" id="L389" title="1 of 2 branches missed.">            if (!&quot;tab-stops&quot;.equals(x.name)) {</span>
+<span class="nc" id="L390">                x.skipElement();</span>
+<span class="nc" id="L391">                continue;</span>
+            }
+<span class="fc" id="L393">            out = new ArrayList&lt;TabStop&gt;();</span>
+<span class="fc bfc" id="L394" title="All 2 branches covered.">            for (int f = x.next(); f != XmlScanner.END; f = x.next()) {</span>
+<span class="pc bpc" id="L395" title="1 of 2 branches missed.">                if (f == XmlScanner.EOF) {</span>
+<span class="nc" id="L396">                    throw new IOException(&quot;The OpenDocument file is truncated&quot;);</span>
+                }
+<span class="pc bpc" id="L398" title="1 of 2 branches missed.">                if (f == XmlScanner.START) {</span>
+<span class="fc" id="L399">                    tabStop(x, out);</span>
+                }
+            }
+        }
+<span class="fc" id="L403">        return out;</span>
+    }
+
+    private static void tabStop(XmlScanner x, List&lt;TabStop&gt; out) throws IOException {
+<span class="pc bpc" id="L407" title="2 of 4 branches missed.">        if (&quot;tab-stop&quot;.equals(x.name) &amp;&amp; out.size() &lt; 64) {</span>
+<span class="fc" id="L408">            String type = x.attr(&quot;type&quot;);</span>
+<span class="pc bpc" id="L409" title="1 of 4 branches missed.">            String a = &quot;char&quot;.equals(type) ? TabStop.DECIMAL : &quot;right&quot;.equals(type)</span>
+<span class="fc bfc" id="L410" title="All 2 branches covered.">                    ? TabStop.RIGHT : &quot;center&quot;.equals(type) ? TabStop.CENTER : TabStop.LEFT;</span>
+<span class="fc" id="L411">            String text = x.attr(&quot;leader-text&quot;);</span>
+<span class="fc" id="L412">            String ls = x.attr(&quot;leader-style&quot;);</span>
+<span class="pc bpc" id="L413" title="1 of 4 branches missed.">            char leader = text != null &amp;&amp; text.length() == 1 ? text.charAt(0)</span>
+<span class="pc bpc" id="L414" title="2 of 4 branches missed.">                    : &quot;dotted&quot;.equals(ls) ? '.' : &quot;solid&quot;.equals(ls) ? '_' : 0;</span>
+<span class="fc" id="L415">            out.add(new TabStop(length(x.attr(&quot;position&quot;), 0), a, leader));</span>
+        }
+<span class="fc" id="L417">        x.skipElement();</span>
+<span class="fc" id="L418">    }</span>
+
+    /// The column count among an element's children, read to its end; the gap goes into
+    /// `into`.
+    private static int columnsOf(XmlScanner x, Style into) throws IOException {
+<span class="fc" id="L423">        int count = 1;</span>
+<span class="fc bfc" id="L424" title="All 2 branches covered.">        for (int e = x.next(); e != XmlScanner.END; e = x.next()) {</span>
+<span class="pc bpc" id="L425" title="1 of 2 branches missed.">            if (e == XmlScanner.EOF) {</span>
+<span class="nc" id="L426">                throw new IOException(&quot;The OpenDocument file is truncated&quot;);</span>
+            }
+<span class="pc bpc" id="L428" title="1 of 2 branches missed.">            if (e == XmlScanner.START) {</span>
+<span class="pc bpc" id="L429" title="1 of 2 branches missed.">                if (&quot;columns&quot;.equals(x.name)) {</span>
+<span class="fc" id="L430">                    count = x.intAttr(&quot;column-count&quot;, 1);</span>
+<span class="fc" id="L431">                    into.columnGap = length(x.attr(&quot;column-gap&quot;), 36);</span>
+                }
+<span class="fc" id="L433">                x.skipElement();</span>
+            }
+        }
+<span class="fc" id="L436">        return count;</span>
+    }
+
+    /// A length in points from an ODF measure such as `2cm`, `12pt` or `0.5in`.
+    static float length(String v, float fallback) {
+<span class="fc" id="L441">        return OdfText.length(v, fallback);</span>
+    }
+
+    private static void textProps(XmlScanner x, DocxReader.Props p) {
+<span class="fc" id="L445">        OdfText.TextProps t = OdfText.TextProps.read(x);</span>
+<span class="fc bfc" id="L446" title="All 2 branches covered.">        if (t.font != null) {</span>
+<span class="fc" id="L447">            p.font = t.font;</span>
+        }
+<span class="fc bfc" id="L449" title="All 2 branches covered.">        if (t.bold != null) {</span>
+<span class="fc" id="L450">            p.bold = t.bold;</span>
+        }
+<span class="fc bfc" id="L452" title="All 2 branches covered.">        if (t.italic != null) {</span>
+<span class="fc" id="L453">            p.italic = t.italic;</span>
+        }
+<span class="fc bfc" id="L455" title="All 2 branches covered.">        if (t.underline != null) {</span>
+<span class="fc" id="L456">            p.underline = t.underline;</span>
+        }
+<span class="fc bfc" id="L458" title="All 2 branches covered.">        if (t.strike != null) {</span>
+<span class="fc" id="L459">            p.strike = t.strike;</span>
+        }
+<span class="fc bfc" id="L461" title="All 2 branches covered.">        if (t.color != null) {</span>
+<span class="fc" id="L462">            p.color = t.color;</span>
+        }
+<span class="fc bfc" id="L464" title="All 2 branches covered.">        if (t.background != null) {</span>
+<span class="fc" id="L465">            p.background = t.background;</span>
+        }
+<span class="fc bfc" id="L467" title="All 2 branches covered.">        if (t.size != null) {</span>
+<span class="fc" id="L468">            p.size = t.size;</span>
+        }
+<span class="fc bfc" id="L470" title="All 2 branches covered.">        if (t.script != null) {</span>
+<span class="fc" id="L471">            p.script = t.script;</span>
+        }
+<span class="pc bpc" id="L473" title="1 of 2 branches missed.">        if (t.hidden != null) {</span>
+<span class="nc" id="L474">            p.hidden = t.hidden;</span>
+        }
+<span class="fc" id="L476">    }</span>
+
+    private static void paraProps(XmlScanner x, DocxReader.Para p) {
+<span class="fc" id="L479">        String align = x.attr(&quot;fo:text-align&quot;);</span>
+<span class="fc bfc" id="L480" title="All 2 branches covered.">        if (align != null) {</span>
+<span class="fc bfc" id="L481" title="All 4 branches covered.">            p.align = &quot;center&quot;.equals(align) ? Paragraph.CENTER : &quot;end&quot;.equals(align)</span>
+<span class="pc bpc" id="L482" title="2 of 4 branches missed.">                    || &quot;right&quot;.equals(align) ? Paragraph.RIGHT : &quot;justify&quot;.equals(align)</span>
+                    ? Paragraph.JUSTIFY : Paragraph.LEFT;
+        }
+<span class="fc bfc" id="L485" title="All 2 branches covered.">        if (x.attr(&quot;fo:margin-top&quot;) != null) {</span>
+<span class="fc" id="L486">            p.before = Float.valueOf(length(x.attr(&quot;fo:margin-top&quot;), 0));</span>
+        }
+<span class="fc bfc" id="L488" title="All 2 branches covered.">        if (x.attr(&quot;fo:margin-bottom&quot;) != null) {</span>
+<span class="fc" id="L489">            p.after = Float.valueOf(length(x.attr(&quot;fo:margin-bottom&quot;), 0));</span>
+        }
+<span class="fc bfc" id="L491" title="All 2 branches covered.">        if (x.attr(&quot;fo:margin-left&quot;) != null) {</span>
+<span class="fc" id="L492">            p.indent = Float.valueOf(length(x.attr(&quot;fo:margin-left&quot;), 0));</span>
+        }
+<span class="fc bfc" id="L494" title="All 2 branches covered.">        if (x.attr(&quot;fo:margin-right&quot;) != null) {</span>
+<span class="fc" id="L495">            p.rightIndent = Float.valueOf(length(x.attr(&quot;fo:margin-right&quot;), 0));</span>
+        }
+<span class="fc bfc" id="L497" title="All 2 branches covered.">        if (x.attr(&quot;fo:text-indent&quot;) != null) {</span>
+<span class="fc" id="L498">            p.firstLine = Float.valueOf(length(x.attr(&quot;fo:text-indent&quot;), 0));</span>
+        }
+<span class="fc" id="L500">        String lh = x.attr(&quot;fo:line-height&quot;);</span>
+<span class="pc bpc" id="L501" title="1 of 4 branches missed.">        if (lh != null &amp;&amp; lh.endsWith(&quot;%&quot;)) {</span>
+            try {
+<span class="fc" id="L503">                float v = Float.parseFloat(lh.substring(0, lh.length() - 1)) / 100;</span>
+<span class="pc bpc" id="L504" title="2 of 4 branches missed.">                if (v &gt; 0 &amp;&amp; v &lt; 10) {</span>
+<span class="fc" id="L505">                    p.spacing = Float.valueOf(Math.round(v * 100) / 100f);</span>
+                }
+<span class="nc" id="L507">            } catch (NumberFormatException ignored) {</span>
+                // not a percentage
+<span class="fc" id="L509">            }</span>
+        }
+<span class="fc bfc" id="L511" title="All 2 branches covered.">        if (&quot;page&quot;.equals(x.attr(&quot;fo:break-before&quot;))) {</span>
+<span class="fc" id="L512">            p.pageBreak = Boolean.TRUE;</span>
+        }
+<span class="fc bfc" id="L514" title="All 2 branches covered.">        if (&quot;always&quot;.equals(x.attr(&quot;fo:keep-with-next&quot;))) {</span>
+<span class="fc" id="L515">            p.keepNext = Boolean.TRUE;</span>
+        }
+<span class="fc" id="L517">    }</span>
+
+    private DocxReader.Props runOf(String name) {
+<span class="fc" id="L520">        DocxReader.Props out = new DocxReader.Props();</span>
+<span class="fc" id="L521">        runOf(name, out, 0);</span>
+<span class="fc" id="L522">        return out;</span>
+    }
+
+    private void runOf(String name, DocxReader.Props out, int depth) {
+<span class="fc bfc" id="L526" title="All 2 branches covered.">        Style s = name == null ? null : styles.get(name);</span>
+<span class="pc bpc" id="L527" title="1 of 4 branches missed.">        if (s == null || depth &gt; 20) {</span>
+<span class="fc" id="L528">            return;</span>
+        }
+<span class="fc" id="L530">        runOf(s.parent, out, depth + 1);</span>
+<span class="fc" id="L531">        out.overlay(s.run);</span>
+<span class="fc" id="L532">    }</span>
+
+    private DocxReader.Para paraOf(String name) {
+<span class="fc" id="L535">        DocxReader.Para out = new DocxReader.Para();</span>
+<span class="fc" id="L536">        paraOf(name, out, 0);</span>
+<span class="fc" id="L537">        return out;</span>
+    }
+
+    private void paraOf(String name, DocxReader.Para out, int depth) {
+<span class="fc bfc" id="L541" title="All 2 branches covered.">        Style s = name == null ? null : styles.get(name);</span>
+<span class="pc bpc" id="L542" title="1 of 4 branches missed.">        if (s == null || depth &gt; 20) {</span>
+<span class="fc" id="L543">            return;</span>
+        }
+<span class="fc" id="L545">        paraOf(s.parent, out, depth + 1);</span>
+<span class="fc" id="L546">        out.overlay(s.para);</span>
+<span class="fc" id="L547">    }</span>
+
+    /// The first named (non-automatic) style up a chain, for the paragraph's style name.
+    private String namedStyle(String name, Integer[] outline) {
+<span class="fc" id="L551">        String n = name;</span>
+<span class="pc bpc" id="L552" title="1 of 4 branches missed.">        for (int depth = 0; n != null &amp;&amp; depth &lt; 20; depth++) {</span>
+<span class="fc" id="L553">            Style s = styles.get(n);</span>
+<span class="pc bpc" id="L554" title="1 of 2 branches missed.">            if (s == null) {</span>
+<span class="nc" id="L555">                return n;</span>
+            }
+<span class="pc bpc" id="L557" title="3 of 4 branches missed.">            if (s.outline != null &amp;&amp; outline[0] == null) {</span>
+<span class="nc" id="L558">                outline[0] = s.outline;</span>
+            }
+<span class="fc bfc" id="L560" title="All 4 branches covered.">            if (s.display != null || !isAutomatic(n)) {</span>
+<span class="fc bfc" id="L561" title="All 2 branches covered.">                return s.display != null ? s.display : n;</span>
+            }
+<span class="fc" id="L563">            n = s.parent;</span>
+        }
+<span class="fc" id="L565">        return null;</span>
+    }
+
+    private static boolean isAutomatic(String name) {
+        // automatic styles are named P1, T12, ... by every writer that matters
+<span class="pc bpc" id="L570" title="2 of 6 branches missed.">        if (name.length() &lt; 2 || name.charAt(0) != 'P' &amp;&amp; name.charAt(0) != 'T') {</span>
+<span class="fc" id="L571">            return false;</span>
+        }
+<span class="fc bfc" id="L573" title="All 2 branches covered.">        for (int i = 1; i &lt; name.length(); i++) {</span>
+<span class="pc bpc" id="L574" title="2 of 4 branches missed.">            if (name.charAt(i) &lt; '0' || name.charAt(i) &gt; '9') {</span>
+<span class="nc" id="L575">                return false;</span>
+            }
+        }
+<span class="fc" id="L578">        return true;</span>
+    }
+
+    private String styleName(String odfName, int headingLevel) {
+<span class="fc bfc" id="L582" title="All 2 branches covered.">        if (headingLevel &gt; 0) {</span>
+<span class="fc" id="L583">            return &quot;Heading&quot; + Math.min(6, headingLevel);</span>
+        }
+<span class="fc" id="L585">        Integer[] outline = new Integer[1];</span>
+<span class="fc" id="L586">        String name = namedStyle(odfName, outline);</span>
+<span class="fc bfc" id="L587" title="All 2 branches covered.">        if (name == null) {</span>
+<span class="fc" id="L588">            return &quot;Normal&quot;;</span>
+        }
+<span class="fc" id="L590">        String fold = Ids.asciiLower(name).replace(&quot;_20_&quot;, &quot;&quot;).replace(&quot; &quot;, &quot;&quot;);</span>
+<span class="pc bpc" id="L591" title="5 of 6 branches missed.">        if (fold.startsWith(&quot;heading&quot;) &amp;&amp; fold.length() == 8 &amp;&amp; fold.charAt(7) &gt;= '1'</span>
+<span class="nc bnc" id="L592" title="All 2 branches missed.">                &amp;&amp; fold.charAt(7) &lt;= '6') {</span>
+<span class="nc" id="L593">            return &quot;Heading&quot; + fold.charAt(7);</span>
+        }
+<span class="pc bpc" id="L595" title="1 of 2 branches missed.">        if (&quot;title&quot;.equals(fold)) {</span>
+<span class="nc" id="L596">            return &quot;Title&quot;;</span>
+        }
+<span class="pc bpc" id="L598" title="2 of 4 branches missed.">        if (&quot;quotations&quot;.equals(fold) || &quot;quote&quot;.equals(fold)) {</span>
+<span class="nc" id="L599">            return &quot;Quote&quot;;</span>
+        }
+<span class="pc bpc" id="L601" title="2 of 4 branches missed.">        if (&quot;preformattedtext&quot;.equals(fold) || &quot;code&quot;.equals(fold)) {</span>
+<span class="nc" id="L602">            return &quot;Code&quot;;</span>
+        }
+<span class="pc bpc" id="L604" title="2 of 6 branches missed.">        if (&quot;standard&quot;.equals(fold) || &quot;textbody&quot;.equals(fold) || &quot;default&quot;.equals(fold)</span>
+<span class="pc bpc" id="L605" title="2 of 4 branches missed.">                || &quot;normal&quot;.equals(fold) || &quot;defaultparagraphstyle&quot;.equals(fold)) {</span>
+<span class="fc" id="L606">            return &quot;Normal&quot;;</span>
+        }
+<span class="fc" id="L608">        return name.replace(&quot;_20_&quot;, &quot; &quot;);</span>
+    }
+
+    // ------------------------------------------------------------------ tracked changes
+
+    private void readChanges(XmlScanner x) throws IOException {
+<span class="fc bfc" id="L614" title="All 2 branches covered.">        for (int e = x.next(); e != XmlScanner.END; e = x.next()) {</span>
+<span class="pc bpc" id="L615" title="1 of 2 branches missed.">            if (e == XmlScanner.EOF) {</span>
+<span class="nc" id="L616">                throw new IOException(&quot;The OpenDocument file is truncated&quot;);</span>
+            }
+<span class="pc bpc" id="L618" title="2 of 4 branches missed.">            if (e != XmlScanner.START || !&quot;changed-region&quot;.equals(x.name)) {</span>
+<span class="nc bnc" id="L619" title="All 2 branches missed.">                if (e == XmlScanner.START) {</span>
+<span class="nc" id="L620">                    x.skipElement();</span>
+                }
+                continue;
+            }
+<span class="fc" id="L624">            String id = x.attr(&quot;id&quot;);</span>
+<span class="fc" id="L625">            String kind = null;</span>
+<span class="fc" id="L626">            String author = null;</span>
+<span class="fc" id="L627">            String date = null;</span>
+<span class="fc" id="L628">            RichText.Builder deleted = new RichText.Builder();</span>
+<span class="fc" id="L629">            int depth = 1;</span>
+<span class="fc bfc" id="L630" title="All 2 branches covered.">            while (depth &gt; 0) {</span>
+<span class="fc" id="L631">                int f = x.next();</span>
+<span class="pc bpc" id="L632" title="1 of 2 branches missed.">                if (f == XmlScanner.EOF) {</span>
+<span class="nc" id="L633">                    throw new IOException(&quot;The OpenDocument file is truncated&quot;);</span>
+                }
+<span class="fc bfc" id="L635" title="All 2 branches covered.">                if (f == XmlScanner.END) {</span>
+<span class="fc" id="L636">                    depth--;</span>
+<span class="fc" id="L637">                    continue;</span>
+                }
+<span class="pc bpc" id="L639" title="1 of 2 branches missed.">                if (f != XmlScanner.START) {</span>
+<span class="nc" id="L640">                    continue;</span>
+                }
+<span class="fc" id="L642">                String n = x.name;</span>
+<span class="fc bfc" id="L643" title="All 4 branches covered.">                if (&quot;insertion&quot;.equals(n) || &quot;deletion&quot;.equals(n)</span>
+<span class="pc bpc" id="L644" title="1 of 2 branches missed.">                        || &quot;format-change&quot;.equals(n)) {</span>
+<span class="fc" id="L645">                    kind = n;</span>
+<span class="fc" id="L646">                    depth++;</span>
+<span class="fc bfc" id="L647" title="All 2 branches covered.">                } else if (&quot;creator&quot;.equals(n)) {</span>
+<span class="fc" id="L648">                    author = x.elementText().trim();</span>
+<span class="fc bfc" id="L649" title="All 2 branches covered.">                } else if (&quot;date&quot;.equals(n)) {</span>
+<span class="fc" id="L650">                    date = x.elementText().trim();</span>
+<span class="pc bpc" id="L651" title="2 of 6 branches missed.">                } else if ((&quot;p&quot;.equals(n) || &quot;h&quot;.equals(n)) &amp;&amp; &quot;deletion&quot;.equals(kind)) {</span>
+<span class="fc" id="L652">                    List&lt;Block&gt; tmp = new ArrayList&lt;Block&gt;();</span>
+<span class="fc" id="L653">                    paragraph(x, tmp, &quot;h&quot;.equals(n), null);</span>
+<span class="fc bfc" id="L654" title="All 2 branches covered.">                    for (Block b : tmp) {</span>
+<span class="pc bpc" id="L655" title="1 of 2 branches missed.">                        if (b instanceof Paragraph) {</span>
+<span class="pc bpc" id="L656" title="1 of 2 branches missed.">                            if (deleted.length() &gt; 0) {</span>
+<span class="nc" id="L657">                                deleted.append(&quot;\n&quot;, TextStyle.DEFAULT);</span>
+                            }
+<span class="fc" id="L659">                            deleted.append(((Paragraph) b).text);</span>
+                        }
+<span class="fc" id="L661">                    }</span>
+<span class="fc" id="L662">                } else {</span>
+<span class="fc" id="L663">                    depth++;</span>
+                }
+<span class="fc" id="L665">            }</span>
+<span class="pc bpc" id="L666" title="3 of 6 branches missed.">            if (id == null || kind == null || &quot;format-change&quot;.equals(kind)) {</span>
+<span class="nc" id="L667">                continue;</span>
+            }
+<span class="fc bfc" id="L669" title="All 2 branches covered.">            Revision r = new Revision(id, &quot;deletion&quot;.equals(kind) ? Revision.DELETE</span>
+                    : Revision.INSERT, author, date);
+<span class="fc" id="L671">            changes.put(id, r);</span>
+<span class="fc bfc" id="L672" title="All 2 branches covered.">            if (r.isDeletion()) {</span>
+<span class="fc" id="L673">                deletions.put(id, deleted.build());</span>
+            }
+        }
+<span class="fc" id="L676">    }</span>
+
+    // ------------------------------------------------------------------ blocks
+
+    /// Reads block content to the end of the current element. `list` is the list context
+    /// (style name, level, start) or null outside a list.
+    private void content(XmlScanner x, List&lt;Block&gt; out, ListContext list) throws IOException {
+<span class="fc bfc" id="L683" title="All 2 branches covered.">        for (int e = x.next(); e != XmlScanner.END; e = x.next()) {</span>
+<span class="pc bpc" id="L684" title="1 of 2 branches missed.">            if (e == XmlScanner.EOF) {</span>
+<span class="nc" id="L685">                throw new IOException(&quot;The OpenDocument file is truncated&quot;);</span>
+            }
+<span class="fc bfc" id="L687" title="All 2 branches covered.">            if (e != XmlScanner.START) {</span>
+<span class="fc" id="L688">                continue;</span>
+            }
+<span class="fc" id="L690">            String n = x.name;</span>
+<span class="fc bfc" id="L691" title="All 4 branches covered.">            if (&quot;p&quot;.equals(n) || &quot;h&quot;.equals(n)) {</span>
+<span class="fc" id="L692">                paragraph(x, out, &quot;h&quot;.equals(n), list);</span>
+<span class="fc bfc" id="L693" title="All 2 branches covered.">                if (list != null) {</span>
+<span class="fc" id="L694">                    list.start = 0;</span>
+                }
+<span class="fc bfc" id="L696" title="All 2 branches covered.">            } else if (&quot;list&quot;.equals(n)) {</span>
+<span class="fc" id="L697">                ListContext inner = new ListContext();</span>
+<span class="fc" id="L698">                String style = x.attr(&quot;style-name&quot;);</span>
+<span class="pc bpc" id="L699" title="3 of 4 branches missed.">                inner.style = style != null ? style : list != null ? list.style : null;</span>
+<span class="fc bfc" id="L700" title="All 2 branches covered.">                inner.level = list == null ? 0 : Math.min(8, list.level + 1);</span>
+<span class="fc" id="L701">                content(x, out, inner);</span>
+<span class="pc bpc" id="L702" title="1 of 4 branches missed.">            } else if (&quot;list-item&quot;.equals(n) || &quot;list-header&quot;.equals(n)) {</span>
+<span class="pc bpc" id="L703" title="1 of 2 branches missed.">                if (list != null) {</span>
+<span class="fc" id="L704">                    int start = x.intAttr(&quot;start-value&quot;, 0);</span>
+<span class="fc bfc" id="L705" title="All 2 branches covered.">                    if (start &gt; 0) {</span>
+<span class="fc" id="L706">                        list.start = start;</span>
+                    }
+                }
+<span class="fc" id="L709">                content(x, out, list);</span>
+<span class="fc bfc" id="L710" title="All 2 branches covered.">            } else if (&quot;table&quot;.equals(n)) {</span>
+<span class="fc" id="L711">                Table t = table(x);</span>
+<span class="pc bpc" id="L712" title="1 of 2 branches missed.">                if (t != null) {</span>
+<span class="fc" id="L713">                    out.add(t);</span>
+                }
+<span class="pc bpc" id="L715" title="2 of 6 branches missed.">            } else if (&quot;section&quot;.equals(n) &amp;&amp; inBody &amp;&amp; list == null) {</span>
+<span class="fc" id="L716">                Style st = styles.get(x.attr(&quot;style-name&quot;));</span>
+<span class="pc bpc" id="L717" title="1 of 2 branches missed.">                int cols = st == null ? 0 : st.columns;</span>
+<span class="pc bpc" id="L718" title="1 of 2 branches missed.">                if (cols &gt; 1) {</span>
+<span class="fc" id="L719">                    PageSpec around = pageNow();</span>
+<span class="fc" id="L720">                    out.add(new SectionBreak(ids.next('p'), around.withColumns(cols,</span>
+                            st.columnGap), false));
+<span class="fc" id="L722">                    content(x, out, null);</span>
+<span class="fc" id="L723">                    out.add(new SectionBreak(ids.next('p'), around, false));</span>
+<span class="fc" id="L724">                } else {</span>
+<span class="nc" id="L725">                    content(x, out, null);</span>
+                }
+<span class="pc bpc" id="L727" title="3 of 6 branches missed.">            } else if (&quot;section&quot;.equals(n) || &quot;index-body&quot;.equals(n) || &quot;deletion&quot;.equals(n)</span>
+<span class="pc bpc" id="L728" title="2 of 4 branches missed.">                    || &quot;table-of-content&quot;.equals(n) || &quot;alphabetical-index&quot;.equals(n)) {</span>
+<span class="nc bnc" id="L729" title="All 4 branches missed.">                if (&quot;table-of-content&quot;.equals(n) || &quot;alphabetical-index&quot;.equals(n)) {</span>
+                    // read only the generated body, not the template
+<span class="nc bnc" id="L731" title="All 4 branches missed.">                    for (int f = x.next(); f != XmlScanner.END &amp;&amp; f != XmlScanner.EOF;</span>
+<span class="nc" id="L732">                            f = x.next()) {</span>
+<span class="nc bnc" id="L733" title="All 2 branches missed.">                        if (f == XmlScanner.START) {</span>
+<span class="nc bnc" id="L734" title="All 2 branches missed.">                            if (&quot;index-body&quot;.equals(x.name)) {</span>
+<span class="nc" id="L735">                                content(x, out, list);</span>
+                            } else {
+<span class="nc" id="L737">                                x.skipElement();</span>
+                            }
+                        }
+                    }
+                } else {
+<span class="nc" id="L742">                    content(x, out, list);</span>
+                }
+<span class="pc bpc" id="L744" title="1 of 2 branches missed.">            } else if (&quot;tracked-changes&quot;.equals(n)) {</span>
+<span class="fc" id="L745">                readChanges(x);</span>
+            } else {
+<span class="nc" id="L747">                x.skipElement();</span>
+            }
+        }
+<span class="fc" id="L750">    }</span>
+
+<span class="fc" id="L752">    static final class ListContext {</span>
+        String style;
+        int level;
+        int start;
+    }
+
+    // ------------------------------------------------------------------ paragraphs
+
+    private final class Para {
+        final String id;
+<span class="fc" id="L762">        final RichText.Builder text = new RichText.Builder();</span>
+<span class="fc" id="L763">        String link = &quot;&quot;;</span>
+        Revision revision;
+<span class="fc" id="L765">        boolean space = true;</span>
+
+<span class="fc" id="L767">        Para(String id) {</span>
+<span class="fc" id="L768">            this.id = id;</span>
+<span class="fc" id="L769">        }</span>
+
+        void add(String s, DocxReader.Props props) {
+<span class="pc bpc" id="L772" title="2 of 4 branches missed.">            if (Boolean.TRUE.equals(props.hidden) || s.length() == 0) {</span>
+<span class="nc" id="L773">                return;</span>
+            }
+<span class="fc" id="L775">            text.append(s, style(props, link, revision));</span>
+<span class="fc" id="L776">        }</span>
+    }
+
+    private void paragraph(XmlScanner x, List&lt;Block&gt; out, boolean heading, ListContext list)
+            throws IOException {
+<span class="fc" id="L781">        String styleName = x.attr(&quot;style-name&quot;);</span>
+<span class="fc bfc" id="L782" title="All 2 branches covered.">        int level = heading ? Math.max(1, x.intAttr(&quot;outline-level&quot;, 1)) : 0;</span>
+<span class="fc bfc" id="L783" title="All 2 branches covered.">        Style own = styleName == null ? null : styles.get(styleName);</span>
+<span class="pc bpc" id="L784" title="1 of 8 branches missed.">        if (inBody &amp;&amp; own != null &amp;&amp; own.master != null &amp;&amp; masterPage(own.master) != null) {</span>
+<span class="fc" id="L785">            PageSpec mp = masterPage(own.master);</span>
+<span class="pc bpc" id="L786" title="1 of 2 branches missed.">            if (!bodyStarted) {</span>
+<span class="nc" id="L787">                firstPage = mp;</span>
+            } else {
+<span class="fc" id="L789">                out.add(new SectionBreak(ids.next('p'), mp, true));</span>
+            }
+<span class="fc" id="L791">            currentPage = mp;</span>
+        }
+<span class="fc bfc" id="L793" title="All 2 branches covered.">        if (inBody) {</span>
+<span class="fc" id="L794">            bodyStarted = true;</span>
+        }
+<span class="fc" id="L796">        Para p = new Para(ids.next('p'));</span>
+<span class="fc" id="L797">        DocxReader.Props base = runOf(styleName);</span>
+<span class="fc" id="L798">        spans(x, p, base);</span>
+<span class="fc" id="L799">        DocxReader.Para props = paraOf(styleName);</span>
+<span class="fc" id="L800">        String kind = Paragraph.NO_LIST;</span>
+<span class="fc" id="L801">        int listLevel = 0;</span>
+<span class="fc" id="L802">        int start = 0;</span>
+<span class="fc bfc" id="L803" title="All 2 branches covered.">        if (list != null) {</span>
+<span class="pc bpc" id="L804" title="1 of 2 branches missed.">            Style ps = styleName == null ? null : styles.get(styleName);</span>
+<span class="pc bpc" id="L805" title="3 of 4 branches missed.">            String ls = list.style != null ? list.style : ps == null ? null : ps.listStyle;</span>
+<span class="pc bpc" id="L806" title="1 of 2 branches missed.">            String[] kinds = ls == null ? null : listStyles.get(ls);</span>
+<span class="pc bpc" id="L807" title="2 of 4 branches missed.">            kind = kinds == null || kinds[list.level] == null ? Paragraph.BULLET</span>
+                    : kinds[list.level];
+<span class="fc" id="L809">            listLevel = list.level;</span>
+<span class="fc bfc" id="L810" title="All 2 branches covered.">            start = Paragraph.NUMBERED.equals(kind) ? list.start : 0;</span>
+        }
+<span class="fc" id="L812">        RichText text = trimEnd(p.text.build());</span>
+<span class="fc bfc" id="L813" title="All 4 branches covered.">        if (text.length() == 1 &amp;&amp; text.objectAt(0) instanceof Picture</span>
+<span class="pc bpc" id="L814" title="1 of 2 branches missed.">                &amp;&amp; Paragraph.NO_LIST.equals(kind)) {</span>
+<span class="fc" id="L815">            out.add((Picture) text.objectAt(0));</span>
+<span class="fc" id="L816">            return;</span>
+        }
+<span class="fc bfc" id="L818" title="All 2 branches covered.">        out.add(new Paragraph(p.id, styleName(styleName, level), props.align, kind, listLevel,</span>
+<span class="fc bfc" id="L819" title="All 2 branches covered.">                start, props.before == null ? 0 : props.before.floatValue(),</span>
+<span class="fc bfc" id="L820" title="All 2 branches covered.">                props.after == null ? 0 : props.after.floatValue(),</span>
+<span class="fc bfc" id="L821" title="All 2 branches covered.">                props.indent == null ? 0 : Math.max(0, props.indent.floatValue()),</span>
+<span class="fc bfc" id="L822" title="All 2 branches covered.">                props.spacing == null ? 1 : props.spacing.floatValue(),</span>
+<span class="pc bpc" id="L823" title="1 of 4 branches missed.">                props.pageBreak != null &amp;&amp; props.pageBreak.booleanValue(),</span>
+<span class="pc bpc" id="L824" title="1 of 4 branches missed.">                props.keepNext != null &amp;&amp; props.keepNext.booleanValue(), text)</span>
+<span class="fc bfc" id="L825" title="All 2 branches covered.">                .withIndents(props.indent == null ? 0 : Math.max(0, props.indent.floatValue()),</span>
+<span class="fc bfc" id="L826" title="All 2 branches covered.">                        props.firstLine == null ? 0 : props.firstLine.floatValue(),</span>
+<span class="fc" id="L827">                        props.rightIndent == null ? 0 : Math.max(0,</span>
+<span class="fc" id="L828">                        props.rightIndent.floatValue()))</span>
+<span class="fc" id="L829">                .withTabs(props.tabs));</span>
+<span class="fc" id="L830">    }</span>
+
+    private static RichText trimEnd(RichText t) {
+<span class="fc" id="L833">        int end = t.length();</span>
+<span class="fc" id="L834">        String s = t.plainText();</span>
+<span class="pc bpc" id="L835" title="3 of 6 branches missed.">        while (end &gt; 0 &amp;&amp; s.charAt(end - 1) == ' ' &amp;&amp; t.objectAt(end - 1) == null) {</span>
+<span class="nc" id="L836">            end--;</span>
+        }
+<span class="pc bpc" id="L838" title="1 of 2 branches missed.">        return end == t.length() ? t : t.substring(0, end);</span>
+    }
+
+    private TextStyle style(DocxReader.Props p, String link, Revision revision) {
+<span class="fc bfc" id="L842" title="All 2 branches covered.">        String font = p.font == null ? &quot;Serif&quot; : p.font;</span>
+<span class="pc bpc" id="L843" title="1 of 4 branches missed.">        if (&quot;Times New Roman&quot;.equals(font) || &quot;Liberation Serif&quot;.equals(font)) {</span>
+<span class="fc" id="L844">            font = &quot;Serif&quot;;</span>
+<span class="pc bpc" id="L845" title="2 of 4 branches missed.">        } else if (&quot;Arial&quot;.equals(font) || &quot;Liberation Sans&quot;.equals(font)) {</span>
+<span class="nc" id="L846">            font = &quot;SansSerif&quot;;</span>
+<span class="pc bpc" id="L847" title="1 of 4 branches missed.">        } else if (&quot;Courier New&quot;.equals(font) || &quot;Liberation Mono&quot;.equals(font)) {</span>
+<span class="fc" id="L848">            font = &quot;Monospace&quot;;</span>
+        }
+<span class="fc bfc" id="L850" title="All 4 branches covered.">        return new TextStyle(font, p.size == null ? 12 : p.size.floatValue(),</span>
+<span class="fc" id="L851">                p.color == null ? TextStyle.DEFAULT.color : p.color.intValue(),</span>
+<span class="fc" id="L852">                Boolean.TRUE.equals(p.bold), Boolean.TRUE.equals(p.italic),</span>
+<span class="fc bfc" id="L853" title="All 2 branches covered.">                Boolean.TRUE.equals(p.underline), Boolean.TRUE.equals(p.strike),</span>
+<span class="fc" id="L854">                p.background == null ? TextStyle.NO_BACKGROUND : p.background.intValue(), link,</span>
+                p.script, revision);
+    }
+
+    /// Reads mixed content to the end of the current element.
+    private void spans(XmlScanner x, Para p, DocxReader.Props props) throws IOException {
+<span class="fc bfc" id="L860" title="All 2 branches covered.">        for (int e = x.next(); e != XmlScanner.END; e = x.next()) {</span>
+<span class="pc bpc" id="L861" title="1 of 2 branches missed.">            if (e == XmlScanner.EOF) {</span>
+<span class="nc" id="L862">                throw new IOException(&quot;The OpenDocument file is truncated&quot;);</span>
+            }
+<span class="fc bfc" id="L864" title="All 2 branches covered.">            if (e == XmlScanner.TEXT) {</span>
+<span class="fc" id="L865">                text(p, x.text, props);</span>
+<span class="fc" id="L866">                continue;</span>
+            }
+<span class="pc bpc" id="L868" title="1 of 2 branches missed.">            if (e != XmlScanner.START) {</span>
+<span class="nc" id="L869">                continue;</span>
+            }
+<span class="fc" id="L871">            String n = x.name;</span>
+<span class="fc bfc" id="L872" title="All 2 branches covered.">            if (&quot;span&quot;.equals(n)) {</span>
+<span class="fc" id="L873">                DocxReader.Props inner = props.copy();</span>
+<span class="fc" id="L874">                inner.overlay(runOf(x.attr(&quot;style-name&quot;)));</span>
+<span class="fc" id="L875">                spans(x, p, inner);</span>
+<span class="fc bfc" id="L876" title="All 2 branches covered.">            } else if (&quot;a&quot;.equals(n)) {</span>
+<span class="fc" id="L877">                String saved = p.link;</span>
+<span class="fc" id="L878">                String href = x.attr(&quot;href&quot;);</span>
+<span class="pc bpc" id="L879" title="1 of 2 branches missed.">                p.link = href == null ? &quot;&quot; : href;</span>
+<span class="fc" id="L880">                spans(x, p, props);</span>
+<span class="fc" id="L881">                p.link = saved;</span>
+<span class="fc bfc" id="L882" title="All 2 branches covered.">            } else if (&quot;s&quot;.equals(n)) {</span>
+<span class="fc" id="L883">                int c = Math.max(1, Math.min(1000, x.intAttr(&quot;c&quot;, 1)));</span>
+<span class="fc" id="L884">                StringBuilder b = new StringBuilder();</span>
+<span class="fc bfc" id="L885" title="All 2 branches covered.">                for (int i = 0; i &lt; c; i++) {</span>
+<span class="fc" id="L886">                    b.append(' ');</span>
+                }
+<span class="fc" id="L888">                p.add(b.toString(), props);</span>
+<span class="fc" id="L889">                p.space = false;</span>
+<span class="fc" id="L890">                x.skipElement();</span>
+<span class="fc bfc" id="L891" title="All 2 branches covered.">            } else if (&quot;tab&quot;.equals(n)) {</span>
+<span class="fc" id="L892">                p.add(&quot;\t&quot;, props);</span>
+<span class="fc" id="L893">                p.space = false;</span>
+<span class="fc" id="L894">                x.skipElement();</span>
+<span class="fc bfc" id="L895" title="All 2 branches covered.">            } else if (&quot;line-break&quot;.equals(n)) {</span>
+<span class="fc" id="L896">                p.add(&quot;\n&quot;, props);</span>
+<span class="fc" id="L897">                p.space = true;</span>
+<span class="fc" id="L898">                x.skipElement();</span>
+<span class="pc bpc" id="L899" title="2 of 4 branches missed.">            } else if (&quot;soft-page-break&quot;.equals(n) || &quot;bookmark&quot;.equals(n)</span>
+<span class="pc bpc" id="L900" title="2 of 4 branches missed.">                    || &quot;bookmark-start&quot;.equals(n) || &quot;bookmark-end&quot;.equals(n)</span>
+<span class="pc bpc" id="L901" title="2 of 4 branches missed.">                    || &quot;reference-mark&quot;.equals(n) || &quot;alphabetical-index-mark&quot;.equals(n)) {</span>
+<span class="nc" id="L902">                x.skipElement();</span>
+<span class="fc bfc" id="L903" title="All 2 branches covered.">            } else if (&quot;note&quot;.equals(n)) {</span>
+<span class="fc" id="L904">                note(x, p, props);</span>
+<span class="fc bfc" id="L905" title="All 2 branches covered.">            } else if (&quot;frame&quot;.equals(n)) {</span>
+<span class="fc" id="L906">                Picture pic = frame(x);</span>
+<span class="pc bpc" id="L907" title="1 of 2 branches missed.">                if (pic != null) {</span>
+<span class="fc" id="L908">                    p.text.append(pic, style(props, p.link, p.revision));</span>
+<span class="fc" id="L909">                    p.space = false;</span>
+                }
+<span class="fc bfc" id="L911" title="All 2 branches covered.">            } else if (&quot;annotation&quot;.equals(n)) {</span>
+<span class="fc" id="L912">                annotation(x, p);</span>
+<span class="fc bfc" id="L913" title="All 2 branches covered.">            } else if (&quot;annotation-end&quot;.equals(n)) {</span>
+<span class="fc" id="L914">                Comment c = openComments.remove(x.attr(&quot;name&quot;));</span>
+<span class="pc bpc" id="L915" title="1 of 2 branches missed.">                if (c != null) {</span>
+<span class="fc" id="L916">                    comments.set(comments.indexOf(c), new Comment(c.id, c.author, c.date, c.text,</span>
+<span class="fc" id="L917">                            false, c.startId, c.start, p.id, p.text.length()));</span>
+                }
+<span class="fc" id="L919">                x.skipElement();</span>
+<span class="fc bfc" id="L920" title="All 2 branches covered.">            } else if (&quot;change-start&quot;.equals(n)) {</span>
+<span class="fc" id="L921">                p.revision = changes.get(x.attr(&quot;change-id&quot;));</span>
+<span class="fc" id="L922">                x.skipElement();</span>
+<span class="fc bfc" id="L923" title="All 2 branches covered.">            } else if (&quot;change-end&quot;.equals(n)) {</span>
+<span class="fc" id="L924">                p.revision = null;</span>
+<span class="fc" id="L925">                x.skipElement();</span>
+<span class="fc bfc" id="L926" title="All 2 branches covered.">            } else if (&quot;change&quot;.equals(n)) {</span>
+<span class="fc" id="L927">                Revision r = changes.get(x.attr(&quot;change-id&quot;));</span>
+<span class="fc" id="L928">                RichText deleted = deletions.get(x.attr(&quot;change-id&quot;));</span>
+<span class="pc bpc" id="L929" title="2 of 4 branches missed.">                if (r != null &amp;&amp; deleted != null) {</span>
+<span class="fc bfc" id="L930" title="All 2 branches covered.">                    for (int i = 0; i &lt; deleted.runCount(); i++) {</span>
+<span class="pc bpc" id="L931" title="1 of 2 branches missed.">                        if (deleted.runObject(i) == null) {</span>
+<span class="fc" id="L932">                            p.text.append(deleted.runText(i), deleted.runStyle(i).withRevision(r));</span>
+                        }
+                    }
+                }
+<span class="fc" id="L936">                x.skipElement();</span>
+<span class="pc bpc" id="L937" title="1 of 2 branches missed.">            } else if (isField(n)) {</span>
+<span class="fc" id="L938">                String instruction = x.attr(&quot;cn1:instruction&quot;);</span>
+<span class="fc" id="L939">                boolean fixed = &quot;true&quot;.equals(x.attr(&quot;fixed&quot;));</span>
+<span class="fc" id="L940">                String shown = x.elementText();</span>
+<span class="fc bfc" id="L941" title="All 2 branches covered.">                p.text.append(new Field(instruction != null ? instruction : fieldInstruction(n),</span>
+                        shown, fixed),
+<span class="fc" id="L943">                        style(props, p.link, p.revision));</span>
+<span class="fc" id="L944">                p.space = false;</span>
+<span class="pc bnc" id="L945" title="All 6 branches missed.">            } else if (&quot;ruby&quot;.equals(n) || &quot;meta&quot;.equals(n) || &quot;sequence&quot;.equals(n)</span>
+<span class="nc bnc" id="L946" title="All 2 branches missed.">                    || &quot;bibliography-mark&quot;.equals(n)) {</span>
+<span class="nc" id="L947">                spans(x, p, props);</span>
+            } else {
+<span class="nc" id="L949">                x.skipElement();</span>
+            }
+        }
+<span class="fc" id="L952">    }</span>
+
+    private static void text(Para p, String raw, DocxReader.Props props) {
+<span class="fc" id="L955">        StringBuilder b = new StringBuilder(raw.length());</span>
+<span class="fc bfc" id="L956" title="All 2 branches covered.">        for (int i = 0; i &lt; raw.length(); i++) {</span>
+<span class="fc" id="L957">            char c = raw.charAt(i);</span>
+<span class="pc bpc" id="L958" title="3 of 8 branches missed.">            if (c == ' ' || c == '\n' || c == '\r' || c == '\t') {</span>
+<span class="fc bfc" id="L959" title="All 2 branches covered.">                if (!p.space) {</span>
+<span class="fc" id="L960">                    b.append(' ');</span>
+<span class="fc" id="L961">                    p.space = true;</span>
+                }
+            } else {
+<span class="fc" id="L964">                b.append(c);</span>
+<span class="fc" id="L965">                p.space = false;</span>
+            }
+        }
+<span class="fc" id="L968">        p.add(b.toString(), props);</span>
+<span class="fc" id="L969">    }</span>
+
+<span class="fc" id="L971">    private static final String[] FIELDS = {&quot;page-number&quot;, &quot;PAGE&quot;, &quot;page-count&quot;, &quot;NUMPAGES&quot;,</span>
+        &quot;date&quot;, &quot;DATE&quot;, &quot;time&quot;, &quot;TIME&quot;, &quot;title&quot;, &quot;TITLE&quot;, &quot;author-name&quot;, &quot;AUTHOR&quot;,
+        &quot;initial-creator&quot;, &quot;AUTHOR&quot;, &quot;file-name&quot;, &quot;FILENAME&quot;, &quot;word-count&quot;, &quot;NUMWORDS&quot;,
+        &quot;subject&quot;, &quot;SUBJECT&quot;, &quot;chapter&quot;, &quot;STYLEREF 1&quot;, &quot;sequence-ref&quot;, &quot;REF&quot;};
+
+    private static boolean isField(String n) {
+<span class="pc bpc" id="L977" title="1 of 2 branches missed.">        for (int i = 0; i &lt; FIELDS.length; i += 2) {</span>
+<span class="fc bfc" id="L978" title="All 2 branches covered.">            if (FIELDS[i].equals(n)) {</span>
+<span class="fc" id="L979">                return true;</span>
+            }
+        }
+<span class="nc" id="L982">        return false;</span>
+    }
+
+    private static String fieldInstruction(String n) {
+<span class="pc bpc" id="L986" title="1 of 2 branches missed.">        for (int i = 0; i &lt; FIELDS.length; i += 2) {</span>
+<span class="pc bpc" id="L987" title="1 of 2 branches missed.">            if (FIELDS[i].equals(n)) {</span>
+<span class="fc" id="L988">                return FIELDS[i + 1];</span>
+            }
+        }
+<span class="nc" id="L991">        return n;</span>
+    }
+
+    private void note(XmlScanner x, Para p, DocxReader.Props props) throws IOException {
+<span class="fc bfc" id="L995" title="All 2 branches covered.">        String kind = &quot;endnote&quot;.equals(x.attr(&quot;note-class&quot;)) ? Note.ENDNOTE : Note.FOOTNOTE;</span>
+<span class="fc" id="L996">        String mark = null;</span>
+<span class="fc" id="L997">        List&lt;Block&gt; body = new ArrayList&lt;Block&gt;();</span>
+<span class="fc bfc" id="L998" title="All 2 branches covered.">        for (int e = x.next(); e != XmlScanner.END; e = x.next()) {</span>
+<span class="pc bpc" id="L999" title="1 of 2 branches missed.">            if (e == XmlScanner.EOF) {</span>
+<span class="nc" id="L1000">                throw new IOException(&quot;The OpenDocument file is truncated&quot;);</span>
+            }
+<span class="pc bpc" id="L1002" title="1 of 2 branches missed.">            if (e != XmlScanner.START) {</span>
+<span class="nc" id="L1003">                continue;</span>
+            }
+<span class="fc bfc" id="L1005" title="All 2 branches covered.">            if (&quot;note-citation&quot;.equals(x.name)) {</span>
+<span class="fc" id="L1006">                String label = x.attr(&quot;label&quot;);</span>
+<span class="fc" id="L1007">                String shown = x.elementText().trim();</span>
+<span class="pc bpc" id="L1008" title="1 of 4 branches missed.">                if (label != null &amp;&amp; label.length() &gt; 0) {</span>
+<span class="fc" id="L1009">                    mark = label;</span>
+<span class="pc bpc" id="L1010" title="2 of 4 branches missed.">                } else if (shown.length() &gt; 0 &amp;&amp; !isNumber(shown)) {</span>
+<span class="nc" id="L1011">                    mark = shown;</span>
+                }
+<span class="pc bpc" id="L1013" title="1 of 2 branches missed.">            } else if (&quot;note-body&quot;.equals(x.name)) {</span>
+<span class="fc" id="L1014">                content(x, body, null);</span>
+            } else {
+<span class="nc" id="L1016">                x.skipElement();</span>
+            }
+        }
+<span class="fc" id="L1019">        p.text.append(new Note(&quot;n&quot; + ++noteCounter, kind, mark, body),</span>
+<span class="fc" id="L1020">                style(props, p.link, p.revision));</span>
+<span class="fc" id="L1021">        p.space = false;</span>
+<span class="fc" id="L1022">    }</span>
+
+    private static boolean isNumber(String s) {
+<span class="fc bfc" id="L1025" title="All 2 branches covered.">        for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="pc bpc" id="L1026" title="2 of 4 branches missed.">            if (s.charAt(i) &lt; '0' || s.charAt(i) &gt; '9') {</span>
+<span class="nc" id="L1027">                return false;</span>
+            }
+        }
+<span class="pc bpc" id="L1030" title="1 of 2 branches missed.">        return s.length() &gt; 0;</span>
+    }
+
+    private void annotation(XmlScanner x, Para p) throws IOException {
+<span class="fc" id="L1034">        String name = x.attr(&quot;name&quot;);</span>
+<span class="fc" id="L1035">        String author = null;</span>
+<span class="fc" id="L1036">        String date = null;</span>
+<span class="fc" id="L1037">        StringBuilder text = new StringBuilder();</span>
+<span class="fc bfc" id="L1038" title="All 2 branches covered.">        for (int e = x.next(); e != XmlScanner.END; e = x.next()) {</span>
+<span class="pc bpc" id="L1039" title="1 of 2 branches missed.">            if (e == XmlScanner.EOF) {</span>
+<span class="nc" id="L1040">                throw new IOException(&quot;The OpenDocument file is truncated&quot;);</span>
+            }
+<span class="pc bpc" id="L1042" title="1 of 2 branches missed.">            if (e != XmlScanner.START) {</span>
+<span class="nc" id="L1043">                continue;</span>
+            }
+<span class="fc bfc" id="L1045" title="All 2 branches covered.">            if (&quot;creator&quot;.equals(x.name)) {</span>
+<span class="fc" id="L1046">                author = x.elementText().trim();</span>
+<span class="fc bfc" id="L1047" title="All 2 branches covered.">            } else if (&quot;date&quot;.equals(x.name)) {</span>
+<span class="fc" id="L1048">                date = x.elementText().trim();</span>
+<span class="pc bpc" id="L1049" title="1 of 2 branches missed.">            } else if (&quot;p&quot;.equals(x.name)) {</span>
+<span class="fc bfc" id="L1050" title="All 2 branches covered.">                if (text.length() &gt; 0) {</span>
+<span class="fc" id="L1051">                    text.append('\n');</span>
+                }
+<span class="fc" id="L1053">                text.append(x.elementText());</span>
+            } else {
+<span class="nc" id="L1055">                x.skipElement();</span>
+            }
+        }
+<span class="fc" id="L1058">        int at = p.text.length();</span>
+<span class="fc" id="L1059">        Comment c = new Comment(&quot;c&quot; + ++commentCounter, author, date, text.toString(), false,</span>
+                p.id, at, p.id, at);
+<span class="fc" id="L1061">        comments.add(c);</span>
+<span class="pc bpc" id="L1062" title="1 of 2 branches missed.">        if (name != null) {</span>
+<span class="fc" id="L1063">            openComments.put(name, c);</span>
+        }
+<span class="fc" id="L1065">    }</span>
+
+    private Picture frame(XmlScanner x) throws IOException {
+<span class="fc" id="L1068">        float w = length(x.attr(&quot;width&quot;), 0);</span>
+<span class="fc" id="L1069">        float h = length(x.attr(&quot;height&quot;), 0);</span>
+<span class="fc" id="L1070">        String alt = x.attr(&quot;name&quot;);</span>
+<span class="fc" id="L1071">        String anchor = x.attr(&quot;anchor-type&quot;);</span>
+<span class="fc" id="L1072">        Style gs = styles.get(x.attr(&quot;style-name&quot;));</span>
+<span class="fc" id="L1073">        float y = length(x.attr(&quot;y&quot;), 0);</span>
+<span class="fc" id="L1074">        String href = null;</span>
+<span class="fc" id="L1075">        String desc = null;</span>
+<span class="fc" id="L1076">        int depth = 1;</span>
+<span class="fc bfc" id="L1077" title="All 2 branches covered.">        while (depth &gt; 0) {</span>
+<span class="fc" id="L1078">            int e = x.next();</span>
+<span class="pc bpc" id="L1079" title="1 of 2 branches missed.">            if (e == XmlScanner.EOF) {</span>
+<span class="nc" id="L1080">                throw new IOException(&quot;The OpenDocument file is truncated&quot;);</span>
+            }
+<span class="fc bfc" id="L1082" title="All 2 branches covered.">            if (e == XmlScanner.END) {</span>
+<span class="fc" id="L1083">                depth--;</span>
+<span class="fc" id="L1084">                continue;</span>
+            }
+<span class="pc bpc" id="L1086" title="1 of 2 branches missed.">            if (e != XmlScanner.START) {</span>
+<span class="nc" id="L1087">                continue;</span>
+            }
+<span class="pc bpc" id="L1089" title="1 of 4 branches missed.">            if (&quot;image&quot;.equals(x.name) &amp;&amp; href == null) {</span>
+<span class="fc" id="L1090">                href = x.attr(&quot;href&quot;);</span>
+<span class="fc" id="L1091">                depth++;</span>
+<span class="pc bpc" id="L1092" title="3 of 4 branches missed.">            } else if (&quot;desc&quot;.equals(x.name) || &quot;title&quot;.equals(x.name)) {</span>
+<span class="fc" id="L1093">                String t = x.elementText().trim();</span>
+<span class="pc bpc" id="L1094" title="2 of 4 branches missed.">                if (t.length() &gt; 0 &amp;&amp; desc == null) {</span>
+<span class="fc" id="L1095">                    desc = t;</span>
+                }
+<span class="fc" id="L1097">            } else {</span>
+<span class="nc" id="L1098">                depth++;</span>
+            }
+<span class="fc" id="L1100">        }</span>
+<span class="pc bpc" id="L1101" title="1 of 2 branches missed.">        if (href == null) {</span>
+<span class="nc" id="L1102">            return null;</span>
+        }
+<span class="fc" id="L1104">        byte[] data = parts.get(ZipParts.resolve(&quot;&quot;, href));</span>
+<span class="pc bpc" id="L1105" title="2 of 4 branches missed.">        if (data == null || data.length == 0) {</span>
+<span class="nc" id="L1106">            return null;</span>
+        }
+<span class="pc bpc" id="L1108" title="6 of 12 branches missed.">        if (Float.isNaN(w) || Float.isNaN(h) || w &lt;= 0 || h &lt;= 0 || w &gt; 20000 || h &gt; 20000) {</span>
+<span class="nc" id="L1109">            w = 100;</span>
+<span class="nc" id="L1110">            h = 100;</span>
+        }
+<span class="pc bpc" id="L1112" title="1 of 2 branches missed.">        Picture pic = new Picture(ids.next('i'), data, null, w, h, desc != null ? desc : alt);</span>
+<span class="pc bpc" id="L1113" title="1 of 4 branches missed.">        boolean floats = &quot;paragraph&quot;.equals(anchor) || &quot;char&quot;.equals(anchor);</span>
+<span class="pc bpc" id="L1114" title="2 of 6 branches missed.">        if (floats &amp;&amp; gs != null &amp;&amp; gs.wrap != null) {</span>
+<span class="pc bpc" id="L1115" title="1 of 2 branches missed.">            pic = pic.withWrap(gs.wrap, gs.horizontal, y, gs.distance &lt; 0 ? 9 : gs.distance);</span>
+<span class="pc bpc" id="L1116" title="1 of 2 branches missed.">        } else if (floats) {</span>
+<span class="nc" id="L1117">            pic = pic.withWrap(Picture.SQUARE, Picture.LEFT, y, 9);</span>
+        }
+<span class="fc" id="L1119">        return pic;</span>
+    }
+
+    // ------------------------------------------------------------------ tables
+
+    /// Tables nested deeper than this are refused: Word stops well short of it, and each
+    /// level costs stack frames a hostile file could otherwise exhaust.
+    private static final int MAX_TABLE_DEPTH = 16;
+    private int tableDepth;
+
+    private Table table(XmlScanner x) throws IOException {
+<span class="fc bfc" id="L1130" title="All 2 branches covered.">        if (tableDepth &gt;= MAX_TABLE_DEPTH) {</span>
+<span class="fc" id="L1131">            throw new IOException(&quot;Tables are nested too deeply&quot;);</span>
+        }
+<span class="fc" id="L1133">        tableDepth++;</span>
+        try {
+<span class="fc" id="L1135">            return readTable(x);</span>
+        } finally {
+<span class="fc" id="L1137">            tableDepth--;</span>
+        }
+    }
+
+    private Table readTable(XmlScanner x) throws IOException {
+<span class="fc" id="L1142">        String id = ids.next('t');</span>
+<span class="fc" id="L1143">        List&lt;List&lt;List&lt;Block&gt;&gt;&gt; rows = new ArrayList&lt;List&lt;List&lt;Block&gt;&gt;&gt;();</span>
+<span class="fc" id="L1144">        List&lt;int[]&gt; anchors = new ArrayList&lt;int[]&gt;();</span>
+<span class="fc" id="L1145">        int headerRows = 0;</span>
+<span class="fc" id="L1146">        List&lt;Float&gt; grid = new ArrayList&lt;Float&gt;();</span>
+<span class="fc bfc" id="L1147" title="All 2 branches covered.">        for (int e = x.next(); e != XmlScanner.END; e = x.next()) {</span>
+<span class="pc bpc" id="L1148" title="1 of 2 branches missed.">            if (e == XmlScanner.EOF) {</span>
+<span class="nc" id="L1149">                throw new IOException(&quot;The OpenDocument file is truncated&quot;);</span>
+            }
+<span class="pc bpc" id="L1151" title="1 of 2 branches missed.">            if (e != XmlScanner.START) {</span>
+<span class="nc" id="L1152">                continue;</span>
+            }
+<span class="fc" id="L1154">            String n = x.name;</span>
+<span class="fc bfc" id="L1155" title="All 2 branches covered.">            if (&quot;table-column&quot;.equals(n)) {</span>
+<span class="fc" id="L1156">                Style st = styles.get(x.attr(&quot;style-name&quot;));</span>
+<span class="fc" id="L1157">                int repeat = Math.max(1, Math.min(MAX_COLUMNS, x.intAttr(&quot;number-columns-repeated&quot;, 1)));</span>
+<span class="pc bpc" id="L1158" title="1 of 4 branches missed.">                for (int i = 0; i &lt; repeat &amp;&amp; grid.size() &lt; MAX_COLUMNS; i++) {</span>
+<span class="fc bfc" id="L1159" title="All 2 branches covered.">                    grid.add(Float.valueOf(st == null ? 0 : st.columnWidth));</span>
+                }
+<span class="fc" id="L1161">                x.skipElement();</span>
+<span class="fc bfc" id="L1162" title="All 2 branches covered.">            } else if (&quot;table-header-rows&quot;.equals(n)) {</span>
+<span class="fc" id="L1163">                int before = rows.size();</span>
+<span class="fc" id="L1164">                rows(x, rows, anchors);</span>
+<span class="pc bpc" id="L1165" title="1 of 2 branches missed.">                headerRows = before == 0 ? rows.size() : headerRows;</span>
+<span class="pc bpc" id="L1166" title="2 of 4 branches missed.">            } else if (&quot;table-rows&quot;.equals(n) || &quot;table-row-group&quot;.equals(n)) {</span>
+<span class="nc" id="L1167">                rows(x, rows, anchors);</span>
+<span class="pc bpc" id="L1168" title="1 of 2 branches missed.">            } else if (&quot;table-row&quot;.equals(n)) {</span>
+<span class="fc" id="L1169">                row(x, rows, anchors);</span>
+            } else {
+<span class="nc" id="L1171">                x.skipElement();</span>
+            }
+        }
+<span class="pc bpc" id="L1174" title="1 of 2 branches missed.">        if (rows.isEmpty()) {</span>
+<span class="nc" id="L1175">            return null;</span>
+        }
+<span class="fc" id="L1177">        int columns = 0;</span>
+<span class="fc bfc" id="L1178" title="All 2 branches covered.">        for (List&lt;List&lt;Block&gt;&gt; r : rows) {</span>
+<span class="fc" id="L1179">            columns = Math.max(columns, r.size());</span>
+<span class="fc" id="L1180">        }</span>
+<span class="fc bfc" id="L1181" title="All 2 branches covered.">        for (List&lt;List&lt;Block&gt;&gt; r : rows) {</span>
+<span class="fc bfc" id="L1182" title="All 2 branches covered.">            while (r.size() &lt; columns) {</span>
+<span class="fc" id="L1183">                r.add(new ArrayList&lt;Block&gt;());</span>
+            }
+<span class="fc" id="L1185">        }</span>
+<span class="fc" id="L1186">        List&lt;Table.Merge&gt; merges = new ArrayList&lt;Table.Merge&gt;();</span>
+<span class="pc bpc" id="L1187" title="1 of 2 branches missed.">        if ((long) rows.size() * columns &gt; MAX_CELLS) {</span>
+            // ragged rows: one wide row over many narrow ones still makes a full grid here
+<span class="nc" id="L1189">            throw new IOException(&quot;The table is too large&quot;);</span>
+        }
+<span class="fc" id="L1191">        boolean[][] used = new boolean[rows.size()][columns];</span>
+<span class="fc bfc" id="L1192" title="All 2 branches covered.">        for (int[] a : anchors) {</span>
+<span class="fc" id="L1193">            int r = a[0];</span>
+<span class="fc" id="L1194">            int c = a[1];</span>
+<span class="fc" id="L1195">            int h = Math.min(a[2], rows.size() - r);</span>
+<span class="fc" id="L1196">            int w = Math.min(a[3], columns - c);</span>
+<span class="fc" id="L1197">            boolean free = true;</span>
+<span class="pc bpc" id="L1198" title="1 of 4 branches missed.">            for (int rr = r; rr &lt; r + h &amp;&amp; free; rr++) {</span>
+<span class="fc bfc" id="L1199" title="All 2 branches covered.">                for (int cc = c; cc &lt; c + w; cc++) {</span>
+<span class="fc bfc" id="L1200" title="All 2 branches covered.">                    if (used[rr][cc]) {</span>
+<span class="fc" id="L1201">                        free = false;</span>
+<span class="fc" id="L1202">                        break;</span>
+                    }
+                }
+            }
+<span class="pc bpc" id="L1206" title="1 of 4 branches missed.">            if (!free || h * w &lt;= 1) {</span>
+<span class="nc" id="L1207">                continue;</span>
+            }
+<span class="fc bfc" id="L1209" title="All 2 branches covered.">            for (int rr = r; rr &lt; r + h; rr++) {</span>
+<span class="fc bfc" id="L1210" title="All 2 branches covered.">                for (int cc = c; cc &lt; c + w; cc++) {</span>
+<span class="fc" id="L1211">                    used[rr][cc] = true;</span>
+                }
+            }
+<span class="fc" id="L1214">            merges.add(new Table.Merge(r, c, h, w));</span>
+<span class="fc" id="L1215">        }</span>
+<span class="fc" id="L1216">        return DocxReader.withGrid(new Table(id, rows, merges, Math.min(headerRows, rows.size())),</span>
+                grid);
+    }
+
+    private void rows(XmlScanner x, List&lt;List&lt;List&lt;Block&gt;&gt;&gt; rows, List&lt;int[]&gt; anchors)
+            throws IOException {
+<span class="fc bfc" id="L1222" title="All 2 branches covered.">        for (int e = x.next(); e != XmlScanner.END; e = x.next()) {</span>
+<span class="pc bpc" id="L1223" title="1 of 2 branches missed.">            if (e == XmlScanner.EOF) {</span>
+<span class="nc" id="L1224">                throw new IOException(&quot;The OpenDocument file is truncated&quot;);</span>
+            }
+<span class="pc bpc" id="L1226" title="1 of 2 branches missed.">            if (e == XmlScanner.START) {</span>
+<span class="pc bpc" id="L1227" title="1 of 2 branches missed.">                if (&quot;table-row&quot;.equals(x.name)) {</span>
+<span class="fc" id="L1228">                    row(x, rows, anchors);</span>
+                } else {
+<span class="nc" id="L1230">                    x.skipElement();</span>
+                }
+            }
+        }
+<span class="fc" id="L1234">    }</span>
+
+    private void row(XmlScanner x, List&lt;List&lt;List&lt;Block&gt;&gt;&gt; rows, List&lt;int[]&gt; anchors)
+            throws IOException {
+<span class="fc" id="L1238">        int repeat = Math.max(1, Math.min(100, x.intAttr(&quot;number-rows-repeated&quot;, 1)));</span>
+<span class="fc" id="L1239">        List&lt;List&lt;Block&gt;&gt; row = new ArrayList&lt;List&lt;Block&gt;&gt;();</span>
+<span class="fc" id="L1240">        int r = rows.size();</span>
+<span class="fc bfc" id="L1241" title="All 2 branches covered.">        for (int e = x.next(); e != XmlScanner.END; e = x.next()) {</span>
+<span class="pc bpc" id="L1242" title="1 of 2 branches missed.">            if (e == XmlScanner.EOF) {</span>
+<span class="nc" id="L1243">                throw new IOException(&quot;The OpenDocument file is truncated&quot;);</span>
+            }
+<span class="pc bpc" id="L1245" title="1 of 2 branches missed.">            if (e != XmlScanner.START) {</span>
+<span class="nc" id="L1246">                continue;</span>
+            }
+<span class="fc" id="L1248">            boolean covered = &quot;covered-table-cell&quot;.equals(x.name);</span>
+<span class="pc bpc" id="L1249" title="1 of 4 branches missed.">            if (!&quot;table-cell&quot;.equals(x.name) &amp;&amp; !covered) {</span>
+<span class="nc" id="L1250">                x.skipElement();</span>
+<span class="nc" id="L1251">                continue;</span>
+            }
+<span class="fc" id="L1253">            int cols = Math.max(1, Math.min(MAX_COLUMNS, x.intAttr(&quot;number-columns-repeated&quot;, 1)));</span>
+<span class="fc" id="L1254">            int spanC = Math.max(1, Math.min(MAX_COLUMNS, x.intAttr(&quot;number-columns-spanned&quot;, 1)));</span>
+<span class="fc" id="L1255">            int spanR = Math.max(1, Math.min(MAX_ROWS, x.intAttr(&quot;number-rows-spanned&quot;, 1)));</span>
+<span class="fc" id="L1256">            List&lt;Block&gt; cell = new ArrayList&lt;Block&gt;();</span>
+<span class="fc" id="L1257">            content(x, cell, null);</span>
+<span class="pc bpc" id="L1258" title="1 of 4 branches missed.">            for (int k = 0; k &lt; cols &amp;&amp; row.size() &lt; MAX_COLUMNS; k++) {</span>
+<span class="fc bfc" id="L1259" title="All 6 branches covered.">                if (!covered &amp;&amp; (spanC &gt; 1 || spanR &gt; 1)) {</span>
+<span class="fc" id="L1260">                    anchors.add(new int[] {r, row.size(), spanR, spanC});</span>
+                }
+<span class="fc bfc" id="L1262" title="All 2 branches covered.">                row.add(k == 0 ? cell : new ArrayList&lt;Block&gt;(cell));</span>
+            }
+        }
+<span class="pc bpc" id="L1265" title="1 of 2 branches missed.">        if (row.isEmpty()) {</span>
+<span class="nc" id="L1266">            return;</span>
+        }
+<span class="pc bpc" id="L1268" title="1 of 4 branches missed.">        for (int i = 0; i &lt; repeat &amp;&amp; rows.size() &lt; MAX_ROWS; i++) {</span>
+<span class="fc" id="L1269">            cells += row.size();</span>
+<span class="fc bfc" id="L1270" title="All 2 branches covered.">            if (cells &gt; MAX_CELLS) {</span>
+<span class="fc" id="L1271">                throw new IOException(&quot;The tables have too many cells&quot;);</span>
+            }
+<span class="fc bfc" id="L1273" title="All 2 branches covered.">            List&lt;List&lt;Block&gt;&gt; copy = i == 0 ? row : new ArrayList&lt;List&lt;Block&gt;&gt;(row);</span>
+<span class="fc" id="L1274">            rows.add(copy);</span>
+        }
+<span class="fc" id="L1276">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,1850 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SvgReader.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art</a> &gt; <span class="el_source">SvgReader.java</span></div><h1>SvgReader.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art;
+
+import com.codename1.art.effects.Effect;
+import com.codename1.art.effects.Effects;
+import com.codename1.ui.geom.GeneralPath;
+import com.codename1.ui.geom.PathIterator;
+import com.codename1.util.Base64;
+import com.codename1.util.MathUtil;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/// Reads SVG 1.1 and SVG 2 static documents into an `ArtDocument`.
+///
+/// Covers shapes and paths, groups, nested `svg`, `use` with `symbol`, `switch`,
+/// presentation attributes, inline styles and `&lt;style&gt;` sheets (type, class, id and
+/// compound selectors), gradients with `href` inheritance, patterns, `clipPath`, `mask`,
+/// every filter primitive, `text` with `tspan`, `image` with data URLs and resolved links,
+/// `mix-blend-mode` and `viewBox` with `preserveAspectRatio`. Markers are expanded into
+/// shapes. Animation and scripts have no static meaning and are reported as notes.
+<span class="fc" id="L52">public final class SvgReader {</span>
+    /// Loads what an `href` names. Return null for anything that should not be loaded.
+    public interface ResourceResolver {
+        /// The bytes of a linked resource.
+        ///
+        /// #### Parameters
+        ///
+        /// - `href`: the link as written
+        byte[] load(String href);
+    }
+
+<span class="fc" id="L63">    private static final String[] INHERITED = {</span>
+        &quot;fill&quot;, &quot;fill-opacity&quot;, &quot;fill-rule&quot;, &quot;stroke&quot;, &quot;stroke-width&quot;, &quot;stroke-opacity&quot;, &quot;stroke-linecap&quot;,
+        &quot;stroke-linejoin&quot;, &quot;stroke-miterlimit&quot;, &quot;stroke-dasharray&quot;, &quot;stroke-dashoffset&quot;, &quot;visibility&quot;,
+        &quot;font-family&quot;, &quot;font-size&quot;, &quot;font-weight&quot;, &quot;font-style&quot;, &quot;text-anchor&quot;, &quot;color&quot;, &quot;letter-spacing&quot;,
+        &quot;clip-rule&quot;, &quot;text-decoration&quot;, &quot;marker-start&quot;, &quot;marker-mid&quot;, &quot;marker-end&quot;, &quot;marker&quot;,
+        &quot;color-interpolation-filters&quot;, &quot;paint-order&quot;
+    };
+<span class="fc" id="L70">    private static final String[] PRESENTATION = {</span>
+        &quot;fill&quot;, &quot;fill-opacity&quot;, &quot;fill-rule&quot;, &quot;stroke&quot;, &quot;stroke-width&quot;, &quot;stroke-opacity&quot;, &quot;stroke-linecap&quot;,
+        &quot;stroke-linejoin&quot;, &quot;stroke-miterlimit&quot;, &quot;stroke-dasharray&quot;, &quot;stroke-dashoffset&quot;, &quot;visibility&quot;,
+        &quot;display&quot;, &quot;opacity&quot;, &quot;font-family&quot;, &quot;font-size&quot;, &quot;font-weight&quot;, &quot;font-style&quot;, &quot;text-anchor&quot;, &quot;color&quot;,
+        &quot;letter-spacing&quot;, &quot;clip-path&quot;, &quot;clip-rule&quot;, &quot;mask&quot;, &quot;filter&quot;, &quot;stop-color&quot;, &quot;stop-opacity&quot;,
+        &quot;mix-blend-mode&quot;, &quot;text-decoration&quot;, &quot;flood-color&quot;, &quot;flood-opacity&quot;, &quot;lighting-color&quot;,
+        &quot;marker-start&quot;, &quot;marker-mid&quot;, &quot;marker-end&quot;, &quot;marker&quot;, &quot;color-interpolation-filters&quot;, &quot;paint-order&quot;,
+        &quot;isolation&quot;
+    };
+
+<span class="fc" id="L80">    private final Map&lt;String, SvgElement&gt; ids = new HashMap&lt;String, SvgElement&gt;();</span>
+<span class="fc" id="L81">    private final List&lt;String[]&gt; rules = new ArrayList&lt;String[]&gt;();</span>
+<span class="fc" id="L82">    private final List&lt;ImportNote&gt; notes = new ArrayList&lt;ImportNote&gt;();</span>
+<span class="fc" id="L83">    private final Set&lt;String&gt; noted = new HashSet&lt;String&gt;();</span>
+    private ResourceResolver resolver;
+    private int useDepth;
+    /// How many `use` references have been expanded. Depth alone does not bound the work:
+    /// ten references per level, 32 levels deep, is 10^32 copies from a few hundred elements.
+    private int useExpansions;
+    private static final int MAX_USE_EXPANSIONS = 20000;
+<span class="fc" id="L90">    private double viewportW = 100;</span>
+<span class="fc" id="L91">    private double viewportH = 100;</span>
+
+    /// Sets what loads linked images and documents; without one only data URLs are read.
+    ///
+    /// #### Parameters
+    ///
+    /// - `resolver`: the resolver, or null
+    public SvgReader setResolver(ResourceResolver resolver) {
+<span class="nc" id="L99">        this.resolver = resolver;</span>
+<span class="nc" id="L100">        return this;</span>
+    }
+
+    /// Reads an SVG document.
+    ///
+    /// #### Parameters
+    ///
+    /// - `in`: the document; not closed
+    public static ArtDocument read(InputStream in) throws IOException {
+        try {
+<span class="fc" id="L110">            return new SvgReader().parse(in);</span>
+<span class="nc" id="L111">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L112">            throw ArtFormats.damaged(e);</span>
+        }
+    }
+
+    /// Reads an SVG document from bytes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `data`: the document
+    public static ArtDocument read(byte[] data) throws IOException {
+        try {
+<span class="fc" id="L123">            return new SvgReader().parse(new ByteArrayInputStream(data));</span>
+<span class="nc" id="L124">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L125">            throw ArtFormats.damaged(e);</span>
+        }
+    }
+
+    /// Reads an SVG document with this reader's settings.
+    ///
+    /// #### Parameters
+    ///
+    /// - `in`: the document; not closed
+    public ArtDocument parse(InputStream in) throws IOException {
+<span class="fc" id="L135">        SvgElement root = SvgElement.parse(in);</span>
+<span class="pc bpc" id="L136" title="1 of 2 branches missed.">        if (!&quot;svg&quot;.equals(root.name)) {</span>
+<span class="nc" id="L137">            throw new IOException(&quot;Root element is not svg&quot;);</span>
+        }
+<span class="fc" id="L139">        index(root);</span>
+<span class="fc" id="L140">        double[] vb = numbers(root.attr(&quot;viewBox&quot;));</span>
+<span class="fc bfc" id="L141" title="All 2 branches covered.">        double w = length(root.attr(&quot;width&quot;), vb.length == 4 ? vb[2] : 300, 0);</span>
+<span class="fc bfc" id="L142" title="All 2 branches covered.">        double h = length(root.attr(&quot;height&quot;), vb.length == 4 ? vb[3] : 150, 0);</span>
+<span class="pc bpc" id="L143" title="4 of 8 branches missed.">        if (w &lt;= 0 || h &lt;= 0 || Double.isNaN(w) || Double.isNaN(h)) {</span>
+<span class="nc bnc" id="L144" title="All 2 branches missed.">            w = vb.length == 4 ? vb[2] : 300;</span>
+<span class="nc bnc" id="L145" title="All 2 branches missed.">            h = vb.length == 4 ? vb[3] : 150;</span>
+        }
+<span class="fc" id="L147">        ArtDocument doc = new ArtDocument(w, h);</span>
+<span class="fc bfc" id="L148" title="All 2 branches covered.">        viewportW = vb.length == 4 ? vb[2] : w;</span>
+<span class="fc bfc" id="L149" title="All 2 branches covered.">        viewportH = vb.length == 4 ? vb[3] : h;</span>
+<span class="fc" id="L150">        GroupNode top = new GroupNode();</span>
+<span class="fc" id="L151">        top.setName(&quot;svg&quot;);</span>
+<span class="fc" id="L152">        top.setTransform(viewBoxTransform(vb, root.attr(&quot;preserveAspectRatio&quot;), 0, 0, w, h));</span>
+<span class="fc" id="L153">        Map&lt;String, String&gt; style = computeStyle(root, new HashMap&lt;String, String&gt;());</span>
+<span class="fc" id="L154">        children(root, top, style);</span>
+<span class="fc" id="L155">        GroupNode docRoot = new GroupNode();</span>
+<span class="fc" id="L156">        docRoot.add(top);</span>
+<span class="fc" id="L157">        applyCommon(root, top, style);</span>
+<span class="fc" id="L158">        top.setTransform(viewBoxTransform(vb, root.attr(&quot;preserveAspectRatio&quot;), 0, 0, w, h));</span>
+<span class="fc" id="L159">        doc.setRoot(docRoot);</span>
+<span class="fc" id="L160">        SvgElement title = first(root, &quot;title&quot;);</span>
+<span class="pc bpc" id="L161" title="1 of 2 branches missed.">        if (title != null) {</span>
+<span class="nc" id="L162">            doc.setTitle(title.text.toString().trim());</span>
+        }
+<span class="fc" id="L164">        doc.getNotes().addAll(notes);</span>
+<span class="fc" id="L165">        return doc;</span>
+    }
+
+    private void note(String where, String msg) {
+<span class="pc bpc" id="L169" title="2 of 4 branches missed.">        if (noted.add(where + msg) &amp;&amp; notes.size() &lt; 500) {</span>
+<span class="fc" id="L170">            notes.add(new ImportNote(where, msg));</span>
+        }
+<span class="fc" id="L172">    }</span>
+
+    private static SvgElement first(SvgElement e, String name) {
+<span class="fc bfc" id="L175" title="All 2 branches covered.">        for (int i = 0; i &lt; e.children.size(); i++) {</span>
+<span class="pc bpc" id="L176" title="1 of 2 branches missed.">            if (name.equals(e.children.get(i).name)) {</span>
+<span class="nc" id="L177">                return e.children.get(i);</span>
+            }
+        }
+<span class="fc" id="L180">        return null;</span>
+    }
+
+    private void index(SvgElement e) {
+<span class="fc" id="L184">        String id = e.attr(&quot;id&quot;);</span>
+<span class="pc bpc" id="L185" title="1 of 4 branches missed.">        if (id != null &amp;&amp; !ids.containsKey(id)) {</span>
+<span class="fc" id="L186">            ids.put(id, e);</span>
+        }
+<span class="pc bpc" id="L188" title="1 of 2 branches missed.">        if (&quot;style&quot;.equals(e.name)) {</span>
+<span class="nc" id="L189">            parseSheet(e.text.toString());</span>
+        }
+<span class="fc bfc" id="L191" title="All 2 branches covered.">        for (int i = 0; i &lt; e.children.size(); i++) {</span>
+<span class="fc" id="L192">            index(e.children.get(i));</span>
+        }
+<span class="fc" id="L194">    }</span>
+
+    private void parseSheet(String css) {
+<span class="nc" id="L197">        StringBuilder sb = new StringBuilder();</span>
+<span class="nc" id="L198">        int i = 0;</span>
+<span class="nc bnc" id="L199" title="All 2 branches missed.">        while (i &lt; css.length()) {</span>
+<span class="nc bnc" id="L200" title="All 2 branches missed.">            if (css.startsWith(&quot;/*&quot;, i)) {</span>
+<span class="nc" id="L201">                int e = css.indexOf(&quot;*/&quot;, i + 2);</span>
+<span class="nc bnc" id="L202" title="All 2 branches missed.">                i = e &lt; 0 ? css.length() : e + 2;</span>
+<span class="nc" id="L203">                continue;</span>
+            }
+<span class="nc" id="L205">            sb.append(css.charAt(i++));</span>
+        }
+<span class="nc" id="L207">        String s = sb.toString();</span>
+<span class="nc" id="L208">        int pos = 0;</span>
+<span class="nc bnc" id="L209" title="All 2 branches missed.">        while (pos &lt; s.length()) {</span>
+<span class="nc" id="L210">            int open = s.indexOf('{', pos);</span>
+<span class="nc bnc" id="L211" title="All 2 branches missed.">            if (open &lt; 0) {</span>
+<span class="nc" id="L212">                break;</span>
+            }
+<span class="nc" id="L214">            int close = s.indexOf('}', open);</span>
+<span class="nc bnc" id="L215" title="All 2 branches missed.">            if (close &lt; 0) {</span>
+<span class="nc" id="L216">                break;</span>
+            }
+<span class="nc" id="L218">            String sel = s.substring(pos, open).trim();</span>
+<span class="nc" id="L219">            String body = s.substring(open + 1, close);</span>
+<span class="nc bnc" id="L220" title="All 2 branches missed.">            if (sel.startsWith(&quot;@&quot;)) {</span>
+<span class="nc" id="L221">                note(&quot;style&quot;, &quot;at-rule ignored: &quot; + sel);</span>
+            } else {
+<span class="nc" id="L223">                String[] sels = split(sel, ',');</span>
+<span class="nc bnc" id="L224" title="All 2 branches missed.">                for (int k = 0; k &lt; sels.length; k++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="nc" id="L225">                    String one = sels[k].trim();</span>
+<span class="nc bnc" id="L226" title="All 2 branches missed.">                    if (one.length() &gt; 0) {</span>
+<span class="nc" id="L227">                        rules.add(new String[]{one, body});</span>
+                    }
+                }
+            }
+<span class="nc" id="L231">            pos = close + 1;</span>
+<span class="nc" id="L232">        }</span>
+<span class="nc" id="L233">    }</span>
+
+    private static String[] split(String s, char c) {
+<span class="fc" id="L236">        List&lt;String&gt; out = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L237">        int st = 0;</span>
+<span class="fc bfc" id="L238" title="All 2 branches covered.">        for (int i = 0; i &lt;= s.length(); i++) {</span>
+<span class="fc bfc" id="L239" title="All 4 branches covered.">            if (i == s.length() || s.charAt(i) == c) {</span>
+<span class="fc" id="L240">                out.add(s.substring(st, i));</span>
+<span class="fc" id="L241">                st = i + 1;</span>
+            }
+        }
+<span class="fc" id="L244">        return out.toArray(new String[out.size()]);</span>
+    }
+
+    private static boolean matchesSimple(SvgElement e, String sel) {
+<span class="nc bnc" id="L248" title="All 2 branches missed.">        if (&quot;*&quot;.equals(sel)) {</span>
+<span class="nc" id="L249">            return true;</span>
+        }
+<span class="nc" id="L251">        String tag = null;</span>
+<span class="nc" id="L252">        List&lt;String&gt; classes = new ArrayList&lt;String&gt;();</span>
+<span class="nc" id="L253">        String id = null;</span>
+<span class="nc" id="L254">        int i = 0;</span>
+<span class="nc" id="L255">        int n = sel.length();</span>
+<span class="nc" id="L256">        StringBuilder cur = new StringBuilder();</span>
+<span class="nc" id="L257">        char kind = 't';</span>
+<span class="nc bnc" id="L258" title="All 2 branches missed.">        while (i &lt;= n) {</span>
+<span class="nc bnc" id="L259" title="All 2 branches missed.">            char c = i &lt; n ? sel.charAt(i) : 0;</span>
+<span class="nc bnc" id="L260" title="All 10 branches missed.">            if (c == '.' || c == '#' || c == 0 || c == '[' || c == ':') {</span>
+<span class="nc" id="L261">                String v = cur.toString();</span>
+<span class="nc bnc" id="L262" title="All 2 branches missed.">                if (v.length() &gt; 0) {</span>
+<span class="nc bnc" id="L263" title="All 2 branches missed.">                    if (kind == 't') {</span>
+<span class="nc" id="L264">                        tag = v;</span>
+<span class="nc bnc" id="L265" title="All 2 branches missed.">                    } else if (kind == '.') {</span>
+<span class="nc" id="L266">                        classes.add(v);</span>
+<span class="nc bnc" id="L267" title="All 2 branches missed.">                    } else if (kind == '#') {</span>
+<span class="nc" id="L268">                        id = v;</span>
+                    }
+                }
+<span class="nc" id="L271">                cur.setLength(0);</span>
+<span class="nc bnc" id="L272" title="All 4 branches missed.">                if (c == '[' || c == ':') {</span>
+<span class="nc" id="L273">                    return false;</span>
+                }
+<span class="nc" id="L275">                kind = c;</span>
+<span class="nc" id="L276">            } else {</span>
+<span class="nc" id="L277">                cur.append(c);</span>
+            }
+<span class="nc" id="L279">            i++;</span>
+<span class="nc" id="L280">        }</span>
+<span class="nc bnc" id="L281" title="All 6 branches missed.">        if (tag != null &amp;&amp; !&quot;*&quot;.equals(tag) &amp;&amp; !tag.equals(e.name)) {</span>
+<span class="nc" id="L282">            return false;</span>
+        }
+<span class="nc bnc" id="L284" title="All 4 branches missed.">        if (id != null &amp;&amp; !id.equals(e.attr(&quot;id&quot;))) {</span>
+<span class="nc" id="L285">            return false;</span>
+        }
+<span class="nc bnc" id="L287" title="All 2 branches missed.">        if (!classes.isEmpty()) {</span>
+<span class="nc" id="L288">            String cls = e.attr(&quot;class&quot;);</span>
+<span class="nc bnc" id="L289" title="All 2 branches missed.">            if (cls == null) {</span>
+<span class="nc" id="L290">                return false;</span>
+            }
+<span class="nc" id="L292">            String[] have = split(cls.replace('\t', ' ').replace('\n', ' '), ' ');</span>
+<span class="nc bnc" id="L293" title="All 2 branches missed.">            for (int k = 0; k &lt; classes.size(); k++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="nc" id="L294">                boolean found = false;</span>
+<span class="nc bnc" id="L295" title="All 2 branches missed.">                for (int j = 0; j &lt; have.length; j++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="nc bnc" id="L296" title="All 2 branches missed.">                    if (classes.get(k).equals(have[j])) {</span>
+<span class="nc" id="L297">                        found = true;</span>
+                    }
+                }
+<span class="nc bnc" id="L300" title="All 2 branches missed.">                if (!found) {</span>
+<span class="nc" id="L301">                    return false;</span>
+                }
+            }
+        }
+<span class="nc" id="L305">        return true;</span>
+    }
+
+    private static boolean matches(SvgElement e, String selector) {
+<span class="nc" id="L309">        String[] parts = split(selector.replace('&gt;', ' ').trim(), ' ');</span>
+<span class="nc" id="L310">        List&lt;String&gt; p = new ArrayList&lt;String&gt;();</span>
+<span class="nc bnc" id="L311" title="All 2 branches missed.">        for (int i = 0; i &lt; parts.length; i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="nc bnc" id="L312" title="All 2 branches missed.">            if (parts[i].trim().length() &gt; 0) {</span>
+<span class="nc" id="L313">                p.add(parts[i].trim());</span>
+            }
+        }
+<span class="nc bnc" id="L316" title="All 4 branches missed.">        if (p.isEmpty() || !matchesSimple(e, p.get(p.size() - 1))) {</span>
+<span class="nc" id="L317">            return false;</span>
+        }
+<span class="nc" id="L319">        SvgElement anc = e.parent;</span>
+<span class="nc bnc" id="L320" title="All 2 branches missed.">        for (int i = p.size() - 2; i &gt;= 0; i--) {</span>
+<span class="nc bnc" id="L321" title="All 4 branches missed.">            while (anc != null &amp;&amp; !matchesSimple(anc, p.get(i))) {</span>
+<span class="nc" id="L322">                anc = anc.parent;</span>
+            }
+<span class="nc bnc" id="L324" title="All 2 branches missed.">            if (anc == null) {</span>
+<span class="nc" id="L325">                return false;</span>
+            }
+<span class="nc" id="L327">            anc = anc.parent;</span>
+        }
+<span class="nc" id="L329">        return true;</span>
+    }
+
+    private static int specificity(String sel) {
+<span class="nc" id="L333">        int s = 0;</span>
+<span class="nc bnc" id="L334" title="All 2 branches missed.">        for (int i = 0; i &lt; sel.length(); i++) {</span>
+<span class="nc" id="L335">            char c = sel.charAt(i);</span>
+<span class="nc bnc" id="L336" title="All 2 branches missed.">            if (c == '#') {</span>
+<span class="nc" id="L337">                s += 100;</span>
+<span class="nc bnc" id="L338" title="All 2 branches missed.">            } else if (c == '.') {</span>
+<span class="nc" id="L339">                s += 10;</span>
+            }
+        }
+<span class="nc" id="L342">        return s + 1;</span>
+    }
+
+    private Map&lt;String, String&gt; computeStyle(SvgElement e, Map&lt;String, String&gt; parent) {
+<span class="fc" id="L346">        Map&lt;String, String&gt; st = new HashMap&lt;String, String&gt;();</span>
+<span class="fc bfc" id="L347" title="All 2 branches covered.">        for (int i = 0; i &lt; INHERITED.length; i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="fc" id="L348">            String v = parent.get(INHERITED[i]);</span>
+<span class="fc bfc" id="L349" title="All 2 branches covered.">            if (v != null) {</span>
+<span class="fc" id="L350">                st.put(INHERITED[i], v);</span>
+            }
+        }
+<span class="fc bfc" id="L353" title="All 2 branches covered.">        for (int i = 0; i &lt; PRESENTATION.length; i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="fc" id="L354">            String v = e.attr(PRESENTATION[i]);</span>
+<span class="fc bfc" id="L355" title="All 2 branches covered.">            if (v != null) {</span>
+<span class="fc" id="L356">                put(st, PRESENTATION[i], v.trim(), parent);</span>
+            }
+        }
+<span class="fc" id="L359">        List&lt;String[]&gt; matched = new ArrayList&lt;String[]&gt;();</span>
+<span class="pc bpc" id="L360" title="1 of 2 branches missed.">        for (String[] r : rules) {</span>
+<span class="nc bnc" id="L361" title="All 2 branches missed.">            if (matches(e, r[0])) {</span>
+<span class="nc" id="L362">                matched.add(r);</span>
+            }
+<span class="nc" id="L364">        }</span>
+<span class="pc bpc" id="L365" title="2 of 4 branches missed.">        for (int pass = 0; pass &lt; 1000 &amp;&amp; !matched.isEmpty(); pass++) {</span>
+<span class="nc" id="L366">            int best = 0;</span>
+<span class="nc bnc" id="L367" title="All 2 branches missed.">            for (int i = 1; i &lt; matched.size(); i++) {</span>
+<span class="nc bnc" id="L368" title="All 2 branches missed.">                if (specificity(matched.get(i)[0]) &lt; specificity(matched.get(best)[0])) {</span>
+<span class="nc" id="L369">                    best = i;</span>
+                }
+            }
+<span class="nc" id="L372">            declarations(st, matched.remove(best)[1], parent);</span>
+        }
+<span class="fc" id="L374">        String inline = e.attr(&quot;style&quot;);</span>
+<span class="fc bfc" id="L375" title="All 2 branches covered.">        if (inline != null) {</span>
+<span class="fc" id="L376">            declarations(st, inline, parent);</span>
+        }
+<span class="fc" id="L378">        return st;</span>
+    }
+
+    private static void put(Map&lt;String, String&gt; st, String k, String v, Map&lt;String, String&gt; parent) {
+<span class="pc bpc" id="L382" title="1 of 2 branches missed.">        if (&quot;inherit&quot;.equals(v)) {</span>
+<span class="nc" id="L383">            String pv = parent.get(k);</span>
+<span class="nc bnc" id="L384" title="All 2 branches missed.">            if (pv != null) {</span>
+<span class="nc" id="L385">                st.put(k, pv);</span>
+            }
+<span class="nc" id="L387">            return;</span>
+        }
+<span class="fc" id="L389">        st.put(k, v);</span>
+<span class="fc" id="L390">    }</span>
+
+    private static void declarations(Map&lt;String, String&gt; st, String body, Map&lt;String, String&gt; parent) {
+<span class="fc" id="L393">        String[] decls = split(body, ';');</span>
+<span class="fc bfc" id="L394" title="All 2 branches covered.">        for (String d : decls) {</span>
+<span class="fc" id="L395">            int c = d.indexOf(':');</span>
+<span class="fc bfc" id="L396" title="All 2 branches covered.">            if (c &lt;= 0) {</span>
+<span class="fc" id="L397">                continue;</span>
+            }
+<span class="fc" id="L399">            String k = d.substring(0, c).trim();</span>
+<span class="fc" id="L400">            String v = d.substring(c + 1).trim();</span>
+<span class="pc bpc" id="L401" title="1 of 2 branches missed.">            if (v.endsWith(&quot;!important&quot;)) {</span>
+<span class="nc" id="L402">                v = v.substring(0, v.length() - 10).trim();</span>
+            }
+<span class="fc" id="L404">            put(st, k, v, parent);</span>
+        }
+<span class="fc" id="L406">    }</span>
+
+    private void children(SvgElement e, GroupNode into, Map&lt;String, String&gt; style) {
+<span class="fc bfc" id="L409" title="All 2 branches covered.">        for (int i = 0; i &lt; e.children.size(); i++) {</span>
+<span class="fc" id="L410">            SvgElement c = e.children.get(i);</span>
+<span class="fc" id="L411">            ArtNode n = element(c, style);</span>
+<span class="fc bfc" id="L412" title="All 2 branches covered.">            if (n != null) {</span>
+<span class="fc" id="L413">                into.add(n);</span>
+            }
+<span class="pc bpc" id="L415" title="3 of 4 branches missed.">            if (&quot;switch&quot;.equals(e.name) &amp;&amp; n != null) {</span>
+<span class="nc" id="L416">                return;</span>
+            }
+        }
+<span class="fc" id="L419">    }</span>
+
+    private ArtNode element(SvgElement e, Map&lt;String, String&gt; parentStyle) {
+<span class="fc" id="L422">        String n = e.name;</span>
+<span class="pc bpc" id="L423" title="3 of 8 branches missed.">        if (&quot;defs&quot;.equals(n) || &quot;symbol&quot;.equals(n) || &quot;clipPath&quot;.equals(n) || &quot;mask&quot;.equals(n)</span>
+<span class="pc bpc" id="L424" title="3 of 6 branches missed.">                || &quot;linearGradient&quot;.equals(n) || &quot;radialGradient&quot;.equals(n) || &quot;pattern&quot;.equals(n)</span>
+<span class="pc bpc" id="L425" title="3 of 8 branches missed.">                || &quot;filter&quot;.equals(n) || &quot;marker&quot;.equals(n) || &quot;style&quot;.equals(n) || &quot;title&quot;.equals(n)</span>
+<span class="pc bpc" id="L426" title="2 of 4 branches missed.">                || &quot;desc&quot;.equals(n) || &quot;metadata&quot;.equals(n)) {</span>
+<span class="fc" id="L427">            return null;</span>
+        }
+<span class="pc bpc" id="L429" title="2 of 4 branches missed.">        if (n.startsWith(&quot;animate&quot;) || &quot;set&quot;.equals(n)) {</span>
+<span class="nc" id="L430">            note(n, &quot;animation is not part of the static image and was not applied&quot;);</span>
+<span class="nc" id="L431">            return null;</span>
+        }
+<span class="pc bpc" id="L433" title="1 of 2 branches missed.">        if (&quot;script&quot;.equals(n)) {</span>
+<span class="nc" id="L434">            note(n, &quot;scripts are not run&quot;);</span>
+<span class="nc" id="L435">            return null;</span>
+        }
+<span class="pc bpc" id="L437" title="1 of 2 branches missed.">        if (&quot;foreignObject&quot;.equals(n)) {</span>
+<span class="nc" id="L438">            note(n, &quot;foreign content (HTML) is not rendered&quot;);</span>
+<span class="nc" id="L439">            return null;</span>
+        }
+<span class="fc" id="L441">        Map&lt;String, String&gt; st = computeStyle(e, parentStyle);</span>
+<span class="pc bpc" id="L442" title="1 of 2 branches missed.">        if (&quot;none&quot;.equals(st.get(&quot;display&quot;))) {</span>
+<span class="nc" id="L443">            return null;</span>
+        }
+<span class="fc" id="L445">        String rf = e.attr(&quot;requiredFeatures&quot;);</span>
+<span class="pc bpc" id="L446" title="3 of 4 branches missed.">        if (rf != null &amp;&amp; rf.trim().length() == 0) {</span>
+<span class="nc" id="L447">            return null;</span>
+        }
+        ArtNode node;
+<span class="pc bpc" id="L450" title="2 of 6 branches missed.">        if (&quot;g&quot;.equals(n) || &quot;a&quot;.equals(n) || &quot;switch&quot;.equals(n)) {</span>
+<span class="fc" id="L451">            GroupNode g = new GroupNode();</span>
+<span class="fc" id="L452">            children(e, g, st);</span>
+<span class="fc" id="L453">            node = g;</span>
+<span class="pc bpc" id="L454" title="1 of 2 branches missed.">        } else if (&quot;svg&quot;.equals(n)) {</span>
+<span class="nc" id="L455">            node = nestedSvg(e, st);</span>
+<span class="fc bfc" id="L456" title="All 2 branches covered.">        } else if (&quot;use&quot;.equals(n)) {</span>
+<span class="fc" id="L457">            node = use(e, st);</span>
+<span class="fc bfc" id="L458" title="All 2 branches covered.">        } else if (&quot;text&quot;.equals(n)) {</span>
+<span class="fc" id="L459">            node = text(e, st);</span>
+<span class="pc bpc" id="L460" title="1 of 2 branches missed.">        } else if (&quot;image&quot;.equals(n)) {</span>
+<span class="nc" id="L461">            node = image(e);</span>
+        } else {
+<span class="fc" id="L463">            GeneralPath p = shapePath(e);</span>
+<span class="pc bpc" id="L464" title="1 of 2 branches missed.">            if (p == null) {</span>
+<span class="nc" id="L465">                return null;</span>
+            }
+<span class="fc" id="L467">            ShapeNode s = new ShapeNode(p);</span>
+<span class="fc" id="L468">            paints(s, st, p);</span>
+<span class="fc" id="L469">            node = s;</span>
+<span class="fc" id="L470">            GroupNode markers = markers(st, p);</span>
+<span class="pc bpc" id="L471" title="1 of 2 branches missed.">            if (markers != null) {</span>
+<span class="nc" id="L472">                GroupNode wrap = new GroupNode();</span>
+<span class="nc" id="L473">                wrap.add(s);</span>
+<span class="nc" id="L474">                wrap.add(markers);</span>
+<span class="nc" id="L475">                applyCommon(e, wrap, st);</span>
+<span class="nc" id="L476">                return wrap;</span>
+            }
+        }
+<span class="fc bfc" id="L479" title="All 2 branches covered.">        if (node == null) {</span>
+<span class="fc" id="L480">            return null;</span>
+        }
+<span class="pc bpc" id="L482" title="2 of 4 branches missed.">        if (&quot;hidden&quot;.equals(st.get(&quot;visibility&quot;)) || &quot;collapse&quot;.equals(st.get(&quot;visibility&quot;))) {</span>
+<span class="nc bnc" id="L483" title="All 2 branches missed.">            if (!(node instanceof GroupNode)) {</span>
+<span class="nc" id="L484">                node.setVisible(false);</span>
+            }
+        }
+<span class="fc" id="L487">        applyCommon(e, node, st);</span>
+<span class="fc" id="L488">        return node;</span>
+    }
+
+    private void applyCommon(SvgElement e, ArtNode node, Map&lt;String, String&gt; st) {
+<span class="fc" id="L492">        node.setId(e.attr(&quot;id&quot;));</span>
+<span class="fc" id="L493">        String label = e.attr(&quot;inkscape:label&quot;);</span>
+<span class="pc bpc" id="L494" title="1 of 2 branches missed.">        if (label == null) {</span>
+<span class="fc" id="L495">            label = e.attr(&quot;label&quot;);</span>
+        }
+<span class="pc bpc" id="L497" title="1 of 2 branches missed.">        if (label == null) {</span>
+            // Illustrator, and SvgWriter, keep a layer name that is not a valid id here.
+<span class="fc" id="L499">            label = e.attr(&quot;data-name&quot;);</span>
+        }
+<span class="pc bpc" id="L501" title="1 of 4 branches missed.">        node.setName(label != null ? label : (e.attr(&quot;id&quot;) != null ? e.attr(&quot;id&quot;) : e.name));</span>
+<span class="fc" id="L502">        Matrix t = transform(e.attr(&quot;transform&quot;));</span>
+<span class="fc bfc" id="L503" title="All 2 branches covered.">        if (&quot;use&quot;.equals(e.name)) {</span>
+<span class="fc" id="L504">            t = t.multiply(Matrix.translate(length(e.attr(&quot;x&quot;), 0, 1), length(e.attr(&quot;y&quot;), 0, 2)));</span>
+        }
+<span class="pc bpc" id="L506" title="1 of 2 branches missed.">        node.setTransform(node.getTransform().isIdentity() ? t : t.multiply(node.getTransform()));</span>
+<span class="fc" id="L507">        String op = st.get(&quot;opacity&quot;);</span>
+<span class="fc bfc" id="L508" title="All 2 branches covered.">        if (op != null) {</span>
+<span class="fc" id="L509">            node.setOpacity((float) fraction(op, 1));</span>
+        }
+<span class="fc" id="L511">        String blend = st.get(&quot;mix-blend-mode&quot;);</span>
+<span class="fc bfc" id="L512" title="All 2 branches covered.">        if (blend != null) {</span>
+<span class="fc" id="L513">            node.setBlendMode(blendMode(blend));</span>
+        }
+<span class="pc bpc" id="L515" title="1 of 4 branches missed.">        if (node instanceof GroupNode &amp;&amp; &quot;isolate&quot;.equals(st.get(&quot;isolation&quot;))) {</span>
+<span class="nc" id="L516">            ((GroupNode) node).setPassThrough(false);</span>
+        }
+<span class="fc" id="L518">        String clip = ref(st.get(&quot;clip-path&quot;));</span>
+<span class="pc bpc" id="L519" title="1 of 2 branches missed.">        if (clip != null) {</span>
+<span class="nc" id="L520">            SvgElement ce = ids.get(clip);</span>
+<span class="nc bnc" id="L521" title="All 2 branches missed.">            if (ce != null) {</span>
+<span class="nc" id="L522">                clipText.clear();</span>
+<span class="nc" id="L523">                GeneralPath cp = clipPath(ce, node);</span>
+<span class="nc bnc" id="L524" title="All 2 branches missed.">                if (clipText.isEmpty()) {</span>
+<span class="nc" id="L525">                    node.setClipPath(cp);</span>
+                } else {
+                    // Glyphs have no outline here, so a clip path with text becomes an alpha mask of
+                    // the shapes and the text drawn opaque, which clips exactly the same pixels.
+<span class="nc" id="L529">                    GroupNode cm = new GroupNode();</span>
+<span class="nc" id="L530">                    ShapeNode shapes = new ShapeNode(cp);</span>
+<span class="nc" id="L531">                    shapes.fill(new SolidPaint(0xff000000));</span>
+<span class="nc" id="L532">                    cm.getChildren().add(shapes);</span>
+<span class="nc" id="L533">                    cm.getChildren().addAll(clipText);</span>
+<span class="nc" id="L534">                    clipText.clear();</span>
+<span class="nc" id="L535">                    node.setMask(cm, false);</span>
+                }
+            }
+        }
+<span class="fc" id="L539">        String mask = ref(st.get(&quot;mask&quot;));</span>
+<span class="pc bpc" id="L540" title="1 of 2 branches missed.">        if (mask != null) {</span>
+<span class="nc" id="L541">            SvgElement me = ids.get(mask);</span>
+<span class="nc bnc" id="L542" title="All 2 branches missed.">            if (me != null) {</span>
+<span class="nc" id="L543">                node.setMask(maskNode(me, node, st), true);</span>
+            }
+        }
+<span class="fc" id="L546">        String filter = st.get(&quot;filter&quot;);</span>
+<span class="pc bpc" id="L547" title="1 of 4 branches missed.">        if (filter != null &amp;&amp; !&quot;none&quot;.equals(filter)) {</span>
+<span class="fc" id="L548">            String fid = ref(filter);</span>
+<span class="pc bpc" id="L549" title="2 of 4 branches missed.">            if (fid != null &amp;&amp; ids.get(fid) != null) {</span>
+<span class="fc" id="L550">                node.getEffects().add(filterEffect(ids.get(fid), node));</span>
+            } else {
+<span class="nc" id="L552">                cssFilters(filter, node);</span>
+            }
+        }
+<span class="fc" id="L555">    }</span>
+
+    private void cssFilters(String f, ArtNode node) {
+<span class="nc" id="L558">        int i = 0;</span>
+<span class="nc bnc" id="L559" title="All 2 branches missed.">        while (i &lt; f.length()) {</span>
+<span class="nc" id="L560">            int p = f.indexOf('(', i);</span>
+<span class="nc" id="L561">            int q = f.indexOf(')', p + 1);</span>
+<span class="nc bnc" id="L562" title="All 4 branches missed.">            if (p &lt; 0 || q &lt; 0) {</span>
+<span class="nc" id="L563">                return;</span>
+            }
+<span class="nc" id="L565">            String fn = f.substring(i, p).trim();</span>
+<span class="nc" id="L566">            String arg = f.substring(p + 1, q).trim();</span>
+<span class="nc bnc" id="L567" title="All 2 branches missed.">            double v = length(arg.endsWith(&quot;%&quot;) ? null : arg, 0, 0);</span>
+<span class="nc" id="L568">            double frac = fraction(arg, 1);</span>
+<span class="nc bnc" id="L569" title="All 2 branches missed.">            if (&quot;blur&quot;.equals(fn)) {</span>
+<span class="nc" id="L570">                node.getEffects().add(Effects.gaussianBlur((float) (v * 2)));</span>
+<span class="nc bnc" id="L571" title="All 2 branches missed.">            } else if (&quot;brightness&quot;.equals(fn)) {</span>
+<span class="nc" id="L572">                float b = (float) frac;</span>
+<span class="nc" id="L573">                float[] bright = {b, 0, 0, 0, 0, 0, b, 0, 0, 0, 0, 0, b, 0, 0, 0, 0, 0, 1, 0};</span>
+<span class="nc" id="L574">                node.getEffects().add(Effects.colorMatrix(bright));</span>
+<span class="nc bnc" id="L575" title="All 2 branches missed.">            } else if (&quot;grayscale&quot;.equals(fn)) {</span>
+<span class="nc" id="L576">                node.getEffects().add(Effects.hueSaturation(0, (float) -frac, 0));</span>
+<span class="nc bnc" id="L577" title="All 2 branches missed.">            } else if (&quot;invert&quot;.equals(fn)) {</span>
+<span class="nc" id="L578">                node.getEffects().add(Effects.invert().set(&quot;opacity&quot;, (float) frac));</span>
+<span class="nc bnc" id="L579" title="All 2 branches missed.">            } else if (&quot;saturate&quot;.equals(fn)) {</span>
+<span class="nc" id="L580">                node.getEffects().add(Effects.hueSaturation(0, (float) (frac - 1), 0));</span>
+<span class="nc bnc" id="L581" title="All 2 branches missed.">            } else if (&quot;hue-rotate&quot;.equals(fn)) {</span>
+<span class="nc" id="L582">                node.getEffects().add(Effects.hueSaturation((float) number(arg.replace(&quot;deg&quot;, &quot;&quot;), 0), 0, 0));</span>
+<span class="nc bnc" id="L583" title="All 2 branches missed.">            } else if (&quot;contrast&quot;.equals(fn)) {</span>
+<span class="nc" id="L584">                node.getEffects().add(Effects.brightnessContrast(0, (float) (frac - 1)));</span>
+<span class="nc bnc" id="L585" title="All 2 branches missed.">            } else if (&quot;opacity&quot;.equals(fn)) {</span>
+<span class="nc" id="L586">                node.setOpacity(node.getOpacity() * (float) frac);</span>
+<span class="nc bnc" id="L587" title="All 2 branches missed.">            } else if (&quot;drop-shadow&quot;.equals(fn)) {</span>
+<span class="nc" id="L588">                String[] parts = tokens(arg);</span>
+<span class="nc bnc" id="L589" title="All 2 branches missed.">                double dx = parts.length &gt; 0 ? length(parts[0], 0, 0) : 0;</span>
+<span class="nc bnc" id="L590" title="All 2 branches missed.">                double dy = parts.length &gt; 1 ? length(parts[1], 0, 0) : 0;</span>
+<span class="nc bnc" id="L591" title="All 4 branches missed.">                double r = parts.length &gt; 2 &amp;&amp; Character.isDigit(parts[2].charAt(0)) ? length(parts[2], 0, 0) : 0;</span>
+<span class="nc" id="L592">                int c = 0xff000000;</span>
+<span class="nc bnc" id="L593" title="All 2 branches missed.">                for (int k = 0; k &lt; parts.length; k++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="nc bnc" id="L594" title="All 6 branches missed.">                    if (!Character.isDigit(parts[k].charAt(0)) &amp;&amp; parts[k].charAt(0) != '-' &amp;&amp; parts[k].charAt(0) != '.') {</span>
+<span class="nc" id="L595">                        c = Colors.parse(parts[k], c);</span>
+                    }
+                }
+<span class="nc" id="L598">                node.getEffects().add(Effects.dropShadow(c, (float) dx, (float) dy, (float) r, 0));</span>
+<span class="nc bnc" id="L599" title="All 2 branches missed.">            } else if (&quot;sepia&quot;.equals(fn)) {</span>
+<span class="nc" id="L600">                float a = (float) frac;</span>
+<span class="nc" id="L601">                float[] sepia = {1 - 0.607f * a, 0.769f * a, 0.189f * a, 0, 0, 0.349f * a, 1 - 0.314f * a,</span>
+                    0.168f * a, 0, 0, 0.272f * a, 0.534f * a, 1 - 0.869f * a, 0, 0, 0, 0, 0, 1, 0};
+<span class="nc" id="L603">                node.getEffects().add(Effects.colorMatrix(sepia));</span>
+            }
+<span class="nc" id="L605">            i = q + 1;</span>
+<span class="nc" id="L606">        }</span>
+<span class="nc" id="L607">    }</span>
+
+    private static String[] tokens(String s) {
+<span class="nc" id="L610">        List&lt;String&gt; out = new ArrayList&lt;String&gt;();</span>
+<span class="nc" id="L611">        int depth = 0;</span>
+<span class="nc" id="L612">        int st = 0;</span>
+<span class="nc bnc" id="L613" title="All 2 branches missed.">        for (int i = 0; i &lt;= s.length(); i++) {</span>
+<span class="nc bnc" id="L614" title="All 2 branches missed.">            char c = i &lt; s.length() ? s.charAt(i) : ' ';</span>
+<span class="nc bnc" id="L615" title="All 2 branches missed.">            if (c == '(') {</span>
+<span class="nc" id="L616">                depth++;</span>
+<span class="nc bnc" id="L617" title="All 2 branches missed.">            } else if (c == ')') {</span>
+<span class="nc" id="L618">                depth--;</span>
+            }
+<span class="nc bnc" id="L620" title="All 4 branches missed.">            if (depth == 0 &amp;&amp; c == ' ') {</span>
+<span class="nc" id="L621">                String t = s.substring(st, i).trim();</span>
+<span class="nc bnc" id="L622" title="All 2 branches missed.">                if (t.length() &gt; 0) {</span>
+<span class="nc" id="L623">                    out.add(t);</span>
+                }
+<span class="nc" id="L625">                st = i + 1;</span>
+            }
+        }
+<span class="nc" id="L628">        return out.toArray(new String[out.size()]);</span>
+    }
+
+    private ArtNode nestedSvg(SvgElement e, Map&lt;String, String&gt; st) {
+<span class="nc" id="L632">        double x = length(e.attr(&quot;x&quot;), 0, 1);</span>
+<span class="nc" id="L633">        double y = length(e.attr(&quot;y&quot;), 0, 2);</span>
+<span class="nc" id="L634">        double[] vb = numbers(e.attr(&quot;viewBox&quot;));</span>
+<span class="nc" id="L635">        double w = length(e.attr(&quot;width&quot;), viewportW, 1);</span>
+<span class="nc" id="L636">        double h = length(e.attr(&quot;height&quot;), viewportH, 2);</span>
+<span class="nc" id="L637">        GroupNode g = new GroupNode();</span>
+<span class="nc" id="L638">        double pw = viewportW;</span>
+<span class="nc" id="L639">        double ph = viewportH;</span>
+<span class="nc bnc" id="L640" title="All 2 branches missed.">        if (vb.length == 4) {</span>
+<span class="nc" id="L641">            viewportW = vb[2];</span>
+<span class="nc" id="L642">            viewportH = vb[3];</span>
+        }
+<span class="nc" id="L644">        children(e, g, st);</span>
+<span class="nc" id="L645">        viewportW = pw;</span>
+<span class="nc" id="L646">        viewportH = ph;</span>
+<span class="nc" id="L647">        g.setTransform(viewBoxTransform(vb, e.attr(&quot;preserveAspectRatio&quot;), x, y, w, h));</span>
+<span class="nc bnc" id="L648" title="All 2 branches missed.">        if (!&quot;visible&quot;.equals(e.attr(&quot;overflow&quot;))) {</span>
+<span class="nc" id="L649">            Matrix inv = g.getTransform().invert();</span>
+<span class="nc bnc" id="L650" title="All 2 branches missed.">            if (inv != null) {</span>
+<span class="nc" id="L651">                g.setClipPath(Shapes.transform(Shapes.roundRect(x, y, w, h, 0, 0), inv));</span>
+            }
+        }
+<span class="nc" id="L654">        return g;</span>
+    }
+
+    private ArtNode use(SvgElement e, Map&lt;String, String&gt; st) {
+<span class="fc" id="L658">        String href = e.attr(&quot;href&quot;);</span>
+<span class="pc bpc" id="L659" title="2 of 4 branches missed.">        if (href == null || !href.startsWith(&quot;#&quot;)) {</span>
+<span class="nc bnc" id="L660" title="All 2 branches missed.">            if (href != null) {</span>
+<span class="nc" id="L661">                note(&quot;use&quot;, &quot;external reference not loaded: &quot; + href);</span>
+            }
+<span class="nc" id="L663">            return null;</span>
+        }
+<span class="fc" id="L665">        SvgElement t = ids.get(href.substring(1));</span>
+<span class="pc bpc" id="L666" title="2 of 4 branches missed.">        if (t == null || useDepth &gt; 32) {</span>
+<span class="nc" id="L667">            return null;</span>
+        }
+<span class="fc" id="L669">        useExpansions++;</span>
+<span class="fc bfc" id="L670" title="All 2 branches covered.">        if (useExpansions &gt; MAX_USE_EXPANSIONS) {</span>
+<span class="fc bfc" id="L671" title="All 2 branches covered.">            if (useExpansions == MAX_USE_EXPANSIONS + 1) {</span>
+<span class="fc" id="L672">                note(&quot;use&quot;, &quot;more than &quot; + MAX_USE_EXPANSIONS + &quot; references expanded; the rest were dropped&quot;);</span>
+            }
+<span class="fc" id="L674">            return null;</span>
+        }
+<span class="fc bfc" id="L676" title="All 2 branches covered.">        for (SvgElement a = e; a != null; a = a.parent) {</span>
+<span class="fc bfc" id="L677" title="All 2 branches covered.">            if (a == t) { // NOPMD CompareObjectsWithEquals - node identity</span>
+<span class="fc" id="L678">                return null;</span>
+            }
+        }
+<span class="fc" id="L681">        useDepth++;</span>
+        try {
+<span class="fc" id="L683">            GroupNode g = new GroupNode();</span>
+<span class="pc bpc" id="L684" title="1 of 2 branches missed.">            if (&quot;symbol&quot;.equals(t.name)) {</span>
+<span class="nc" id="L685">                Map&lt;String, String&gt; sst = computeStyle(t, st);</span>
+<span class="nc" id="L686">                children(t, g, sst);</span>
+<span class="nc" id="L687">                double[] vb = numbers(t.attr(&quot;viewBox&quot;));</span>
+<span class="nc bnc" id="L688" title="All 4 branches missed.">                double w = length(e.attr(&quot;width&quot;) != null ? e.attr(&quot;width&quot;) : t.attr(&quot;width&quot;), vb.length == 4 ? vb[2] : viewportW, 1);</span>
+<span class="nc bnc" id="L689" title="All 4 branches missed.">                double h = length(e.attr(&quot;height&quot;) != null ? e.attr(&quot;height&quot;) : t.attr(&quot;height&quot;), vb.length == 4 ? vb[3] : viewportH, 2);</span>
+<span class="nc" id="L690">                GroupNode inner = new GroupNode();</span>
+<span class="nc" id="L691">                inner.getChildren().addAll(g.getChildren());</span>
+<span class="nc" id="L692">                inner.setTransform(viewBoxTransform(vb, t.attr(&quot;preserveAspectRatio&quot;), 0, 0, w, h));</span>
+<span class="nc" id="L693">                GroupNode outer = new GroupNode();</span>
+<span class="nc" id="L694">                outer.add(inner);</span>
+<span class="nc" id="L695">                outer.setSymbolId(t.attr(&quot;id&quot;));</span>
+<span class="nc" id="L696">                return outer;</span>
+            }
+<span class="fc" id="L698">            SvgElement saved = t.parent;</span>
+<span class="fc" id="L699">            t.parent = e;</span>
+<span class="fc" id="L700">            ArtNode n = element(t, st);</span>
+<span class="fc" id="L701">            t.parent = saved;</span>
+<span class="pc bpc" id="L702" title="1 of 2 branches missed.">            if (n != null) {</span>
+<span class="fc" id="L703">                g.add(n);</span>
+            }
+<span class="fc" id="L705">            g.setSymbolId(t.attr(&quot;id&quot;));</span>
+<span class="fc" id="L706">            return g;</span>
+        } finally {
+<span class="fc" id="L708">            useDepth--;</span>
+        }
+    }
+
+    private GeneralPath shapePath(SvgElement e) {
+<span class="fc" id="L713">        String n = e.name;</span>
+<span class="fc bfc" id="L714" title="All 2 branches covered.">        if (&quot;path&quot;.equals(n)) {</span>
+<span class="fc" id="L715">            return PathData.parse(e.attr(&quot;d&quot;));</span>
+        }
+<span class="fc bfc" id="L717" title="All 2 branches covered.">        if (&quot;rect&quot;.equals(n)) {</span>
+<span class="fc" id="L718">            double w = length(e.attr(&quot;width&quot;), 0, 1);</span>
+<span class="fc" id="L719">            double h = length(e.attr(&quot;height&quot;), 0, 2);</span>
+<span class="pc bpc" id="L720" title="2 of 4 branches missed.">            if (w &lt;= 0 || h &lt;= 0) {</span>
+<span class="nc" id="L721">                return null;</span>
+            }
+<span class="fc" id="L723">            String rxs = e.attr(&quot;rx&quot;);</span>
+<span class="fc" id="L724">            String rys = e.attr(&quot;ry&quot;);</span>
+<span class="fc" id="L725">            double rx = length(rxs, -1, 1);</span>
+<span class="fc" id="L726">            double ry = length(rys, -1, 2);</span>
+<span class="pc bpc" id="L727" title="2 of 4 branches missed.">            if (rx &lt; 0 &amp;&amp; ry &gt;= 0) {</span>
+<span class="nc" id="L728">                rx = ry;</span>
+            }
+<span class="pc bpc" id="L730" title="2 of 4 branches missed.">            if (ry &lt; 0 &amp;&amp; rx &gt;= 0) {</span>
+<span class="nc" id="L731">                ry = rx;</span>
+            }
+<span class="fc" id="L733">            return Shapes.roundRect(length(e.attr(&quot;x&quot;), 0, 1), length(e.attr(&quot;y&quot;), 0, 2), w, h,</span>
+<span class="fc" id="L734">                    Math.max(0, rx), Math.max(0, ry));</span>
+        }
+<span class="pc bpc" id="L736" title="1 of 2 branches missed.">        if (&quot;circle&quot;.equals(n)) {</span>
+<span class="fc" id="L737">            double r = length(e.attr(&quot;r&quot;), 0, 0);</span>
+<span class="pc bpc" id="L738" title="1 of 2 branches missed.">            if (r &lt;= 0) {</span>
+<span class="nc" id="L739">                return null;</span>
+            }
+<span class="fc" id="L741">            return Shapes.ellipse(length(e.attr(&quot;cx&quot;), 0, 1), length(e.attr(&quot;cy&quot;), 0, 2), r, r);</span>
+        }
+<span class="nc bnc" id="L743" title="All 2 branches missed.">        if (&quot;ellipse&quot;.equals(n)) {</span>
+<span class="nc" id="L744">            double rx = length(e.attr(&quot;rx&quot;), -1, 1);</span>
+<span class="nc" id="L745">            double ry = length(e.attr(&quot;ry&quot;), -1, 2);</span>
+<span class="nc bnc" id="L746" title="All 2 branches missed.">            if (rx &lt; 0) {</span>
+<span class="nc" id="L747">                rx = ry;</span>
+            }
+<span class="nc bnc" id="L749" title="All 2 branches missed.">            if (ry &lt; 0) {</span>
+<span class="nc" id="L750">                ry = rx;</span>
+            }
+<span class="nc bnc" id="L752" title="All 4 branches missed.">            if (rx &lt;= 0 || ry &lt;= 0) {</span>
+<span class="nc" id="L753">                return null;</span>
+            }
+<span class="nc" id="L755">            return Shapes.ellipse(length(e.attr(&quot;cx&quot;), 0, 1), length(e.attr(&quot;cy&quot;), 0, 2), rx, ry);</span>
+        }
+<span class="nc bnc" id="L757" title="All 2 branches missed.">        if (&quot;line&quot;.equals(n)) {</span>
+<span class="nc" id="L758">            GeneralPath p = new GeneralPath();</span>
+<span class="nc" id="L759">            p.moveTo(length(e.attr(&quot;x1&quot;), 0, 1), length(e.attr(&quot;y1&quot;), 0, 2));</span>
+<span class="nc" id="L760">            p.lineTo(length(e.attr(&quot;x2&quot;), 0, 1), length(e.attr(&quot;y2&quot;), 0, 2));</span>
+<span class="nc" id="L761">            return p;</span>
+        }
+<span class="nc bnc" id="L763" title="All 4 branches missed.">        if (&quot;polyline&quot;.equals(n) || &quot;polygon&quot;.equals(n)) {</span>
+<span class="nc" id="L764">            double[] pts = numbers(e.attr(&quot;points&quot;));</span>
+<span class="nc bnc" id="L765" title="All 2 branches missed.">            if (pts.length &lt; 4) {</span>
+<span class="nc" id="L766">                return null;</span>
+            }
+<span class="nc bnc" id="L768" title="All 2 branches missed.">            if (pts.length % 2 == 1) {</span>
+<span class="nc" id="L769">                double[] t = new double[pts.length - 1];</span>
+<span class="nc" id="L770">                System.arraycopy(pts, 0, t, 0, t.length);</span>
+<span class="nc" id="L771">                pts = t;</span>
+            }
+<span class="nc" id="L773">            return Shapes.polygon(pts, &quot;polygon&quot;.equals(n));</span>
+        }
+<span class="nc" id="L775">        return null;</span>
+    }
+
+    private void paints(ShapeNode s, Map&lt;String, String&gt; st, GeneralPath p) {
+<span class="fc" id="L779">        String rule = st.get(&quot;fill-rule&quot;);</span>
+<span class="pc bpc" id="L780" title="1 of 2 branches missed.">        p.setWindingRule(&quot;evenodd&quot;.equals(rule) ? PathIterator.WIND_EVEN_ODD : PathIterator.WIND_NON_ZERO);</span>
+<span class="fc" id="L781">        String fill = st.get(&quot;fill&quot;);</span>
+<span class="fc bfc" id="L782" title="All 2 branches covered.">        if (fill == null) {</span>
+<span class="fc" id="L783">            fill = &quot;black&quot;;</span>
+        }
+<span class="fc" id="L785">        ArtPaint fp = paint(fill, st, fraction(st.get(&quot;fill-opacity&quot;), 1));</span>
+<span class="fc" id="L786">        String stroke = st.get(&quot;stroke&quot;);</span>
+<span class="pc bpc" id="L787" title="1 of 2 branches missed.">        ArtPaint sp = stroke == null ? null : paint(stroke, st, fraction(st.get(&quot;stroke-opacity&quot;), 1));</span>
+<span class="fc" id="L788">        StrokeStyle ss = null;</span>
+<span class="pc bpc" id="L789" title="1 of 2 branches missed.">        if (sp != null) {</span>
+<span class="nc" id="L790">            ss = new StrokeStyle(sp, (float) length(st.get(&quot;stroke-width&quot;), 1, 0));</span>
+<span class="nc" id="L791">            String cap = st.get(&quot;stroke-linecap&quot;);</span>
+<span class="nc bnc" id="L792" title="All 4 branches missed.">            ss.setCap(&quot;round&quot;.equals(cap) ? StrokeStyle.CAP_ROUND : &quot;square&quot;.equals(cap) ? StrokeStyle.CAP_SQUARE : StrokeStyle.CAP_BUTT);</span>
+<span class="nc" id="L793">            String join = st.get(&quot;stroke-linejoin&quot;);</span>
+<span class="nc bnc" id="L794" title="All 4 branches missed.">            ss.setJoin(&quot;round&quot;.equals(join) ? StrokeStyle.JOIN_ROUND : &quot;bevel&quot;.equals(join) ? StrokeStyle.JOIN_BEVEL : StrokeStyle.JOIN_MITER);</span>
+<span class="nc" id="L795">            ss.setMiterLimit((float) number(st.get(&quot;stroke-miterlimit&quot;), 4));</span>
+<span class="nc" id="L796">            String da = st.get(&quot;stroke-dasharray&quot;);</span>
+<span class="nc bnc" id="L797" title="All 4 branches missed.">            if (da != null &amp;&amp; !&quot;none&quot;.equals(da)) {</span>
+<span class="nc" id="L798">                double[] d = numbers(da.replace(&quot;px&quot;, &quot;&quot;));</span>
+<span class="nc bnc" id="L799" title="All 2 branches missed.">                boolean valid = d.length &gt; 0;</span>
+<span class="nc" id="L800">                double sum = 0;</span>
+<span class="nc bnc" id="L801" title="All 2 branches missed.">                for (int i = 0; i &lt; d.length; i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="nc bnc" id="L802" title="All 2 branches missed.">                    if (d[i] &lt; 0) {</span>
+<span class="nc" id="L803">                        valid = false;</span>
+                    }
+<span class="nc" id="L805">                    sum += d[i];</span>
+                }
+<span class="nc bnc" id="L807" title="All 4 branches missed.">                if (valid &amp;&amp; sum &gt; 0) {</span>
+<span class="nc bnc" id="L808" title="All 2 branches missed.">                    int len = d.length % 2 == 1 ? d.length * 2 : d.length;</span>
+<span class="nc" id="L809">                    float[] f = new float[len];</span>
+<span class="nc bnc" id="L810" title="All 2 branches missed.">                    for (int i = 0; i &lt; len; i++) {</span>
+<span class="nc" id="L811">                        f[i] = (float) d[i % d.length];</span>
+                    }
+<span class="nc" id="L813">                    ss.setDash(f);</span>
+                }
+            }
+<span class="nc" id="L816">            ss.setDashOffset((float) length(st.get(&quot;stroke-dashoffset&quot;), 0, 0));</span>
+        }
+<span class="fc" id="L818">        String order = st.get(&quot;paint-order&quot;);</span>
+<span class="pc bpc" id="L819" title="1 of 2 branches missed.">        if (fp != null) {</span>
+<span class="fc" id="L820">            s.fill(fp);</span>
+        }
+<span class="pc bpc" id="L822" title="1 of 2 branches missed.">        if (ss != null) {</span>
+<span class="nc bnc" id="L823" title="All 6 branches missed.">            if (fp != null &amp;&amp; order != null &amp;&amp; order.trim().startsWith(&quot;stroke&quot;)) {</span>
+                // A stroke painted under its fill shows only the half outside the shape.
+<span class="nc" id="L825">                ss.setWidth(ss.getWidth() / 2);</span>
+<span class="nc" id="L826">                ss.setAlignment(StrokeStyle.ALIGN_OUTSIDE);</span>
+            }
+<span class="nc" id="L828">            s.stroke(ss);</span>
+        }
+<span class="fc" id="L830">    }</span>
+
+    private ArtPaint paint(String v, Map&lt;String, String&gt; st, double opacity) {
+<span class="fc" id="L833">        v = v.trim();</span>
+<span class="pc bpc" id="L834" title="2 of 4 branches missed.">        if (&quot;none&quot;.equals(v) || v.length() == 0) {</span>
+<span class="nc" id="L835">            return null;</span>
+        }
+        ArtPaint p;
+<span class="pc bpc" id="L838" title="1 of 2 branches missed.">        if (v.startsWith(&quot;url(&quot;)) {</span>
+<span class="nc" id="L839">            String id = ref(v);</span>
+<span class="nc bnc" id="L840" title="All 2 branches missed.">            SvgElement e = id == null ? null : ids.get(id);</span>
+<span class="nc bnc" id="L841" title="All 2 branches missed.">            p = e == null ? null : server(e);</span>
+<span class="nc bnc" id="L842" title="All 2 branches missed.">            if (p == null) {</span>
+<span class="nc" id="L843">                int close = v.indexOf(')');</span>
+<span class="nc bnc" id="L844" title="All 2 branches missed.">                String fb = close &gt; 0 ? v.substring(close + 1).trim() : &quot;&quot;;</span>
+<span class="nc bnc" id="L845" title="All 2 branches missed.">                return fb.length() &gt; 0 ? paint(fb, st, opacity) : null;</span>
+            }
+<span class="nc" id="L847">        } else {</span>
+<span class="pc bpc" id="L848" title="1 of 2 branches missed.">            if (&quot;currentColor&quot;.equals(v)) {</span>
+<span class="nc bnc" id="L849" title="All 2 branches missed.">                v = st.get(&quot;color&quot;) == null ? &quot;black&quot; : st.get(&quot;color&quot;);</span>
+            }
+<span class="fc" id="L851">            p = new SolidPaint(Colors.parse(v, 0xff000000));</span>
+        }
+<span class="fc" id="L853">        p.setOpacity((float) (p.getOpacity() * opacity));</span>
+<span class="fc" id="L854">        return p;</span>
+    }
+
+    private ArtPaint server(SvgElement e) {
+<span class="nc bnc" id="L858" title="All 4 branches missed.">        if (&quot;linearGradient&quot;.equals(e.name) || &quot;radialGradient&quot;.equals(e.name)) {</span>
+<span class="nc" id="L859">            return gradient(e);</span>
+        }
+<span class="nc bnc" id="L861" title="All 2 branches missed.">        if (&quot;pattern&quot;.equals(e.name)) {</span>
+<span class="nc" id="L862">            return pattern(e);</span>
+        }
+<span class="nc bnc" id="L864" title="All 4 branches missed.">        if (&quot;solidColor&quot;.equals(e.name) || &quot;solidcolor&quot;.equals(e.name)) {</span>
+<span class="nc" id="L865">            Map&lt;String, String&gt; st = computeStyle(e, new HashMap&lt;String, String&gt;());</span>
+<span class="nc" id="L866">            String c = e.attr(&quot;solid-color&quot;);</span>
+<span class="nc bnc" id="L867" title="All 2 branches missed.">            if (c == null) {</span>
+<span class="nc" id="L868">                c = st.get(&quot;solid-color&quot;);</span>
+            }
+<span class="nc" id="L870">            SolidPaint sp = new SolidPaint(Colors.parse(c, 0xff000000));</span>
+<span class="nc" id="L871">            sp.setOpacity((float) fraction(e.attr(&quot;solid-opacity&quot;), 1));</span>
+<span class="nc" id="L872">            return sp;</span>
+        }
+<span class="nc" id="L874">        return null;</span>
+    }
+
+    private String inheritAttr(SvgElement e, String name) {
+<span class="nc bnc" id="L878" title="All 4 branches missed.">        for (int i = 0; e != null &amp;&amp; i &lt; 16; i++) {</span>
+<span class="nc" id="L879">            String v = e.attr(name);</span>
+<span class="nc bnc" id="L880" title="All 2 branches missed.">            if (v != null) {</span>
+<span class="nc" id="L881">                return v;</span>
+            }
+<span class="nc" id="L883">            String h = e.attr(&quot;href&quot;);</span>
+<span class="nc bnc" id="L884" title="All 4 branches missed.">            e = h != null &amp;&amp; h.startsWith(&quot;#&quot;) ? ids.get(h.substring(1)) : null;</span>
+        }
+<span class="nc" id="L886">        return null;</span>
+    }
+
+    private GradientPaint gradient(SvgElement e) {
+<span class="nc" id="L890">        SvgElement stops = e;</span>
+<span class="nc bnc" id="L891" title="All 6 branches missed.">        for (int i = 0; i &lt; 16 &amp;&amp; stops != null &amp;&amp; first(stops, &quot;stop&quot;) == null; i++) {</span>
+<span class="nc" id="L892">            String h = stops.attr(&quot;href&quot;);</span>
+<span class="nc bnc" id="L893" title="All 4 branches missed.">            stops = h != null &amp;&amp; h.startsWith(&quot;#&quot;) ? ids.get(h.substring(1)) : null;</span>
+        }
+<span class="nc" id="L895">        List&lt;Float&gt; pos = new ArrayList&lt;Float&gt;();</span>
+<span class="nc" id="L896">        List&lt;Integer&gt; cols = new ArrayList&lt;Integer&gt;();</span>
+<span class="nc bnc" id="L897" title="All 2 branches missed.">        if (stops != null) {</span>
+<span class="nc" id="L898">            float last = 0;</span>
+<span class="nc bnc" id="L899" title="All 2 branches missed.">            for (int i = 0; i &lt; stops.children.size(); i++) {</span>
+<span class="nc" id="L900">                SvgElement s = stops.children.get(i);</span>
+<span class="nc bnc" id="L901" title="All 2 branches missed.">                if (!&quot;stop&quot;.equals(s.name)) {</span>
+<span class="nc" id="L902">                    continue;</span>
+                }
+<span class="nc" id="L904">                Map&lt;String, String&gt; st = computeStyle(s, new HashMap&lt;String, String&gt;());</span>
+<span class="nc" id="L905">                float off = (float) fraction(s.attr(&quot;offset&quot;), 0);</span>
+<span class="nc" id="L906">                off = Math.max(last, Math.min(1, Math.max(0, off)));</span>
+<span class="nc" id="L907">                last = off;</span>
+<span class="nc" id="L908">                String sc = st.get(&quot;stop-color&quot;);</span>
+<span class="nc bnc" id="L909" title="All 2 branches missed.">                if (&quot;currentColor&quot;.equals(sc)) {</span>
+<span class="nc" id="L910">                    sc = st.get(&quot;color&quot;);</span>
+                }
+<span class="nc bnc" id="L912" title="All 2 branches missed.">                int c = Colors.parse(sc == null ? &quot;black&quot; : sc, 0xff000000);</span>
+<span class="nc" id="L913">                double so = fraction(st.get(&quot;stop-opacity&quot;), 1);</span>
+<span class="nc" id="L914">                int a = (int) ((c &gt;&gt;&gt; 24) * so + 0.5);</span>
+<span class="nc" id="L915">                pos.add(Float.valueOf(off));</span>
+<span class="nc" id="L916">                cols.add(Integer.valueOf((a &lt;&lt; 24) | (c &amp; 0xffffff)));</span>
+            }
+        }
+<span class="nc bnc" id="L919" title="All 2 branches missed.">        if (pos.isEmpty()) {</span>
+<span class="nc" id="L920">            return null;</span>
+        }
+<span class="nc" id="L922">        float[] p = new float[pos.size()];</span>
+<span class="nc" id="L923">        int[] c = new int[cols.size()];</span>
+<span class="nc bnc" id="L924" title="All 2 branches missed.">        for (int i = 0; i &lt; p.length; i++) {</span>
+<span class="nc" id="L925">            p[i] = pos.get(i).floatValue();</span>
+<span class="nc" id="L926">            c[i] = cols.get(i).intValue();</span>
+        }
+<span class="nc bnc" id="L928" title="All 2 branches missed.">        boolean bbox = !&quot;userSpaceOnUse&quot;.equals(inheritAttr(e, &quot;gradientUnits&quot;));</span>
+        GradientPaint g;
+<span class="nc bnc" id="L930" title="All 2 branches missed.">        int ax = bbox ? -1 : 1;</span>
+<span class="nc bnc" id="L931" title="All 2 branches missed.">        int ay = bbox ? -1 : 2;</span>
+<span class="nc bnc" id="L932" title="All 2 branches missed.">        if (&quot;linearGradient&quot;.equals(e.name)) {</span>
+<span class="nc" id="L933">            g = GradientPaint.linear(len(inheritAttr(e, &quot;x1&quot;), 0, ax), len(inheritAttr(e, &quot;y1&quot;), 0, ay),</span>
+<span class="nc bnc" id="L934" title="All 2 branches missed.">                    len(inheritAttr(e, &quot;x2&quot;), bbox ? 1 : viewportW, ax), len(inheritAttr(e, &quot;y2&quot;), 0, ay), p, c);</span>
+        } else {
+<span class="nc bnc" id="L936" title="All 2 branches missed.">            double cx = len(inheritAttr(e, &quot;cx&quot;), bbox ? 0.5 : viewportW / 2, ax);</span>
+<span class="nc bnc" id="L937" title="All 2 branches missed.">            double cy = len(inheritAttr(e, &quot;cy&quot;), bbox ? 0.5 : viewportH / 2, ay);</span>
+<span class="nc bnc" id="L938" title="All 4 branches missed.">            double r = len(inheritAttr(e, &quot;r&quot;), bbox ? 0.5 : Math.sqrt(viewportW * viewportW + viewportH * viewportH) / Math.sqrt(8), bbox ? -1 : 0);</span>
+<span class="nc" id="L939">            g = GradientPaint.radial(cx, cy, r, p, c);</span>
+<span class="nc" id="L940">            String fxs = inheritAttr(e, &quot;fx&quot;);</span>
+<span class="nc" id="L941">            String fys = inheritAttr(e, &quot;fy&quot;);</span>
+<span class="nc bnc" id="L942" title="All 4 branches missed.">            g.setRadial(r, fxs == null ? cx : len(fxs, cx, ax), fys == null ? cy : len(fys, cy, ay));</span>
+        }
+<span class="nc" id="L944">        g.setObjectBoundingBox(bbox);</span>
+<span class="nc" id="L945">        g.setTransform(transform(inheritAttr(e, &quot;gradientTransform&quot;)));</span>
+<span class="nc" id="L946">        String sm = inheritAttr(e, &quot;spreadMethod&quot;);</span>
+<span class="nc bnc" id="L947" title="All 4 branches missed.">        g.setSpread(&quot;reflect&quot;.equals(sm) ? GradientPaint.SPREAD_REFLECT : &quot;repeat&quot;.equals(sm) ? GradientPaint.SPREAD_REPEAT : GradientPaint.SPREAD_PAD);</span>
+<span class="nc" id="L948">        return g;</span>
+    }
+
+    private double len(String v, double def, int axis) {
+<span class="nc bnc" id="L952" title="All 2 branches missed.">        if (axis &lt; 0) {</span>
+<span class="nc" id="L953">            return fraction(v, def);</span>
+        }
+<span class="nc" id="L955">        return length(v, def, axis);</span>
+    }
+
+    private ArtPaint pattern(SvgElement e) {
+<span class="nc bnc" id="L959" title="All 2 branches missed.">        if (useDepth &gt; 16) {</span>
+<span class="nc" id="L960">            return null;</span>
+        }
+<span class="nc" id="L962">        boolean userUnits = &quot;userSpaceOnUse&quot;.equals(inheritAttr(e, &quot;patternUnits&quot;));</span>
+<span class="nc bnc" id="L963" title="All 2 branches missed.">        double w = len(inheritAttr(e, &quot;width&quot;), 0, userUnits ? 1 : -1);</span>
+<span class="nc bnc" id="L964" title="All 2 branches missed.">        double h = len(inheritAttr(e, &quot;height&quot;), 0, userUnits ? 2 : -1);</span>
+<span class="nc bnc" id="L965" title="All 2 branches missed.">        double x = len(inheritAttr(e, &quot;x&quot;), 0, userUnits ? 1 : -1);</span>
+<span class="nc bnc" id="L966" title="All 2 branches missed.">        double y = len(inheritAttr(e, &quot;y&quot;), 0, userUnits ? 2 : -1);</span>
+<span class="nc bnc" id="L967" title="All 4 branches missed.">        if (w &lt;= 0 || h &lt;= 0) {</span>
+<span class="nc" id="L968">            return null;</span>
+        }
+<span class="nc" id="L970">        SvgElement content = e;</span>
+<span class="nc bnc" id="L971" title="All 6 branches missed.">        for (int i = 0; i &lt; 16 &amp;&amp; content != null &amp;&amp; content.children.isEmpty(); i++) {</span>
+<span class="nc" id="L972">            String hr = content.attr(&quot;href&quot;);</span>
+<span class="nc bnc" id="L973" title="All 4 branches missed.">            content = hr != null &amp;&amp; hr.startsWith(&quot;#&quot;) ? ids.get(hr.substring(1)) : null;</span>
+        }
+<span class="nc bnc" id="L975" title="All 2 branches missed.">        if (content == null) {</span>
+<span class="nc" id="L976">            return null;</span>
+        }
+<span class="nc" id="L978">        useDepth++;</span>
+        try {
+<span class="nc" id="L980">            GroupNode g = new GroupNode();</span>
+<span class="nc" id="L981">            children(content, g, computeStyle(content, new HashMap&lt;String, String&gt;()));</span>
+<span class="nc" id="L982">            double[] vb = numbers(inheritAttr(e, &quot;viewBox&quot;));</span>
+<span class="nc" id="L983">            boolean contentBox = &quot;objectBoundingBox&quot;.equals(inheritAttr(e, &quot;patternContentUnits&quot;));</span>
+<span class="nc bnc" id="L984" title="All 2 branches missed.">            double tileW = userUnits ? w : w * 100;</span>
+<span class="nc bnc" id="L985" title="All 2 branches missed.">            double tileH = userUnits ? h : h * 100;</span>
+<span class="nc bnc" id="L986" title="All 2 branches missed.">            if (vb.length == 4) {</span>
+<span class="nc" id="L987">                g.setTransform(viewBoxTransform(vb, inheritAttr(e, &quot;preserveAspectRatio&quot;), 0, 0, tileW, tileH));</span>
+<span class="nc bnc" id="L988" title="All 4 branches missed.">            } else if (contentBox || !userUnits) {</span>
+<span class="nc bnc" id="L989" title="All 4 branches missed.">                g.setTransform(Matrix.scale(userUnits ? 1 : 100, userUnits ? 1 : 100));</span>
+<span class="nc bnc" id="L990" title="All 4 branches missed.">                if (!contentBox &amp;&amp; !userUnits) {</span>
+<span class="nc" id="L991">                    note(&quot;pattern&quot;, &quot;objectBoundingBox pattern tile with user-space content approximated&quot;);</span>
+                }
+            }
+<span class="nc" id="L994">            double res = 2;</span>
+<span class="nc" id="L995">            int pw = Math.max(1, Math.min(2048, (int) Math.ceil(tileW * res)));</span>
+<span class="nc" id="L996">            int ph = Math.max(1, Math.min(2048, (int) Math.ceil(tileH * res)));</span>
+<span class="nc" id="L997">            Raster tile = new Raster(0, 0, pw, ph);</span>
+<span class="nc" id="L998">            new ArtRenderer().renderNode(g, Matrix.scale(pw / tileW, ph / tileH), tile);</span>
+<span class="nc" id="L999">            ImagePaint ip = new ImagePaint(tile);</span>
+<span class="nc" id="L1000">            ip.setTiled(true);</span>
+<span class="nc" id="L1001">            Matrix pt = transform(inheritAttr(e, &quot;patternTransform&quot;));</span>
+<span class="nc bnc" id="L1002" title="All 2 branches missed.">            if (userUnits) {</span>
+<span class="nc" id="L1003">                ip.setTransform(pt.multiply(Matrix.translate(x, y)).multiply(Matrix.scale(tileW / pw, tileH / ph)));</span>
+            } else {
+<span class="nc" id="L1005">                ip.setObjectBoundingBox(true);</span>
+<span class="nc" id="L1006">                ip.setTransform(pt.multiply(Matrix.translate(x, y)).multiply(Matrix.scale(w / pw, h / ph)));</span>
+            }
+<span class="nc" id="L1008">            return ip;</span>
+        } finally {
+<span class="nc" id="L1010">            useDepth--;</span>
+        }
+    }
+
+    /// Text found by the last `clipPath` call, drawn opaque and placed in the target's space.
+<span class="fc" id="L1015">    private final List&lt;ArtNode&gt; clipText = new ArrayList&lt;ArtNode&gt;();</span>
+
+    private static void opaque(ArtNode n) {
+<span class="nc" id="L1018">        n.setOpacity(1);</span>
+<span class="nc" id="L1019">        n.getEffects().clear();</span>
+<span class="nc bnc" id="L1020" title="All 2 branches missed.">        if (n instanceof TextNode) {</span>
+<span class="nc" id="L1021">            List&lt;TextRun&gt; runs = ((TextNode) n).getRuns();</span>
+<span class="nc bnc" id="L1022" title="All 2 branches missed.">            for (int i = 0; i &lt; runs.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="nc" id="L1023">                runs.get(i).setFill(new SolidPaint(0xff000000));</span>
+            }
+<span class="nc bnc" id="L1025" title="All 2 branches missed.">        } else if (n instanceof GroupNode) {</span>
+<span class="nc" id="L1026">            List&lt;ArtNode&gt; ch = ((GroupNode) n).getChildren();</span>
+<span class="nc bnc" id="L1027" title="All 2 branches missed.">            for (int i = 0; i &lt; ch.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="nc" id="L1028">                opaque(ch.get(i));</span>
+            }
+        }
+<span class="nc" id="L1031">    }</span>
+
+    private GeneralPath clipPath(SvgElement ce, ArtNode target) {
+<span class="nc" id="L1034">        GeneralPath out = new GeneralPath();</span>
+<span class="nc" id="L1035">        boolean bbox = &quot;objectBoundingBox&quot;.equals(ce.attr(&quot;clipPathUnits&quot;));</span>
+<span class="nc" id="L1036">        Matrix base = transform(ce.attr(&quot;transform&quot;));</span>
+<span class="nc bnc" id="L1037" title="All 2 branches missed.">        if (bbox) {</span>
+<span class="nc" id="L1038">            double[] b = target.getLocalBounds();</span>
+<span class="nc bnc" id="L1039" title="All 2 branches missed.">            if (b == null) {</span>
+<span class="nc" id="L1040">                return out;</span>
+            }
+<span class="nc" id="L1042">            base = new Matrix(b[2], 0, 0, b[3], b[0], b[1]).multiply(base);</span>
+        }
+<span class="nc" id="L1044">        Map&lt;String, String&gt; cst = computeStyle(ce, new HashMap&lt;String, String&gt;());</span>
+<span class="nc bnc" id="L1045" title="All 2 branches missed.">        for (int i = 0; i &lt; ce.children.size(); i++) {</span>
+<span class="nc" id="L1046">            SvgElement c = ce.children.get(i);</span>
+<span class="nc" id="L1047">            SvgElement shape = c;</span>
+<span class="nc" id="L1048">            Matrix m = base.multiply(transform(c.attr(&quot;transform&quot;)));</span>
+<span class="nc bnc" id="L1049" title="All 6 branches missed.">            if (&quot;use&quot;.equals(c.name) &amp;&amp; c.attr(&quot;href&quot;) != null &amp;&amp; c.attr(&quot;href&quot;).startsWith(&quot;#&quot;)) {</span>
+<span class="nc" id="L1050">                shape = ids.get(c.attr(&quot;href&quot;).substring(1));</span>
+<span class="nc" id="L1051">                m = m.multiply(Matrix.translate(length(c.attr(&quot;x&quot;), 0, 1), length(c.attr(&quot;y&quot;), 0, 2)));</span>
+<span class="nc bnc" id="L1052" title="All 2 branches missed.">                if (shape == null) {</span>
+<span class="nc" id="L1053">                    continue;</span>
+                }
+<span class="nc" id="L1055">                m = m.multiply(transform(shape.attr(&quot;transform&quot;)));</span>
+            }
+<span class="nc bnc" id="L1057" title="All 2 branches missed.">            if (&quot;text&quot;.equals(shape.name)) {</span>
+<span class="nc" id="L1058">                ArtNode t = text(shape, cst);</span>
+<span class="nc" id="L1059">                opaque(t);</span>
+<span class="nc" id="L1060">                t.setTransform(m.multiply(t.getTransform()));</span>
+<span class="nc" id="L1061">                clipText.add(t);</span>
+<span class="nc" id="L1062">                continue;</span>
+            }
+<span class="nc" id="L1064">            GeneralPath p = shapePath(shape);</span>
+<span class="nc bnc" id="L1065" title="All 2 branches missed.">            if (p != null) {</span>
+<span class="nc" id="L1066">                Map&lt;String, String&gt; st = computeStyle(shape, cst);</span>
+<span class="nc" id="L1067">                GeneralPath tp = Shapes.transform(p, m);</span>
+<span class="nc bnc" id="L1068" title="All 2 branches missed.">                if (&quot;evenodd&quot;.equals(st.get(&quot;clip-rule&quot;))) {</span>
+<span class="nc" id="L1069">                    note(&quot;clipPath&quot;, &quot;evenodd clip rule applied per path&quot;);</span>
+                }
+<span class="nc" id="L1071">                out.append(tp, false);</span>
+            }
+        }
+<span class="nc" id="L1074">        out.setWindingRule(PathIterator.WIND_NON_ZERO);</span>
+<span class="nc" id="L1075">        return out;</span>
+    }
+
+    private ArtNode maskNode(SvgElement me, ArtNode target, Map&lt;String, String&gt; st) {
+<span class="nc" id="L1079">        GroupNode g = new GroupNode();</span>
+<span class="nc" id="L1080">        children(me, g, computeStyle(me, st));</span>
+<span class="nc bnc" id="L1081" title="All 2 branches missed.">        if (&quot;objectBoundingBox&quot;.equals(me.attr(&quot;maskContentUnits&quot;))) {</span>
+<span class="nc" id="L1082">            double[] b = target.getLocalBounds();</span>
+<span class="nc bnc" id="L1083" title="All 2 branches missed.">            if (b != null) {</span>
+<span class="nc" id="L1084">                g.setTransform(new Matrix(b[2], 0, 0, b[3], b[0], b[1]));</span>
+            }
+        }
+<span class="nc" id="L1087">        boolean userUnits = &quot;userSpaceOnUse&quot;.equals(me.attr(&quot;maskUnits&quot;));</span>
+<span class="nc" id="L1088">        double[] b = target.getLocalBounds();</span>
+<span class="nc bnc" id="L1089" title="All 2 branches missed.">        if (userUnits) {</span>
+<span class="nc" id="L1090">            double x = length(me.attr(&quot;x&quot;), -viewportW * 0.1, 1);</span>
+<span class="nc" id="L1091">            double y = length(me.attr(&quot;y&quot;), -viewportH * 0.1, 2);</span>
+<span class="nc" id="L1092">            double w = length(me.attr(&quot;width&quot;), viewportW * 1.2, 1);</span>
+<span class="nc" id="L1093">            double h = length(me.attr(&quot;height&quot;), viewportH * 1.2, 2);</span>
+<span class="nc" id="L1094">            g.setClipPath(Shapes.roundRect(x, y, w, h, 0, 0));</span>
+<span class="nc bnc" id="L1095" title="All 2 branches missed.">        } else if (b != null) {</span>
+<span class="nc" id="L1096">            double x = b[0] + fraction(me.attr(&quot;x&quot;), -0.1) * b[2];</span>
+<span class="nc" id="L1097">            double y = b[1] + fraction(me.attr(&quot;y&quot;), -0.1) * b[3];</span>
+<span class="nc" id="L1098">            double w = fraction(me.attr(&quot;width&quot;), 1.2) * b[2];</span>
+<span class="nc" id="L1099">            double h = fraction(me.attr(&quot;height&quot;), 1.2) * b[3];</span>
+<span class="nc" id="L1100">            Matrix inv = g.getTransform().invert();</span>
+<span class="nc bnc" id="L1101" title="All 2 branches missed.">            if (inv != null) {</span>
+<span class="nc" id="L1102">                g.setClipPath(Shapes.transform(Shapes.roundRect(x, y, w, h, 0, 0), inv));</span>
+            }
+        }
+<span class="nc" id="L1105">        g.setPassThrough(false);</span>
+<span class="nc" id="L1106">        return g;</span>
+    }
+
+    private Effect filterEffect(SvgElement fe, ArtNode target) {
+<span class="fc" id="L1110">        Effect e = Effects.svgFilter();</span>
+<span class="fc" id="L1111">        List&lt;Map&lt;String, Object&gt;&gt; prims = e.getPrimitives();</span>
+<span class="fc" id="L1112">        SvgElement src = fe;</span>
+<span class="pc bpc" id="L1113" title="3 of 6 branches missed.">        for (int i = 0; i &lt; 16 &amp;&amp; src != null &amp;&amp; src.children.isEmpty(); i++) {</span>
+<span class="nc" id="L1114">            String h = src.attr(&quot;href&quot;);</span>
+<span class="nc bnc" id="L1115" title="All 4 branches missed.">            src = h != null &amp;&amp; h.startsWith(&quot;#&quot;) ? ids.get(h.substring(1)) : null;</span>
+        }
+<span class="pc bpc" id="L1117" title="1 of 2 branches missed.">        if (src == null) {</span>
+<span class="nc" id="L1118">            return e;</span>
+        }
+<span class="fc" id="L1120">        boolean primBbox = &quot;objectBoundingBox&quot;.equals(fe.attr(&quot;primitiveUnits&quot;));</span>
+<span class="fc" id="L1121">        double[] b = target.getLocalBounds();</span>
+<span class="pc bpc" id="L1122" title="3 of 4 branches missed.">        double unit = primBbox &amp;&amp; b != null ? Math.max(b[2], b[3]) : 1;</span>
+<span class="fc" id="L1123">        Map&lt;String, String&gt; fst = computeStyle(src, new HashMap&lt;String, String&gt;());</span>
+<span class="fc bfc" id="L1124" title="All 2 branches covered.">        for (int i = 0; i &lt; src.children.size(); i++) {</span>
+<span class="fc" id="L1125">            SvgElement p = src.children.get(i);</span>
+<span class="pc bpc" id="L1126" title="1 of 2 branches missed.">            if (!p.name.startsWith(&quot;fe&quot;)) {</span>
+<span class="nc" id="L1127">                continue;</span>
+            }
+<span class="fc" id="L1129">            prims.add(primitive(p, fst, unit));</span>
+        }
+<span class="pc bpc" id="L1131" title="1 of 2 branches missed.">        if (b != null) {</span>
+<span class="fc" id="L1132">            double margin = Math.max(b[2], b[3]) * 0.1;</span>
+<span class="fc" id="L1133">            String fw = fe.attr(&quot;width&quot;);</span>
+<span class="pc bpc" id="L1134" title="1 of 2 branches missed.">            if (fw != null) {</span>
+<span class="nc" id="L1135">                margin = Math.max(margin, (fraction(fw, 1.2) - 1) / 2 * Math.max(b[2], b[3]));</span>
+            }
+<span class="fc" id="L1137">            e.set(&quot;margin&quot;, (float) Math.max(4, margin));</span>
+        }
+<span class="fc" id="L1139">        String ci = fst.get(&quot;color-interpolation-filters&quot;);</span>
+<span class="pc bpc" id="L1140" title="1 of 2 branches missed.">        if (&quot;sRGB&quot;.equals(ci)) {</span>
+<span class="nc" id="L1141">            e.set(&quot;colorInterpolation&quot;, &quot;sRGB&quot;);</span>
+        }
+<span class="fc" id="L1143">        return e;</span>
+    }
+
+    private Map&lt;String, Object&gt; primitive(SvgElement p, Map&lt;String, String&gt; parent, double unit) {
+<span class="fc" id="L1147">        Map&lt;String, Object&gt; m = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="fc" id="L1148">        m.put(&quot;type&quot;, p.name);</span>
+<span class="fc" id="L1149">        Map&lt;String, String&gt; st = computeStyle(p, parent);</span>
+<span class="fc" id="L1150">        Iterator&lt;Map.Entry&lt;String, String&gt;&gt; it = p.attrs.entrySet().iterator();</span>
+<span class="fc bfc" id="L1151" title="All 2 branches covered.">        while (it.hasNext()) {</span>
+<span class="fc" id="L1152">            Map.Entry&lt;String, String&gt; en = it.next();</span>
+<span class="pc bpc" id="L1153" title="1 of 2 branches missed.">            if (!&quot;type&quot;.equals(en.getKey())) {</span>
+<span class="fc" id="L1154">                m.put(en.getKey(), en.getValue());</span>
+            }
+<span class="fc" id="L1156">        }</span>
+<span class="fc" id="L1157">        String t = p.attr(&quot;type&quot;);</span>
+<span class="pc bpc" id="L1158" title="1 of 2 branches missed.">        if (&quot;feColorMatrix&quot;.equals(p.name)) {</span>
+<span class="nc bnc" id="L1159" title="All 2 branches missed.">            m.put(&quot;matrixType&quot;, t == null ? &quot;matrix&quot; : t);</span>
+<span class="pc bpc" id="L1160" title="1 of 2 branches missed.">        } else if (&quot;feTurbulence&quot;.equals(p.name)) {</span>
+<span class="nc bnc" id="L1161" title="All 2 branches missed.">            m.put(&quot;noiseType&quot;, t == null ? &quot;turbulence&quot; : t);</span>
+<span class="pc bpc" id="L1162" title="1 of 2 branches missed.">        } else if (t != null) {</span>
+<span class="nc" id="L1163">            m.put(&quot;funcType&quot;, t);</span>
+        }
+<span class="fc" id="L1165">        String[] styled = {&quot;flood-color&quot;, &quot;flood-opacity&quot;, &quot;lighting-color&quot;};</span>
+<span class="fc bfc" id="L1166" title="All 2 branches covered.">        for (int i = 0; i &lt; styled.length; i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="pc bpc" id="L1167" title="1 of 2 branches missed.">            if (st.get(styled[i]) != null) {</span>
+<span class="nc" id="L1168">                m.put(styled[i], st.get(styled[i]));</span>
+            }
+        }
+<span class="pc bpc" id="L1171" title="1 of 2 branches missed.">        if (unit != 1) {</span>
+<span class="nc" id="L1172">            String[] lengths = {&quot;dx&quot;, &quot;dy&quot;, &quot;stdDeviation&quot;, &quot;radius&quot;, &quot;scale&quot;};</span>
+<span class="nc bnc" id="L1173" title="All 2 branches missed.">            for (int i = 0; i &lt; lengths.length; i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="nc" id="L1174">                Object v = m.get(lengths[i]);</span>
+<span class="nc bnc" id="L1175" title="All 2 branches missed.">                if (v != null) {</span>
+<span class="nc" id="L1176">                    double[] n = numbers(v.toString());</span>
+<span class="nc" id="L1177">                    StringBuilder sb = new StringBuilder();</span>
+<span class="nc bnc" id="L1178" title="All 2 branches missed.">                    for (int k = 0; k &lt; n.length; k++) {</span>
+<span class="nc bnc" id="L1179" title="All 2 branches missed.">                        if (k &gt; 0) {</span>
+<span class="nc" id="L1180">                            sb.append(' ');</span>
+                        }
+<span class="nc" id="L1182">                        sb.append(n[k] * unit);</span>
+                    }
+<span class="nc" id="L1184">                    m.put(lengths[i], sb.toString());</span>
+                }
+            }
+        }
+<span class="pc bpc" id="L1188" title="1 of 2 branches missed.">        if (&quot;feImage&quot;.equals(p.name)) {</span>
+<span class="nc" id="L1189">            String href = p.attr(&quot;href&quot;);</span>
+<span class="nc" id="L1190">            Raster r = loadImage(href);</span>
+<span class="nc bnc" id="L1191" title="All 2 branches missed.">            if (r != null) {</span>
+<span class="nc" id="L1192">                m.put(&quot;image&quot;, r);</span>
+            }
+        }
+<span class="pc bpc" id="L1195" title="1 of 2 branches missed.">        if (!p.children.isEmpty()) {</span>
+<span class="nc" id="L1196">            List&lt;Map&lt;String, Object&gt;&gt; ch = new ArrayList&lt;Map&lt;String, Object&gt;&gt;();</span>
+<span class="nc bnc" id="L1197" title="All 2 branches missed.">            for (int i = 0; i &lt; p.children.size(); i++) {</span>
+<span class="nc" id="L1198">                Map&lt;String, Object&gt; cm = primitive(p.children.get(i), st, unit);</span>
+<span class="nc" id="L1199">                ch.add(cm);</span>
+            }
+<span class="nc" id="L1201">            m.put(&quot;children&quot;, ch);</span>
+        }
+<span class="fc" id="L1203">        return m;</span>
+    }
+
+    private ArtNode text(SvgElement e, Map&lt;String, String&gt; st) {
+<span class="fc" id="L1207">        TextNode t = new TextNode();</span>
+<span class="fc" id="L1208">        double x = length(firstOf(e.attr(&quot;x&quot;)), 0, 1);</span>
+<span class="fc" id="L1209">        double y = length(firstOf(e.attr(&quot;y&quot;)), 0, 2);</span>
+<span class="fc" id="L1210">        x += length(firstOf(e.attr(&quot;dx&quot;)), 0, 1);</span>
+<span class="fc" id="L1211">        y += length(firstOf(e.attr(&quot;dy&quot;)), 0, 2);</span>
+<span class="fc" id="L1212">        t.setPosition(x, y);</span>
+<span class="fc" id="L1213">        String anchor = st.get(&quot;text-anchor&quot;);</span>
+<span class="pc bpc" id="L1214" title="2 of 4 branches missed.">        t.setAlign(&quot;middle&quot;.equals(anchor) ? TextNode.ALIGN_CENTER : &quot;end&quot;.equals(anchor) ? TextNode.ALIGN_RIGHT : TextNode.ALIGN_LEFT);</span>
+<span class="fc" id="L1215">        GroupNode extra = new GroupNode();</span>
+<span class="fc" id="L1216">        textRuns(e, st, t, extra);</span>
+<span class="fc" id="L1217">        trimRuns(t);</span>
+<span class="pc bpc" id="L1218" title="1 of 2 branches missed.">        if (extra.getChildren().isEmpty()) {</span>
+<span class="nc" id="L1219">            return t;</span>
+        }
+<span class="fc" id="L1221">        extra.getChildren().add(0, t);</span>
+<span class="fc" id="L1222">        return extra;</span>
+    }
+
+    private static String firstOf(String v) {
+<span class="pc bpc" id="L1226" title="1 of 2 branches missed.">        if (v == null) {</span>
+<span class="fc" id="L1227">            return null;</span>
+        }
+<span class="nc" id="L1229">        String[] p = split(v.trim().replace(',', ' '), ' ');</span>
+<span class="nc bnc" id="L1230" title="All 2 branches missed.">        return p.length &gt; 0 ? p[0] : null;</span>
+    }
+
+    private void textRuns(SvgElement e, Map&lt;String, String&gt; st, TextNode t, GroupNode extra) {
+<span class="fc bfc" id="L1234" title="All 2 branches covered.">        for (int i = 0; i &lt; e.content.size(); i++) {</span>
+<span class="fc" id="L1235">            Object o = e.content.get(i);</span>
+<span class="pc bpc" id="L1236" title="1 of 2 branches missed.">            if (o instanceof String) {</span>
+<span class="nc" id="L1237">                String s = collapse((String) o);</span>
+<span class="nc bnc" id="L1238" title="All 2 branches missed.">                if (s.length() &gt; 0) {</span>
+<span class="nc" id="L1239">                    t.getRuns().add(run(s, st));</span>
+                }
+<span class="pc bpc" id="L1241" title="1 of 2 branches missed.">            } else if (o instanceof SvgElement) {</span>
+<span class="fc" id="L1242">                SvgElement c = (SvgElement) o;</span>
+<span class="pc bpc" id="L1243" title="1 of 2 branches missed.">                if (&quot;textPath&quot;.equals(c.name)) {</span>
+<span class="fc" id="L1244">                    textPath(c, computeStyle(c, st), extra);</span>
+<span class="nc bnc" id="L1245" title="All 4 branches missed.">                } else if (&quot;tspan&quot;.equals(c.name) || &quot;a&quot;.equals(c.name)) {</span>
+<span class="nc" id="L1246">                    Map&lt;String, String&gt; cst = computeStyle(c, st);</span>
+<span class="nc bnc" id="L1247" title="All 4 branches missed.">                    if (c.attr(&quot;x&quot;) != null || c.attr(&quot;y&quot;) != null) {</span>
+<span class="nc" id="L1248">                        TextNode sub = new TextNode();</span>
+<span class="nc" id="L1249">                        sub.setPosition(length(firstOf(c.attr(&quot;x&quot;)), t.getX(), 1),</span>
+<span class="nc" id="L1250">                                length(firstOf(c.attr(&quot;y&quot;)), t.getY(), 2) + length(firstOf(c.attr(&quot;dy&quot;)), 0, 2));</span>
+<span class="nc" id="L1251">                        sub.setAlign(t.getAlign());</span>
+<span class="nc" id="L1252">                        textRuns(c, cst, sub, extra);</span>
+<span class="nc" id="L1253">                        trimRuns(sub);</span>
+<span class="nc" id="L1254">                        extra.add(sub);</span>
+<span class="nc" id="L1255">                    } else {</span>
+<span class="nc" id="L1256">                        textRuns(c, cst, t, extra);</span>
+                    }
+                }
+            }
+        }
+<span class="fc" id="L1261">    }</span>
+
+    /// Lays the text of a `textPath` out along the path it names: each character is placed at
+    /// the point its middle reaches along the path and turned to the path's direction there.
+    private void textPath(SvgElement c, Map&lt;String, String&gt; st, GroupNode extra) {
+<span class="fc" id="L1266">        String href = c.attr(&quot;href&quot;);</span>
+<span class="pc bpc" id="L1267" title="2 of 4 branches missed.">        SvgElement pe = href != null &amp;&amp; href.startsWith(&quot;#&quot;) ? ids.get(href.substring(1)) : null;</span>
+<span class="pc bpc" id="L1268" title="1 of 2 branches missed.">        String d = pe == null ? null : pe.attr(&quot;d&quot;);</span>
+<span class="pc bpc" id="L1269" title="1 of 2 branches missed.">        if (d == null) {</span>
+<span class="nc bnc" id="L1270" title="All 2 branches missed.">            note(&quot;textPath&quot;, &quot;path not found: &quot; + (href == null ? &quot;(none)&quot; : href));</span>
+<span class="nc" id="L1271">            return;</span>
+        }
+<span class="pc bpc" id="L1273" title="1 of 2 branches missed.">        Matrix pm = pe.attr(&quot;transform&quot;) == null ? Matrix.IDENTITY : transform(pe.attr(&quot;transform&quot;));</span>
+<span class="fc" id="L1274">        Polylines pl = Polylines.flatten(PathData.parse(d), pm, 0.25);</span>
+<span class="pc bpc" id="L1275" title="1 of 2 branches missed.">        if (pl.lines.isEmpty()) {</span>
+<span class="nc" id="L1276">            return;</span>
+        }
+<span class="fc" id="L1278">        double[] pts = pl.lines.get(0);</span>
+<span class="fc" id="L1279">        int np = pts.length / 2;</span>
+<span class="fc" id="L1280">        double[] acc = new double[np];</span>
+<span class="fc bfc" id="L1281" title="All 2 branches covered.">        for (int i = 1; i &lt; np; i++) {</span>
+<span class="fc" id="L1282">            double dx = pts[i * 2] - pts[i * 2 - 2];</span>
+<span class="fc" id="L1283">            double dy = pts[i * 2 + 1] - pts[i * 2 - 1];</span>
+<span class="fc" id="L1284">            acc[i] = acc[i - 1] + Math.sqrt(dx * dx + dy * dy);</span>
+        }
+<span class="fc" id="L1286">        double total = acc[np - 1];</span>
+<span class="fc" id="L1287">        StringBuilder text = new StringBuilder();</span>
+<span class="fc" id="L1288">        collectText(c, text);</span>
+<span class="fc" id="L1289">        String str = collapse(text.toString()).trim();</span>
+<span class="fc" id="L1290">        TextRun proto = run(str, st);</span>
+<span class="fc" id="L1291">        String so = c.attr(&quot;startOffset&quot;);</span>
+<span class="fc" id="L1292">        double pos = 0;</span>
+<span class="pc bpc" id="L1293" title="1 of 2 branches missed.">        if (so != null) {</span>
+<span class="nc" id="L1294">            so = so.trim();</span>
+<span class="nc bnc" id="L1295" title="All 2 branches missed.">            pos = so.endsWith(&quot;%&quot;) ? total * number(so.substring(0, so.length() - 1), 0) / 100</span>
+<span class="nc" id="L1296">                    : length(so, 0, 1);</span>
+        }
+<span class="fc" id="L1298">        String anchor = st.get(&quot;text-anchor&quot;);</span>
+<span class="fc" id="L1299">        double width = TextLayout.measure(proto, str, 1);</span>
+<span class="pc bpc" id="L1300" title="1 of 2 branches missed.">        if (&quot;middle&quot;.equals(anchor)) {</span>
+<span class="nc" id="L1301">            pos -= width / 2;</span>
+<span class="pc bpc" id="L1302" title="1 of 2 branches missed.">        } else if (&quot;end&quot;.equals(anchor)) {</span>
+<span class="nc" id="L1303">            pos -= width;</span>
+        }
+<span class="fc" id="L1305">        int seg = 1;</span>
+<span class="fc bfc" id="L1306" title="All 2 branches covered.">        for (int i = 0; i &lt; str.length(); i++) {</span>
+<span class="fc" id="L1307">            String ch = str.substring(i, i + 1);</span>
+<span class="fc" id="L1308">            double adv = TextLayout.measure(proto, ch, 1);</span>
+<span class="fc" id="L1309">            double mid = pos + adv / 2;</span>
+<span class="fc" id="L1310">            pos += adv;</span>
+<span class="pc bpc" id="L1311" title="3 of 6 branches missed.">            if (mid &lt; 0 || mid &gt; total || ch.charAt(0) == ' ') {</span>
+                // Characters past either end of the path are not drawn, as the specification says.
+<span class="nc" id="L1313">                continue;</span>
+            }
+<span class="pc bpc" id="L1315" title="3 of 4 branches missed.">            while (seg &lt; np - 1 &amp;&amp; acc[seg] &lt; mid) {</span>
+<span class="nc" id="L1316">                seg++;</span>
+            }
+<span class="fc" id="L1318">            double sl = acc[seg] - acc[seg - 1];</span>
+<span class="pc bpc" id="L1319" title="1 of 2 branches missed.">            double f = sl &lt;= 0 ? 0 : (mid - acc[seg - 1]) / sl;</span>
+<span class="fc" id="L1320">            double x0 = pts[seg * 2 - 2];</span>
+<span class="fc" id="L1321">            double y0 = pts[seg * 2 - 1];</span>
+<span class="fc" id="L1322">            double x1 = pts[seg * 2];</span>
+<span class="fc" id="L1323">            double y1 = pts[seg * 2 + 1];</span>
+<span class="fc" id="L1324">            double ang = MathUtil.atan2(y1 - y0, x1 - x0);</span>
+<span class="fc" id="L1325">            TextNode g = new TextNode();</span>
+<span class="fc" id="L1326">            g.getRuns().add(run(ch, st));</span>
+<span class="fc" id="L1327">            g.setPosition(-adv / 2, 0);</span>
+<span class="fc" id="L1328">            g.setTransform(Matrix.translate(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f).multiply(Matrix.rotate(ang)));</span>
+<span class="fc" id="L1329">            extra.add(g);</span>
+        }
+<span class="fc" id="L1331">    }</span>
+
+    private static void collectText(SvgElement e, StringBuilder out) {
+<span class="fc bfc" id="L1334" title="All 2 branches covered.">        for (Object o : e.content) {</span>
+<span class="pc bpc" id="L1335" title="1 of 2 branches missed.">            if (o instanceof String) {</span>
+<span class="fc" id="L1336">                out.append((String) o);</span>
+<span class="nc bnc" id="L1337" title="All 2 branches missed.">            } else if (o instanceof SvgElement) {</span>
+<span class="nc" id="L1338">                collectText((SvgElement) o, out);</span>
+            }
+<span class="fc" id="L1340">        }</span>
+<span class="fc" id="L1341">    }</span>
+
+    private static void trimRuns(TextNode t) {
+<span class="fc" id="L1344">        List&lt;TextRun&gt; r = t.getRuns();</span>
+<span class="pc bpc" id="L1345" title="1 of 2 branches missed.">        if (!r.isEmpty()) {</span>
+<span class="nc" id="L1346">            TextRun f = r.get(0);</span>
+<span class="nc" id="L1347">            String s = f.getText();</span>
+<span class="nc" id="L1348">            int i = 0;</span>
+<span class="nc bnc" id="L1349" title="All 4 branches missed.">            while (i &lt; s.length() &amp;&amp; s.charAt(i) == ' ') {</span>
+<span class="nc" id="L1350">                i++;</span>
+            }
+<span class="nc" id="L1352">            f.setText(s.substring(i));</span>
+<span class="nc" id="L1353">            TextRun l = r.get(r.size() - 1);</span>
+<span class="nc" id="L1354">            s = l.getText();</span>
+<span class="nc" id="L1355">            int j = s.length();</span>
+<span class="nc bnc" id="L1356" title="All 4 branches missed.">            while (j &gt; 0 &amp;&amp; s.charAt(j - 1) == ' ') {</span>
+<span class="nc" id="L1357">                j--;</span>
+            }
+<span class="nc" id="L1359">            l.setText(s.substring(0, j));</span>
+        }
+<span class="fc" id="L1361">    }</span>
+
+    private static String collapse(String s) {
+<span class="fc" id="L1364">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc" id="L1365">        boolean space = false;</span>
+<span class="fc bfc" id="L1366" title="All 2 branches covered.">        for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="fc" id="L1367">            char c = s.charAt(i);</span>
+<span class="pc bpc" id="L1368" title="4 of 8 branches missed.">            if (c == ' ' || c == '\n' || c == '\t' || c == '\r') {</span>
+<span class="nc bnc" id="L1369" title="All 2 branches missed.">                if (!space) {</span>
+<span class="nc" id="L1370">                    sb.append(' ');</span>
+                }
+<span class="nc" id="L1372">                space = true;</span>
+            } else {
+<span class="fc" id="L1374">                sb.append(c);</span>
+<span class="fc" id="L1375">                space = false;</span>
+            }
+        }
+<span class="fc" id="L1378">        return sb.toString();</span>
+    }
+
+    private TextRun run(String s, Map&lt;String, String&gt; st) {
+<span class="fc" id="L1382">        String fam = st.get(&quot;font-family&quot;);</span>
+<span class="pc bpc" id="L1383" title="1 of 2 branches missed.">        if (fam != null) {</span>
+<span class="nc" id="L1384">            int c = fam.indexOf(',');</span>
+<span class="nc bnc" id="L1385" title="All 2 branches missed.">            fam = (c &gt; 0 ? fam.substring(0, c) : fam).trim();</span>
+<span class="nc bnc" id="L1386" title="All 6 branches missed.">            if (fam.length() &gt; 1 &amp;&amp; (fam.charAt(0) == '\'' || fam.charAt(0) == '&quot;')) {</span>
+<span class="nc" id="L1387">                fam = fam.substring(1, fam.length() - 1);</span>
+            }
+        }
+<span class="fc" id="L1390">        float size = (float) length(st.get(&quot;font-size&quot;), 16, 0);</span>
+<span class="fc" id="L1391">        String fill = st.get(&quot;fill&quot;);</span>
+<span class="pc bpc" id="L1392" title="1 of 2 branches missed.">        ArtPaint p = paint(fill == null ? &quot;black&quot; : fill, st, fraction(st.get(&quot;fill-opacity&quot;), 1));</span>
+<span class="pc bpc" id="L1393" title="1 of 2 branches missed.">        TextRun r = new TextRun(s, fam, size, p == null ? new SolidPaint(0) : p);</span>
+<span class="fc" id="L1394">        String fw = st.get(&quot;font-weight&quot;);</span>
+<span class="pc bpc" id="L1395" title="7 of 8 branches missed.">        r.setBold(fw != null &amp;&amp; (&quot;bold&quot;.equals(fw) || &quot;bolder&quot;.equals(fw) || number(fw, 400) &gt;= 600));</span>
+<span class="fc" id="L1396">        String fs = st.get(&quot;font-style&quot;);</span>
+<span class="pc bpc" id="L1397" title="2 of 4 branches missed.">        r.setItalic(&quot;italic&quot;.equals(fs) || &quot;oblique&quot;.equals(fs));</span>
+<span class="fc" id="L1398">        String td = st.get(&quot;text-decoration&quot;);</span>
+<span class="pc bpc" id="L1399" title="1 of 2 branches missed.">        if (td != null) {</span>
+<span class="nc bnc" id="L1400" title="All 2 branches missed.">            r.setUnderline(td.indexOf(&quot;underline&quot;) &gt;= 0);</span>
+<span class="nc bnc" id="L1401" title="All 2 branches missed.">            r.setStrikethrough(td.indexOf(&quot;line-through&quot;) &gt;= 0);</span>
+        }
+<span class="fc" id="L1403">        String ls = st.get(&quot;letter-spacing&quot;);</span>
+<span class="pc bpc" id="L1404" title="3 of 4 branches missed.">        if (ls != null &amp;&amp; !&quot;normal&quot;.equals(ls)) {</span>
+<span class="nc" id="L1405">            r.setLetterSpacing((float) length(ls, 0, 0));</span>
+        }
+<span class="fc" id="L1407">        return r;</span>
+    }
+
+    private ArtNode image(SvgElement e) {
+<span class="nc" id="L1411">        String href = e.attr(&quot;href&quot;);</span>
+<span class="nc" id="L1412">        double x = length(e.attr(&quot;x&quot;), 0, 1);</span>
+<span class="nc" id="L1413">        double y = length(e.attr(&quot;y&quot;), 0, 2);</span>
+<span class="nc" id="L1414">        byte[] data = load(href);</span>
+<span class="nc bnc" id="L1415" title="All 2 branches missed.">        if (data == null) {</span>
+<span class="nc bnc" id="L1416" title="All 2 branches missed.">            note(&quot;image&quot;, &quot;image not loaded: &quot; + (href == null ? &quot;(none)&quot; : abbreviate(href)));</span>
+<span class="nc" id="L1417">            return null;</span>
+        }
+<span class="nc bnc" id="L1419" title="All 2 branches missed.">        if (looksLikeSvg(data)) {</span>
+            try {
+<span class="nc" id="L1421">                ArtDocument sub = new SvgReader().setResolver(resolver).parse(new ByteArrayInputStream(data));</span>
+<span class="nc" id="L1422">                double w = length(e.attr(&quot;width&quot;), sub.getWidth(), 1);</span>
+<span class="nc" id="L1423">                double h = length(e.attr(&quot;height&quot;), sub.getHeight(), 2);</span>
+<span class="nc" id="L1424">                GroupNode g = sub.getRoot();</span>
+<span class="nc" id="L1425">                g.setTransform(viewBoxTransform(new double[]{0, 0, sub.getWidth(), sub.getHeight()},</span>
+<span class="nc" id="L1426">                        e.attr(&quot;preserveAspectRatio&quot;), x, y, w, h));</span>
+<span class="nc" id="L1427">                return g;</span>
+<span class="nc" id="L1428">            } catch (IOException ex) {</span>
+<span class="nc" id="L1429">                note(&quot;image&quot;, &quot;embedded SVG could not be read: &quot; + ex.getMessage());</span>
+<span class="nc" id="L1430">                return null;</span>
+            }
+        }
+<span class="nc" id="L1433">        Raster r = ArtImages.decode(data);</span>
+<span class="nc bnc" id="L1434" title="All 2 branches missed.">        if (r == null) {</span>
+<span class="nc" id="L1435">            note(&quot;image&quot;, &quot;image format could not be decoded here&quot;);</span>
+<span class="nc" id="L1436">            return null;</span>
+        }
+<span class="nc" id="L1438">        double w = length(e.attr(&quot;width&quot;), r.getWidth(), 1);</span>
+<span class="nc" id="L1439">        double h = length(e.attr(&quot;height&quot;), r.getHeight(), 2);</span>
+<span class="nc" id="L1440">        RasterNode n = new RasterNode(r);</span>
+<span class="nc" id="L1441">        n.setTransform(viewBoxTransform(new double[]{0, 0, r.getWidth(), r.getHeight()},</span>
+<span class="nc" id="L1442">                e.attr(&quot;preserveAspectRatio&quot;), x, y, w, h));</span>
+<span class="nc" id="L1443">        return n;</span>
+    }
+
+    private Raster loadImage(String href) {
+<span class="nc" id="L1447">        byte[] d = load(href);</span>
+<span class="nc bnc" id="L1448" title="All 2 branches missed.">        return d == null ? null : ArtImages.decode(d);</span>
+    }
+
+    private static boolean looksLikeSvg(byte[] d) {
+<span class="nc" id="L1452">        int n = Math.min(d.length, 512);</span>
+<span class="nc bnc" id="L1453" title="All 2 branches missed.">        for (int i = 0; i + 4 &lt; n; i++) {</span>
+<span class="nc bnc" id="L1454" title="All 8 branches missed.">            if (d[i] == '&lt;' &amp;&amp; d[i + 1] == 's' &amp;&amp; d[i + 2] == 'v' &amp;&amp; d[i + 3] == 'g') {</span>
+<span class="nc" id="L1455">                return true;</span>
+            }
+        }
+<span class="nc" id="L1458">        return false;</span>
+    }
+
+    private static String abbreviate(String s) {
+<span class="nc bnc" id="L1462" title="All 2 branches missed.">        return s.length() &gt; 60 ? s.substring(0, 60) + &quot;...&quot; : s;</span>
+    }
+
+    private byte[] load(String href) {
+<span class="nc bnc" id="L1466" title="All 2 branches missed.">        if (href == null) {</span>
+<span class="nc" id="L1467">            return null;</span>
+        }
+<span class="nc" id="L1469">        href = href.trim();</span>
+<span class="nc bnc" id="L1470" title="All 2 branches missed.">        if (href.startsWith(&quot;data:&quot;)) {</span>
+<span class="nc" id="L1471">            int comma = href.indexOf(',');</span>
+<span class="nc bnc" id="L1472" title="All 2 branches missed.">            if (comma &lt; 0) {</span>
+<span class="nc" id="L1473">                return null;</span>
+            }
+<span class="nc" id="L1475">            String meta = href.substring(5, comma);</span>
+<span class="nc" id="L1476">            String payload = href.substring(comma + 1);</span>
+<span class="nc bnc" id="L1477" title="All 2 branches missed.">            if (meta.endsWith(&quot;;base64&quot;)) {</span>
+<span class="nc" id="L1478">                StringBuilder sb = new StringBuilder();</span>
+<span class="nc bnc" id="L1479" title="All 2 branches missed.">                for (int i = 0; i &lt; payload.length(); i++) {</span>
+<span class="nc" id="L1480">                    char c = payload.charAt(i);</span>
+<span class="nc bnc" id="L1481" title="All 2 branches missed.">                    if (c &gt; ' ') {</span>
+<span class="nc" id="L1482">                        sb.append(c);</span>
+                    }
+                }
+                try {
+<span class="nc" id="L1486">                    return Base64.decode(sb.toString().getBytes(&quot;UTF-8&quot;));</span>
+<span class="nc" id="L1487">                } catch (IOException ex) {</span>
+<span class="nc" id="L1488">                    return null;</span>
+                }
+            }
+            try {
+<span class="nc" id="L1492">                return com.codename1.io.Util.decode(payload, &quot;UTF-8&quot;, false).getBytes(&quot;UTF-8&quot;);</span>
+<span class="nc" id="L1493">            } catch (IOException ex) {</span>
+<span class="nc" id="L1494">                return null;</span>
+            }
+        }
+<span class="nc bnc" id="L1497" title="All 2 branches missed.">        return resolver == null ? null : resolver.load(href);</span>
+    }
+
+    private GroupNode markers(Map&lt;String, String&gt; st, GeneralPath p) {
+<span class="fc" id="L1501">        String all = st.get(&quot;marker&quot;);</span>
+<span class="pc bpc" id="L1502" title="1 of 2 branches missed.">        String ms = ref(st.get(&quot;marker-start&quot;) != null ? st.get(&quot;marker-start&quot;) : all);</span>
+<span class="pc bpc" id="L1503" title="1 of 2 branches missed.">        String mm = ref(st.get(&quot;marker-mid&quot;) != null ? st.get(&quot;marker-mid&quot;) : all);</span>
+<span class="pc bpc" id="L1504" title="1 of 2 branches missed.">        String me = ref(st.get(&quot;marker-end&quot;) != null ? st.get(&quot;marker-end&quot;) : all);</span>
+<span class="pc bpc" id="L1505" title="3 of 6 branches missed.">        if (ms == null &amp;&amp; mm == null &amp;&amp; me == null) {</span>
+<span class="fc" id="L1506">            return null;</span>
+        }
+<span class="nc" id="L1508">        List&lt;double[]&gt; verts = vertices(p);</span>
+<span class="nc bnc" id="L1509" title="All 2 branches missed.">        if (verts.isEmpty()) {</span>
+<span class="nc" id="L1510">            return null;</span>
+        }
+<span class="nc" id="L1512">        GroupNode g = new GroupNode();</span>
+<span class="nc" id="L1513">        double sw = length(st.get(&quot;stroke-width&quot;), 1, 0);</span>
+<span class="nc bnc" id="L1514" title="All 2 branches missed.">        for (int i = 0; i &lt; verts.size(); i++) {</span>
+<span class="nc bnc" id="L1515" title="All 4 branches missed.">            String id = i == 0 ? ms : (i == verts.size() - 1 ? me : mm);</span>
+<span class="nc bnc" id="L1516" title="All 6 branches missed.">            if (id == null || ids.get(id) == null || useDepth &gt; 16) {</span>
+<span class="nc" id="L1517">                continue;</span>
+            }
+<span class="nc" id="L1519">            SvgElement mk = ids.get(id);</span>
+<span class="nc" id="L1520">            double[] v = verts.get(i);</span>
+<span class="nc" id="L1521">            String orient = mk.attr(&quot;orient&quot;);</span>
+<span class="nc" id="L1522">            double ang = 0;</span>
+<span class="nc bnc" id="L1523" title="All 4 branches missed.">            if (&quot;auto&quot;.equals(orient) || &quot;auto-start-reverse&quot;.equals(orient)) {</span>
+<span class="nc" id="L1524">                ang = v[2];</span>
+<span class="nc bnc" id="L1525" title="All 4 branches missed.">                if (i == 0 &amp;&amp; &quot;auto-start-reverse&quot;.equals(orient)) {</span>
+<span class="nc" id="L1526">                    ang += Math.PI;</span>
+                }
+<span class="nc bnc" id="L1528" title="All 2 branches missed.">            } else if (orient != null) {</span>
+<span class="nc" id="L1529">                ang = Math.toRadians(number(orient.replace(&quot;deg&quot;, &quot;&quot;), 0));</span>
+            }
+<span class="nc bnc" id="L1531" title="All 2 branches missed.">            double scale = &quot;userSpaceOnUse&quot;.equals(mk.attr(&quot;markerUnits&quot;)) ? 1 : sw;</span>
+<span class="nc" id="L1532">            double mw = length(mk.attr(&quot;markerWidth&quot;), 3, 1);</span>
+<span class="nc" id="L1533">            double mh = length(mk.attr(&quot;markerHeight&quot;), 3, 2);</span>
+<span class="nc" id="L1534">            double[] vb = numbers(mk.attr(&quot;viewBox&quot;));</span>
+<span class="nc" id="L1535">            Matrix vbm = viewBoxTransform(vb, mk.attr(&quot;preserveAspectRatio&quot;), 0, 0, mw, mh);</span>
+<span class="nc" id="L1536">            double rx = length(mk.attr(&quot;refX&quot;), 0, 1);</span>
+<span class="nc" id="L1537">            double ry = length(mk.attr(&quot;refY&quot;), 0, 2);</span>
+<span class="nc" id="L1538">            double refX = vbm.mapX(rx, ry);</span>
+<span class="nc" id="L1539">            double refY = vbm.mapY(rx, ry);</span>
+<span class="nc" id="L1540">            useDepth++;</span>
+<span class="nc" id="L1541">            GroupNode inner = new GroupNode();</span>
+<span class="nc" id="L1542">            children(mk, inner, computeStyle(mk, new HashMap&lt;String, String&gt;()));</span>
+<span class="nc" id="L1543">            useDepth--;</span>
+<span class="nc" id="L1544">            inner.setTransform(Matrix.translate(v[0], v[1]).multiply(Matrix.rotate(ang))</span>
+<span class="nc" id="L1545">                    .multiply(Matrix.scale(scale, scale)).multiply(Matrix.translate(-refX, -refY)).multiply(vbm));</span>
+<span class="nc bnc" id="L1546" title="All 2 branches missed.">            if (!&quot;visible&quot;.equals(mk.attr(&quot;overflow&quot;))) {</span>
+<span class="nc" id="L1547">                Matrix inv = vbm.invert();</span>
+<span class="nc bnc" id="L1548" title="All 2 branches missed.">                if (inv != null) {</span>
+<span class="nc" id="L1549">                    inner.setClipPath(Shapes.transform(Shapes.roundRect(0, 0, mw, mh, 0, 0), inv));</span>
+                }
+            }
+<span class="nc" id="L1552">            g.add(inner);</span>
+        }
+<span class="nc" id="L1554">        return g;</span>
+    }
+
+    private static List&lt;double[]&gt; vertices(GeneralPath p) {
+<span class="nc" id="L1558">        List&lt;double[]&gt; out = new ArrayList&lt;double[]&gt;();</span>
+<span class="nc" id="L1559">        PathIterator it = p.getPathIterator();</span>
+<span class="nc" id="L1560">        float[] c = new float[6];</span>
+<span class="nc" id="L1561">        double lx = 0;</span>
+<span class="nc" id="L1562">        double ly = 0;</span>
+<span class="nc" id="L1563">        double sx = 0;</span>
+<span class="nc" id="L1564">        double sy = 0;</span>
+<span class="nc bnc" id="L1565" title="All 2 branches missed.">        while (!it.isDone()) {</span>
+<span class="nc" id="L1566">            int t = it.currentSegment(c);</span>
+            double x;
+            double y;
+            double inX;
+            double inY;
+<span class="nc bnc" id="L1571" title="All 2 branches missed.">            if (t == PathIterator.SEG_MOVETO) {</span>
+<span class="nc" id="L1572">                x = c[0];</span>
+<span class="nc" id="L1573">                y = c[1];</span>
+<span class="nc" id="L1574">                sx = x;</span>
+<span class="nc" id="L1575">                sy = y;</span>
+<span class="nc" id="L1576">                out.add(new double[]{x, y, 0});</span>
+<span class="nc" id="L1577">                lx = x;</span>
+<span class="nc" id="L1578">                ly = y;</span>
+<span class="nc" id="L1579">                it.next();</span>
+<span class="nc" id="L1580">                continue;</span>
+<span class="nc bnc" id="L1581" title="All 2 branches missed.">            } else if (t == PathIterator.SEG_LINETO) {</span>
+<span class="nc" id="L1582">                x = c[0];</span>
+<span class="nc" id="L1583">                y = c[1];</span>
+<span class="nc" id="L1584">                inX = lx;</span>
+<span class="nc" id="L1585">                inY = ly;</span>
+<span class="nc bnc" id="L1586" title="All 2 branches missed.">            } else if (t == PathIterator.SEG_QUADTO) {</span>
+<span class="nc" id="L1587">                x = c[2];</span>
+<span class="nc" id="L1588">                y = c[3];</span>
+<span class="nc" id="L1589">                inX = c[0];</span>
+<span class="nc" id="L1590">                inY = c[1];</span>
+<span class="nc bnc" id="L1591" title="All 2 branches missed.">            } else if (t == PathIterator.SEG_CUBICTO) {</span>
+<span class="nc" id="L1592">                x = c[4];</span>
+<span class="nc" id="L1593">                y = c[5];</span>
+<span class="nc" id="L1594">                inX = c[2];</span>
+<span class="nc" id="L1595">                inY = c[3];</span>
+            } else {
+<span class="nc" id="L1597">                x = sx;</span>
+<span class="nc" id="L1598">                y = sy;</span>
+<span class="nc" id="L1599">                inX = lx;</span>
+<span class="nc" id="L1600">                inY = ly;</span>
+            }
+<span class="nc" id="L1602">            double ang = MathUtil.atan2(y - inY, x - inX);</span>
+<span class="nc bnc" id="L1603" title="All 2 branches missed.">            if (out.size() == 1) {</span>
+<span class="nc bnc" id="L1604" title="All 8 branches missed.">                out.get(0)[2] = MathUtil.atan2((t == PathIterator.SEG_CUBICTO || t == PathIterator.SEG_QUADTO ? c[1] : y) - ly,</span>
+                        (t == PathIterator.SEG_CUBICTO || t == PathIterator.SEG_QUADTO ? c[0] : x) - lx);
+<span class="nc bnc" id="L1606" title="All 2 branches missed.">            } else if (out.size() &gt; 1) {</span>
+<span class="nc" id="L1607">                double[] prev = out.get(out.size() - 1);</span>
+<span class="nc" id="L1608">                prev[2] = bisect(prev[2], MathUtil.atan2(y - prev[1], x - prev[0]));</span>
+            }
+<span class="nc" id="L1610">            out.add(new double[]{x, y, ang});</span>
+<span class="nc" id="L1611">            lx = x;</span>
+<span class="nc" id="L1612">            ly = y;</span>
+<span class="nc" id="L1613">            it.next();</span>
+<span class="nc" id="L1614">        }</span>
+<span class="nc" id="L1615">        return out;</span>
+    }
+
+    private static double bisect(double a, double b) {
+<span class="nc" id="L1619">        double d = b - a;</span>
+<span class="nc" id="L1620">        d -= Math.PI * 2 * Math.floor((d + Math.PI) / (Math.PI * 2));</span>
+<span class="nc" id="L1621">        return a + d / 2;</span>
+    }
+
+    static BlendMode blendMode(String m) {
+<span class="fc" id="L1625">        String[] names = {&quot;multiply&quot;, &quot;screen&quot;, &quot;overlay&quot;, &quot;darken&quot;, &quot;lighten&quot;, &quot;color-dodge&quot;, &quot;color-burn&quot;,</span>
+            &quot;hard-light&quot;, &quot;soft-light&quot;, &quot;difference&quot;, &quot;exclusion&quot;, &quot;hue&quot;, &quot;saturation&quot;, &quot;color&quot;, &quot;luminosity&quot;};
+<span class="fc" id="L1627">        BlendMode[] modes = {BlendMode.MULTIPLY, BlendMode.SCREEN, BlendMode.OVERLAY, BlendMode.DARKEN,</span>
+            BlendMode.LIGHTEN, BlendMode.COLOR_DODGE, BlendMode.COLOR_BURN, BlendMode.HARD_LIGHT,
+            BlendMode.SOFT_LIGHT, BlendMode.DIFFERENCE, BlendMode.EXCLUSION, BlendMode.HUE,
+            BlendMode.SATURATION, BlendMode.COLOR, BlendMode.LUMINOSITY};
+<span class="pc bpc" id="L1631" title="1 of 2 branches missed.">        for (int i = 0; i &lt; names.length; i++) {</span>
+<span class="pc bpc" id="L1632" title="1 of 2 branches missed.">            if (names[i].equalsIgnoreCase(m.trim())) {</span>
+<span class="fc" id="L1633">                return modes[i];</span>
+            }
+        }
+<span class="nc" id="L1636">        return BlendMode.NORMAL;</span>
+    }
+
+    static String ref(String v) {
+<span class="fc bfc" id="L1640" title="All 2 branches covered.">        if (v == null) {</span>
+<span class="fc" id="L1641">            return null;</span>
+        }
+<span class="fc" id="L1643">        v = v.trim();</span>
+<span class="pc bpc" id="L1644" title="1 of 2 branches missed.">        if (!v.startsWith(&quot;url(&quot;)) {</span>
+<span class="nc" id="L1645">            return null;</span>
+        }
+<span class="fc" id="L1647">        int close = v.indexOf(')');</span>
+<span class="pc bpc" id="L1648" title="1 of 2 branches missed.">        if (close &lt; 0) {</span>
+<span class="nc" id="L1649">            return null;</span>
+        }
+<span class="fc" id="L1651">        String in = v.substring(4, close).trim();</span>
+<span class="pc bpc" id="L1652" title="3 of 6 branches missed.">        if (in.length() &gt; 1 &amp;&amp; (in.charAt(0) == '\'' || in.charAt(0) == '&quot;')) {</span>
+<span class="nc" id="L1653">            in = in.substring(1, in.length() - 1);</span>
+        }
+<span class="fc" id="L1655">        int hash = in.indexOf('#');</span>
+<span class="pc bpc" id="L1656" title="1 of 2 branches missed.">        return hash &lt; 0 ? null : in.substring(hash + 1);</span>
+    }
+
+    static double number(String v, double def) {
+<span class="pc bpc" id="L1660" title="1 of 2 branches missed.">        if (v == null) {</span>
+<span class="nc" id="L1661">            return def;</span>
+        }
+        try {
+<span class="fc" id="L1664">            return Double.parseDouble(v.trim());</span>
+<span class="nc" id="L1665">        } catch (NumberFormatException e) {</span>
+<span class="nc" id="L1666">            return def;</span>
+        }
+    }
+
+    static double fraction(String v, double def) {
+<span class="fc bfc" id="L1671" title="All 2 branches covered.">        if (v == null) {</span>
+<span class="fc" id="L1672">            return def;</span>
+        }
+<span class="fc" id="L1674">        v = v.trim();</span>
+<span class="pc bpc" id="L1675" title="1 of 2 branches missed.">        if (v.endsWith(&quot;%&quot;)) {</span>
+<span class="nc" id="L1676">            return number(v.substring(0, v.length() - 1), def * 100) / 100;</span>
+        }
+<span class="fc" id="L1678">        return number(v, def);</span>
+    }
+
+    /// A length in user units; axis 1 is x, 2 is y, 0 is the normalized diagonal, for
+    /// percentages.
+    double length(String v, double def, int axis) {
+<span class="fc bfc" id="L1684" title="All 2 branches covered.">        if (v == null) {</span>
+<span class="fc" id="L1685">            return def;</span>
+        }
+<span class="fc" id="L1687">        v = v.trim();</span>
+<span class="pc bpc" id="L1688" title="2 of 4 branches missed.">        if (v.length() == 0 || &quot;auto&quot;.equals(v)) {</span>
+<span class="nc" id="L1689">            return def;</span>
+        }
+<span class="fc" id="L1691">        double mult = 1;</span>
+<span class="fc" id="L1692">        String num = v;</span>
+<span class="pc bpc" id="L1693" title="1 of 2 branches missed.">        if (v.endsWith(&quot;%&quot;)) {</span>
+<span class="nc bnc" id="L1694" title="All 4 branches missed.">            double ref = axis == 1 ? viewportW : axis == 2 ? viewportH</span>
+<span class="nc" id="L1695">                    : Math.sqrt((viewportW * viewportW + viewportH * viewportH) / 2);</span>
+<span class="nc" id="L1696">            return number(v.substring(0, v.length() - 1), def) * ref / 100;</span>
+        }
+<span class="fc" id="L1698">        String[] units = {&quot;px&quot;, &quot;pt&quot;, &quot;pc&quot;, &quot;mm&quot;, &quot;cm&quot;, &quot;in&quot;, &quot;em&quot;, &quot;ex&quot;, &quot;Q&quot;};</span>
+<span class="fc" id="L1699">        double[] f = {1, 4.0 / 3, 16, 96 / 25.4, 96 / 2.54, 96, 16, 8, 96 / 101.6};</span>
+<span class="fc bfc" id="L1700" title="All 2 branches covered.">        for (int i = 0; i &lt; units.length; i++) {</span>
+<span class="pc bpc" id="L1701" title="1 of 2 branches missed.">            if (v.endsWith(units[i])) {</span>
+<span class="nc" id="L1702">                num = v.substring(0, v.length() - units[i].length());</span>
+<span class="nc" id="L1703">                mult = f[i];</span>
+<span class="nc" id="L1704">                break;</span>
+            }
+        }
+<span class="fc" id="L1707">        return number(num, def / mult) * mult;</span>
+    }
+
+    static double[] numbers(String v) {
+<span class="fc bfc" id="L1711" title="All 2 branches covered.">        if (v == null) {</span>
+<span class="fc" id="L1712">            return new double[0];</span>
+        }
+<span class="fc" id="L1714">        List&lt;Double&gt; out = new ArrayList&lt;Double&gt;();</span>
+<span class="fc" id="L1715">        int i = 0;</span>
+<span class="fc" id="L1716">        int n = v.length();</span>
+<span class="fc bfc" id="L1717" title="All 2 branches covered.">        while (i &lt; n) {</span>
+<span class="fc" id="L1718">            char c = v.charAt(i);</span>
+<span class="pc bpc" id="L1719" title="4 of 10 branches missed.">            if (c == ' ' || c == ',' || c == '\t' || c == '\n' || c == '\r') {</span>
+<span class="fc" id="L1720">                i++;</span>
+<span class="fc" id="L1721">                continue;</span>
+            }
+<span class="fc" id="L1723">            int st = i;</span>
+<span class="pc bpc" id="L1724" title="2 of 4 branches missed.">            if (c == '-' || c == '+') {</span>
+<span class="nc" id="L1725">                i++;</span>
+            }
+<span class="fc" id="L1727">            boolean dot = false;</span>
+<span class="fc bfc" id="L1728" title="All 2 branches covered.">            while (i &lt; n) {</span>
+<span class="fc" id="L1729">                char d = v.charAt(i);</span>
+<span class="pc bpc" id="L1730" title="1 of 4 branches missed.">                if (d &gt;= '0' &amp;&amp; d &lt;= '9') {</span>
+<span class="fc" id="L1731">                    i++;</span>
+<span class="pc bpc" id="L1732" title="3 of 4 branches missed.">                } else if (d == '.' &amp;&amp; !dot) {</span>
+<span class="nc" id="L1733">                    dot = true;</span>
+<span class="nc" id="L1734">                    i++;</span>
+<span class="pc bpc" id="L1735" title="4 of 6 branches missed.">                } else if ((d == 'e' || d == 'E') &amp;&amp; i + 1 &lt; n) {</span>
+<span class="nc" id="L1736">                    i++;</span>
+<span class="nc bnc" id="L1737" title="All 4 branches missed.">                    if (v.charAt(i) == '-' || v.charAt(i) == '+') {</span>
+<span class="nc" id="L1738">                        i++;</span>
+                    }
+                } else {
+                    break;
+                }
+<span class="fc" id="L1743">            }</span>
+<span class="pc bpc" id="L1744" title="1 of 2 branches missed.">            if (i == st) {</span>
+<span class="nc" id="L1745">                i++;</span>
+<span class="nc" id="L1746">                continue;</span>
+            }
+            try {
+<span class="fc" id="L1749">                out.add(Double.valueOf(v.substring(st, i)));</span>
+<span class="nc" id="L1750">            } catch (NumberFormatException e) {</span>
+<span class="nc" id="L1751">                return new double[0];</span>
+<span class="fc" id="L1752">            }</span>
+<span class="fc" id="L1753">        }</span>
+<span class="fc" id="L1754">        double[] r = new double[out.size()];</span>
+<span class="fc bfc" id="L1755" title="All 2 branches covered.">        for (int k = 0; k &lt; r.length; k++) {</span>
+<span class="fc" id="L1756">            r[k] = out.get(k).doubleValue();</span>
+        }
+<span class="fc" id="L1758">        return r;</span>
+    }
+
+    /// Parses an SVG `transform` attribute.
+    ///
+    /// #### Parameters
+    ///
+    /// - `v`: the attribute; null gives the identity
+    public static Matrix transform(String v) {
+<span class="fc" id="L1767">        Matrix m = Matrix.IDENTITY;</span>
+<span class="pc bpc" id="L1768" title="1 of 2 branches missed.">        if (v == null) {</span>
+<span class="fc" id="L1769">            return m;</span>
+        }
+<span class="nc" id="L1771">        int i = 0;</span>
+<span class="nc bnc" id="L1772" title="All 2 branches missed.">        while (i &lt; v.length()) {</span>
+<span class="nc" id="L1773">            int p = v.indexOf('(', i);</span>
+<span class="nc bnc" id="L1774" title="All 2 branches missed.">            if (p &lt; 0) {</span>
+<span class="nc" id="L1775">                break;</span>
+            }
+<span class="nc" id="L1777">            int q = v.indexOf(')', p);</span>
+<span class="nc bnc" id="L1778" title="All 2 branches missed.">            if (q &lt; 0) {</span>
+<span class="nc" id="L1779">                break;</span>
+            }
+<span class="nc" id="L1781">            String fn = v.substring(i, p).replace(',', ' ').trim();</span>
+<span class="nc" id="L1782">            double[] a = numbers(v.substring(p + 1, q));</span>
+<span class="nc" id="L1783">            Matrix t = null;</span>
+<span class="nc bnc" id="L1784" title="All 4 branches missed.">            if (&quot;matrix&quot;.equals(fn) &amp;&amp; a.length == 6) {</span>
+<span class="nc" id="L1785">                t = new Matrix(a[0], a[1], a[2], a[3], a[4], a[5]);</span>
+<span class="nc bnc" id="L1786" title="All 4 branches missed.">            } else if (&quot;translate&quot;.equals(fn) &amp;&amp; a.length &gt;= 1) {</span>
+<span class="nc bnc" id="L1787" title="All 2 branches missed.">                t = Matrix.translate(a[0], a.length &gt; 1 ? a[1] : 0);</span>
+<span class="nc bnc" id="L1788" title="All 4 branches missed.">            } else if (&quot;scale&quot;.equals(fn) &amp;&amp; a.length &gt;= 1) {</span>
+<span class="nc bnc" id="L1789" title="All 2 branches missed.">                t = Matrix.scale(a[0], a.length &gt; 1 ? a[1] : a[0]);</span>
+<span class="nc bnc" id="L1790" title="All 4 branches missed.">            } else if (&quot;rotate&quot;.equals(fn) &amp;&amp; a.length &gt;= 1) {</span>
+<span class="nc" id="L1791">                t = Matrix.rotate(Math.toRadians(a[0]));</span>
+<span class="nc bnc" id="L1792" title="All 2 branches missed.">                if (a.length == 3) {</span>
+<span class="nc" id="L1793">                    t = Matrix.translate(a[1], a[2]).multiply(t).multiply(Matrix.translate(-a[1], -a[2]));</span>
+                }
+<span class="nc bnc" id="L1795" title="All 4 branches missed.">            } else if (&quot;skewX&quot;.equals(fn) &amp;&amp; a.length == 1) {</span>
+<span class="nc" id="L1796">                t = Matrix.skew(Math.toRadians(a[0]), 0);</span>
+<span class="nc bnc" id="L1797" title="All 4 branches missed.">            } else if (&quot;skewY&quot;.equals(fn) &amp;&amp; a.length == 1) {</span>
+<span class="nc" id="L1798">                t = Matrix.skew(0, Math.toRadians(a[0]));</span>
+            }
+<span class="nc bnc" id="L1800" title="All 2 branches missed.">            if (t != null) {</span>
+<span class="nc" id="L1801">                m = m.multiply(t);</span>
+            }
+<span class="nc" id="L1803">            i = q + 1;</span>
+<span class="nc" id="L1804">        }</span>
+<span class="nc" id="L1805">        return m;</span>
+    }
+
+    static Matrix viewBoxTransform(double[] vb, String par, double x, double y, double w, double h) {
+<span class="pc bpc" id="L1809" title="3 of 8 branches missed.">        if (vb == null || vb.length != 4 || vb[2] &lt;= 0 || vb[3] &lt;= 0) {</span>
+<span class="fc" id="L1810">            return Matrix.translate(x, y);</span>
+        }
+<span class="fc" id="L1812">        double sx = w / vb[2];</span>
+<span class="fc" id="L1813">        double sy = h / vb[3];</span>
+<span class="fc" id="L1814">        String align = &quot;xMidYMid&quot;;</span>
+<span class="fc" id="L1815">        boolean slice = false;</span>
+<span class="pc bpc" id="L1816" title="1 of 2 branches missed.">        if (par != null) {</span>
+<span class="nc" id="L1817">            String[] p = split(par.trim(), ' ');</span>
+<span class="nc" id="L1818">            int k = 0;</span>
+<span class="nc bnc" id="L1819" title="All 4 branches missed.">            if (p.length &gt; 0 &amp;&amp; &quot;defer&quot;.equals(p[0])) {</span>
+<span class="nc" id="L1820">                k = 1;</span>
+            }
+<span class="nc bnc" id="L1822" title="All 2 branches missed.">            if (p.length &gt; k) {</span>
+<span class="nc" id="L1823">                align = p[k];</span>
+            }
+<span class="nc bnc" id="L1825" title="All 2 branches missed.">            if (p.length &gt; k + 1) {</span>
+<span class="nc" id="L1826">                slice = &quot;slice&quot;.equals(p[k + 1]);</span>
+            }
+        }
+<span class="pc bpc" id="L1829" title="1 of 2 branches missed.">        if (&quot;none&quot;.equals(align)) {</span>
+<span class="nc" id="L1830">            return new Matrix(sx, 0, 0, sy, x - vb[0] * sx, y - vb[1] * sy);</span>
+        }
+<span class="pc bpc" id="L1832" title="1 of 2 branches missed.">        double s = slice ? Math.max(sx, sy) : Math.min(sx, sy);</span>
+<span class="fc" id="L1833">        double tx = x - vb[0] * s;</span>
+<span class="fc" id="L1834">        double ty = y - vb[1] * s;</span>
+<span class="fc" id="L1835">        double ex = w - vb[2] * s;</span>
+<span class="fc" id="L1836">        double ey = h - vb[3] * s;</span>
+<span class="pc bpc" id="L1837" title="1 of 2 branches missed.">        if (align.indexOf(&quot;xMid&quot;) &gt;= 0) {</span>
+<span class="fc" id="L1838">            tx += ex / 2;</span>
+<span class="nc bnc" id="L1839" title="All 2 branches missed.">        } else if (align.indexOf(&quot;xMax&quot;) &gt;= 0) {</span>
+<span class="nc" id="L1840">            tx += ex;</span>
+        }
+<span class="pc bpc" id="L1842" title="1 of 2 branches missed.">        if (align.indexOf(&quot;YMid&quot;) &gt;= 0) {</span>
+<span class="fc" id="L1843">            ty += ey / 2;</span>
+<span class="nc bnc" id="L1844" title="All 2 branches missed.">        } else if (align.indexOf(&quot;YMax&quot;) &gt;= 0) {</span>
+<span class="nc" id="L1845">            ty += ey;</span>
+        }
+<span class="fc" id="L1847">        return new Matrix(s, 0, 0, s, tx, ty);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,426 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ZvtCodec.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.payment.terminal.zvt</a> &gt; <span class="el_source">ZvtCodec.java</span></div><h1>ZvtCodec.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.payment.terminal.zvt;
+
+import com.codename1.io.link.ByteLink;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+
+/// APDUs, the serial frame around them, BCD and the bitmap fields, as the
+/// ZVT specification (PA00P015, with the transport in PA00P016) defines them.
+final class ZvtCodec {
+    static final int DLE = 0x10;
+    static final int STX = 0x02;
+    static final int ETX = 0x03;
+    static final int ACK = 0x06;
+    static final int NAK = 0x15;
+
+    private ZvtCodec() {
+    }
+
+    /// One APDU: two control bytes and the data.
+    static final class Apdu {
+        final int cls;
+        final int instr;
+        final byte[] data;
+
+<span class="fc" id="L47">        Apdu(int cls, int instr, byte[] data) {</span>
+<span class="fc" id="L48">            this.cls = cls;</span>
+<span class="fc" id="L49">            this.instr = instr;</span>
+<span class="fc bfc" id="L50" title="All 2 branches covered.">            this.data = data == null ? new byte[0] : data;</span>
+<span class="fc" id="L51">        }</span>
+
+        boolean is(int c, int i) {
+<span class="fc bfc" id="L54" title="All 4 branches covered.">            return cls == c &amp;&amp; instr == i;</span>
+        }
+
+        @Override
+        public String toString() {
+<span class="nc" id="L59">            return hex(cls) + &quot; &quot; + hex(instr) + &quot; (&quot; + data.length + &quot; bytes)&quot;;</span>
+        }
+    }
+
+    /// The bytes of an APDU; a data block over 254 bytes takes the FF form
+    /// with a two-byte little-endian length.
+    static byte[] encode(Apdu a) {
+<span class="fc" id="L66">        ByteArrayOutputStream out = new ByteArrayOutputStream();</span>
+<span class="fc" id="L67">        out.write(a.cls);</span>
+<span class="fc" id="L68">        out.write(a.instr);</span>
+<span class="fc" id="L69">        int len = a.data.length;</span>
+<span class="fc bfc" id="L70" title="All 2 branches covered.">        if (len &lt; 0xff) {</span>
+<span class="fc" id="L71">            out.write(len);</span>
+        } else {
+<span class="fc" id="L73">            out.write(0xff);</span>
+<span class="fc" id="L74">            out.write(len &amp; 0xff);</span>
+<span class="fc" id="L75">            out.write((len &gt;&gt; 8) &amp; 0xff);</span>
+        }
+<span class="fc" id="L77">        out.write(a.data, 0, len);</span>
+<span class="fc" id="L78">        return out.toByteArray();</span>
+    }
+
+    /// CRC-CCITT as ZVT's transport uses it: reflected polynomial 0x8408,
+    /// start 0, over the APDU and the closing ETX; sent low byte first.
+    static int crc(byte[] apdu) {
+<span class="fc" id="L84">        int crc = 0;</span>
+<span class="fc bfc" id="L85" title="All 2 branches covered.">        for (int i = 0; i &lt;= apdu.length; i++) {</span>
+<span class="fc bfc" id="L86" title="All 2 branches covered.">            int b = i &lt; apdu.length ? apdu[i] &amp; 0xff : ETX;</span>
+<span class="fc" id="L87">            crc ^= b;</span>
+<span class="fc bfc" id="L88" title="All 2 branches covered.">            for (int k = 0; k &lt; 8; k++) {</span>
+<span class="fc bfc" id="L89" title="All 2 branches covered.">                crc = (crc &amp; 1) != 0 ? (crc &gt;&gt;&gt; 1) ^ 0x8408 : crc &gt;&gt;&gt; 1;</span>
+            }
+        }
+<span class="fc" id="L92">        return crc &amp; 0xffff;</span>
+    }
+
+    /// DLE STX, the APDU with every DLE doubled, DLE ETX, CRC low, CRC high.
+    static byte[] frame(byte[] apdu) {
+<span class="fc" id="L97">        ByteArrayOutputStream out = new ByteArrayOutputStream();</span>
+<span class="fc" id="L98">        out.write(DLE);</span>
+<span class="fc" id="L99">        out.write(STX);</span>
+<span class="fc bfc" id="L100" title="All 2 branches covered.">        for (byte raw : apdu) {</span>
+<span class="fc" id="L101">            int b = raw &amp; 0xff;</span>
+<span class="fc" id="L102">            out.write(b);</span>
+<span class="fc bfc" id="L103" title="All 2 branches covered.">            if (b == DLE) {</span>
+<span class="fc" id="L104">                out.write(DLE);</span>
+            }
+        }
+<span class="fc" id="L107">        out.write(DLE);</span>
+<span class="fc" id="L108">        out.write(ETX);</span>
+<span class="fc" id="L109">        int c = crc(apdu);</span>
+<span class="fc" id="L110">        out.write(c &amp; 0xff);</span>
+<span class="fc" id="L111">        out.write((c &gt;&gt; 8) &amp; 0xff);</span>
+<span class="fc" id="L112">        return out.toByteArray();</span>
+    }
+
+    /// Reads one APDU sent without a frame (TCP).
+    /// How long the bytes of a message that has started may take to arrive.
+    static final int BYTE_TIMEOUT = 5000;
+
+    static Apdu readApdu(ByteLink link, int timeout) throws IOException {
+        // Only the wait for a message honours the caller's timeout; once one
+        // starts, the rest arrives within BYTE_TIMEOUT or the link is broken.
+<span class="fc" id="L122">        int first = link.readByte(timeout);</span>
+<span class="fc bfc" id="L123" title="All 2 branches covered.">        if (first &lt; 0) {</span>
+<span class="fc" id="L124">            return null;</span>
+        }
+<span class="fc" id="L126">        byte[] head = new byte[3];</span>
+<span class="fc" id="L127">        head[0] = (byte) first;</span>
+<span class="pc bpc" id="L128" title="1 of 2 branches missed.">        if (!link.readFully(head, 1, 2, BYTE_TIMEOUT)) {</span>
+<span class="nc" id="L129">            throw new IOException(&quot;Truncated APDU header&quot;);</span>
+        }
+<span class="fc" id="L131">        int len = head[2] &amp; 0xff;</span>
+<span class="pc bpc" id="L132" title="1 of 2 branches missed.">        if (len == 0xff) {</span>
+<span class="nc" id="L133">            byte[] ext = new byte[2];</span>
+<span class="nc bnc" id="L134" title="All 2 branches missed.">            if (!link.readFully(ext, 0, 2, BYTE_TIMEOUT)) {</span>
+<span class="nc" id="L135">                throw new IOException(&quot;Truncated APDU length&quot;);</span>
+            }
+<span class="nc" id="L137">            len = (ext[0] &amp; 0xff) | ((ext[1] &amp; 0xff) &lt;&lt; 8);</span>
+        }
+<span class="fc" id="L139">        byte[] data = new byte[len];</span>
+<span class="pc bpc" id="L140" title="1 of 2 branches missed.">        if (!link.readFully(data, 0, len, BYTE_TIMEOUT)) {</span>
+<span class="nc" id="L141">            throw new IOException(&quot;Truncated APDU&quot;);</span>
+        }
+<span class="fc" id="L143">        return new Apdu(head[0] &amp; 0xff, head[1] &amp; 0xff, data);</span>
+    }
+
+    /// Reads one serial frame and returns its APDU bytes, or null when no
+    /// frame started in time. Throws [BadFrame] on a CRC or framing error,
+    /// which the caller answers with NAK.
+    static byte[] readFrame(ByteLink link, int timeout) throws IOException {
+        int b;
+        do {
+<span class="fc" id="L152">            b = link.readByte(timeout);</span>
+<span class="pc bpc" id="L153" title="1 of 2 branches missed.">            if (b &lt; 0) {</span>
+<span class="nc" id="L154">                return null;</span>
+            }
+<span class="pc bpc" id="L156" title="1 of 2 branches missed.">            while (b == DLE) {</span>
+<span class="fc" id="L157">                b = link.readByte(BYTE_TIMEOUT);</span>
+<span class="pc bpc" id="L158" title="1 of 2 branches missed.">                if (b == STX) {</span>
+<span class="fc" id="L159">                    return readFrameBody(link, BYTE_TIMEOUT);</span>
+                }
+            }
+        } while (true);
+    }
+
+    private static byte[] readFrameBody(ByteLink link, int timeout) throws IOException {
+<span class="fc" id="L166">        ByteArrayOutputStream body = new ByteArrayOutputStream();</span>
+        while (true) {
+<span class="fc" id="L168">            int b = next(link, timeout);</span>
+<span class="fc bfc" id="L169" title="All 2 branches covered.">            if (b == DLE) {</span>
+<span class="fc" id="L170">                int n = next(link, timeout);</span>
+<span class="fc bfc" id="L171" title="All 2 branches covered.">                if (n == ETX) {</span>
+<span class="fc" id="L172">                    break;</span>
+                }
+<span class="pc bpc" id="L174" title="1 of 2 branches missed.">                if (n != DLE) {</span>
+<span class="nc" id="L175">                    throw new BadFrame();</span>
+                }
+            }
+<span class="fc" id="L178">            body.write(b);</span>
+<span class="fc" id="L179">        }</span>
+<span class="fc" id="L180">        int lo = next(link, timeout);</span>
+<span class="fc" id="L181">        int hi = next(link, timeout);</span>
+<span class="fc" id="L182">        byte[] apdu = body.toByteArray();</span>
+<span class="fc bfc" id="L183" title="All 2 branches covered.">        if (crc(apdu) != (lo | (hi &lt;&lt; 8))) {</span>
+<span class="fc" id="L184">            throw new BadFrame();</span>
+        }
+<span class="fc" id="L186">        return apdu;</span>
+    }
+
+    private static int next(ByteLink link, int timeout) throws IOException {
+<span class="fc" id="L190">        int b = link.readByte(timeout);</span>
+<span class="pc bpc" id="L191" title="1 of 2 branches missed.">        if (b &lt; 0) {</span>
+<span class="nc" id="L192">            throw new BadFrame();</span>
+        }
+<span class="fc" id="L194">        return b;</span>
+    }
+
+    /// Parses APDU bytes read from a frame.
+    static Apdu parse(byte[] bytes) throws IOException {
+<span class="pc bpc" id="L199" title="1 of 2 branches missed.">        if (bytes.length &lt; 3) {</span>
+<span class="nc" id="L200">            throw new IOException(&quot;Short APDU&quot;);</span>
+        }
+<span class="fc" id="L202">        int len = bytes[2] &amp; 0xff;</span>
+<span class="fc" id="L203">        int start = 3;</span>
+<span class="fc bfc" id="L204" title="All 2 branches covered.">        if (len == 0xff) {</span>
+<span class="pc bpc" id="L205" title="1 of 2 branches missed.">            if (bytes.length &lt; 5) {</span>
+<span class="nc" id="L206">                throw new IOException(&quot;Short APDU&quot;);</span>
+            }
+<span class="fc" id="L208">            len = (bytes[3] &amp; 0xff) | ((bytes[4] &amp; 0xff) &lt;&lt; 8);</span>
+<span class="fc" id="L209">            start = 5;</span>
+        }
+<span class="pc bpc" id="L211" title="1 of 2 branches missed.">        if (start + len &gt; bytes.length) {</span>
+<span class="nc" id="L212">            throw new IOException(&quot;Truncated APDU&quot;);</span>
+        }
+<span class="fc" id="L214">        byte[] data = new byte[len];</span>
+<span class="fc" id="L215">        System.arraycopy(bytes, start, data, 0, len);</span>
+<span class="fc" id="L216">        return new Apdu(bytes[0] &amp; 0xff, bytes[1] &amp; 0xff, data);</span>
+    }
+
+    /// A CRC or framing error.
+    static final class BadFrame extends IOException {
+        BadFrame() {
+<span class="fc" id="L222">            super(&quot;Bad ZVT frame&quot;);</span>
+<span class="fc" id="L223">        }</span>
+    }
+
+    /// Packs digits two to a byte, left padded with zeros to `bytes` bytes.
+    static byte[] bcd(long value, int bytes) {
+<span class="fc" id="L228">        byte[] out = new byte[bytes];</span>
+<span class="fc" id="L229">        long v = value;</span>
+<span class="fc bfc" id="L230" title="All 2 branches covered.">        for (int i = bytes - 1; i &gt;= 0; i--) {</span>
+<span class="fc" id="L231">            int lo = (int) (v % 10);</span>
+<span class="fc" id="L232">            v /= 10;</span>
+<span class="fc" id="L233">            int hi = (int) (v % 10);</span>
+<span class="fc" id="L234">            v /= 10;</span>
+<span class="fc" id="L235">            out[i] = (byte) ((hi &lt;&lt; 4) | lo);</span>
+        }
+<span class="fc" id="L237">        return out;</span>
+    }
+
+    /// The digits of packed BCD; a nibble above 9 (padding F, masking E)
+    /// ends or replaces the digit as written.
+    static String digits(byte[] data, int offset, int length) {
+<span class="fc" id="L243">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc bfc" id="L244" title="All 2 branches covered.">        for (int i = offset; i &lt; offset + length; i++) {</span>
+<span class="fc" id="L245">            nibble(sb, (data[i] &gt;&gt; 4) &amp; 0xf);</span>
+<span class="fc" id="L246">            nibble(sb, data[i] &amp; 0xf);</span>
+        }
+<span class="fc" id="L248">        return sb.toString();</span>
+    }
+
+    private static void nibble(StringBuilder sb, int n) {
+<span class="fc bfc" id="L252" title="All 2 branches covered.">        if (n &lt;= 9) {</span>
+<span class="fc" id="L253">            sb.append((char) ('0' + n));</span>
+<span class="pc bpc" id="L254" title="1 of 2 branches missed.">        } else if (n == 0xe) {</span>
+<span class="fc" id="L255">            sb.append('*');</span>
+<span class="nc bnc" id="L256" title="All 2 branches missed.">        } else if (n == 0xd) {</span>
+<span class="nc" id="L257">            sb.append('=');</span>
+        }
+<span class="fc" id="L259">    }</span>
+
+    static long number(byte[] data, int offset, int length) {
+<span class="fc" id="L262">        long v = 0;</span>
+<span class="fc bfc" id="L263" title="All 2 branches covered.">        for (int i = offset; i &lt; offset + length; i++) {</span>
+<span class="fc" id="L264">            v = v * 100L + ((data[i] &gt;&gt; 4) &amp; 0xf) * 10L + (data[i] &amp; 0xf);</span>
+        }
+<span class="fc" id="L266">        return v;</span>
+    }
+
+    static String hex(int b) {
+<span class="fc" id="L270">        String s = Integer.toHexString(b &amp; 0xff);</span>
+<span class="fc bfc" id="L271" title="All 2 branches covered.">        return s.length() == 1 ? &quot;0&quot; + s : s;</span>
+    }
+
+    static String hex(byte[] data) {
+<span class="fc" id="L275">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc bfc" id="L276" title="All 2 branches covered.">        for (byte b : data) {</span>
+<span class="fc" id="L277">            sb.append(hex(b));</span>
+        }
+<span class="fc" id="L279">        return sb.toString();</span>
+    }
+
+    static byte[] unhex(String s) {
+<span class="fc" id="L283">        byte[] out = new byte[s.length() / 2];</span>
+<span class="fc bfc" id="L284" title="All 2 branches covered.">        for (int i = 0; i &lt; out.length; i++) {</span>
+<span class="fc" id="L285">            out[i] = (byte) Integer.parseInt(s.substring(i * 2, i * 2 + 2), 16);</span>
+        }
+<span class="fc" id="L287">        return out;</span>
+    }
+
+    /// The size of a fixed-length bitmap, or -2 for LLVAR, -3 for LLLVAR,
+    /// -6 for the TLV container, -1 when unknown.
+    static int bmpLength(int bmp) {
+<span class="pc bpc" id="L293" title="5 of 12 branches missed.">        switch (bmp) {</span>
+            case 0x01: case 0x02: case 0x03: case 0x05: case 0x19: case 0x27:
+            case 0x8A: case 0x8C: case 0xA0: case 0xD0: case 0xD2: case 0xD3:
+            case 0xE0: case 0xE9: case 0xEA: case 0xF0: case 0xF9: case 0xFA:
+            case 0xFB: case 0xFC: case 0x72: case 0x73: case 0x74: case 0x75:
+<span class="fc" id="L298">                return 1;</span>
+            case 0x0D: case 0x0E: case 0x17: case 0x3A: case 0x49: case 0x87:
+<span class="fc" id="L300">                return 2;</span>
+            case 0x0B: case 0x0C: case 0x37: case 0x3D: case 0x88: case 0xAA:
+<span class="fc" id="L302">                return 3;</span>
+            case 0x29: case 0x70: case 0x71:
+<span class="fc" id="L304">                return 4;</span>
+            case 0xBA:
+<span class="nc" id="L306">                return 5;</span>
+            case 0x04:
+<span class="fc" id="L308">                return 6;</span>
+            case 0x3B: case 0xEB:
+<span class="fc" id="L310">                return 8;</span>
+            case 0x2A:
+<span class="nc" id="L312">                return 15;</span>
+            case 0x22: case 0x23: case 0x2D: case 0x8B: case 0xA7: case 0xD1:
+<span class="fc" id="L314">                return -2;</span>
+            case 0x24: case 0x2E: case 0x3C: case 0x60: case 0x9A: case 0xAF:
+<span class="nc" id="L316">                return -3;</span>
+            case 0x06:
+<span class="nc" id="L318">                return -6;</span>
+            default:
+<span class="nc bnc" id="L320" title="All 8 branches missed.">                if ((bmp &gt;= 0xE1 &amp;&amp; bmp &lt;= 0xE8) || (bmp &gt;= 0xF1 &amp;&amp; bmp &lt;= 0xF8)) {</span>
+<span class="nc" id="L321">                    return -2;</span>
+                }
+<span class="nc" id="L323">                return -1;</span>
+        }
+    }
+
+    /// The bitmaps of a data block, by number; a TLV container is kept
+    /// whole under 0x06. Parsing stops at a bitmap it does not know, since
+    /// its length cannot be told.
+    static byte[][] bitmaps(byte[] data, int from) {
+<span class="fc" id="L331">        byte[][] out = new byte[256][];</span>
+<span class="fc" id="L332">        int i = from;</span>
+<span class="fc bfc" id="L333" title="All 2 branches covered.">        while (i &lt; data.length) {</span>
+<span class="fc" id="L334">            int bmp = data[i++] &amp; 0xff;</span>
+<span class="fc" id="L335">            int len = bmpLength(bmp);</span>
+<span class="pc bpc" id="L336" title="1 of 4 branches missed.">            if (len == -2 || len == -3) {</span>
+<span class="fc" id="L337">                int digits = -len;</span>
+<span class="pc bpc" id="L338" title="1 of 2 branches missed.">                if (i + digits &gt; data.length) {</span>
+<span class="nc" id="L339">                    break;</span>
+                }
+<span class="fc" id="L341">                int n = 0;</span>
+<span class="fc bfc" id="L342" title="All 2 branches covered.">                for (int k = 0; k &lt; digits; k++) {</span>
+<span class="fc" id="L343">                    n = n * 10 + (data[i + k] &amp; 0x0f);</span>
+                }
+<span class="fc" id="L345">                i += digits;</span>
+<span class="fc" id="L346">                len = n;</span>
+<span class="pc bpc" id="L347" title="1 of 2 branches missed.">            } else if (len == -6) {</span>
+<span class="nc" id="L348">                int[] tl = tlvLength(data, i);</span>
+<span class="nc bnc" id="L349" title="All 2 branches missed.">                if (tl == null) {</span>
+<span class="nc" id="L350">                    break;</span>
+                }
+<span class="nc" id="L352">                i = tl[0];</span>
+<span class="nc" id="L353">                len = tl[1];</span>
+<span class="pc bpc" id="L354" title="1 of 2 branches missed.">            } else if (len &lt; 0) {</span>
+<span class="nc" id="L355">                break;</span>
+            }
+<span class="pc bpc" id="L357" title="1 of 2 branches missed.">            if (i + len &gt; data.length) {</span>
+<span class="nc" id="L358">                break;</span>
+            }
+<span class="fc" id="L360">            byte[] v = new byte[len];</span>
+<span class="fc" id="L361">            System.arraycopy(data, i, v, 0, len);</span>
+<span class="fc" id="L362">            out[bmp] = v;</span>
+<span class="fc" id="L363">            i += len;</span>
+<span class="fc" id="L364">        }</span>
+<span class="fc" id="L365">        return out;</span>
+    }
+
+    /// The BER length at `i`: {index after it, length}, or null.
+    static int[] tlvLength(byte[] data, int i) {
+<span class="nc bnc" id="L370" title="All 2 branches missed.">        if (i &gt;= data.length) {</span>
+<span class="nc" id="L371">            return null;</span>
+        }
+<span class="nc" id="L373">        int b = data[i] &amp; 0xff;</span>
+<span class="nc bnc" id="L374" title="All 2 branches missed.">        if (b &lt; 0x80) {</span>
+<span class="nc" id="L375">            return new int[] {i + 1, b};</span>
+        }
+<span class="nc bnc" id="L377" title="All 4 branches missed.">        if (b == 0x81 &amp;&amp; i + 1 &lt; data.length) {</span>
+<span class="nc" id="L378">            return new int[] {i + 2, data[i + 1] &amp; 0xff};</span>
+        }
+<span class="nc bnc" id="L380" title="All 4 branches missed.">        if (b == 0x82 &amp;&amp; i + 2 &lt; data.length) {</span>
+<span class="nc" id="L381">            return new int[] {i + 3, ((data[i + 1] &amp; 0xff) &lt;&lt; 8) | (data[i + 2] &amp; 0xff)};</span>
+        }
+<span class="nc" id="L383">        return null;</span>
+    }
+
+    /// A BER length, as written before a TLV value.
+    static void writeTlvLength(ByteArrayOutputStream out, int len) {
+<span class="nc bnc" id="L388" title="All 2 branches missed.">        if (len &lt; 0x80) {</span>
+<span class="nc" id="L389">            out.write(len);</span>
+<span class="nc bnc" id="L390" title="All 2 branches missed.">        } else if (len &lt;= 0xff) {</span>
+<span class="nc" id="L391">            out.write(0x81);</span>
+<span class="nc" id="L392">            out.write(len);</span>
+        } else {
+<span class="nc" id="L394">            out.write(0x82);</span>
+<span class="nc" id="L395">            out.write(len &gt;&gt; 8);</span>
+<span class="nc" id="L396">            out.write(len &amp; 0xff);</span>
+        }
+<span class="nc" id="L398">    }</span>
+
+    /// The ISO 4217 number of a currency ZVT terminals handle, or -1.
+    static int currencyNumber(String code) {
+<span class="pc bpc" id="L402" title="1 of 2 branches missed.">        if (code == null) {</span>
+<span class="nc" id="L403">            return -1;</span>
+        }
+<span class="fc" id="L405">        String[] table = {&quot;EUR&quot;, &quot;978&quot;, &quot;CHF&quot;, &quot;756&quot;, &quot;GBP&quot;, &quot;826&quot;, &quot;USD&quot;, &quot;840&quot;, &quot;DKK&quot;, &quot;208&quot;,</span>
+            &quot;SEK&quot;, &quot;752&quot;, &quot;NOK&quot;, &quot;578&quot;, &quot;PLN&quot;, &quot;985&quot;, &quot;CZK&quot;, &quot;203&quot;, &quot;HUF&quot;, &quot;348&quot;};
+<span class="pc bpc" id="L407" title="1 of 2 branches missed.">        for (int i = 0; i &lt; table.length; i += 2) {</span>
+<span class="pc bpc" id="L408" title="1 of 2 branches missed.">            if (table[i].equalsIgnoreCase(code)) {</span>
+<span class="fc" id="L409">                return Integer.parseInt(table[i + 1]);</span>
+            }
+        }
+<span class="nc" id="L412">        return -1;</span>
+    }
+
+    static String currencyCode(int number) {
+<span class="fc" id="L416">        String[] table = {&quot;EUR&quot;, &quot;978&quot;, &quot;CHF&quot;, &quot;756&quot;, &quot;GBP&quot;, &quot;826&quot;, &quot;USD&quot;, &quot;840&quot;, &quot;DKK&quot;, &quot;208&quot;,</span>
+            &quot;SEK&quot;, &quot;752&quot;, &quot;NOK&quot;, &quot;578&quot;, &quot;PLN&quot;, &quot;985&quot;, &quot;CZK&quot;, &quot;203&quot;, &quot;HUF&quot;, &quot;348&quot;};
+<span class="pc bpc" id="L418" title="1 of 2 branches missed.">        for (int i = 0; i &lt; table.length; i += 2) {</span>
+<span class="pc bpc" id="L419" title="1 of 2 branches missed.">            if (Integer.parseInt(table[i + 1]) == number) {</span>
+<span class="fc" id="L420">                return table[i];</span>
+            }
+        }
+<span class="nc" id="L423">        return null;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OpId.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.collab</a> &gt; <span class="el_source">OpId.java</span></div><h1>OpId.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.collab;
+
+/// The identity of one operation: the replica that made it and that replica's
+/// Lamport counter when it did.
+///
+/// Ids are totally ordered, counter first and replica second, so every replica
+/// sorts concurrent operations the same way without talking to the others. That
+/// order is what makes two replicas that saw the same operations converge on the
+/// same content.
+@com.codename1.impl.SharedWithBackend
+public final class OpId implements Comparable&lt;OpId&gt; {
+    private final String replica;
+    private final long counter;
+
+    static final long MAX_COUNTER = 1L &lt;&lt; 53;
+
+    /// Creates an id.
+    ///
+    /// #### Parameters
+    ///
+    /// - `replica`: the replica that made the operation; never null or empty,
+    ///   and free of `,`, `=`, backslashes, tabs and line breaks, which the text
+    ///   forms in `OpCodec` use as separators
+    ///
+    /// - `counter`: the replica's Lamport counter, 1 to 2^53
+<span class="fc" id="L48">    public OpId(String replica, long counter) {</span>
+<span class="pc bpc" id="L49" title="1 of 2 branches missed.">        if (!isValidReplica(replica)) {</span>
+<span class="nc" id="L50">            throw new IllegalArgumentException(&quot;Bad replica id: &quot; + replica);</span>
+        }
+        // A replica's clock jumps to the highest counter it receives, so a counter near
+        // Long.MAX_VALUE from a peer would make the next local one wrap negative and sort
+        // before its own origin, and replicas would diverge. 2^53 is more edits than any
+        // document makes, and still exact as a JavaScript number.
+<span class="fc bfc" id="L56" title="All 4 branches covered.">        if (counter &lt; 1 || counter &gt; MAX_COUNTER) {</span>
+<span class="fc" id="L57">            throw new IllegalArgumentException(&quot;Counter out of range: &quot; + counter);</span>
+        }
+<span class="fc" id="L59">        this.replica = replica;</span>
+<span class="fc" id="L60">        this.counter = counter;</span>
+<span class="fc" id="L61">    }</span>
+
+    /// True when `replica` can name a replica.
+    ///
+    /// #### Parameters
+    ///
+    /// - `replica`: the candidate
+    ///
+    /// #### Returns
+    ///
+    /// whether `OpId` accepts it
+    public static boolean isValidReplica(String replica) {
+<span class="pc bpc" id="L73" title="2 of 4 branches missed.">        if (replica == null || replica.length() == 0) {</span>
+<span class="nc" id="L74">            return false;</span>
+        }
+<span class="fc bfc" id="L76" title="All 2 branches covered.">        for (int i = 0; i &lt; replica.length(); i++) {</span>
+<span class="fc" id="L77">            char c = replica.charAt(i);</span>
+<span class="pc bpc" id="L78" title="6 of 12 branches missed.">            if (c == ',' || c == '=' || c == '\\' || c == '\t' || c == '\n' || c == '\r') {</span>
+<span class="nc" id="L79">                return false;</span>
+            }
+<span class="pc bpc" id="L81" title="1 of 4 branches missed.">            if (c &gt;= 0xD800 &amp;&amp; c &lt;= 0xDFFF) {</span>
+                // half a character on its own does not survive UTF-8, and an id that changes
+                // on the way is another replica's
+<span class="fc bfc" id="L84" title="All 6 branches covered.">                if (c &gt;= 0xDC00 || i + 1 == replica.length() || replica.charAt(i + 1) &lt; 0xDC00</span>
+<span class="pc bpc" id="L85" title="1 of 2 branches missed.">                        || replica.charAt(i + 1) &gt; 0xDFFF) {</span>
+<span class="fc" id="L86">                    return false;</span>
+                }
+<span class="fc" id="L88">                i++; //NOPMD AvoidReassigningLoopVariables - past the second half</span>
+            }
+        }
+<span class="fc" id="L91">        return true;</span>
+    }
+
+    /// The replica that made the operation.
+    ///
+    /// #### Returns
+    ///
+    /// the replica id
+    public String getReplica() {
+<span class="fc" id="L100">        return replica;</span>
+    }
+
+    /// The Lamport counter the operation was made at.
+    ///
+    /// #### Returns
+    ///
+    /// the counter
+    public long getCounter() {
+<span class="fc" id="L109">        return counter;</span>
+    }
+
+    @Override
+    public int compareTo(OpId o) {
+<span class="fc bfc" id="L114" title="All 2 branches covered.">        if (counter != o.counter) {</span>
+<span class="fc bfc" id="L115" title="All 2 branches covered.">            return counter &lt; o.counter ? -1 : 1;</span>
+        }
+<span class="fc" id="L117">        return replica.compareTo(o.replica);</span>
+    }
+
+    @Override
+    public boolean equals(Object o) {
+<span class="fc bfc" id="L122" title="All 2 branches covered.">        if (this == o) {</span>
+<span class="fc" id="L123">            return true;</span>
+        }
+<span class="pc bpc" id="L125" title="1 of 2 branches missed.">        if (!(o instanceof OpId)) {</span>
+<span class="nc" id="L126">            return false;</span>
+        }
+<span class="fc" id="L128">        OpId other = (OpId) o;</span>
+<span class="fc bfc" id="L129" title="All 4 branches covered.">        return counter == other.counter &amp;&amp; replica.equals(other.replica);</span>
+    }
+
+    @Override
+    public int hashCode() {
+<span class="fc" id="L134">        return replica.hashCode() * 31 + (int) (counter ^ (counter &gt;&gt;&gt; 32));</span>
+    }
+
+    /// The id as `counter@replica`, the form `parse` reads back.
+    ///
+    /// #### Returns
+    ///
+    /// the text form
+    @Override
+    public String toString() {
+<span class="fc" id="L144">        return counter + &quot;@&quot; + replica;</span>
+    }
+
+    /// Reads an id written by `toString`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: the text form, or null
+    ///
+    /// #### Returns
+    ///
+    /// the id, or null when `s` is null or empty
+    public static OpId parse(String s) {
+<span class="pc bpc" id="L157" title="2 of 4 branches missed.">        if (s == null || s.length() == 0) {</span>
+<span class="nc" id="L158">            return null;</span>
+        }
+<span class="fc" id="L160">        int at = s.indexOf('@');</span>
+<span class="pc bpc" id="L161" title="1 of 2 branches missed.">        if (at &lt;= 0) {</span>
+<span class="nc" id="L162">            throw new IllegalArgumentException(&quot;Not an operation id: &quot; + s);</span>
+        }
+<span class="fc" id="L164">        return new OpId(s.substring(at + 1), Long.parseLong(s.substring(0, at)));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,494 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ScriptDebugger.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.script</a> &gt; <span class="el_source">ScriptDebugger.java</span></div><h1>ScriptDebugger.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.script;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+
+/// A debugger for the JavaScript and Python interpreters: breakpoints, stepping,
+/// pausing, the call stack, the variables of each frame and watch expressions.
+///
+/// Debugging is cooperative. The interpreter calls in before every statement; when
+/// the debugger decides to stop there it calls `Listener.paused` on the same thread
+/// and resumes with the action the listener returns. There are no threads and no
+/// locks, so on the EDT a UI stays responsive while paused by running a modal loop
+/// (a `Dialog`, or `Display.invokeAndBlock`) inside `paused`.
+///
+/// ```java
+/// String source = &quot;var a = 1;\nvar b = a + 1;\nb;&quot;;
+/// ScriptEngine e = ScriptEngine.javascript();
+/// ScriptDebugger d = new ScriptDebugger();
+/// d.setBreakpoint(3);
+/// d.setListener(new ScriptDebugger.Listener() {
+///     public int paused(ScriptDebugger dbg, int line) {
+///         System.out.println(dbg.getVariables(0, false));
+///         return ScriptDebugger.STEP_OVER;
+///     }
+/// });
+/// e.setDebugger(d);
+/// e.eval(source);
+/// ```
+///
+/// The inspection methods (`getFrameCount`, `getVariables`, `evaluate` and so on)
+/// are valid only while paused, inside `paused`.
+<span class="fc" id="L58">public final class ScriptDebugger {</span>
+    /// Runs on to the next breakpoint.
+    public static final int CONTINUE = 0;
+    /// Stops at the next statement, entering a function the statement calls.
+    public static final int STEP_INTO = 1;
+    /// Stops at the next statement of this function or a caller.
+    public static final int STEP_OVER = 2;
+    /// Stops at the next statement of the caller.
+    public static final int STEP_OUT = 3;
+    /// Ends the run with a `ScriptException`.
+    public static final int STOP = 4;
+
+    /// Told when the script stops.
+    public interface Listener {
+        /// The script stopped before the statement on `line`.
+        ///
+        /// #### Parameters
+        ///
+        /// - `debugger`: the debugger, whose inspection methods are valid until this returns
+        ///
+        /// - `line`: the 1 based line of the statement about to run
+        ///
+        /// #### Returns
+        ///
+        /// what to do next: `CONTINUE`, `STEP_INTO`, `STEP_OVER`, `STEP_OUT` or `STOP`
+        int paused(ScriptDebugger debugger, int line);
+    }
+
+    /// The call stack of an interpreter outside this package -- the bytecode
+    /// interpreter that runs Java -- as `step` sees it while paused.
+    public interface Frames {
+        /// The number of frames.
+        int count();
+
+        /// The name of a frame, 0 being the innermost.
+        String name(int frame);
+
+        /// The line a frame is on.
+        int line(int frame);
+
+        /// The variables of a frame, by name, shown as text.
+        Map&lt;String, String&gt; variables(int frame);
+    }
+
+    private Frames foreign;
+
+    /// Called by an interpreter outside this package before each source line,
+    /// with breakpoints, stepping and pausing decided as for a script.
+    ///
+    /// #### Parameters
+    ///
+    /// - `frames`: the interpreter's stack, read by the inspection methods while paused
+    /// - `line`: the line about to run
+    ///
+    /// #### Returns
+    ///
+    /// false when the listener chose `STOP` and the program should end
+    public boolean step(Frames frames, int line) {
+<span class="pc bpc" id="L116" title="1 of 2 branches missed.">        if (paused) {</span>
+<span class="nc" id="L117">            return true;</span>
+        }
+<span class="fc" id="L119">        int depth = frames.count();</span>
+        // every call is a line reached anew, the only line of a loop included
+<span class="fc" id="L121">        boolean bp = breakpoints.contains(Integer.valueOf(line));</span>
+<span class="pc bpc" id="L122" title="12 of 14 branches missed.">        boolean stop = pauseRequested || bp</span>
+                || mode == STEP_INTO
+                || mode == STEP_OVER &amp;&amp; depth &lt;= stepDepth
+                || mode == STEP_OUT &amp;&amp; depth &lt; stepDepth;
+<span class="pc bpc" id="L126" title="2 of 4 branches missed.">        if (!stop || listener == null) {</span>
+<span class="nc" id="L127">            return true;</span>
+        }
+<span class="fc" id="L129">        pauseRequested = false;</span>
+<span class="fc" id="L130">        paused = true;</span>
+<span class="fc" id="L131">        foreign = frames;</span>
+        int action;
+        try {
+<span class="fc" id="L134">            action = listener.paused(this, line);</span>
+        } finally {
+<span class="fc" id="L136">            paused = false;</span>
+<span class="fc" id="L137">            foreign = null;</span>
+        }
+<span class="pc bpc" id="L139" title="1 of 2 branches missed.">        if (action == STOP) {</span>
+<span class="nc" id="L140">            mode = CONTINUE;</span>
+<span class="nc" id="L141">            return false;</span>
+        }
+<span class="fc" id="L143">        mode = action;</span>
+<span class="fc" id="L144">        stepDepth = depth;</span>
+<span class="fc" id="L145">        return true;</span>
+    }
+
+<span class="fc" id="L148">    private final Set&lt;Integer&gt; breakpoints = new HashSet&lt;Integer&gt;();</span>
+<span class="fc" id="L149">    private final List&lt;String&gt; names = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L150">    private final List&lt;Integer&gt; lines = new ArrayList&lt;Integer&gt;();</span>
+<span class="fc" id="L151">    private final List&lt;Scope&gt; scopes = new ArrayList&lt;Scope&gt;();</span>
+    private Listener listener;
+    private Ctx ctx;
+<span class="fc" id="L154">    private int mode = CONTINUE;</span>
+    private int stepDepth;
+    private boolean pauseRequested;
+    private boolean paused;
+<span class="fc" id="L158">    private int prevLine = -1;</span>
+<span class="fc" id="L159">    private int prevDepth = -1;</span>
+    private Node prevNode;
+
+    /// Sets who is told when the script stops.
+    ///
+    /// #### Parameters
+    ///
+    /// - `listener`: the listener; with none the debugger never stops
+    public void setListener(Listener listener) {
+<span class="fc" id="L168">        this.listener = listener;</span>
+<span class="fc" id="L169">    }</span>
+
+    /// Stops at the statements on a line.
+    ///
+    /// #### Parameters
+    ///
+    /// - `line`: the 1 based line
+    public void setBreakpoint(int line) {
+<span class="fc" id="L177">        breakpoints.add(Integer.valueOf(line));</span>
+<span class="fc" id="L178">    }</span>
+
+    /// Removes a breakpoint.
+    ///
+    /// #### Parameters
+    ///
+    /// - `line`: the 1 based line
+    public void removeBreakpoint(int line) {
+<span class="nc" id="L186">        breakpoints.remove(Integer.valueOf(line));</span>
+<span class="nc" id="L187">    }</span>
+
+    /// Adds the breakpoint when absent and removes it when present, as a gutter click does.
+    ///
+    /// #### Parameters
+    ///
+    /// - `line`: the 1 based line
+    ///
+    /// #### Returns
+    ///
+    /// true when the line now has a breakpoint
+    public boolean toggleBreakpoint(int line) {
+<span class="nc" id="L199">        Integer k = Integer.valueOf(line);</span>
+<span class="nc bnc" id="L200" title="All 2 branches missed.">        if (breakpoints.remove(k)) {</span>
+<span class="nc" id="L201">            return false;</span>
+        }
+<span class="nc" id="L203">        breakpoints.add(k);</span>
+<span class="nc" id="L204">        return true;</span>
+    }
+
+    /// Whether a line has a breakpoint.
+    ///
+    /// #### Parameters
+    ///
+    /// - `line`: the 1 based line
+    ///
+    /// #### Returns
+    ///
+    /// true when it has one
+    public boolean hasBreakpoint(int line) {
+<span class="nc" id="L217">        return breakpoints.contains(Integer.valueOf(line));</span>
+    }
+
+    /// Removes every breakpoint.
+    public void clearBreakpoints() {
+<span class="fc" id="L222">        breakpoints.clear();</span>
+<span class="fc" id="L223">    }</span>
+
+    /// Asks the script to stop at its next statement. A script runs on the thread that
+    /// started it, so this is called before the run or from code the script reaches
+    /// (a host function, the output callback).
+    public void pause() {
+<span class="fc" id="L229">        pauseRequested = true;</span>
+<span class="fc" id="L230">    }</span>
+
+    /// Whether the script is stopped now.
+    ///
+    /// #### Returns
+    ///
+    /// true inside `Listener.paused`
+    public boolean isPaused() {
+<span class="fc" id="L238">        return paused;</span>
+    }
+
+    /// The number of frames on the call stack, the script itself included.
+    ///
+    /// #### Returns
+    ///
+    /// the count, 0 when nothing runs
+    public int getFrameCount() {
+<span class="pc bpc" id="L247" title="1 of 2 branches missed.">        if (foreign != null) {</span>
+<span class="nc" id="L248">            return foreign.count();</span>
+        }
+<span class="fc" id="L250">        return names.size();</span>
+    }
+
+    /// The function a frame runs.
+    ///
+    /// #### Parameters
+    ///
+    /// - `frame`: 0 for the innermost frame
+    ///
+    /// #### Returns
+    ///
+    /// the function's name, `&lt;anonymous&gt;` for one without, `&lt;script&gt;` for the script
+    public String getFrameName(int frame) {
+<span class="pc bpc" id="L263" title="1 of 2 branches missed.">        if (foreign != null) {</span>
+<span class="nc" id="L264">            return foreign.name(frame);</span>
+        }
+<span class="fc" id="L266">        return names.get(names.size() - 1 - frame);</span>
+    }
+
+    /// The line a frame is on.
+    ///
+    /// #### Parameters
+    ///
+    /// - `frame`: 0 for the innermost frame
+    ///
+    /// #### Returns
+    ///
+    /// the 1 based line of the statement the frame runs
+    public int getFrameLine(int frame) {
+<span class="pc bpc" id="L279" title="1 of 2 branches missed.">        if (foreign != null) {</span>
+<span class="nc" id="L280">            return foreign.line(frame);</span>
+        }
+<span class="fc" id="L282">        return lines.get(lines.size() - 1 - frame).intValue();</span>
+    }
+
+    /// The variables a frame sees, each with its value written as the language writes it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `frame`: 0 for the innermost frame
+    ///
+    /// - `globals`: true to include the script's globals; host objects are always left out
+    ///
+    /// #### Returns
+    ///
+    /// the names in order, each to its value; an inner variable hides an outer one
+    public Map&lt;String, String&gt; getVariables(int frame, boolean globals) {
+<span class="pc bpc" id="L297" title="1 of 2 branches missed.">        if (foreign != null) {</span>
+<span class="nc bnc" id="L298" title="All 4 branches missed.">            return frame &lt; 0 || frame &gt;= foreign.count() ? new TreeMap&lt;String, String&gt;()</span>
+<span class="nc" id="L299">                    : new TreeMap&lt;String, String&gt;(foreign.variables(frame));</span>
+        }
+<span class="fc" id="L301">        Map&lt;String, String&gt; out = new TreeMap&lt;String, String&gt;();</span>
+<span class="pc bpc" id="L302" title="2 of 4 branches missed.">        if (frame &lt; 0 || frame &gt;= scopes.size()) {</span>
+<span class="nc" id="L303">            return out;</span>
+        }
+<span class="fc" id="L305">        Scope from = scopes.get(scopes.size() - 1 - frame);</span>
+<span class="fc bfc" id="L306" title="All 2 branches covered.">        for (Scope s = from; s != null; s = s.parent) {</span>
+<span class="fc bfc" id="L307" title="All 4 branches covered.">            if (s.parent == null &amp;&amp; !globals) {</span>
+<span class="fc" id="L308">                break;</span>
+            }
+<span class="fc bfc" id="L310" title="All 2 branches covered.">            for (Map.Entry&lt;String, Object&gt; e : s.vars.entrySet()) {</span>
+<span class="fc" id="L311">                String k = e.getKey();</span>
+<span class="fc" id="L312">                Object v = e.getValue();</span>
+                // only what the frame itself would find by that name: another variable may hide
+                // this one, be it a host object, a local without a value or a declared global
+<span class="fc bfc" id="L315" title="All 6 branches covered.">                if (from.find(k) != s || &quot;this&quot;.equals(k) || v instanceof ScriptObject) { //NOPMD CompareObjectsWithEquals - the same scope</span>
+<span class="fc" id="L316">                    continue;</span>
+                }
+<span class="fc" id="L318">                out.put(k, show(v));</span>
+<span class="fc" id="L319">            }</span>
+        }
+<span class="fc" id="L321">        return out;</span>
+    }
+
+    /// Evaluates a watch expression in a frame. Functions it calls run without stopping.
+    ///
+    /// #### Parameters
+    ///
+    /// - `expression`: the expression, in the script's language
+    ///
+    /// - `frame`: 0 for the innermost frame
+    ///
+    /// #### Returns
+    ///
+    /// the value written as the language writes it, or the error in angle brackets
+    public String evaluate(String expression, int frame) {
+<span class="pc bpc" id="L336" title="4 of 8 branches missed.">        if (ctx == null || frame &lt; 0 || frame &gt;= scopes.size() || scopes.get(scopes.size() - 1 - frame) == null) {</span>
+<span class="nc" id="L337">            return &quot;&lt;not paused&gt;&quot;;</span>
+        }
+<span class="fc" id="L339">        Scope s = scopes.get(scopes.size() - 1 - frame);</span>
+<span class="fc" id="L340">        int flow = ctx.flow;</span>
+<span class="fc" id="L341">        Object ret = ctx.ret;</span>
+<span class="fc" id="L342">        int depth = ctx.depth;</span>
+        // a watch gets a budget of its own: it is still bounded, and looking at a program
+        // does not use up the steps the program has left
+<span class="fc" id="L345">        long steps = ctx.steps;</span>
+<span class="fc" id="L346">        long made = ctx.made;</span>
+<span class="fc" id="L347">        int lastLine = ctx.lastLine;</span>
+<span class="fc" id="L348">        boolean was = paused;</span>
+<span class="fc" id="L349">        paused = true;</span>
+<span class="fc" id="L350">        ctx.steps = 0;</span>
+<span class="fc" id="L351">        ctx.made = 0;</span>
+        try {
+<span class="fc bfc" id="L353" title="All 2 branches covered.">            Parser p = ctx.py ? new PyParser(expression) : new JsParser(expression);</span>
+<span class="fc" id="L354">            Node n = p.expression();</span>
+<span class="fc bfc" id="L355" title="All 2 branches covered.">            while (p.peek().type == Lexer.NEWLINE) {</span>
+<span class="fc" id="L356">                p.next();</span>
+            }
+<span class="fc bfc" id="L358" title="All 2 branches covered.">            if (p.peek().type != Lexer.EOF) {</span>
+<span class="fc" id="L359">                throw p.error(&quot;a watch is one expression&quot;);</span>
+            }
+<span class="fc" id="L361">            return show(n.eval(ctx, s));</span>
+<span class="fc" id="L362">        } catch (ScriptException e) {</span>
+<span class="fc" id="L363">            return &quot;&lt;&quot; + e.getMessage() + &quot;&gt;&quot;;</span>
+        } finally {
+<span class="fc" id="L365">            ctx.flow = flow;</span>
+<span class="fc" id="L366">            ctx.ret = ret;</span>
+<span class="fc" id="L367">            ctx.depth = depth;</span>
+<span class="fc" id="L368">            ctx.steps = steps;</span>
+<span class="fc" id="L369">            ctx.made = made;</span>
+<span class="fc" id="L370">            ctx.lastLine = lastLine;</span>
+<span class="fc" id="L371">            paused = was;</span>
+        }
+    }
+
+    /// How much of a value is written out, in steps.
+    private static final int SHOW_STEPS = 20000;
+
+    /// A value as text, within a budget of its own: a small graph whose parts are shared can
+    /// have more paths through it than memory holds, and looking at it is not the script's
+    /// work to pay for.
+    private String show(Object v) {
+<span class="pc bpc" id="L382" title="1 of 2 branches missed.">        if (v instanceof String) {</span>
+<span class="nc" id="L383">            return Ops.repr(v);</span>
+        }
+<span class="pc bpc" id="L385" title="1 of 2 branches missed.">        if (ctx == null) {</span>
+<span class="nc" id="L386">            return Ops.toStr(v, false);</span>
+        }
+<span class="fc" id="L388">        long steps = ctx.steps;</span>
+<span class="fc" id="L389">        long max = ctx.maxSteps;</span>
+<span class="fc" id="L390">        long made = ctx.made;</span>
+<span class="fc" id="L391">        ctx.steps = 0;</span>
+<span class="fc" id="L392">        ctx.made = 0;</span>
+<span class="fc" id="L393">        ctx.maxSteps = SHOW_STEPS;</span>
+        try {
+<span class="fc" id="L395">            return Ops.toStr(v, ctx.py, ctx);</span>
+<span class="fc" id="L396">        } catch (ScriptException e) {</span>
+<span class="fc" id="L397">            return &quot;&lt;too large to show&gt;&quot;;</span>
+        } finally {
+<span class="fc" id="L399">            ctx.steps = steps;</span>
+<span class="fc" id="L400">            ctx.maxSteps = max;</span>
+<span class="fc" id="L401">            ctx.made = made;</span>
+        }
+    }
+
+    /// A loop starts another turn: its first statement is a new stop, though it is on the
+    /// line the last turn ended on.
+    void turn() {
+<span class="pc bpc" id="L408" title="1 of 2 branches missed.">        if (!paused) {</span>
+<span class="fc" id="L409">            prevLine = -1;</span>
+        }
+<span class="fc" id="L411">    }</span>
+
+    /// - `script`: whether a script runs, which is a frame; a function called from Java
+    /// enters its own
+    void begin(Ctx c, boolean script) {
+<span class="fc" id="L416">        ctx = c;</span>
+<span class="fc" id="L417">        names.clear();</span>
+<span class="fc" id="L418">        lines.clear();</span>
+<span class="fc" id="L419">        scopes.clear();</span>
+<span class="fc" id="L420">        prevNode = null;</span>
+<span class="fc" id="L421">        prevLine = -1;</span>
+<span class="fc" id="L422">        prevDepth = -1;</span>
+<span class="fc" id="L423">        mode = CONTINUE;</span>
+<span class="fc bfc" id="L424" title="All 2 branches covered.">        if (script) {</span>
+<span class="fc" id="L425">            enter(&quot;&lt;script&gt;&quot;, 1);</span>
+        }
+<span class="fc" id="L427">    }</span>
+
+    void end() {
+<span class="fc" id="L430">        names.clear();</span>
+<span class="fc" id="L431">        lines.clear();</span>
+<span class="fc" id="L432">        scopes.clear();</span>
+<span class="fc" id="L433">        prevNode = null;</span>
+<span class="fc" id="L434">        ctx = null;</span>
+<span class="fc" id="L435">    }</span>
+
+    void enter(String name, int line) {
+<span class="pc bpc" id="L438" title="1 of 2 branches missed.">        names.add(name == null ? &quot;&lt;anonymous&gt;&quot; : name);</span>
+<span class="fc" id="L439">        lines.add(Integer.valueOf(line));</span>
+<span class="fc" id="L440">        scopes.add(null);</span>
+<span class="fc" id="L441">    }</span>
+
+    void exit() {
+<span class="fc" id="L444">        int n = names.size() - 1;</span>
+<span class="pc bpc" id="L445" title="1 of 2 branches missed.">        if (n &gt;= 0) {</span>
+<span class="fc" id="L446">            names.remove(n);</span>
+<span class="fc" id="L447">            lines.remove(n);</span>
+<span class="fc" id="L448">            scopes.remove(n);</span>
+        }
+<span class="fc" id="L450">    }</span>
+
+    void statement(Ctx c, Node n, Scope s) {
+<span class="pc bpc" id="L453" title="2 of 4 branches missed.">        if (paused || names.isEmpty()) {</span>
+<span class="nc" id="L454">            return;</span>
+        }
+<span class="pc bpc" id="L456" title="1 of 2 branches missed.">        if (ctx == null) {</span>
+<span class="nc" id="L457">            ctx = c;</span>
+        }
+<span class="fc" id="L459">        int depth = names.size();</span>
+<span class="fc" id="L460">        int top = depth - 1;</span>
+<span class="fc" id="L461">        int line = n.line;</span>
+<span class="fc" id="L462">        lines.set(top, Integer.valueOf(line));</span>
+<span class="fc" id="L463">        scopes.set(top, s);</span>
+        // a statement nested on its parent's line (if (x) { y(); }) is the same stop;
+        // the same statement again (a loop's body) is a new one
+<span class="pc bpc" id="L466" title="2 of 8 branches missed.">        boolean bp = breakpoints.contains(Integer.valueOf(line))</span>
+                &amp;&amp; !(line == prevLine &amp;&amp; depth == prevDepth &amp;&amp; n != prevNode); //NOPMD CompareObjectsWithEquals - node identity
+<span class="fc" id="L468">        prevLine = line;</span>
+<span class="fc" id="L469">        prevDepth = depth;</span>
+<span class="fc" id="L470">        prevNode = n;</span>
+<span class="fc bfc" id="L471" title="All 14 branches covered.">        boolean stop = pauseRequested || bp</span>
+                || mode == STEP_INTO
+                || mode == STEP_OVER &amp;&amp; depth &lt;= stepDepth
+                || mode == STEP_OUT &amp;&amp; depth &lt; stepDepth;
+<span class="pc bpc" id="L475" title="1 of 4 branches missed.">        if (!stop || listener == null) {</span>
+<span class="fc" id="L476">            return;</span>
+        }
+<span class="fc" id="L478">        pauseRequested = false;</span>
+<span class="fc" id="L479">        paused = true;</span>
+        int action;
+        try {
+<span class="fc" id="L482">            action = listener.paused(this, line);</span>
+        } finally {
+<span class="fc" id="L484">            paused = false;</span>
+        }
+<span class="fc bfc" id="L486" title="All 2 branches covered.">        if (action == STOP) {</span>
+<span class="fc" id="L487">            mode = CONTINUE;</span>
+<span class="fc" id="L488">            throw ScriptException.stopped(line);</span>
+        }
+<span class="fc" id="L490">        mode = action;</span>
+<span class="fc" id="L491">        stepDepth = depth;</span>
+<span class="fc" id="L492">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

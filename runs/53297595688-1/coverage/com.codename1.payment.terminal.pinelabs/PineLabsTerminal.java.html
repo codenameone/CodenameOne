@@ -1,0 +1,618 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PineLabsTerminal.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.payment.terminal.pinelabs</a> &gt; <span class="el_source">PineLabsTerminal.java</span></div><h1>PineLabsTerminal.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.payment.terminal.pinelabs;
+
+import com.codename1.io.JSONParser;
+import com.codename1.payment.terminal.CardReceipt;
+import com.codename1.payment.terminal.HttpTerminalTransport;
+import com.codename1.payment.terminal.PaymentTerminal;
+import com.codename1.payment.terminal.TerminalFactory;
+import com.codename1.payment.terminal.TerminalOperation;
+import com.codename1.payment.terminal.TerminalOutcomeUnknownException;
+import com.codename1.payment.terminal.TerminalPaymentRequest;
+import com.codename1.payment.terminal.TerminalRegistry;
+import com.codename1.payment.terminal.TerminalResult;
+import com.codename1.payment.terminal.TerminalSettings;
+import com.codename1.payment.terminal.TerminalTransport;
+import com.codename1.ui.CN;
+import com.codename1.util.AsyncResource;
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import com.codename1.io.JSONWriter;
+import static com.codename1.payment.terminal.ProviderSupport.string;
+import static com.codename1.payment.terminal.ProviderSupport.map;
+
+/// A Pine Labs Plutus terminal, driven through Pine Labs' Plutus Cloud
+/// integration.
+///
+/// A sale uploads the bill to Pine Labs' cloud (`UploadBilledTransaction`),
+/// which answers with a Plutus transaction reference ID. The cashier then
+/// picks that transaction on the terminal and the customer pays; the
+/// terminal polls the transaction's status until Pine Labs reports it.
+///
+/// #### Credentials
+///
+/// Every request carries the merchant's `SecurityToken`, which must not ship
+/// in an app a customer can install. Pass null and point
+/// [#setApiBase(String)] at your own server, which adds the token to the
+/// JSON body and forwards the same paths to Pine Labs.
+///
+/// ```java
+/// String securityToken = null; // null: your server adds the token
+/// PineLabsTerminal terminal = new PineLabsTerminal(&quot;29610&quot;, securityToken, &quot;1221258&quot;, &quot;1234&quot;);
+/// terminal.setApiBase(&quot;https://pos.example.com/pinelabs&quot;);
+/// terminal.collect(new TerminalPaymentRequest(10000, &quot;INR&quot;).setReference(&quot;INV-1007&quot;))
+///         .ready(result -&gt; System.out.println(result));
+/// ```
+///
+/// #### What it does
+///
+/// - Card sales, in INR, with amounts in paise. The request's reference
+///   becomes the Plutus `TransactionNumber`; without one a unique number is
+///   generated.
+/// - [#cancel()] cancels an uploaded sale with `CancelTransaction`; it ends
+///   as canceled only when Pine Labs confirms the cancellation.
+/// - [#lookup(String)] reads a transaction's status by its Plutus
+///   transaction reference ID.
+///
+/// Pine Labs documents no idempotency for the upload, so an upload whose
+/// answer is lost is never repeated; it is reported as an unknown outcome.
+/// The documented status response defines `ResponseCode` 0 as approved and
+/// every other code as &quot;failure&quot; without separating a decline from a sale
+/// still waiting on the terminal, so a non-zero code keeps the sale polling
+/// and a sale with no approval by the deadline is an unknown outcome, never
+/// a decline. Refunds (whose &quot;Transaction ID of original sale&quot; is not
+/// defined against the IDs the API returns), voids and tips are not offered.
+public class PineLabsTerminal extends PaymentTerminal {
+    /// Pine Labs' documented UAT (test) host.
+    public static final String UAT = &quot;https://www.plutuscloudserviceuat.in:8201&quot;;
+    // The published guide spells out this prefix only for its force cancel
+    // URL (.../V1/CancelTransactionForced); the other APIs are named by the
+    // same section titles under it.
+    private static final String PATH = &quot;/API/CloudBasedIntegration/V1/&quot;;
+    /// The status code Pine Labs' examples show for a voided transaction.
+    private static final int VOIDED = 1008;
+    private static int keyCounter;
+
+    private final String merchantId;
+    private final String securityToken;
+    private final String storeId;
+    private final String clientId;
+<span class="fc" id="L103">    private String apiBase = UAT;</span>
+<span class="fc" id="L104">    private String allowedPaymentMode = &quot;1&quot;;</span>
+    private String userId;
+<span class="fc" id="L106">    private int autoCancelMinutes = 5;</span>
+<span class="fc" id="L107">    private TerminalTransport transport = new HttpTerminalTransport();</span>
+<span class="fc" id="L108">    private int pollInterval = 3000;</span>
+    private Sale current;
+
+    /// #### Parameters
+    ///
+    /// - `merchantId`: the Plutus `MerchantID`
+    ///
+    /// - `securityToken`: the Plutus `SecurityToken`; may be null when your
+    ///   own server adds it
+    ///
+    /// - `storeId`: the Plutus `StoreID`
+    ///
+    /// - `clientId`: the `ClientID` of the terminal the bill goes to; may be
+    ///   null when the store's bills may be picked on any of its terminals
+<span class="fc" id="L122">    public PineLabsTerminal(String merchantId, String securityToken, String storeId, String clientId) {</span>
+<span class="pc bpc" id="L123" title="2 of 4 branches missed.">        if (merchantId == null || merchantId.length() == 0) {</span>
+<span class="nc" id="L124">            throw new IllegalArgumentException(&quot;merchantId&quot;);</span>
+        }
+<span class="pc bpc" id="L126" title="2 of 4 branches missed.">        if (storeId == null || storeId.length() == 0) {</span>
+<span class="nc" id="L127">            throw new IllegalArgumentException(&quot;storeId&quot;);</span>
+        }
+<span class="fc" id="L129">        this.merchantId = merchantId;</span>
+<span class="fc" id="L130">        this.securityToken = securityToken;</span>
+<span class="fc" id="L131">        this.storeId = storeId;</span>
+<span class="fc" id="L132">        this.clientId = clientId;</span>
+<span class="fc" id="L133">    }</span>
+
+    /// Sends requests to another base URL: Pine Labs' production host, or a
+    /// server of yours that adds the security token. Defaults to [#UAT].
+    ///
+    /// #### Parameters
+    ///
+    /// - `apiBase`: the base URL, without `/API` and with no trailing slash
+    public void setApiBase(String apiBase) {
+<span class="fc" id="L142">        this.apiBase = apiBase;</span>
+<span class="fc" id="L143">    }</span>
+
+    /// The Plutus `AllowedPaymentMode` sent with each sale. Defaults to `1`
+    /// (card); `0` allows every mode enabled on the terminal.
+    ///
+    /// #### Parameters
+    ///
+    /// - `allowedPaymentMode`: the mode code from Pine Labs' table
+    public void setAllowedPaymentMode(String allowedPaymentMode) {
+<span class="nc" id="L152">        this.allowedPaymentMode = allowedPaymentMode;</span>
+<span class="nc" id="L153">    }</span>
+
+    /// The cashier's `UserID` sent with each sale; omitted when null.
+    ///
+    /// #### Parameters
+    ///
+    /// - `userId`: the cashier's ID
+    public void setUserId(String userId) {
+<span class="nc" id="L161">        this.userId = userId;</span>
+<span class="nc" id="L162">    }</span>
+
+    /// Minutes after which Pine Labs cancels an uploaded sale nobody paid
+    /// (`AutoCancelDurationInMinutes`). Defaults to five; the terminal stops
+    /// polling a minute after that and reports an unknown outcome.
+    ///
+    /// #### Parameters
+    ///
+    /// - `minutes`: the duration in minutes
+    public void setAutoCancelMinutes(int minutes) {
+<span class="fc" id="L172">        this.autoCancelMinutes = minutes;</span>
+<span class="fc" id="L173">    }</span>
+
+    /// Replaces the HTTP transport.
+    ///
+    /// #### Parameters
+    ///
+    /// - `transport`: the transport
+    public void setTransport(TerminalTransport transport) {
+<span class="fc" id="L181">        this.transport = transport;</span>
+<span class="fc" id="L182">    }</span>
+
+    /// How often the sale's status is polled, in milliseconds. Defaults to
+    /// three seconds.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pollInterval`: the interval in milliseconds
+    public void setPollInterval(int pollInterval) {
+<span class="nc" id="L191">        this.pollInterval = pollInterval;</span>
+<span class="nc" id="L192">    }</span>
+
+    @Override
+    public boolean supports(TerminalOperation operation) {
+<span class="fc bfc" id="L196" title="All 2 branches covered.">        switch (operation) {</span>
+            case SALE:
+            case LOOKUP:
+            case RECEIPT_DATA:
+<span class="fc" id="L200">                return true;</span>
+            default:
+<span class="fc" id="L202">                return false;</span>
+        }
+    }
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; collect(TerminalPaymentRequest request) {
+<span class="fc" id="L208">        TerminalOperation missing = missingCapability(request);</span>
+<span class="pc bpc" id="L209" title="1 of 2 branches missed.">        if (missing != null) {</span>
+<span class="nc" id="L210">            return unsupported(missing);</span>
+        }
+<span class="fc" id="L212">        AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="pc bpc" id="L213" title="1 of 2 branches missed.">        if (request.getTipAmount() &gt; 0) {</span>
+<span class="nc" id="L214">            out.error(new UnsupportedOperationException(&quot;This terminal does not support &quot; + TerminalOperation.TIPPING));</span>
+<span class="nc" id="L215">            return out;</span>
+        }
+<span class="fc bfc" id="L217" title="All 2 branches covered.">        if (!&quot;INR&quot;.equalsIgnoreCase(request.getCurrency())) {</span>
+<span class="fc" id="L218">            out.error(new IllegalArgumentException(&quot;Plutus Cloud takes INR only, not &quot; + request.getCurrency()));</span>
+<span class="fc" id="L219">            return out;</span>
+        }
+<span class="fc bfc" id="L221" title="All 2 branches covered.">        if (current != null) {</span>
+<span class="fc" id="L222">            out.error(new IllegalStateException(&quot;A payment is already in progress&quot;));</span>
+<span class="fc" id="L223">            return out;</span>
+        }
+<span class="fc bfc" id="L225" title="All 2 branches covered.">        String number = request.getReference() != null ? request.getReference() : nextKey();</span>
+<span class="fc" id="L226">        final Sale s = new Sale(out, number, request.getAmount());</span>
+<span class="fc" id="L227">        current = s;</span>
+<span class="fc" id="L228">        StringBuilder b = new StringBuilder();</span>
+<span class="fc" id="L229">        b.append(&quot;{\&quot;TransactionNumber\&quot;:&quot;).append(JSONWriter.toJson(number))</span>
+<span class="fc" id="L230">                .append(&quot;,\&quot;SequenceNumber\&quot;:1,\&quot;AllowedPaymentMode\&quot;:&quot;).append(JSONWriter.toJson(allowedPaymentMode))</span>
+<span class="fc" id="L231">                .append(&quot;,\&quot;Amount\&quot;:&quot;).append(request.getAmount())</span>
+<span class="fc" id="L232">                .append(&quot;,\&quot;AutoCancelDurationInMinutes\&quot;:&quot;).append(autoCancelMinutes);</span>
+<span class="pc bpc" id="L233" title="1 of 2 branches missed.">        if (userId != null) {</span>
+<span class="nc" id="L234">            b.append(&quot;,\&quot;UserID\&quot;:&quot;).append(JSONWriter.toJson(userId));</span>
+        }
+<span class="fc" id="L236">        credentials(b);</span>
+<span class="fc" id="L237">        b.append('}');</span>
+        // The upload's parameter table also marks the PaperPOS fields as
+        // mandatory without describing them for a cloud bill; they are left
+        // out rather than guessed.
+<span class="fc" id="L241">        post(&quot;UploadBilledTransaction&quot;, b.toString(), new TerminalTransport.Callback() {</span>
+            @Override
+            public void onResponse(int status, String text) {
+<span class="fc" id="L244">                uploaded(s, status, text);</span>
+<span class="fc" id="L245">            }</span>
+
+            @Override
+            public void onError(Throwable error) {
+<span class="fc" id="L249">                fail(s, new TerminalOutcomeUnknownException(&quot;Pine Labs' answer was lost; the bill may have&quot;</span>
+                        + &quot; been uploaded. Check transaction &quot; + s.number + &quot; before charging again&quot;, s.number));
+<span class="fc" id="L251">            }</span>
+        });
+<span class="fc" id="L253">        return out;</span>
+    }
+
+    void uploaded(Sale s, int status, String text) {
+<span class="fc" id="L257">        Map&lt;String, Object&gt; m = map(parseAny(text));</span>
+<span class="pc bpc" id="L258" title="3 of 8 branches missed.">        if (status &gt;= 500 || (status &gt;= 200 &amp;&amp; status &lt; 300 &amp;&amp; m == null)) {</span>
+<span class="fc" id="L259">            fail(s, new TerminalOutcomeUnknownException(&quot;Pine Labs answered HTTP &quot; + status + &quot;; check transaction &quot;</span>
+                    + s.number + &quot; before charging again&quot;, s.number));
+<span class="fc" id="L261">            return;</span>
+        }
+<span class="pc bpc" id="L263" title="1 of 2 branches missed.">        Integer code = m == null ? null : integer(m.get(&quot;ResponseCode&quot;));</span>
+<span class="pc bpc" id="L264" title="1 of 2 branches missed.">        String ptrn = m == null ? null : text(m.get(&quot;PlutusTransactionReferenceID&quot;));</span>
+<span class="pc bpc" id="L265" title="4 of 10 branches missed.">        if (status &gt;= 200 &amp;&amp; status &lt; 300 &amp;&amp; code != null &amp;&amp; code.intValue() == 0 &amp;&amp; ptrn != null) {</span>
+<span class="fc" id="L266">            s.ptrn = ptrn;</span>
+<span class="fc" id="L267">            s.giveUpAt = System.currentTimeMillis() + (autoCancelMinutes + 1) * 60000L;</span>
+<span class="pc bpc" id="L268" title="1 of 2 branches missed.">            if (s.cancelRequested) {</span>
+<span class="nc" id="L269">                sendCancel(s);</span>
+            }
+<span class="fc" id="L271">            schedulePoll(s);</span>
+<span class="fc" id="L272">            return;</span>
+        }
+        // A non-zero upload code is Pine Labs refusing the bill, which never
+        // reached a terminal.
+<span class="pc bpc" id="L276" title="1 of 2 branches missed.">        String msg = m == null ? null : string(m.get(&quot;ResponseMessage&quot;));</span>
+<span class="pc bpc" id="L277" title="1 of 2 branches missed.">        fail(s, new IOException(msg != null ? msg : &quot;Pine Labs answered HTTP &quot; + status));</span>
+<span class="fc" id="L278">    }</span>
+
+    /// Asks Pine Labs to cancel the sale in flight. The sale ends as canceled
+    /// when Pine Labs confirms; if the customer already paid, the
+    /// cancellation fails and the sale ends with its real result.
+    @Override
+    public void cancel() {
+<span class="fc" id="L285">        Sale s = current;</span>
+<span class="pc bpc" id="L286" title="2 of 4 branches missed.">        if (s == null || s.done) {</span>
+<span class="nc" id="L287">            return;</span>
+        }
+<span class="fc" id="L289">        s.cancelRequested = true;</span>
+<span class="pc bpc" id="L290" title="1 of 2 branches missed.">        if (s.ptrn != null) {</span>
+<span class="fc" id="L291">            sendCancel(s);</span>
+        }
+<span class="fc" id="L293">    }</span>
+
+    private void sendCancel(final Sale s) {
+<span class="fc" id="L296">        StringBuilder b = new StringBuilder();</span>
+<span class="fc" id="L297">        b.append(&quot;{\&quot;PlutusTransactionReferenceID\&quot;:&quot;).append(numberOrString(s.ptrn))</span>
+<span class="fc" id="L298">                .append(&quot;,\&quot;Amount\&quot;:&quot;).append(s.amount);</span>
+<span class="fc" id="L299">        credentials(b);</span>
+<span class="fc" id="L300">        b.append('}');</span>
+<span class="fc" id="L301">        post(&quot;CancelTransaction&quot;, b.toString(), new TerminalTransport.Callback() {</span>
+            @Override
+            public void onResponse(int status, String text) {
+<span class="fc" id="L304">                Map&lt;String, Object&gt; m = map(parseAny(text));</span>
+<span class="pc bpc" id="L305" title="1 of 2 branches missed.">                Integer code = m == null ? null : integer(m.get(&quot;ResponseCode&quot;));</span>
+<span class="pc bpc" id="L306" title="4 of 8 branches missed.">                if (status &gt;= 200 &amp;&amp; status &lt; 300 &amp;&amp; code != null &amp;&amp; code.intValue() == 0) {</span>
+                    // The device may have approved the card just before the
+                    // cancel landed: one more status read decides.
+<span class="fc" id="L309">                    s.cancelAccepted = true;</span>
+<span class="fc" id="L310">                    poll(s);</span>
+                }
+<span class="fc" id="L312">            }</span>
+
+            @Override
+            public void onError(Throwable error) {
+                // The poll still settles the sale.
+<span class="nc" id="L317">            }</span>
+        });
+<span class="fc" id="L319">    }</span>
+
+    private void schedulePoll(final Sale s) {
+<span class="fc" id="L322">        schedule(pollInterval, new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="fc" id="L325">                poll(s);</span>
+<span class="fc" id="L326">            }</span>
+        });
+<span class="fc" id="L328">    }</span>
+
+    private void poll(final Sale s) {
+<span class="pc bpc" id="L331" title="1 of 2 branches missed.">        if (s.done) {</span>
+<span class="nc" id="L332">            return;</span>
+        }
+<span class="fc bfc" id="L334" title="All 2 branches covered.">        if (System.currentTimeMillis() &gt; s.giveUpAt) {</span>
+<span class="fc" id="L335">            fail(s, new TerminalOutcomeUnknownException(&quot;Pine Labs has not approved transaction &quot; + s.ptrn</span>
+                    + &quot;; check it before charging again&quot;, s.ptrn));
+<span class="fc" id="L337">            return;</span>
+        }
+<span class="fc" id="L339">        post(&quot;GetCloudBasedTxnStatus&quot;, statusBody(s.ptrn), new TerminalTransport.Callback() {</span>
+            @Override
+            public void onResponse(int status, String text) {
+<span class="pc bpc" id="L342" title="1 of 2 branches missed.">                if (s.done) {</span>
+<span class="nc" id="L343">                    return;</span>
+                }
+<span class="pc bpc" id="L345" title="2 of 4 branches missed.">                TerminalResult r = status &gt;= 200 &amp;&amp; status &lt; 300 ? statusResult(map(parseAny(text)), s.number)</span>
+                        : null;
+<span class="pc bpc" id="L347" title="2 of 8 branches missed.">                if (r == null &amp;&amp; s.cancelAccepted &amp;&amp; status &gt;= 200 &amp;&amp; status &lt; 300) {</span>
+                    // Pine Labs accepted the cancel and reports no approval.
+<span class="fc" id="L349">                    finish(s, new TerminalResult.Builder(TerminalResult.Status.CANCELED).transactionId(s.ptrn)</span>
+<span class="fc" id="L350">                            .reference(s.number).message(&quot;Canceled&quot;).build());</span>
+<span class="fc bfc" id="L351" title="All 2 branches covered.">                } else if (r == null) {</span>
+<span class="fc" id="L352">                    schedulePoll(s);</span>
+                } else {
+<span class="fc" id="L354">                    finish(s, r);</span>
+                }
+<span class="fc" id="L356">            }</span>
+
+            @Override
+            public void onError(Throwable error) {
+<span class="nc bnc" id="L360" title="All 2 branches missed.">                if (!s.done) {</span>
+<span class="nc" id="L361">                    schedulePoll(s);</span>
+                }
+<span class="nc" id="L363">            }</span>
+        });
+<span class="fc" id="L365">    }</span>
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; lookup(final String reference) {
+<span class="fc" id="L369">        final AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="pc bpc" id="L370" title="2 of 4 branches missed.">        if (reference == null || reference.length() == 0) {</span>
+<span class="nc" id="L371">            out.error(new IllegalArgumentException(&quot;reference&quot;));</span>
+<span class="nc" id="L372">            return out;</span>
+        }
+<span class="fc" id="L374">        post(&quot;GetCloudBasedTxnStatus&quot;, statusBody(reference), new TerminalTransport.Callback() {</span>
+            @Override
+            public void onResponse(int status, String text) {
+<span class="fc" id="L377">                Map&lt;String, Object&gt; m = map(parseAny(text));</span>
+<span class="pc bpc" id="L378" title="2 of 4 branches missed.">                TerminalResult r = status &gt;= 200 &amp;&amp; status &lt; 300 ? statusResult(m, null) : null;</span>
+<span class="pc bpc" id="L379" title="1 of 2 branches missed.">                if (r != null) {</span>
+<span class="fc" id="L380">                    out.complete(r);</span>
+                } else {
+<span class="nc bnc" id="L382" title="All 2 branches missed.">                    String msg = m == null ? null : string(m.get(&quot;ResponseMessage&quot;));</span>
+<span class="nc bnc" id="L383" title="All 2 branches missed.">                    out.error(new IOException(msg != null ? msg : &quot;Pine Labs answered HTTP &quot; + status</span>
+                            + &quot; for &quot; + reference));
+                }
+<span class="fc" id="L386">            }</span>
+
+            @Override
+            public void onError(Throwable error) {
+<span class="nc" id="L390">                out.error(error);</span>
+<span class="nc" id="L391">            }</span>
+        });
+<span class="fc" id="L393">        return out;</span>
+    }
+
+    /// Runs `task` on the EDT after `delay` milliseconds. Overridable so a
+    /// subclass can drive the polling from its own clock.
+    ///
+    /// #### Parameters
+    ///
+    /// - `delay`: the delay in milliseconds
+    ///
+    /// - `task`: what to run
+    protected void schedule(int delay, Runnable task) {
+<span class="nc" id="L405">        CN.setTimeout(delay, task);</span>
+<span class="nc" id="L406">    }</span>
+
+    private String statusBody(String ptrn) {
+<span class="fc" id="L409">        StringBuilder b = new StringBuilder();</span>
+<span class="fc" id="L410">        b.append(&quot;{\&quot;PlutusTransactionReferenceID\&quot;:&quot;).append(numberOrString(ptrn));</span>
+<span class="fc" id="L411">        credentials(b);</span>
+<span class="fc" id="L412">        return b.append('}').toString();</span>
+    }
+
+    private void credentials(StringBuilder b) {
+<span class="fc" id="L416">        b.append(&quot;,\&quot;MerchantID\&quot;:&quot;).append(numberOrString(merchantId));</span>
+<span class="fc bfc" id="L417" title="All 2 branches covered.">        if (securityToken != null) {</span>
+<span class="fc" id="L418">            b.append(&quot;,\&quot;SecurityToken\&quot;:&quot;).append(JSONWriter.toJson(securityToken));</span>
+        }
+<span class="fc" id="L420">        b.append(&quot;,\&quot;StoreID\&quot;:&quot;).append(numberOrString(storeId));</span>
+<span class="fc bfc" id="L421" title="All 2 branches covered.">        if (clientId != null) {</span>
+<span class="fc" id="L422">            b.append(&quot;,\&quot;ClientID\&quot;:&quot;).append(numberOrString(clientId));</span>
+        }
+<span class="fc" id="L424">    }</span>
+
+    private void post(String api, String body, TerminalTransport.Callback callback) {
+<span class="fc" id="L427">        Map&lt;String, String&gt; h = new HashMap&lt;String, String&gt;();</span>
+<span class="fc" id="L428">        h.put(&quot;accept&quot;, &quot;application/json&quot;);</span>
+<span class="fc" id="L429">        transport.send(&quot;POST&quot;, apiBase + PATH + api, h, &quot;application/json&quot;, body, callback);</span>
+<span class="fc" id="L430">    }</span>
+
+    /// Maps a GetStatus response: approved for code 0, canceled for the
+    /// voided code, null for anything else (still waiting, or a failure the
+    /// documentation does not tell apart from waiting). Package-private for
+    /// the tests.
+    static TerminalResult statusResult(Map&lt;String, Object&gt; m, String number) {
+<span class="pc bpc" id="L437" title="1 of 2 branches missed.">        if (m == null) {</span>
+<span class="nc" id="L438">            return null;</span>
+        }
+<span class="fc" id="L440">        Integer code = integer(m.get(&quot;ResponseCode&quot;));</span>
+<span class="pc bpc" id="L441" title="1 of 2 branches missed.">        if (code == null) {</span>
+<span class="nc" id="L442">            return null;</span>
+        }
+<span class="fc" id="L444">        String ptrn = text(m.get(&quot;PlutusTransactionReferenceID&quot;));</span>
+<span class="fc" id="L445">        String msg = string(m.get(&quot;ResponseMessage&quot;));</span>
+<span class="fc bfc" id="L446" title="All 2 branches covered.">        if (code.intValue() == VOIDED) {</span>
+<span class="fc" id="L447">            return new TerminalResult.Builder(TerminalResult.Status.CANCELED).transactionId(ptrn).reference(number)</span>
+<span class="fc" id="L448">                    .message(msg).build();</span>
+        }
+<span class="fc bfc" id="L450" title="All 2 branches covered.">        if (code.intValue() != 0) {</span>
+<span class="fc" id="L451">            return null;</span>
+        }
+<span class="fc" id="L453">        Map&lt;String, String&gt; data = tags(m.get(&quot;TransactionData&quot;));</span>
+<span class="fc bfc" id="L454" title="All 2 branches covered.">        TerminalResult.Builder b = new TerminalResult.Builder(TerminalResult.Status.APPROVED).transactionId(ptrn)</span>
+<span class="fc" id="L455">                .reference(number != null ? number : data.get(&quot;TransactionNumber&quot;)).message(msg);</span>
+<span class="fc" id="L456">        String paise = data.get(&quot;AmountInPaisa&quot;);</span>
+<span class="pc bpc" id="L457" title="2 of 4 branches missed.">        if (paise != null &amp;&amp; isDigits(paise)) {</span>
+            // &quot;Amount&quot; is not documented as paise or rupees; only the
+            // explicitly named field is trusted.
+<span class="fc" id="L460">            b.amount(Long.parseLong(paise), &quot;INR&quot;);</span>
+        }
+<span class="fc" id="L462">        CardReceipt r = new CardReceipt();</span>
+<span class="fc" id="L463">        r.setBrand(data.get(&quot;Card Type&quot;));</span>
+<span class="fc" id="L464">        r.setMaskedPan(data.get(&quot;Card Number&quot;));</span>
+<span class="fc" id="L465">        r.setAuthorizationCode(data.get(&quot;ApprovalCode&quot;));</span>
+<span class="fc" id="L466">        r.setTerminalId(data.get(&quot;TID&quot;));</span>
+<span class="fc" id="L467">        b.receipt(r);</span>
+<span class="fc" id="L468">        return b.build();</span>
+    }
+
+    /// Flattens Plutus `Tag`/`Value` pairs.
+    private static Map&lt;String, String&gt; tags(Object list) {
+<span class="fc" id="L473">        Map&lt;String, String&gt; out = new HashMap&lt;String, String&gt;();</span>
+<span class="pc bpc" id="L474" title="1 of 2 branches missed.">        if (list instanceof List) {</span>
+<span class="fc bfc" id="L475" title="All 2 branches covered.">            for (Object o : (List&lt;?&gt;) list) {</span>
+<span class="fc" id="L476">                Map&lt;String, Object&gt; e = map(o);</span>
+<span class="pc bpc" id="L477" title="1 of 2 branches missed.">                if (e != null) {</span>
+<span class="fc" id="L478">                    String tag = string(e.get(&quot;Tag&quot;));</span>
+<span class="fc" id="L479">                    String value = text(e.get(&quot;Value&quot;));</span>
+<span class="pc bpc" id="L480" title="3 of 6 branches missed.">                    if (tag != null &amp;&amp; value != null &amp;&amp; value.length() &gt; 0) {</span>
+<span class="fc" id="L481">                        out.put(tag, value);</span>
+                    }
+                }
+<span class="fc" id="L484">            }</span>
+        }
+<span class="fc" id="L486">        return out;</span>
+    }
+
+    private void finish(Sale s, TerminalResult r) {
+<span class="pc bpc" id="L490" title="1 of 2 branches missed.">        if (s.done) {</span>
+<span class="nc" id="L491">            return;</span>
+        }
+<span class="fc" id="L493">        s.done = true;</span>
+<span class="pc bpc" id="L494" title="1 of 2 branches missed.">        if (current == s) { //NOPMD CompareObjectsWithEquals - identity: is this still the sale in flight</span>
+<span class="fc" id="L495">            current = null;</span>
+        }
+<span class="fc" id="L497">        s.out.complete(r);</span>
+<span class="fc" id="L498">    }</span>
+
+    void fail(Sale s, Throwable t) {
+<span class="pc bpc" id="L501" title="1 of 2 branches missed.">        if (s.done) {</span>
+<span class="nc" id="L502">            return;</span>
+        }
+<span class="fc" id="L504">        s.done = true;</span>
+<span class="pc bpc" id="L505" title="1 of 2 branches missed.">        if (current == s) { //NOPMD CompareObjectsWithEquals - identity: is this still the sale in flight</span>
+<span class="fc" id="L506">            current = null;</span>
+        }
+<span class="fc" id="L508">        s.out.error(t);</span>
+<span class="fc" id="L509">    }</span>
+
+    /// A unique transaction number for a sale with no reference.
+    private static String nextKey() {
+<span class="fc" id="L513">        keyCounter++;</span>
+<span class="fc" id="L514">        return &quot;cn1&quot; + Long.toString(System.currentTimeMillis(), 36) + keyCounter;</span>
+    }
+
+    private static boolean isDigits(String s) {
+<span class="pc bpc" id="L518" title="2 of 4 branches missed.">        if (s.length() == 0 || s.length() &gt; 18) {</span>
+<span class="nc" id="L519">            return false;</span>
+        }
+<span class="fc bfc" id="L521" title="All 2 branches covered.">        for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="fc" id="L522">            char c = s.charAt(i);</span>
+<span class="pc bpc" id="L523" title="2 of 4 branches missed.">            if (c &lt; '0' || c &gt; '9') {</span>
+<span class="nc" id="L524">                return false;</span>
+            }
+        }
+<span class="fc" id="L527">        return true;</span>
+    }
+
+    /// Plutus documents its IDs as numeric; send them as JSON numbers when
+    /// they are, as strings otherwise.
+    private static String numberOrString(String s) {
+<span class="pc bpc" id="L533" title="2 of 6 branches missed.">        return isDigits(s) &amp;&amp; (s.length() == 1 || s.charAt(0) != '0') ? s : JSONWriter.toJson(s);</span>
+    }
+
+    /// Parses a JSON object; null when unreadable. Package-private for the
+    /// tests.
+    static Object parseAny(String text) {
+<span class="pc bpc" id="L539" title="1 of 4 branches missed.">        if (text == null || text.length() == 0) {</span>
+<span class="fc" id="L540">            return null;</span>
+        }
+        try {
+<span class="fc" id="L543">            return JSONParser.parseJSON(text);</span>
+<span class="nc" id="L544">        } catch (IOException e) {</span>
+<span class="nc" id="L545">            return null;</span>
+        }
+    }
+
+
+
+
+    private static Integer integer(Object o) {
+<span class="pc bpc" id="L553" title="1 of 2 branches missed.">        if (o instanceof Number) {</span>
+<span class="fc" id="L554">            return Integer.valueOf(((Number) o).intValue());</span>
+        }
+<span class="nc bnc" id="L556" title="All 6 branches missed.">        if (o instanceof String &amp;&amp; isDigits((String) o) &amp;&amp; ((String) o).length() &lt; 10) {</span>
+<span class="nc" id="L557">            return Integer.valueOf(Integer.parseInt((String) o));</span>
+        }
+<span class="nc" id="L559">        return null;</span>
+    }
+
+    /// A string or a whole number as text.
+    private static String text(Object o) {
+<span class="fc bfc" id="L564" title="All 2 branches covered.">        if (o instanceof String) {</span>
+<span class="fc" id="L565">            return (String) o;</span>
+        }
+<span class="fc bfc" id="L567" title="All 2 branches covered.">        if (o instanceof Number) {</span>
+<span class="fc" id="L568">            return Long.toString(((Number) o).longValue());</span>
+        }
+<span class="fc" id="L570">        return null;</span>
+    }
+
+    /// One sale's state.
+    static final class Sale {
+        final AsyncResource&lt;TerminalResult&gt; out;
+        final String number;
+        final long amount;
+        String ptrn;
+        long giveUpAt;
+        boolean cancelRequested;
+        boolean cancelAccepted;
+        boolean done;
+
+<span class="fc" id="L584">        Sale(AsyncResource&lt;TerminalResult&gt; out, String number, long amount) {</span>
+<span class="fc" id="L585">            this.out = out;</span>
+<span class="fc" id="L586">            this.number = number;</span>
+<span class="fc" id="L587">            this.amount = amount;</span>
+<span class="fc" id="L588">        }</span>
+    }
+
+    /// Registers this provider with [TerminalRegistry] as &quot;pinelabs&quot;. Its
+    /// settings:
+    ///
+    /// - `merchantId`: the Plutus merchant ID (required)
+    /// - `storeId`: the Plutus store ID (required)
+    /// - `clientId`: the terminal's client ID, or absent
+    /// - `securityToken`: the security token, or absent when your server
+    ///   adds it
+    /// - `apiBase`: Pine Labs' production host or your server; defaults to
+    ///   the UAT host
+    public static void register() {
+<span class="fc" id="L602">        TerminalRegistry.register(&quot;pinelabs&quot;, new Factory());</span>
+<span class="fc" id="L603">    }</span>
+
+    private static final class Factory implements TerminalFactory {
+        @Override
+        public PaymentTerminal create(TerminalSettings s) {
+<span class="fc" id="L608">            PineLabsTerminal t = new PineLabsTerminal(s.require(&quot;merchantId&quot;), s.get(&quot;securityToken&quot;),</span>
+<span class="fc" id="L609">                    s.require(&quot;storeId&quot;), s.get(&quot;clientId&quot;));</span>
+<span class="fc" id="L610">            String base = s.get(&quot;apiBase&quot;);</span>
+<span class="pc bpc" id="L611" title="1 of 2 branches missed.">            if (base != null) {</span>
+<span class="fc" id="L612">                t.setApiBase(base);</span>
+            }
+<span class="fc" id="L614">            return t;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,450 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ScriptEngine.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.script</a> &gt; <span class="el_source">ScriptEngine.java</span></div><h1>ScriptEngine.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.script;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/// Runs JavaScript or Python source inside the application, with no reflection and no
+/// access to anything the host did not hand it.
+///
+/// A script sees only the globals the host `set`s and a small standard library:
+/// strings, lists, maps, `Math`/`JSON` in JavaScript and `math`, `json` and `random` in
+/// Python. Hand it objects by implementing `ScriptObject` and functions by implementing
+/// `ScriptFunction`. Values cross the boundary as `String`, `Boolean`, `Double` (JavaScript
+/// numbers and Python floats), `Long` (Python ints), `java.util.List`, `java.util.Map` and
+/// null; other Java numbers and arrays are converted on the way in.
+///
+/// Every engine counts steps, so a runaway loop ends in a `ScriptException` instead of
+/// hanging the application:
+///
+/// ```java
+/// ScriptEngine py = ScriptEngine.python();
+/// py.set(&quot;rate&quot;, Double.valueOf(0.17));
+/// py.eval(&quot;total = 100 * (1 + rate)&quot;);
+/// Object total = py.get(&quot;total&quot;);
+/// ```
+///
+/// The engine runs on the thread that calls it; scripts are single threaded.
+public final class ScriptEngine {
+    /// Receives what a script prints.
+    public interface Output {
+        /// One line, or part of one when `partial` is true (Python's `end=` argument).
+        ///
+        /// #### Parameters
+        ///
+        /// - `text`: the text, without the line break
+        ///
+        /// - `partial`: true when the line continues with the next call
+        void print(String text, boolean partial);
+    }
+
+    private final boolean py;
+    private final Ctx ctx;
+<span class="fc" id="L65">    private final Scope globals = new Scope(null, true);</span>
+    private Output output;
+    /// True while a run is under way, so a call back into the engine joins it.
+    private boolean running;
+
+<span class="fc" id="L70">    private ScriptEngine(boolean py) {</span>
+<span class="fc" id="L71">        this.py = py;</span>
+<span class="fc" id="L72">        this.ctx = new Ctx(this, py, 10000000L, 200);</span>
+<span class="fc" id="L73">    }</span>
+
+    /// A JavaScript engine.
+    ///
+    /// #### Returns
+    ///
+    /// a new engine with empty globals
+    public static ScriptEngine javascript() {
+<span class="fc" id="L81">        return new ScriptEngine(false);</span>
+    }
+
+    /// A Python engine.
+    ///
+    /// #### Returns
+    ///
+    /// a new engine with empty globals
+    public static ScriptEngine python() {
+<span class="fc" id="L90">        return new ScriptEngine(true);</span>
+    }
+
+    /// Whether this engine runs Python.
+    ///
+    /// #### Returns
+    ///
+    /// true for Python, false for JavaScript
+    public boolean isPython() {
+<span class="nc" id="L99">        return py;</span>
+    }
+
+    /// Limits how many steps one `eval` or `call` may take; the default is ten million.
+    ///
+    /// #### Parameters
+    ///
+    /// - `steps`: the limit
+    public void setMaxSteps(long steps) {
+<span class="fc" id="L108">        ctx.maxSteps = steps;</span>
+<span class="fc" id="L109">    }</span>
+
+    /// Limits how deeply script functions may recurse; the default is 200.
+    ///
+    /// #### Parameters
+    ///
+    /// - `depth`: the limit
+    public void setMaxDepth(int depth) {
+<span class="fc" id="L117">        ctx.maxDepth = depth;</span>
+<span class="fc" id="L118">    }</span>
+
+    /// Where `print` and `console.log` go; by default they go to standard out.
+    ///
+    /// #### Parameters
+    ///
+    /// - `output`: the receiver, or null for the default
+    public void setOutput(Output output) {
+<span class="fc" id="L126">        this.output = output;</span>
+<span class="fc" id="L127">    }</span>
+
+    /// Checks source for syntax errors without running it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `source`: the script
+    ///
+    /// #### Throws
+    ///
+    /// - `ScriptException`: describing the first syntax error
+    public void compile(String source) {
+<span class="fc" id="L139">        parse(source);</span>
+<span class="fc" id="L140">    }</span>
+
+    private Node parse(String source) {
+<span class="fc bfc" id="L143" title="All 2 branches covered.">        return py ? new PyParser(source).program() : new JsParser(source).program();</span>
+    }
+
+    /// Runs a script.
+    ///
+    /// #### Parameters
+    ///
+    /// - `source`: the script
+    ///
+    /// #### Returns
+    ///
+    /// the value of the last expression statement, or null
+    ///
+    /// #### Throws
+    ///
+    /// - `ScriptException`: on a syntax or runtime error, or a limit reached
+    public Object eval(String source) {
+<span class="fc" id="L160">        Node program = parse(source);</span>
+<span class="fc" id="L161">        return run(program, null, null, null);</span>
+    }
+
+    /// The one entry from Java into a run: `eval`, `call` and a script function called
+    /// from Java all come through here. A call made while no run is active starts one,
+    /// with a fresh step budget, depth and flow. A call made while one is (Java calling
+    /// back into the engine from a host function) joins it: the budget keeps counting,
+    /// or a host callback would reset it on every turn of a loop and the limit would
+    /// never be reached, and the caller's flow and depth come back when it returns.
+    ///
+    /// Exactly one of `program` and `fn` is non-null; `name` names `fn` in errors, or is
+    /// null to invoke `fn` directly as a `Callable`. The result is already a host value: a
+    /// range is made a list inside the run, on the run's own budget.
+    Object run(Node program, Object fn, Object[] args, String name) {
+<span class="fc bfc" id="L175" title="All 2 branches covered.">        boolean outer = !running;</span>
+<span class="fc" id="L176">        int flow = ctx.flow;</span>
+<span class="fc" id="L177">        Object ret = ctx.ret;</span>
+<span class="fc" id="L178">        int depth = ctx.depth;</span>
+<span class="fc bfc" id="L179" title="All 2 branches covered.">        ScriptDebugger dbg = outer ? ctx.debugger : null;</span>
+<span class="fc bfc" id="L180" title="All 2 branches covered.">        if (outer) {</span>
+<span class="fc" id="L181">            running = true;</span>
+<span class="fc" id="L182">            ctx.begin();</span>
+        }
+<span class="fc" id="L184">        ctx.flow = Ctx.NORMAL;</span>
+<span class="fc bfc" id="L185" title="All 2 branches covered.">        if (dbg != null) {</span>
+<span class="fc bfc" id="L186" title="All 2 branches covered.">            dbg.begin(ctx, program != null);</span>
+        }
+        try {
+<span class="fc bfc" id="L189" title="All 2 branches covered.">            if (program != null) {</span>
+<span class="fc" id="L190">                return toHost(program.eval(ctx, globals));</span>
+            }
+<span class="pc bpc" id="L192" title="1 of 4 branches missed.">            if (name == null &amp;&amp; fn instanceof Callable) {</span>
+<span class="fc" id="L193">                return toHost(((Callable) fn).invoke(ctx, null, args, null, null, 0));</span>
+            }
+<span class="fc" id="L195">            return toHost(Node.Call.invoke(ctx, fn, null, args, null, null, 0, name));</span>
+<span class="nc" id="L196">        } catch (StackOverflowError e) {</span>
+<span class="nc" id="L197">            throw new ScriptException(&quot;RecursionError: the script recursed too deeply&quot;, 0, //NOPMD PreserveStackTrace - script error replaces it</span>
+                    new ScriptError(&quot;RecursionError&quot;, &quot;maximum recursion depth exceeded&quot;));
+<span class="nc" id="L199">        } catch (OutOfMemoryError e) {</span>
+<span class="nc" id="L200">            throw new ScriptException(&quot;MemoryError: the script needs more memory than there is&quot;, 0, //NOPMD PreserveStackTrace - script error replaces it</span>
+                    new ScriptError(&quot;MemoryError&quot;, &quot;out of memory&quot;));
+        } finally {
+<span class="fc bfc" id="L203" title="All 2 branches covered.">            if (outer) {</span>
+<span class="fc" id="L204">                running = false;</span>
+<span class="fc" id="L205">                ctx.flow = Ctx.NORMAL;</span>
+            } else {
+<span class="fc" id="L207">                ctx.flow = flow;</span>
+<span class="fc" id="L208">                ctx.ret = ret;</span>
+<span class="fc" id="L209">                ctx.depth = depth;</span>
+            }
+<span class="fc bfc" id="L211" title="All 2 branches covered.">            if (dbg != null) {</span>
+<span class="fc" id="L212">                dbg.end();</span>
+            }
+        }
+    }
+
+    /// Attaches a debugger to the scripts this engine runs, or detaches it.
+    ///
+    /// The debugger pauses on the thread running the script: its listener is called
+    /// synchronously at a breakpoint or step, and the script resumes when the listener
+    /// returns. No thread or lock is involved, so a UI shows its paused state with a
+    /// modal (`invokeAndBlock`) loop on the EDT.
+    ///
+    /// #### Parameters
+    ///
+    /// - `debugger`: the debugger, or null to run at full speed
+    public void setDebugger(ScriptDebugger debugger) {
+<span class="fc" id="L228">        ctx.debugger = debugger;</span>
+<span class="fc" id="L229">    }</span>
+
+    /// Sets a global.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the name scripts use
+    ///
+    /// - `value`: the value, converted as described above
+    public void set(String name, Object value) {
+<span class="fc" id="L239">        globals.declare(name, fromHost(value), false);</span>
+<span class="fc" id="L240">    }</span>
+
+    /// Reads a global.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the name
+    ///
+    /// #### Returns
+    ///
+    /// its value, or null when it is not defined
+    public Object get(String name) {
+<span class="pc bpc" id="L252" title="1 of 2 branches missed.">        if (!running) {</span>
+            // making a range a list is counted in steps, and a read on its own is no part of
+            // the run before it: without this, reading one global often enough would fail
+<span class="fc" id="L255">            ctx.steps = 0;</span>
+        }
+<span class="pc bpc" id="L257" title="1 of 2 branches missed.">        return globals.find(name) == null ? null : toHost(globals.get(name));</span>
+    }
+
+    /// Calls a function the script defined.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the global function name
+    ///
+    /// - `args`: the arguments
+    ///
+    /// #### Returns
+    ///
+    /// what it returned
+    ///
+    /// #### Throws
+    ///
+    /// - `ScriptException`: if it is not a function or fails
+    public Object call(String name, Object... args) {
+<span class="pc bpc" id="L276" title="1 of 2 branches missed.">        Object f = globals.find(name) == null ? null : globals.get(name);</span>
+<span class="pc bpc" id="L277" title="1 of 2 branches missed.">        if (!(f instanceof ScriptFunction)) {</span>
+<span class="nc bnc" id="L278" title="All 2 branches missed.">            throw new ScriptException((py ? &quot;NameError: &quot; : &quot;TypeError: &quot;) + name</span>
+                    + &quot; is not a function&quot;, 0, null);
+        }
+<span class="pc bpc" id="L281" title="1 of 2 branches missed.">        Object[] a = new Object[args == null ? 0 : args.length];</span>
+<span class="fc bfc" id="L282" title="All 2 branches covered.">        for (int i = 0; i &lt; a.length; i++) {</span>
+<span class="fc" id="L283">            a[i] = fromHost(args[i]);</span>
+        }
+<span class="fc" id="L285">        return run(null, f, a, name);</span>
+    }
+
+    // ------------------------------------------------------------------ package API
+
+    void print(String text, String end, boolean partial) {
+<span class="fc" id="L291">        String t = text + end;</span>
+<span class="pc bpc" id="L292" title="1 of 2 branches missed.">        if (output != null) {</span>
+<span class="fc" id="L293">            output.print(t, partial);</span>
+        } else {
+            // standard out rather than Log: the engine depends on nothing above
+            // java.*, so it runs wherever the class library does
+<span class="nc bnc" id="L297" title="All 2 branches missed.">            System.out.print(partial ? t : t + &quot;\n&quot;); //NOPMD SystemPrintln - the documented default when no Output is set</span>
+        }
+<span class="fc" id="L299">    }</span>
+
+    Object builtin(String name) {
+<span class="fc bfc" id="L302" title="All 2 branches covered.">        String[] fns = py ? Builtins.PY_GLOBALS : Builtins.JS_GLOBALS;</span>
+<span class="fc bfc" id="L303" title="All 2 branches covered.">        for (String f : fns) {</span>
+<span class="fc bfc" id="L304" title="All 2 branches covered.">            if (f.equals(name)) {</span>
+<span class="fc" id="L305">                return new Builtins.Fn(name, ctx);</span>
+            }
+        }
+<span class="fc bfc" id="L308" title="All 4 branches covered.">        for (String e : py ? Builtins.PY_ERRORS : Builtins.JS_ERRORS) {</span>
+<span class="fc bfc" id="L309" title="All 2 branches covered.">            if (e.equals(name)) {</span>
+<span class="fc" id="L310">                return new Builtins.ErrorType(name, ctx);</span>
+            }
+        }
+<span class="pc bpc" id="L313" title="1 of 8 branches missed.">        if (!py &amp;&amp; Builtins.functions(name) != null &amp;&amp; Character.isUpperCase(name.charAt(0))</span>
+<span class="pc bpc" id="L314" title="1 of 2 branches missed.">                || !py &amp;&amp; &quot;console&quot;.equals(name)) {</span>
+<span class="fc" id="L315">            return new Builtins.Module(name, ctx);</span>
+        }
+<span class="fc" id="L317">        return null;</span>
+    }
+
+    Object module(String name) {
+<span class="pc bpc" id="L321" title="4 of 8 branches missed.">        if (py &amp;&amp; (&quot;math&quot;.equals(name) || &quot;json&quot;.equals(name) || &quot;random&quot;.equals(name))) {</span>
+<span class="fc" id="L322">            return new Builtins.Module(name, ctx);</span>
+        }
+<span class="nc bnc" id="L324" title="All 2 branches missed.">        Object g = globals.find(name) == null ? null : globals.get(name);</span>
+<span class="nc bnc" id="L325" title="All 2 branches missed.">        return g instanceof ScriptObject ? g : null;</span>
+    }
+
+    /// Normalizes a Java value into the interpreter's value set.
+    Object fromHost(Object v) {
+<span class="pc bpc" id="L330" title="4 of 18 branches missed.">        if (v == null || v instanceof String || v instanceof Boolean || v instanceof Double</span>
+                || v instanceof List || v instanceof Map || v instanceof ScriptObject
+                || v instanceof ScriptFunction || v instanceof Range) {
+<span class="fc" id="L333">            return v;</span>
+        }
+<span class="fc bfc" id="L335" title="All 2 branches covered.">        if (v instanceof Long) {</span>
+<span class="pc bpc" id="L336" title="1 of 2 branches missed.">            return py ? v : Double.valueOf(((Long) v).doubleValue());</span>
+        }
+<span class="pc bpc" id="L338" title="2 of 6 branches missed.">        if (v instanceof Integer || v instanceof Short || v instanceof Byte) {</span>
+<span class="fc" id="L339">            long l = ((Number) v).longValue();</span>
+<span class="fc bfc" id="L340" title="All 2 branches covered.">            return py ? (Object) Long.valueOf(l) : Double.valueOf(l);</span>
+        }
+<span class="pc bpc" id="L342" title="1 of 2 branches missed.">        if (v instanceof Float) {</span>
+<span class="nc" id="L343">            return Double.valueOf(((Float) v).doubleValue());</span>
+        }
+<span class="pc bpc" id="L345" title="1 of 2 branches missed.">        if (v instanceof Character) {</span>
+<span class="nc" id="L346">            return String.valueOf(((Character) v).charValue());</span>
+        }
+<span class="pc bpc" id="L348" title="1 of 2 branches missed.">        if (v instanceof Object[]) {</span>
+<span class="nc" id="L349">            Object[] a = (Object[]) v;</span>
+<span class="nc" id="L350">            List&lt;Object&gt; l = new ArrayList&lt;Object&gt;(a.length);</span>
+<span class="nc bnc" id="L351" title="All 2 branches missed.">            for (Object o : a) {</span>
+<span class="nc" id="L352">                l.add(fromHost(o));</span>
+            }
+<span class="nc" id="L354">            return l;</span>
+        }
+<span class="fc" id="L356">        List&lt;Object&gt; prim = fromPrimitiveArray(v);</span>
+<span class="pc bpc" id="L357" title="1 of 2 branches missed.">        if (prim != null) {</span>
+<span class="fc" id="L358">            return prim;</span>
+        }
+<span class="nc" id="L360">        return String.valueOf(v);</span>
+    }
+
+    /// A primitive array as a list of script values, or null when `v` is not one.
+    /// `Object[]` does not match these, so each element type is its own case.
+    private List&lt;Object&gt; fromPrimitiveArray(Object v) {
+<span class="fc" id="L366">        List&lt;Object&gt; l = new ArrayList&lt;Object&gt;();</span>
+<span class="fc bfc" id="L367" title="All 2 branches covered.">        if (v instanceof int[]) {</span>
+<span class="fc bfc" id="L368" title="All 2 branches covered.">            for (int x : (int[]) v) {</span>
+<span class="fc" id="L369">                l.add(fromHost(Integer.valueOf(x)));</span>
+            }
+<span class="fc bfc" id="L371" title="All 2 branches covered.">        } else if (v instanceof long[]) {</span>
+<span class="fc bfc" id="L372" title="All 2 branches covered.">            for (long x : (long[]) v) {</span>
+<span class="fc" id="L373">                l.add(fromHost(Long.valueOf(x)));</span>
+            }
+<span class="fc bfc" id="L375" title="All 2 branches covered.">        } else if (v instanceof double[]) {</span>
+<span class="fc bfc" id="L376" title="All 2 branches covered.">            for (double x : (double[]) v) {</span>
+<span class="fc" id="L377">                l.add(Double.valueOf(x));</span>
+            }
+<span class="pc bpc" id="L379" title="1 of 2 branches missed.">        } else if (v instanceof float[]) {</span>
+<span class="nc bnc" id="L380" title="All 2 branches missed.">            for (float x : (float[]) v) {</span>
+<span class="nc" id="L381">                l.add(Double.valueOf(x));</span>
+            }
+<span class="pc bpc" id="L383" title="1 of 2 branches missed.">        } else if (v instanceof short[]) {</span>
+<span class="nc bnc" id="L384" title="All 2 branches missed.">            for (short x : (short[]) v) {</span>
+<span class="nc" id="L385">                l.add(fromHost(Short.valueOf(x)));</span>
+            }
+<span class="pc bpc" id="L387" title="1 of 2 branches missed.">        } else if (v instanceof byte[]) {</span>
+<span class="nc bnc" id="L388" title="All 2 branches missed.">            for (byte x : (byte[]) v) {</span>
+<span class="nc" id="L389">                l.add(fromHost(Byte.valueOf(x)));</span>
+            }
+<span class="pc bpc" id="L391" title="1 of 2 branches missed.">        } else if (v instanceof char[]) {</span>
+<span class="nc bnc" id="L392" title="All 2 branches missed.">            for (char x : (char[]) v) {</span>
+<span class="nc" id="L393">                l.add(String.valueOf(x));</span>
+            }
+<span class="pc bpc" id="L395" title="1 of 2 branches missed.">        } else if (v instanceof boolean[]) {</span>
+<span class="fc bfc" id="L396" title="All 2 branches covered.">            for (boolean x : (boolean[]) v) {</span>
+<span class="fc" id="L397">                l.add(Boolean.valueOf(x));</span>
+            }
+        } else {
+<span class="nc" id="L400">            return null;</span>
+        }
+<span class="fc" id="L402">        return l;</span>
+    }
+
+    /// The value handed back to Java: ranges become lists, those inside a list or map too. The
+    /// container itself is the script's own, so what Java changes in it the script sees.
+    Object toHost(Object v) {
+<span class="fc bfc" id="L408" title="All 2 branches covered.">        if (v instanceof Range) {</span>
+<span class="fc" id="L409">            return Ops.iterate(v, ctx, 0, false);</span>
+        }
+<span class="fc bfc" id="L411" title="All 4 branches covered.">        if (v instanceof List || v instanceof Map) {</span>
+<span class="fc" id="L412">            hostRanges(v, new java.util.IdentityHashMap&lt;Object, Object&gt;(), 0);</span>
+        }
+<span class="fc" id="L414">        return v;</span>
+    }
+
+    @SuppressWarnings(&quot;unchecked&quot;)
+    private void hostRanges(Object v, Map&lt;Object, Object&gt; seen, int nest) {
+<span class="pc bpc" id="L419" title="1 of 2 branches missed.">        if (seen.put(v, v) != null) {</span>
+<span class="nc" id="L420">            return;</span>
+        }
+<span class="fc bfc" id="L422" title="All 2 branches covered.">        if (nest &gt; Ops.MAX_NEST) {</span>
+            // not left as it is: a range further in is a class Java does not know
+<span class="pc bpc" id="L424" title="1 of 2 branches missed.">            throw ctx.error(py ? &quot;RecursionError&quot; : &quot;RangeError&quot;, &quot;the value is nested too deeply&quot;, 0);</span>
+        }
+<span class="fc bfc" id="L426" title="All 2 branches covered.">        if (v instanceof List) {</span>
+<span class="fc" id="L427">            List&lt;Object&gt; l = (List&lt;Object&gt;) v;</span>
+<span class="fc" id="L428">            ctx.charge(l.size() / 16, 0);</span>
+<span class="fc bfc" id="L429" title="All 2 branches covered.">            for (int i = 0; i &lt; l.size(); i++) {</span>
+<span class="fc" id="L430">                Object o = l.get(i);</span>
+<span class="fc bfc" id="L431" title="All 2 branches covered.">                if (o instanceof Range) {</span>
+<span class="fc" id="L432">                    l.set(i, toHost(o));</span>
+<span class="pc bpc" id="L433" title="1 of 4 branches missed.">                } else if (o instanceof List || o instanceof Map) {</span>
+<span class="fc" id="L434">                    hostRanges(o, seen, nest + 1);</span>
+                }
+            }
+<span class="fc" id="L437">        } else {</span>
+<span class="fc" id="L438">            ctx.charge(((Map&lt;?, ?&gt;) v).size() / 16, 0);</span>
+<span class="fc bfc" id="L439" title="All 2 branches covered.">            for (Map.Entry&lt;Object, Object&gt; e : ((Map&lt;Object, Object&gt;) v).entrySet()) {</span>
+<span class="fc" id="L440">                Object o = e.getValue();</span>
+<span class="fc bfc" id="L441" title="All 2 branches covered.">                if (o instanceof Range) {</span>
+<span class="fc" id="L442">                    e.setValue(toHost(o));</span>
+<span class="pc bpc" id="L443" title="2 of 4 branches missed.">                } else if (o instanceof List || o instanceof Map) {</span>
+<span class="nc" id="L444">                    hostRanges(o, seen, nest + 1);</span>
+                }
+<span class="fc" id="L446">            }</span>
+        }
+<span class="fc" id="L448">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

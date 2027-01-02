@@ -1,0 +1,446 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GridColumn.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.table</a> &gt; <span class="el_source">GridColumn.java</span></div><h1>GridColumn.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.table;
+
+import com.codename1.ui.Component;
+
+import java.util.Comparator;
+
+/// One column of a `DataGrid`: which column of the model it shows, its
+/// title and width, and how its values are painted, compared and edited.
+///
+/// A column is a description, not a component. Changing one after it was
+/// added to a grid takes effect on the grid's next layout; call
+/// `DataGrid#refresh()` to ask for it.
+///
+/// ```java
+/// GridColumn price = new GridColumn(2, &quot;Price&quot;)
+///         .setKind(GridColumn.Kind.NUMBER)
+///         .setWidthMM(22)
+///         .setAggregate(GridAggregate.SUM);
+/// ```
+public class GridColumn {
+
+    /// What a column holds, which decides how it is aligned, compared and
+    /// edited. `AUTO` decides from each value.
+<span class="fc" id="L46">    public enum Kind {</span>
+        /// Decided from the value: a `Boolean` is a check box, a `Number`
+        /// is right aligned, anything else is text.
+<span class="fc" id="L49">        AUTO,</span>
+        /// Text, edited in a text field.
+<span class="fc" id="L51">        TEXT,</span>
+        /// A number, right aligned and edited in a numeric text field.
+<span class="fc" id="L53">        NUMBER,</span>
+        /// A check box, toggled in place with no editor.
+<span class="fc" id="L55">        BOOLEAN,</span>
+        /// A `java.util.Date`, edited in a date picker.
+<span class="fc" id="L57">        DATE,</span>
+        /// One of `getChoices()`, edited in a picker.
+<span class="fc" id="L59">        CHOICE</span>
+    }
+
+    private final int modelColumn;
+    private String title;
+<span class="fc" id="L64">    private Kind kind = Kind.AUTO;</span>
+    private float widthMM;
+<span class="fc" id="L66">    private float minWidthMM = 8;</span>
+<span class="fc" id="L67">    private float maxWidthMM = 120;</span>
+    private int flex;
+<span class="fc" id="L69">    private int alignment = -1;</span>
+<span class="fc" id="L70">    private int headerAlignment = -1;</span>
+<span class="fc" id="L71">    private boolean sortable = true;</span>
+<span class="fc" id="L72">    private boolean resizable = true;</span>
+<span class="fc" id="L73">    private boolean movable = true;</span>
+<span class="fc" id="L74">    private boolean editable = true;</span>
+<span class="fc" id="L75">    private boolean visible = true;</span>
+    private GridCellRenderer renderer;
+    private GridCellEditor editor;
+    private GridFormatter formatter;
+    private GridCellStyler styler;
+    private Comparator&lt;Object&gt; comparator;
+    private GridAggregate aggregate;
+    private Object[] choices;
+<span class="fc" id="L83">    private int width = -1;</span>
+    private boolean resized;
+
+    /// A column showing column `modelColumn` of the model, titled `title`.
+<span class="fc" id="L87">    public GridColumn(int modelColumn, String title) {</span>
+<span class="fc" id="L88">        this.modelColumn = modelColumn;</span>
+<span class="fc" id="L89">        this.title = title;</span>
+<span class="fc" id="L90">    }</span>
+
+    /// The column of the model this column shows.
+    public int getModelColumn() {
+<span class="fc" id="L94">        return modelColumn;</span>
+    }
+
+    /// The text in the header.
+    public String getTitle() {
+<span class="fc" id="L99">        return title;</span>
+    }
+
+    /// Sets the text in the header.
+    public GridColumn setTitle(String title) {
+<span class="nc" id="L104">        this.title = title;</span>
+<span class="nc" id="L105">        return this;</span>
+    }
+
+    /// What the column holds.
+    public Kind getKind() {
+<span class="fc" id="L110">        return kind;</span>
+    }
+
+    /// Sets what the column holds; `AUTO` by default.
+    public GridColumn setKind(Kind kind) {
+<span class="pc bpc" id="L115" title="1 of 2 branches missed.">        this.kind = kind == null ? Kind.AUTO : kind;</span>
+<span class="fc" id="L116">        return this;</span>
+    }
+
+    /// The width asked for, in millimetres; 0 sizes the column to its
+    /// title and the first rows.
+    public float getWidthMM() {
+<span class="fc" id="L122">        return widthMM;</span>
+    }
+
+    /// Sets the width, in millimetres; 0, the default, sizes the column to
+    /// what it shows.
+    public GridColumn setWidthMM(float widthMM) {
+<span class="fc" id="L128">        this.widthMM = Math.max(0, widthMM);</span>
+<span class="fc" id="L129">        width = -1;</span>
+<span class="fc" id="L130">        resized = false;</span>
+<span class="fc" id="L131">        return this;</span>
+    }
+
+    /// The narrowest a resize may make the column, in millimetres.
+    public float getMinWidthMM() {
+<span class="fc" id="L136">        return minWidthMM;</span>
+    }
+
+    /// Sets the narrowest a resize may make the column, in millimetres.
+    public GridColumn setMinWidthMM(float minWidthMM) {
+<span class="nc" id="L141">        this.minWidthMM = Math.max(1, minWidthMM);</span>
+<span class="nc" id="L142">        return this;</span>
+    }
+
+    /// The widest the column sizes itself to what it shows, in millimetres.
+    public float getMaxWidthMM() {
+<span class="fc" id="L147">        return maxWidthMM;</span>
+    }
+
+    /// Sets the widest the column sizes itself to what it shows, in
+    /// millimetres. A resize by the user may go past it.
+    public GridColumn setMaxWidthMM(float maxWidthMM) {
+<span class="fc" id="L153">        this.maxWidthMM = Math.max(1, maxWidthMM);</span>
+<span class="fc" id="L154">        return this;</span>
+    }
+
+    /// The share of the width left over when the columns are narrower than
+    /// the grid; 0, the default, takes none.
+    public int getFlex() {
+<span class="fc" id="L160">        return flex;</span>
+    }
+
+    /// Sets the share of the left over width this column takes.
+    public GridColumn setFlex(int flex) {
+<span class="fc" id="L165">        this.flex = Math.max(0, flex);</span>
+<span class="fc" id="L166">        return this;</span>
+    }
+
+    /// The alignment of the values: `Component.LEFT`, `CENTER` or `RIGHT`,
+    /// or -1 to align by kind.
+    public int getAlignment() {
+<span class="nc" id="L172">        return alignment;</span>
+    }
+
+    /// Sets the alignment of the values; -1, the default, right aligns
+    /// numbers, centres check boxes and left aligns the rest.
+    public GridColumn setAlignment(int alignment) {
+<span class="fc" id="L178">        this.alignment = alignment;</span>
+<span class="fc" id="L179">        return this;</span>
+    }
+
+    /// The alignment of the title in the header; -1, the default, follows the
+    /// values' alignment.
+    public int getHeaderAlignment() {
+<span class="fc" id="L185">        return headerAlignment;</span>
+    }
+
+    /// Sets the alignment of the title in the header, apart from the values': a
+    /// spreadsheet centres its column letters over numbers aligned right.
+    ///
+    /// #### Parameters
+    ///
+    /// - `alignment`: `Component.LEFT`, `CENTER` or `RIGHT`, or -1 to follow the values
+    ///
+    /// #### Returns
+    ///
+    /// this column
+    public GridColumn setHeaderAlignment(int alignment) {
+<span class="fc" id="L199">        this.headerAlignment = alignment;</span>
+<span class="fc" id="L200">        return this;</span>
+    }
+
+    /// The alignment a value is painted with, from `getAlignment()` or the
+    /// value's kind.
+    public int resolveAlignment(Object value) {
+<span class="fc bfc" id="L206" title="All 2 branches covered.">        if (alignment &gt;= 0) {</span>
+<span class="fc" id="L207">            return alignment;</span>
+        }
+<span class="fc" id="L209">        Kind k = resolveKind(value);</span>
+<span class="fc bfc" id="L210" title="All 2 branches covered.">        if (k == Kind.NUMBER) {</span>
+<span class="fc" id="L211">            return Component.RIGHT;</span>
+        }
+<span class="fc bfc" id="L213" title="All 2 branches covered.">        if (k == Kind.BOOLEAN) {</span>
+<span class="fc" id="L214">            return Component.CENTER;</span>
+        }
+<span class="fc" id="L216">        return Component.LEFT;</span>
+    }
+
+    /// The kind of one value: the column's kind, or the value's own when the
+    /// column's is `AUTO`.
+    public Kind resolveKind(Object value) {
+<span class="fc bfc" id="L222" title="All 2 branches covered.">        if (kind != Kind.AUTO) {</span>
+<span class="fc" id="L223">            return kind;</span>
+        }
+<span class="fc bfc" id="L225" title="All 2 branches covered.">        if (value instanceof Boolean) {</span>
+<span class="fc" id="L226">            return Kind.BOOLEAN;</span>
+        }
+<span class="fc bfc" id="L228" title="All 2 branches covered.">        if (value instanceof Number) {</span>
+<span class="fc" id="L229">            return Kind.NUMBER;</span>
+        }
+<span class="pc bpc" id="L231" title="1 of 2 branches missed.">        if (value instanceof java.util.Date) {</span>
+<span class="nc" id="L232">            return Kind.DATE;</span>
+        }
+<span class="fc" id="L234">        return Kind.TEXT;</span>
+    }
+
+    /// Whether a tap on the header sorts by this column.
+    public boolean isSortable() {
+<span class="fc" id="L239">        return sortable;</span>
+    }
+
+    /// Sets whether a tap on the header sorts by this column.
+    public GridColumn setSortable(boolean sortable) {
+<span class="nc" id="L244">        this.sortable = sortable;</span>
+<span class="nc" id="L245">        return this;</span>
+    }
+
+    /// Whether the edge of the header can be dragged to resize the column.
+    public boolean isResizable() {
+<span class="fc" id="L250">        return resizable;</span>
+    }
+
+    /// Sets whether the column can be resized by dragging its header edge.
+    public GridColumn setResizable(boolean resizable) {
+<span class="nc" id="L255">        this.resizable = resizable;</span>
+<span class="nc" id="L256">        return this;</span>
+    }
+
+    /// Whether the header can be dragged to move the column.
+    public boolean isMovable() {
+<span class="fc" id="L261">        return movable;</span>
+    }
+
+    /// Sets whether the header can be dragged to move the column.
+    public GridColumn setMovable(boolean movable) {
+<span class="nc" id="L266">        this.movable = movable;</span>
+<span class="nc" id="L267">        return this;</span>
+    }
+
+    /// Whether the column's cells may be edited. A cell is edited only when
+    /// the column and the model both allow it.
+    public boolean isEditable() {
+<span class="fc" id="L273">        return editable;</span>
+    }
+
+    /// Sets whether the column's cells may be edited.
+    public GridColumn setEditable(boolean editable) {
+<span class="fc" id="L278">        this.editable = editable;</span>
+<span class="fc" id="L279">        return this;</span>
+    }
+
+    /// Whether the column is shown.
+    public boolean isVisible() {
+<span class="fc" id="L284">        return visible;</span>
+    }
+
+    /// Shows or hides the column. A hidden column keeps its place.
+    public GridColumn setVisible(boolean visible) {
+<span class="fc" id="L289">        this.visible = visible;</span>
+<span class="fc" id="L290">        return this;</span>
+    }
+
+    /// The renderer of the cells, or null for the grid's default.
+    public GridCellRenderer getRenderer() {
+<span class="fc" id="L295">        return renderer;</span>
+    }
+
+    /// Sets the renderer of the cells; null uses the grid's default.
+    public GridColumn setRenderer(GridCellRenderer renderer) {
+<span class="fc" id="L300">        this.renderer = renderer;</span>
+<span class="fc" id="L301">        return this;</span>
+    }
+
+    /// The editor of the cells, or null for the grid's default.
+    public GridCellEditor getEditor() {
+<span class="fc" id="L306">        return editor;</span>
+    }
+
+    /// Sets the editor of the cells; null uses the grid's default.
+    public GridColumn setEditor(GridCellEditor editor) {
+<span class="fc" id="L311">        this.editor = editor;</span>
+<span class="fc" id="L312">        return this;</span>
+    }
+
+    /// How values are turned into text, or null for the default.
+    public GridFormatter getFormatter() {
+<span class="fc" id="L317">        return formatter;</span>
+    }
+
+    /// Sets how values are turned into text and read back from it.
+    public GridColumn setFormatter(GridFormatter formatter) {
+<span class="fc" id="L322">        this.formatter = formatter;</span>
+<span class="fc" id="L323">        width = -1;</span>
+<span class="fc" id="L324">        return this;</span>
+    }
+
+    /// What gives single cells of this column a look of their own.
+    ///
+    /// #### Returns
+    ///
+    /// the styler, or null when every cell is painted in its row's style
+    public GridCellStyler getStyler() {
+<span class="fc" id="L333">        return styler;</span>
+    }
+
+    /// Sets what gives single cells of this column a look of their own.
+    ///
+    /// #### Parameters
+    ///
+    /// - `styler`: the styler, or null to paint every cell in its row's style
+    ///
+    /// #### Returns
+    ///
+    /// this column
+    public GridColumn setStyler(GridCellStyler styler) {
+<span class="fc" id="L346">        this.styler = styler;</span>
+<span class="fc" id="L347">        return this;</span>
+    }
+
+    /// The text a value is shown as.
+    public String format(Object value) {
+<span class="pc bpc" id="L352" title="1 of 2 branches missed.">        if (formatter != null) {</span>
+<span class="nc" id="L353">            return formatter.format(value);</span>
+        }
+<span class="fc bfc" id="L355" title="All 2 branches covered.">        if (value == null) {</span>
+<span class="fc" id="L356">            return &quot;&quot;;</span>
+        }
+<span class="pc bpc" id="L358" title="1 of 4 branches missed.">        if (value instanceof Double || value instanceof Float) {</span>
+<span class="fc" id="L359">            double d = ((Number) value).doubleValue();</span>
+<span class="pc bpc" id="L360" title="3 of 6 branches missed.">            if (d == Math.floor(d) &amp;&amp; !Double.isInfinite(d) &amp;&amp; Math.abs(d) &lt; 1e15) {</span>
+<span class="fc" id="L361">                return Long.toString((long) d);</span>
+            }
+        }
+<span class="fc" id="L364">        return value.toString();</span>
+    }
+
+    /// How two values of the column are ordered, or null for the default
+    /// order: numbers by value, dates by time, booleans false first, and
+    /// everything else by its text, ignoring case.
+    public Comparator&lt;Object&gt; getComparator() {
+<span class="fc" id="L371">        return comparator;</span>
+    }
+
+    /// Sets how two values of the column are ordered. It is never given a
+    /// null: nulls sort first.
+    public GridColumn setComparator(Comparator&lt;Object&gt; comparator) {
+<span class="nc" id="L377">        this.comparator = comparator;</span>
+<span class="nc" id="L378">        return this;</span>
+    }
+
+    /// Compares two values with `getComparator()` or the default order.
+    /// Null comes first.
+    public int compare(Object a, Object b) {
+<span class="fc" id="L384">        return GridSorter.compare(comparator, a, b);</span>
+    }
+
+    /// What a group row shows in this column, or null for nothing.
+    public GridAggregate getAggregate() {
+<span class="fc" id="L389">        return aggregate;</span>
+    }
+
+    /// Sets what a group row shows in this column, such as
+    /// `GridAggregate.SUM`.
+    public GridColumn setAggregate(GridAggregate aggregate) {
+<span class="fc" id="L395">        this.aggregate = aggregate;</span>
+<span class="fc" id="L396">        return this;</span>
+    }
+
+    /// The values a `CHOICE` column picks from.
+    public Object[] getChoices() {
+<span class="nc bnc" id="L401" title="All 2 branches missed.">        if (choices == null) {</span>
+<span class="nc" id="L402">            return null;</span>
+        }
+<span class="nc" id="L404">        Object[] out = new Object[choices.length];</span>
+<span class="nc" id="L405">        System.arraycopy(choices, 0, out, 0, choices.length);</span>
+<span class="nc" id="L406">        return out;</span>
+    }
+
+    /// Sets the values a `CHOICE` column picks from, and makes it one.
+    public GridColumn setChoices(Object... choices) {
+<span class="nc bnc" id="L411" title="All 2 branches missed.">        if (choices == null) {</span>
+<span class="nc" id="L412">            this.choices = null;</span>
+        } else {
+<span class="nc" id="L414">            this.choices = new Object[choices.length];</span>
+<span class="nc" id="L415">            System.arraycopy(choices, 0, this.choices, 0, choices.length);</span>
+<span class="nc" id="L416">            kind = Kind.CHOICE;</span>
+        }
+<span class="nc" id="L418">        return this;</span>
+    }
+
+    // The width in pixels the grid laid the column out at, -1 until then.
+    int width() {
+<span class="fc" id="L423">        return width;</span>
+    }
+
+    void width(int w) {
+<span class="fc" id="L427">        width = w;</span>
+<span class="fc" id="L428">        resized = false;</span>
+<span class="fc" id="L429">    }</span>
+
+    // A width the user dragged the column to, which no re-measuring replaces.
+    void resizedTo(int w) {
+<span class="fc" id="L433">        width = w;</span>
+<span class="fc" id="L434">        resized = true;</span>
+<span class="fc" id="L435">    }</span>
+
+    // Whether the user dragged this column to its width.
+    boolean resized() {
+<span class="fc" id="L439">        return resized;</span>
+    }
+
+    boolean measured() {
+<span class="pc bpc" id="L443" title="2 of 4 branches missed.">        return widthMM &lt;= 0 &amp;&amp; !resized;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

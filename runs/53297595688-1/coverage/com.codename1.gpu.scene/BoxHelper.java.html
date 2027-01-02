@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BoxHelper.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">BoxHelper.java</span></div><h1>BoxHelper.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+/// The world space bounding box of an object as twelve lines, as three.js
+/// `BoxHelper`. It follows the object every frame.
+public class BoxHelper extends LineSegments {
+    private Object3D object;
+<span class="fc" id="L29">    private final Box3 box = new Box3();</span>
+<span class="fc" id="L30">    private final float[] corners = new float[72]; // NOPMD SingularField - reused scratch; a local would allocate every frame</span>
+<span class="fc" id="L31">    private final float[] lo = new float[3];</span>
+<span class="fc" id="L32">    private final float[] hi = new float[3];</span>
+<span class="fc" id="L33">    private final float[] p = new float[3];</span>
+
+    /// Creates a yellow box around an object.
+    ///
+    /// #### Parameters
+    ///
+    /// - `object`: the object
+    public BoxHelper(Object3D object) {
+<span class="fc" id="L41">        this(object, 0xffff00);</span>
+<span class="fc" id="L42">    }</span>
+
+    /// Creates a box around an object.
+    ///
+    /// #### Parameters
+    ///
+    /// - `object`: the object
+    ///
+    /// - `color`: the line colour
+    public BoxHelper(Object3D object, int color) {
+<span class="fc" id="L52">        super(new BufferGeometry(), new LineBasicMaterial(color));</span>
+<span class="fc" id="L53">        this.object = object;</span>
+<span class="fc" id="L54">        frustumCulled = false;</span>
+<span class="fc" id="L55">        update();</span>
+<span class="fc" id="L56">    }</span>
+
+    /// Changes the object followed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `object`: the object
+    ///
+    /// #### Returns
+    ///
+    /// this helper
+    public BoxHelper setFromObject(Object3D object) {
+<span class="nc" id="L68">        this.object = object;</span>
+<span class="nc" id="L69">        update();</span>
+<span class="nc" id="L70">        return this;</span>
+    }
+
+    /// Re-reads the object's bounds.
+    public void update() {
+<span class="pc bpc" id="L75" title="1 of 2 branches missed.">        if (object == null) {</span>
+<span class="nc" id="L76">            return;</span>
+        }
+<span class="fc" id="L78">        box.setFromObject(object);</span>
+<span class="pc bpc" id="L79" title="1 of 2 branches missed.">        if (box.isEmpty()) {</span>
+<span class="nc" id="L80">            geometry.updatePositions(new float[0]);</span>
+<span class="nc" id="L81">            return;</span>
+        }
+<span class="fc" id="L83">        float[] lo = this.lo;</span>
+<span class="fc" id="L84">        float[] hi = this.hi;</span>
+<span class="fc" id="L85">        float[] p = this.p;</span>
+<span class="fc" id="L86">        lo[0] = box.min.x;</span>
+<span class="fc" id="L87">        lo[1] = box.min.y;</span>
+<span class="fc" id="L88">        lo[2] = box.min.z;</span>
+<span class="fc" id="L89">        hi[0] = box.max.x;</span>
+<span class="fc" id="L90">        hi[1] = box.max.y;</span>
+<span class="fc" id="L91">        hi[2] = box.max.z;</span>
+<span class="fc" id="L92">        int k = 0;</span>
+        // the 12 edges: 4 along each axis
+<span class="fc bfc" id="L94" title="All 2 branches covered.">        for (int axis = 0; axis &lt; 3; axis++) {</span>
+<span class="fc" id="L95">            int a1 = (axis + 1) % 3;</span>
+<span class="fc" id="L96">            int a2 = (axis + 2) % 3;</span>
+<span class="fc bfc" id="L97" title="All 2 branches covered.">            for (int c = 0; c &lt; 4; c++) {</span>
+<span class="fc bfc" id="L98" title="All 2 branches covered.">                for (int end = 0; end &lt; 2; end++) {</span>
+<span class="fc bfc" id="L99" title="All 2 branches covered.">                    p[axis] = end == 0 ? lo[axis] : hi[axis];</span>
+<span class="fc bfc" id="L100" title="All 2 branches covered.">                    p[a1] = (c &amp; 1) == 0 ? lo[a1] : hi[a1];</span>
+<span class="fc bfc" id="L101" title="All 2 branches covered.">                    p[a2] = (c &amp; 2) == 0 ? lo[a2] : hi[a2];</span>
+<span class="fc" id="L102">                    corners[k++] = p[0];</span>
+<span class="fc" id="L103">                    corners[k++] = p[1];</span>
+<span class="fc" id="L104">                    corners[k++] = p[2];</span>
+                }
+            }
+        }
+<span class="fc" id="L108">        geometry.updatePositions(corners);</span>
+<span class="fc" id="L109">    }</span>
+
+    @Override
+    void beforeRender(SceneCamera camera) {
+<span class="nc" id="L113">        update();</span>
+<span class="nc" id="L114">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

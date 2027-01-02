@@ -1,0 +1,223 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Row.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.db.sql</a> &gt; <span class="el_source">Row.java</span></div><h1>Row.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.db.sql;
+
+import java.util.AbstractMap;
+import java.util.AbstractSet;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.Set;
+
+/// One row of an answer as a map of its columns, in their order.
+///
+/// The names belong to the answer and are the same array in every row, so a row is
+/// its values and nothing else. A hash map each, with an entry for every value, was
+/// a quarter of all the memory a server allocated for a page of a hundred rows. A
+/// row has few columns and is asked for by the constants the names came from, so
+/// looking through them finds a column sooner than hashing its name.
+///
+/// It can be changed like the map it replaces, and changes nobody else's names.
+@com.codename1.impl.SharedWithBackend
+final class Row extends AbstractMap&lt;String, Object&gt; {
+    private String[] names;
+    private Object[] values;
+
+    /// Takes both arrays as they are. No name may be there twice.
+<span class="nc" id="L47">    Row(String[] names, Object[] values) {</span>
+<span class="nc" id="L48">        this.names = names;</span>
+<span class="nc" id="L49">        this.values = values;</span>
+<span class="nc" id="L50">    }</span>
+
+    /// The values themselves, in the order of the columns.
+    Object[] own() {
+<span class="nc" id="L54">        return values;</span>
+    }
+
+    private int at(Object name) {
+<span class="nc bnc" id="L58" title="All 2 branches missed.">        for (int i = 0; i &lt; names.length; i++) {</span>
+<span class="nc bnc" id="L59" title="All 2 branches missed.">            if (names[i].equals(name)) {</span>
+<span class="nc" id="L60">                return i;</span>
+            }
+        }
+<span class="nc" id="L63">        return -1;</span>
+    }
+
+    @Override
+    public int size() {
+<span class="nc" id="L68">        return names.length;</span>
+    }
+
+    @Override
+    public boolean containsKey(Object name) {
+<span class="nc bnc" id="L73" title="All 2 branches missed.">        return at(name) &gt;= 0;</span>
+    }
+
+    @Override
+    public Object get(Object name) {
+<span class="nc" id="L78">        int i = at(name);</span>
+<span class="nc bnc" id="L79" title="All 2 branches missed.">        return i &lt; 0 ? null : values[i];</span>
+    }
+
+    @Override
+    public Object put(String name, Object value) {
+<span class="nc bnc" id="L84" title="All 2 branches missed.">        if (name == null) {</span>
+<span class="nc" id="L85">            throw new NullPointerException(&quot;A column has a name&quot;);</span>
+        }
+<span class="nc" id="L87">        int i = at(name);</span>
+<span class="nc bnc" id="L88" title="All 2 branches missed.">        if (i &gt;= 0) {</span>
+<span class="nc" id="L89">            Object was = values[i];</span>
+<span class="nc" id="L90">            values[i] = value;</span>
+<span class="nc" id="L91">            return was;</span>
+        }
+<span class="nc" id="L93">        resize(names.length, names.length + 1);</span>
+<span class="nc" id="L94">        names[names.length - 1] = name;</span>
+<span class="nc" id="L95">        values[values.length - 1] = value;</span>
+<span class="nc" id="L96">        return null;</span>
+    }
+
+    @Override
+    public Object remove(Object name) {
+<span class="nc" id="L101">        int i = at(name);</span>
+<span class="nc bnc" id="L102" title="All 2 branches missed.">        if (i &lt; 0) {</span>
+<span class="nc" id="L103">            return null;</span>
+        }
+<span class="nc" id="L105">        Object was = values[i];</span>
+<span class="nc" id="L106">        removeAt(i);</span>
+<span class="nc" id="L107">        return was;</span>
+    }
+
+    private void removeAt(int i) {
+<span class="nc" id="L111">        String[] otherNames = names;</span>
+<span class="nc" id="L112">        Object[] otherValues = values;</span>
+<span class="nc" id="L113">        resize(i, names.length - 1);</span>
+<span class="nc" id="L114">        System.arraycopy(otherNames, i + 1, names, i, names.length - i);</span>
+<span class="nc" id="L115">        System.arraycopy(otherValues, i + 1, values, i, values.length - i);</span>
+<span class="nc" id="L116">    }</span>
+
+    /// New arrays of another length, with the first `kept` columns in them: the names
+    /// are those of every other row as well.
+    private void resize(int kept, int length) {
+<span class="nc" id="L121">        String[] newNames = new String[length];</span>
+<span class="nc" id="L122">        Object[] newValues = new Object[length];</span>
+<span class="nc" id="L123">        System.arraycopy(names, 0, newNames, 0, kept);</span>
+<span class="nc" id="L124">        System.arraycopy(values, 0, newValues, 0, kept);</span>
+<span class="nc" id="L125">        names = newNames;</span>
+<span class="nc" id="L126">        values = newValues;</span>
+<span class="nc" id="L127">    }</span>
+
+    @Override
+    public Set&lt;Map.Entry&lt;String, Object&gt;&gt; entrySet() {
+<span class="nc" id="L131">        return new Columns();</span>
+    }
+
+<span class="nc" id="L134">    private final class Columns extends AbstractSet&lt;Map.Entry&lt;String, Object&gt;&gt; {</span>
+        @Override
+        public int size() {
+<span class="nc" id="L137">            return Row.this.size();</span>
+        }
+
+        @Override
+        public Iterator&lt;Map.Entry&lt;String, Object&gt;&gt; iterator() {
+<span class="nc" id="L142">            return new Walk();</span>
+        }
+    }
+
+<span class="nc" id="L146">    private final class Walk implements Iterator&lt;Map.Entry&lt;String, Object&gt;&gt; {</span>
+        private int next;
+        private boolean removable;
+
+        @Override
+        public boolean hasNext() {
+<span class="nc bnc" id="L152" title="All 2 branches missed.">            return next &lt; size();</span>
+        }
+
+        @Override
+        public Map.Entry&lt;String, Object&gt; next() {
+<span class="nc bnc" id="L157" title="All 2 branches missed.">            if (next &gt;= size()) {</span>
+<span class="nc" id="L158">                throw new NoSuchElementException();</span>
+            }
+<span class="nc" id="L160">            removable = true;</span>
+<span class="nc" id="L161">            next++;</span>
+<span class="nc" id="L162">            return new Column(names[next - 1], values[next - 1]);</span>
+        }
+
+        @Override
+        public void remove() {
+<span class="nc bnc" id="L167" title="All 2 branches missed.">            if (!removable) {</span>
+<span class="nc" id="L168">                throw new IllegalStateException();</span>
+            }
+<span class="nc" id="L170">            removable = false;</span>
+<span class="nc" id="L171">            next--;</span>
+<span class="nc" id="L172">            removeAt(next);</span>
+<span class="nc" id="L173">        }</span>
+    }
+
+    private final class Column implements Map.Entry&lt;String, Object&gt; {
+        private final String name;
+        private Object value;
+
+<span class="nc" id="L180">        Column(String name, Object value) {</span>
+<span class="nc" id="L181">            this.name = name;</span>
+<span class="nc" id="L182">            this.value = value;</span>
+<span class="nc" id="L183">        }</span>
+
+        @Override
+        public String getKey() {
+<span class="nc" id="L187">            return name;</span>
+        }
+
+        @Override
+        public Object getValue() {
+<span class="nc" id="L192">            return value;</span>
+        }
+
+        @Override
+        public Object setValue(Object other) {
+<span class="nc" id="L197">            Object was = value;</span>
+<span class="nc" id="L198">            value = other;</span>
+<span class="nc" id="L199">            put(name, other);</span>
+<span class="nc" id="L200">            return was;</span>
+        }
+
+        @Override
+        public boolean equals(Object o) {
+<span class="nc bnc" id="L205" title="All 2 branches missed.">            if (!(o instanceof Map.Entry)) {</span>
+<span class="nc" id="L206">                return false;</span>
+            }
+<span class="nc" id="L208">            Map.Entry e = (Map.Entry) o;</span>
+<span class="nc bnc" id="L209" title="All 8 branches missed.">            return name.equals(e.getKey()) &amp;&amp; (value == null ? e.getValue() == null : value.equals(e.getValue()));</span>
+        }
+
+        @Override
+        public int hashCode() {
+<span class="nc bnc" id="L214" title="All 2 branches missed.">            return name.hashCode() ^ (value == null ? 0 : value.hashCode());</span>
+        }
+
+        @Override
+        public String toString() {
+<span class="nc" id="L219">            return name + &quot;=&quot; + value;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

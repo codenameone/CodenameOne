@@ -1,0 +1,1970 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AccessibilityManager.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.accessibility</a> &gt; <span class="el_source">AccessibilityManager.java</span></div><h1>AccessibilityManager.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.accessibility;
+
+import com.codename1.components.Switch;
+import com.codename1.ui.Button;
+import com.codename1.ui.CheckBox;
+import com.codename1.ui.Component;
+import com.codename1.ui.CN;
+import com.codename1.ui.Container;
+import com.codename1.ui.Desktop;
+import com.codename1.ui.Dialog;
+import com.codename1.ui.Display;
+import com.codename1.ui.Form;
+import com.codename1.ui.Label;
+import com.codename1.ui.RadioButton;
+import com.codename1.ui.Slider;
+import com.codename1.ui.Window;
+import com.codename1.ui.Tabs;
+import com.codename1.ui.TextArea;
+import com.codename1.ui.TextField;
+import com.codename1.ui.TextHolder;
+import com.codename1.ui.TextInputClient;
+import com.codename1.ui.TopLevelContainer;
+import com.codename1.ui.geom.Rectangle;
+import com.codename1.ui.table.Table;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/// Builds, caches, diffs, and dispatches actions for the portable semantic tree.
+///
+/// The tree is always constructed on the Codename One EDT. Native ports read the
+/// last immutable snapshot and post actions through {@link #performAction(long, String, Object)},
+/// so native accessibility threads never synchronously enter application code.
+public final class AccessibilityManager {
+    public static final int CHANGE_STRUCTURE = 1;
+    public static final int CHANGE_CONTENT = 2;
+    public static final int CHANGE_STATE = 4;
+    public static final int CHANGE_VALUE = 8;
+    public static final int CHANGE_BOUNDS = 16;
+    public static final int CHANGE_FOCUS = 32;
+    public static final int CHANGE_ACTIONS = 64;
+    public static final int CHANGE_LIVE_REGION = 128;
+    public static final int CHANGE_PANE = 256;
+    public static final int CHANGE_ALL = 0x7fffffff;
+
+<span class="fc" id="L71">    private static final AccessibilityManager INSTANCE = new AccessibilityManager();</span>
+<span class="fc" id="L72">    private long nextId = 1;</span>
+    private long generation;
+    private boolean refreshScheduled;
+    /// The root currently being walked, so the walk cannot dirty the tree it is itself
+    /// producing. Describing a component asks it what it says, and some of those
+    /// questions mutate: `List.getAccessibilityItemText` runs the shared cell renderer,
+    /// whose `setText`/`setIcon` invalidate accessibility in turn. Left alone that is a
+    /// fixed point with no fixed point -- every pass marks its own result stale and
+    /// queues another, which on a port that projects eagerly never stops.
+    ///
+    /// Only this root is exempt. An invalidation naming a *different* surface during the
+    /// walk is real news -- it cannot have been produced by the tree being built -- and
+    /// is queued as usual, which is what keeps a second window from going stale behind
+    /// a refresh of the first.
+    private Container buildingRoot;
+    /// The nodes of the topmost modal layer the walk met -- an open side menu -- or null.
+    /// When there is one the tree is that layer alone: the screen under a drawer kept its
+    /// nodes, at bounds the drawer covers, and a swipe past the last item of the menu
+    /// walked into the sheet it covered.
+    private List&lt;BuildNode&gt; modalLayer;
+    /// The labels the walk found naming another node -- &quot;Opacity&quot; over its slider. The control
+    /// says the name, so the label's own node is dropped: every labelled control of a form was
+    /// read twice, &quot;Opacity&quot;, then &quot;Opacity, 100 percent&quot;.
+    // the labels that name something, each with what it names
+    private List&lt;Component[]&gt; captions;
+<span class="fc" id="L97">    private int pendingChanges = CHANGE_ALL;</span>
+    /// The root the cached snapshot describes. A `Container` rather than a `Form`,
+    /// because a `com.codename1.ui.Window` is a root in its own right.
+    private Container snapshotRoot;
+
+    /// Snapshots for roots other than the most recent one, so a screen reader moving
+    /// between two windows does not rebuild both trees on every hop. Bounded, and
+    /// cleared whole by `#invalidate(Component, int)` -- staleness is tracked per root,
+    /// because per root dirtiness is a second thing to get wrong.
+<span class="fc" id="L106">    private final LinkedHashMap&lt;Container, AccessibilityTreeSnapshot&gt; snapshotsByRoot =</span>
+            new LinkedHashMap&lt;Container, AccessibilityTreeSnapshot&gt;();
+
+    /// How many roots' snapshots to keep.
+    private static final int MAX_CACHED_ROOTS = 8;
+
+    /// Roots invalidated since the pending refresh was scheduled, all of which it has
+    /// to rebuild rather than only the one that scheduled it.
+    /// The roots waiting to be rebuilt, each with the changes recorded against it.
+    ///
+    /// Per root rather than one shared mask: the mask is handed to the port with the
+    /// surface it describes, and a port acts on the bits. On iOS a pane change is a
+    /// screen-change notification, so forwarding the union to every queued surface moved
+    /// the reader's focus on a window where nothing of the sort had happened. Ordered,
+    /// so surfaces are still rebuilt in the order they went stale.
+<span class="fc" id="L121">    private final LinkedHashMap&lt;Container, Integer&gt; pendingRoots =</span>
+            new LinkedHashMap&lt;Container, Integer&gt;();
+
+    /// Whether a mutation with no resolvable surface is waiting for the refresh. Not
+    /// the same as an empty queue, which is also what disposing every queued root
+    /// leaves behind.
+    private boolean pendingRootlessRefresh;
+
+    /// The cached roots whose trees are stale.
+    ///
+    /// Staleness used to be one flag for the whole manager, which is wrong the moment
+    /// there is more than one surface: invalidating one root and then rebuilding
+    /// another cleared it, and the first root's cached tree was handed back as though
+    /// it were current. A rebuild clears only the root it rebuilt.
+<span class="fc" id="L135">    private final ArrayList&lt;Container&gt; dirtyRoots = new ArrayList&lt;Container&gt;();</span>
+
+    /// Queues every surface known to be alive, so the refresh rebuilds all of them
+    /// rather than picking one.
+    ///
+    /// Its own method rather than inline in `#invalidate(Component, int)`: the loop
+    /// walks a generic collection, and the compiler's cast for that would sit inside
+    /// that method's catch of Throwable -- which ParparVM does not raise for a failed
+    /// cast, so the repository's cast-semantics gate rejects it.
+    private void queueEveryLiveRoot(int changeType) {
+<span class="fc bfc" id="L145" title="All 2 branches covered.">        for (Container root : snapshotsByRoot.keySet()) {</span>
+<span class="fc" id="L146">            queueRoot(root, changeType);</span>
+<span class="fc" id="L147">        }</span>
+        // The open windows, not only the ones already described. A cache holds what has
+        // been asked for, and the moment this exists to serve -- assistive technology
+        // starting after an application has opened several windows -- is exactly the
+        // moment nothing has been. Taking the cache as the census left every one of
+        // those windows empty until something in it happened to change.
+<span class="pc bpc" id="L153" title="1 of 2 branches missed.">        if (Desktop.isSupported()) {</span>
+<span class="fc" id="L154">            Window[] open = Desktop.getInstance().getWindows();</span>
+<span class="fc bfc" id="L155" title="All 2 branches covered.">            for (Window w : open) {</span>
+<span class="fc" id="L156">                queueRoot(w, changeType);</span>
+            }
+        }
+        // The main form as well as the focused surface. When a window has focus these
+        // are two different things, and the form behind it is no less live for it.
+<span class="fc" id="L161">        Form main = Display.getInstance().getCurrent();</span>
+<span class="pc bpc" id="L162" title="1 of 2 branches missed.">        if (main != null) {</span>
+<span class="fc" id="L163">            queueRoot(main, changeType);</span>
+        }
+<span class="fc" id="L165">        TopLevelContainer current = CN.getCurrentTopLevel();</span>
+<span class="pc bpc" id="L166" title="1 of 2 branches missed.">        Container currentRoot = current == null ? null : current.asContainer();</span>
+<span class="pc bpc" id="L167" title="1 of 2 branches missed.">        if (currentRoot != null) {</span>
+<span class="fc" id="L168">            queueRoot(currentRoot, changeType);</span>
+        }
+<span class="fc" id="L170">    }</span>
+
+    /// Records a change against a root, keeping whatever was already recorded for it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `root`: the surface that changed
+    ///
+    /// - `changeType`: the bits to add to its mask
+    private void queueRoot(Container root, int changeType) {
+<span class="fc" id="L180">        Integer existing = pendingRoots.get(root);</span>
+<span class="fc bfc" id="L181" title="All 2 branches covered.">        pendingRoots.put(root, Integer.valueOf(</span>
+<span class="fc" id="L182">                existing == null ? changeType : existing.intValue() | changeType));</span>
+<span class="fc" id="L183">    }</span>
+
+    /// How many roots are currently recorded as stale.
+    ///
+    /// #### Returns
+    ///
+    /// the size of the dirty set
+    public synchronized int dirtyRootCount() {
+<span class="fc" id="L191">        return dirtyRoots.size();</span>
+    }
+
+    /// A tree describing nothing.
+    ///
+    /// For a surface that no longer exists. A port can outlive a window -- an
+    /// accessibility bridge is held by the platform and asked for its tree after the
+    /// window it describes has been disposed -- and the alternatives are both wrong:
+    /// the last tree built anywhere belongs to some other window, and rebuilding is
+    /// impossible with nothing to walk.
+    ///
+    /// #### Returns
+    ///
+    /// an empty snapshot, never null
+    public synchronized AccessibilityTreeSnapshot emptySnapshot() {
+<span class="fc" id="L206">        generation++;</span>
+<span class="fc" id="L207">        return new AccessibilityTreeSnapshot(generation,</span>
+<span class="fc" id="L208">                Collections.&lt;Long&gt;emptyList(),</span>
+<span class="fc" id="L209">                Collections.&lt;Long, AccessibilityNodeSnapshot&gt;emptyMap());</span>
+    }
+
+    /// How many roots currently have a cached tree.
+    ///
+    /// #### Returns
+    ///
+    /// the size of the snapshot cache
+    public synchronized int cachedRootCount() {
+<span class="fc" id="L218">        return snapshotsByRoot.size();</span>
+    }
+
+    /// Marks a root's tree stale.
+    ///
+    /// #### Parameters
+    ///
+    /// - `root`: the root, or null for every cached one
+    private void markDirty(Container root) {
+<span class="fc bfc" id="L227" title="All 2 branches covered.">        if (root == null) {</span>
+<span class="fc bfc" id="L228" title="All 2 branches covered.">            for (Container cached : snapshotsByRoot.keySet()) {</span>
+<span class="fc bfc" id="L229" title="All 2 branches covered.">                if (!dirtyRoots.contains(cached)) {</span>
+<span class="fc" id="L230">                    dirtyRoots.add(cached);</span>
+                }
+<span class="fc" id="L232">            }</span>
+<span class="fc" id="L233">            return;</span>
+        }
+        // Only a root that actually has a cached tree. Marking one that has none
+        // achieves nothing -- a cache miss rebuilds it anyway -- and this list is held
+        // by a singleton, so recording every form the application has ever shown, which
+        // is what Display.setCurrent invalidating each new one amounts to, pinned every
+        // one of them and its whole component hierarchy for the life of the process.
+        // Only a disposed window ever releases a root explicitly.
+<span class="fc bfc" id="L241" title="All 4 branches covered.">        if (snapshotsByRoot.containsKey(root) &amp;&amp; !dirtyRoots.contains(root)) {</span>
+<span class="fc" id="L242">            dirtyRoots.add(root);</span>
+        }
+<span class="fc" id="L244">    }</span>
+<span class="fc" id="L245">    private AccessibilityTreeSnapshot snapshot = new AccessibilityTreeSnapshot(</span>
+<span class="fc" id="L246">            0, Collections.&lt;Long&gt;emptyList(), Collections.&lt;Long, AccessibilityNodeSnapshot&gt;emptyMap());</span>
+
+<span class="fc" id="L248">    private AccessibilityManager() {</span>
+<span class="fc" id="L249">    }</span>
+
+    public static AccessibilityManager getInstance() {
+<span class="fc" id="L252">        return INSTANCE;</span>
+    }
+
+    public synchronized void invalidate(Component component, int changeType) {
+<span class="fc" id="L256">        pendingChanges |= changeType;</span>
+        // Deliberately not clearing the per-root cache. The eager refresh below
+        // rebuilds one root, so emptying all of them would leave every other surface
+        // with nothing to hand an off-EDT reader until that surface happened to mutate
+        // -- a screen reader on another window would lose its whole tree. Correctness
+        // on the EDT does not depend on the clear either: the root is marked stale and
+        // rebuilt there, and the rebuild overwrites the entry it replaces. Off the EDT
+        // a stale tree for the right surface is the documented contract; an empty one
+        // is not.
+        // The root the changed component actually lives on, not whatever form happens
+        // to be current: a change inside a window used to schedule a rebuild of the
+        // main form's tree instead, so the window's own tree stayed stale.
+        // A null component is invalidateAll(): every surface is stale, not the focused
+        // one. Substituting the current top level here turned an all-root invalidation
+        // into a single-root refresh of whichever window happened to have focus, and
+        // the rebuild then cleared the global dirty flag -- so a window that asked for
+        // accessibility while unfocused was left with nothing until it next changed.
+<span class="fc bfc" id="L273" title="All 2 branches covered.">        final boolean allRoots = component == null;</span>
+<span class="fc bfc" id="L274" title="All 2 branches covered.">        TopLevelContainer changedTop = allRoots ? null : component.getTopLevelContainer();</span>
+<span class="fc bfc" id="L275" title="All 4 branches covered.">        if (changedTop == null &amp;&amp; !allRoots) {</span>
+<span class="fc" id="L276">            changedTop = CN.getCurrentTopLevel();</span>
+        }
+<span class="fc bfc" id="L278" title="All 2 branches covered.">        final Container refreshRoot = changedTop == null ? null : changedTop.asContainer();</span>
+<span class="fc bfc" id="L279" title="All 6 branches covered.">        if (!allRoots &amp;&amp; refreshRoot != null</span>
+                &amp;&amp; refreshRoot == buildingRoot) { //NOPMD CompareObjectsWithEquals
+            // Provoked by the walk of this very root -- see buildingRoot. The tree being
+            // built already reflects it, and marking that tree stale is what made the
+            // pass queue itself from its own output.
+<span class="fc" id="L284">            return;</span>
+        }
+<span class="fc bfc" id="L286" title="All 2 branches covered.">        markDirty(allRoots ? null : refreshRoot);</span>
+        try {
+            // Most mutations only need to make the cached snapshot stale. Ports
+            // that can pull the tree do so on demand, and ports such as Android
+            // opt into eager projection only while assistive technology is active.
+            // This keeps layout, scrolling, and text setters at O(1) when nobody
+            // is consuming the semantic tree.
+<span class="fc bfc" id="L293" title="All 2 branches covered.">            if (!Display.getInstance().isAccessibilityTreeUpdateRequired()) {</span>
+<span class="fc" id="L294">                return;</span>
+            }
+            // Queued rather than captured. A second invalidation on another root
+            // while this one is still pending used to be swallowed by the
+            // refreshScheduled flag: the callback rebuilt only the root it had closed
+            // over, and the other root was never rebuilt at all, so its tree stayed
+            // stale for good -- which off-EDT screen readers, now
+            // that they are handed their own surface's tree, would have read forever.
+            // Not capped. The list holds one entry per distinct root, and it is
+            // drained by the refresh, so it is bounded by the number of live surfaces
+            // -- while a cap would silently drop the earliest window's refresh and
+            // leave it stale, which is the defect this queue exists to fix. The
+            // snapshot cache is capped because it holds whole trees; this holds
+            // references to containers that are alive anyway.
+<span class="fc bfc" id="L308" title="All 2 branches covered.">            if (allRoots) {</span>
+<span class="fc" id="L309">                queueEveryLiveRoot(changeType);</span>
+<span class="pc bpc" id="L310" title="1 of 2 branches missed.">            } else if (refreshRoot == null) {</span>
+                // A mutation whose component belongs to no surface at all. Recorded
+                // separately from the queue, because an empty queue can also mean every
+                // root that was in it has since been disposed -- and clearing every
+                // cached surface is right for the first and destroys every other
+                // window's tree for the second.
+<span class="nc" id="L316">                pendingRootlessRefresh = true;</span>
+            } else {
+<span class="fc" id="L318">                queueRoot(refreshRoot, changeType);</span>
+            }
+<span class="fc bfc" id="L320" title="All 2 branches covered.">            if (!refreshScheduled) {</span>
+<span class="fc" id="L321">                refreshScheduled = true;</span>
+<span class="fc" id="L322">                Display.getInstance().callSerially(new RefreshPass());</span>
+            }
+<span class="nc" id="L324">        } catch (Throwable ignored) {</span>
+            // Display may not be initialized yet while an application constructs its first form.
+<span class="nc" id="L326">            refreshScheduled = false;</span>
+<span class="fc" id="L327">        }</span>
+<span class="fc" id="L328">    }</span>
+
+    /// One drain of the refresh queue, and the re-post that keeps it honest.
+    ///
+    /// Named rather than anonymous because it re-schedules itself: snapshots are built
+    /// outside the lock, so an invalidation arriving during a pass finds the queue
+    /// already emptied and `refreshScheduled` still set, and schedules nothing of its
+    /// own. Clearing the flag without looking left that root stale until some unrelated
+    /// later invalidation happened to come along.
+<span class="fc" id="L337">    private final class RefreshPass implements Runnable {</span>
+        @Override
+        public void run() {
+            int changes;
+            ArrayList&lt;Container&gt; roots;
+            ArrayList&lt;Integer&gt; masks;
+            boolean rootless;
+<span class="fc" id="L344">            synchronized (AccessibilityManager.this) {</span>
+                // Taken, not just read. The rebuilds below used to clear this as a
+                // side effect, so a bit arriving while this pass was walking an earlier
+                // root was wiped before the pass it queued could report it -- losing the
+                // pane change VoiceOver needs to move focus to a newly opened pane.
+<span class="fc" id="L349">                changes = pendingChanges;</span>
+<span class="fc" id="L350">                pendingChanges = 0;</span>
+<span class="fc" id="L351">                roots = new ArrayList&lt;Container&gt;(pendingRoots.keySet());</span>
+<span class="fc" id="L352">                masks = new ArrayList&lt;Integer&gt;(pendingRoots.values());</span>
+<span class="fc" id="L353">                pendingRoots.clear();</span>
+<span class="fc" id="L354">                rootless = pendingRootlessRefresh;</span>
+<span class="fc" id="L355">                pendingRootlessRefresh = false;</span>
+<span class="fc" id="L356">            }</span>
+<span class="pc bpc" id="L357" title="1 of 2 branches missed.">            if (rootless) {</span>
+<span class="nc" id="L358">                getSnapshotForRoot(null);</span>
+            }
+<span class="fc" id="L360">            int count = roots.size();</span>
+<span class="fc bfc" id="L361" title="All 2 branches covered.">            for (int iter = 0; iter &lt; count; iter++) {</span>
+<span class="fc" id="L362">                synchronized (AccessibilityManager.this) {</span>
+                    // Marked stale again for each one in turn, so none is
+                    // served out of the cache this refresh exists to replace.
+<span class="fc" id="L365">                    markDirty(roots.get(iter));</span>
+<span class="fc" id="L366">                }</span>
+<span class="fc" id="L367">                getSnapshotForRoot(roots.get(iter));</span>
+            }
+            boolean again;
+<span class="fc" id="L370">            synchronized (AccessibilityManager.this) {</span>
+                // Anything queued while this pass was running. The flag stays set
+                // across the re-post, because it is still scheduled -- clearing it
+                // first would let a third invalidation queue a second pass for the
+                // same work.
+<span class="pc bpc" id="L375" title="1 of 4 branches missed.">                again = !pendingRoots.isEmpty() || pendingRootlessRefresh;</span>
+<span class="fc bfc" id="L376" title="All 2 branches covered.">                if (!again) {</span>
+<span class="fc" id="L377">                    refreshScheduled = false;</span>
+                }
+<span class="fc" id="L379">            }</span>
+            // Named per surface. A port that pushes the tree into a native view needs
+            // to know which one it just described: told only that something changed, it
+            // reads whatever was rebuilt last and installs that on the main view, so a
+            // change inside a window replaced the main surface's elements with the
+            // window's. Ports with one surface, and ports that pull, are unaffected --
+            // the two argument form forwards to the old one by default.
+<span class="fc bfc" id="L386" title="All 2 branches covered.">            if (count == 0) {</span>
+<span class="fc" id="L387">                Display.getInstance().accessibilityTreeChanged(changes);</span>
+            } else {
+<span class="fc bfc" id="L389" title="All 2 branches covered.">                for (int iter = 0; iter &lt; count; iter++) {</span>
+                    // Its own changes, not the union. A port acts on these bits -- iOS
+                    // reads a pane change as &quot;move the reader to the top of this screen&quot;
+                    // -- so handing one surface's bits to another moved the reader on a
+                    // window where nothing had happened.
+<span class="fc" id="L394">                    Display.getInstance().accessibilityTreeChanged(</span>
+<span class="fc" id="L395">                            masks.get(iter).intValue(), windowIdOf(roots.get(iter)));</span>
+                }
+            }
+<span class="fc bfc" id="L398" title="All 2 branches covered.">            if (again) {</span>
+<span class="fc" id="L399">                Display.getInstance().callSerially(this);</span>
+            }
+<span class="fc" id="L401">        }</span>
+    }
+
+    public void invalidateAll() {
+<span class="fc" id="L405">        invalidate(null, CHANGE_ALL);</span>
+<span class="fc" id="L406">    }</span>
+
+    public AccessibilityTreeSnapshot getCurrentSnapshot() {
+<span class="fc" id="L409">        synchronized (this) {</span>
+<span class="pc bpc" id="L410" title="1 of 2 branches missed.">            if (!Display.getInstance().isEdt()) {</span>
+<span class="nc" id="L411">                return snapshot;</span>
+            }
+<span class="fc" id="L413">        }</span>
+<span class="fc" id="L414">        return getSnapshot(CN.getCurrentTopLevel());</span>
+    }
+
+    /// The accessibility tree for a top level, which may be a
+    /// `com.codename1.ui.Window` rather than a `Form`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `top`: the top level to describe, may be null
+    ///
+    /// #### Returns
+    ///
+    /// the snapshot, never null
+    public AccessibilityTreeSnapshot getSnapshot(TopLevelContainer top) {
+<span class="pc bpc" id="L428" title="1 of 2 branches missed.">        return getSnapshotForRoot(top == null ? null : top.asContainer());</span>
+    }
+
+    /// Drops any snapshot cached for a root that is going away.
+    ///
+    /// #### Parameters
+    ///
+    /// - `root`: the root being disposed
+    public synchronized void releaseRoot(Container root) {
+<span class="pc bpc" id="L437" title="1 of 2 branches missed.">        if (root == null) {</span>
+<span class="nc" id="L438">            return;</span>
+        }
+<span class="fc" id="L440">        snapshotsByRoot.remove(root);</span>
+<span class="fc" id="L441">        rootWasShowing.remove(root);</span>
+<span class="fc" id="L442">        dirtyRoots.remove(root);</span>
+        // Out of the refresh queue as well, or a refresh already scheduled would walk
+        // a hierarchy that has just been destroyed and cache a tree for it -- putting
+        // back exactly what this method exists to take away.
+<span class="fc" id="L446">        pendingRoots.remove(root);</span>
+<span class="fc bfc" id="L447" title="All 2 branches covered.">        if (snapshotRoot == root) { //NOPMD CompareObjectsWithEquals</span>
+<span class="fc" id="L448">            snapshotRoot = null;</span>
+            // The snapshot itself, not only the reference to its root. It holds a node
+            // per component of a hierarchy that has just been destroyed, and it is what
+            // off-EDT accessibility callers are handed -- so a late screen reader query
+            // would read, or act on, a window that is gone.
+<span class="fc" id="L453">            generation++;</span>
+<span class="fc" id="L454">            snapshot = new AccessibilityTreeSnapshot(generation,</span>
+<span class="fc" id="L455">                    Collections.&lt;Long&gt;emptyList(),</span>
+<span class="fc" id="L456">                    Collections.&lt;Long, AccessibilityNodeSnapshot&gt;emptyMap());</span>
+            // Nothing is marked stale here: the root that was is gone, and every other
+            // surface's tree is still exactly as current as it was.
+        }
+<span class="fc" id="L460">    }</span>
+
+    @SuppressWarnings(&quot;PMD.CompareObjectsWithEquals&quot;)
+    public synchronized AccessibilityTreeSnapshot getSnapshot(Form form) {
+<span class="fc" id="L464">        return getSnapshotForRoot(form);</span>
+    }
+
+    @SuppressWarnings(&quot;PMD.CompareObjectsWithEquals&quot;)
+    private synchronized AccessibilityTreeSnapshot getSnapshotForRoot(Container form) {
+        // Walking a live lightweight component hierarchy off the Codename One
+        // EDT is unsafe. Native bridges on other threads receive an immutable
+        // snapshot; active bridges arrange eager refreshes on the EDT.
+<span class="fc bfc" id="L472" title="All 2 branches covered.">        if (!Display.getInstance().isEdt()) {</span>
+            // The one cached for the surface actually being asked about. An
+            // invalidation rebuilds a single root and then notifies every window
+            // bridge, so the most recently built tree usually belongs to a different
+            // window -- handing that back would have a screen reader on one window
+            // announce, and act on, another window's contents. An empty tree when
+            // nothing has been built for this root yet, because &quot;nothing known here&quot;
+            // is recoverable on the next refresh and describing the wrong window
+            // is not.
+<span class="pc bpc" id="L481" title="1 of 2 branches missed.">            if (form == null) {</span>
+<span class="nc" id="L482">                return snapshot;</span>
+            }
+<span class="fc" id="L484">            AccessibilityTreeSnapshot cached = snapshotsByRoot.get(form);</span>
+<span class="fc bfc" id="L485" title="All 2 branches covered.">            if (cached != null) {</span>
+<span class="fc" id="L486">                return cached;</span>
+            }
+<span class="pc bpc" id="L488" title="1 of 2 branches missed.">            return form == snapshotRoot ? snapshot //NOPMD CompareObjectsWithEquals</span>
+                    : new AccessibilityTreeSnapshot(generation,
+<span class="fc" id="L490">                            Collections.&lt;Long&gt;emptyList(),</span>
+<span class="fc" id="L491">                            Collections.&lt;Long, AccessibilityNodeSnapshot&gt;emptyMap());</span>
+        }
+        // This root's staleness, not the manager's. Asking the global flag meant that
+        // rebuilding one surface declared every other surface fresh, and the next pull
+        // for one of them was answered out of a cache that had already been invalidated.
+<span class="fc bfc" id="L496" title="All 2 branches covered.">        if (!dirtyRoots.contains(form)) {</span>
+<span class="fc bfc" id="L497" title="All 2 branches covered.">            if (form == snapshotRoot) { //NOPMD CompareObjectsWithEquals</span>
+<span class="fc" id="L498">                return snapshot;</span>
+            }
+<span class="fc" id="L500">            AccessibilityTreeSnapshot cached = snapshotsByRoot.get(form);</span>
+<span class="fc bfc" id="L501" title="All 2 branches covered.">            if (cached != null) {</span>
+<span class="fc" id="L502">                snapshot = cached;</span>
+<span class="fc" id="L503">                snapshotRoot = form;</span>
+<span class="fc" id="L504">                return snapshot;</span>
+            }
+        }
+<span class="pc bpc" id="L507" title="1 of 2 branches missed.">        if (form == null) {</span>
+<span class="nc" id="L508">            generation++;</span>
+<span class="nc" id="L509">            AccessibilityTreeSnapshot emptySnapshot = new AccessibilityTreeSnapshot(</span>
+<span class="nc" id="L510">                    generation, Collections.&lt;Long&gt;emptyList(),</span>
+<span class="nc" id="L511">                    Collections.&lt;Long, AccessibilityNodeSnapshot&gt;emptyMap());</span>
+<span class="nc" id="L512">            snapshot = emptySnapshot;</span>
+<span class="nc" id="L513">            snapshotRoot = null;</span>
+<span class="nc" id="L514">            snapshotsByRoot.clear();</span>
+<span class="nc" id="L515">            rootWasShowing.clear();</span>
+<span class="nc" id="L516">            dirtyRoots.clear();</span>
+            // The bits are not cleared by building a tree. They describe changes that
+            // have not been announced yet, and only the refresh pass announces them --
+            // clearing here wiped whatever had arrived while that pass was running.
+<span class="nc" id="L520">            return snapshot;</span>
+        }
+
+<span class="fc" id="L523">        List&lt;BuildNode&gt; roots = new ArrayList&lt;BuildNode&gt;();</span>
+<span class="fc" id="L524">        List&lt;Long&gt; rootIds = new ArrayList&lt;Long&gt;();</span>
+<span class="fc" id="L525">        LinkedHashMap&lt;Long, AccessibilityNodeSnapshot&gt; nodes = new LinkedHashMap&lt;Long, AccessibilityNodeSnapshot&gt;();</span>
+        // Saved and restored rather than cleared, so a nested build -- a component
+        // getter that asks for a tree while this one is being walked -- cannot hand the
+        // outer walk back an unguarded state for the rest of its own run.
+<span class="fc" id="L529">        Container outerRoot = buildingRoot;</span>
+<span class="fc" id="L530">        List&lt;BuildNode&gt; outerModal = modalLayer;</span>
+<span class="fc" id="L531">        List&lt;Component[]&gt; outerCaptions = captions;</span>
+<span class="fc" id="L532">        buildingRoot = form;</span>
+<span class="fc" id="L533">        modalLayer = null;</span>
+<span class="fc" id="L534">        captions = null;</span>
+        try {
+<span class="fc" id="L536">            resolveComponent(form, roots);</span>
+<span class="fc bfc" id="L537" title="All 2 branches covered.">            if (modalLayer != null) {</span>
+<span class="fc" id="L538">                keepModalLayer(form, roots, modalLayer);</span>
+<span class="fc bfc" id="L539" title="All 4 branches covered.">                for (int i = captions == null ? -1 : captions.size() - 1; i &gt;= 0; i--) {</span>
+<span class="fc bfc" id="L540" title="All 2 branches covered.">                    if (!isShown(roots, captions.get(i)[1])) {</span>
+                        // what it names is behind the layer, so nothing else says its text
+<span class="fc" id="L542">                        captions.remove(i);</span>
+                    }
+                }
+            }
+<span class="fc bfc" id="L546" title="All 2 branches covered.">            if (captions != null) {</span>
+<span class="fc" id="L547">                dropCaptions(roots, captions);</span>
+            }
+<span class="fc" id="L549">            sortTree(roots);</span>
+<span class="fc" id="L550">            freeze(roots, -1, rootIds, nodes);</span>
+        } finally {
+<span class="fc" id="L552">            buildingRoot = outerRoot;</span>
+<span class="fc" id="L553">            modalLayer = outerModal;</span>
+<span class="fc" id="L554">            captions = outerCaptions;</span>
+        }
+<span class="fc" id="L556">        generation++;</span>
+<span class="fc" id="L557">        AccessibilityTreeSnapshot updatedSnapshot = new AccessibilityTreeSnapshot(generation, rootIds, nodes);</span>
+<span class="fc" id="L558">        snapshot = updatedSnapshot;</span>
+<span class="fc" id="L559">        snapshotRoot = form;</span>
+        // Whether this surface was the one on screen when it was described. That is what
+        // separates a surface the application has since navigated away from -- whose
+        // retained ids must stop working -- from one that was never on screen to begin
+        // with, which is a form being prepared, or one shown a moment ago that the event
+        // thread has not made current yet. Both of those are live surfaces a caller acts
+        // on legitimately, and they are indistinguishable from the navigated-away one by
+        // asking only whether it is showing now.
+<span class="fc" id="L567">        rootWasShowing.put(form, Boolean.valueOf(isShowingRoot(form)));</span>
+<span class="fc" id="L568">        snapshotsByRoot.put(form, updatedSnapshot);</span>
+<span class="fc" id="L569">        evictStaleRoots();</span>
+<span class="fc" id="L570">        dirtyRoots.remove(form);</span>
+<span class="fc" id="L571">        return snapshot;</span>
+    }
+
+    /// Trims the cache without ever dropping a surface the user can still see.
+    ///
+    /// The cap is here because a root is only released explicitly when a window is
+    /// disposed -- an application walking through fifty forms would otherwise keep a
+    /// frozen tree for every one of them. But evicting by age alone dropped live
+    /// windows once there were more of them than the cap, and an off-EDT reader on an
+    /// evicted window is handed an empty tree, which is a screen reader losing the
+    /// whole hierarchy. So age decides only among the surfaces that are no longer
+    /// showing; when every entry is still showing the cache is allowed to exceed the
+    /// cap, which is bounded anyway by how many surfaces can exist at once.
+    private void evictStaleRoots() {
+<span class="fc bfc" id="L585" title="All 2 branches covered.">        while (snapshotsByRoot.size() &gt; MAX_CACHED_ROOTS) {</span>
+<span class="fc" id="L586">            Container evictable = null;</span>
+<span class="fc bfc" id="L587" title="All 2 branches covered.">            for (Container root : snapshotsByRoot.keySet()) {</span>
+<span class="pc bpc" id="L588" title="1 of 2 branches missed.">                boolean showing = root instanceof TopLevelContainer</span>
+<span class="fc bfc" id="L589" title="All 2 branches covered.">                        &amp;&amp; ((TopLevelContainer) root).isTopLevelShowing();</span>
+<span class="fc bfc" id="L590" title="All 2 branches covered.">                if (!showing) {</span>
+<span class="fc" id="L591">                    evictable = root;</span>
+<span class="fc" id="L592">                    break;</span>
+                }
+<span class="fc" id="L594">            }</span>
+<span class="fc bfc" id="L595" title="All 2 branches covered.">            if (evictable == null) {</span>
+<span class="fc" id="L596">                return;</span>
+            }
+<span class="fc" id="L598">            snapshotsByRoot.remove(evictable);</span>
+<span class="fc" id="L599">            rootWasShowing.remove(evictable);</span>
+            // And out of the dirty set with it. Dirtiness is only ever recorded for a
+            // root that has a cached tree, so an entry left behind here describes a
+            // tree that no longer exists -- and because a form never releases its root
+            // explicitly, that entry would hold the form and its whole hierarchy for
+            // good.
+<span class="fc" id="L605">            dirtyRoots.remove(evictable);</span>
+<span class="fc" id="L606">        }</span>
+<span class="fc" id="L607">    }</span>
+
+    private AccessibilityNodeSnapshot findNode(long nodeId) {
+        // The tree most recently built, whatever it describes. Gating this one on the
+        // root being current as well refused an action the moment a caller performed one
+        // straight after showing a form -- the device suite does exactly that, and the
+        // surface is not current at that instant. The hazard reported was ids surviving
+        // in the *cached* trees below, which is where the check belongs.
+        // Unless that surface has since been taken off screen. A window hidden without
+        // being disposed stays the last tree built, and its ids went on resolving here
+        // -- so a reader holding one could press a button on a window nobody can see.
+<span class="fc bfc" id="L618" title="All 2 branches covered.">        AccessibilityNodeSnapshot node = isWithdrawnRoot(snapshotRoot)</span>
+<span class="fc" id="L619">                ? null : snapshot.getNode(nodeId);</span>
+<span class="fc bfc" id="L620" title="All 2 branches covered.">        if (node != null) {</span>
+<span class="fc" id="L621">            return node;</span>
+        }
+        for (Map.Entry&lt;Container, AccessibilityTreeSnapshot&gt; cached
+<span class="fc bfc" id="L624" title="All 2 branches covered.">                : snapshotsByRoot.entrySet()) {</span>
+            // Only surfaces that are actually on screen. A tree stays cached after the
+            // main form has navigated away -- deliberately, so a live secondary window
+            // keeps its own -- and an id retained from the old one still resolved here,
+            // so a reader could invoke a command on a form nobody can see any more.
+<span class="fc bfc" id="L629" title="All 2 branches covered.">            if (!isShowingRoot(cached.getKey())) {</span>
+<span class="fc" id="L630">                continue;</span>
+            }
+<span class="fc" id="L632">            node = cached.getValue().getNode(nodeId);</span>
+<span class="fc bfc" id="L633" title="All 2 branches covered.">            if (node != null) {</span>
+<span class="fc" id="L634">                return node;</span>
+            }
+<span class="fc" id="L636">        }</span>
+<span class="fc" id="L637">        return null;</span>
+    }
+
+    /// The surface a rebuilt root belongs to, zero for the application's main one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `root`: the root that was rebuilt, may be null
+    ///
+    /// #### Returns
+    ///
+    /// the window id, or zero for a form
+    private static int windowIdOf(Container root) {
+<span class="fc bfc" id="L650" title="All 2 branches covered.">        return root instanceof Window ? ((Window) root).getWindowId() : 0;</span>
+    }
+
+    /// Whether a root has been taken off screen since its tree was built.
+    ///
+    /// Only a window can be: the platform maps it and unmaps it again, and once it is
+    /// unmapped an id retained from it must not act on it. A form's showing flag cannot
+    /// answer this question -- it means &quot;is the current surface&quot;, which is equally false
+    /// for a form being prepared off screen and for the instant between `Form#show()` and
+    /// the event thread processing it. Both are live surfaces a caller legitimately acts
+    /// on, which is why the check below is the wrong one to apply here.
+    ///
+    /// #### Parameters
+    ///
+    /// - `root`: the root that owns the most recently built tree, may be null
+    ///
+    /// #### Returns
+    ///
+    /// true when it is a window that is no longer on screen
+    private boolean isWithdrawnRoot(Container root) {
+<span class="fc bfc" id="L670" title="All 2 branches covered.">        if (root instanceof Window) {</span>
+<span class="fc bfc" id="L671" title="All 2 branches covered.">            return !((Window) root).isWindowShowing();</span>
+        }
+        // A form, which has no mapped/unmapped state of its own: it is withdrawn when it
+        // was the surface on screen at the time it was described and is not any more.
+        // This root's own history, not the last-built tree's. The question is asked of
+        // whichever surface owns the action being performed, which is routinely not the
+        // one described most recently -- an action resolved from a cached tree for the
+        // form on screen, while the latest tree belongs to one being prepared off it.
+        // Answered from a single flag, that action was measured against the wrong
+        // surface's history entirely.
+<span class="fc" id="L681">        Boolean described = rootWasShowing.get(root);</span>
+<span class="pc bpc" id="L682" title="1 of 6 branches missed.">        return described != null &amp;&amp; described.booleanValue() &amp;&amp; !isShowingRoot(root);</span>
+    }
+
+    /// Whether `#snapshotRoot` was the surface on screen when its tree was built.
+    /// Whether each described root was the surface on screen when its tree was built.
+    ///
+    /// Kept beside the trees themselves and dropped with them, because it answers for the
+    /// root it is recorded against rather than for whichever one was described last.
+<span class="fc" id="L690">    private final LinkedHashMap&lt;Container, Boolean&gt; rootWasShowing =</span>
+            new LinkedHashMap&lt;Container, Boolean&gt;();
+
+    /// Whether a cached root is a surface the user can currently see.
+    ///
+    /// #### Parameters
+    ///
+    /// - `root`: the cached root, may be null
+    ///
+    /// #### Returns
+    ///
+    /// true when it is a top level and it is showing
+    private static boolean isShowingRoot(Container root) {
+<span class="pc bpc" id="L703" title="1 of 2 branches missed.">        return root instanceof TopLevelContainer</span>
+<span class="fc bfc" id="L704" title="All 2 branches covered.">                &amp;&amp; ((TopLevelContainer) root).isTopLevelShowing();</span>
+    }
+
+    public synchronized int getPendingChanges() {
+<span class="fc" id="L708">        return pendingChanges;</span>
+    }
+
+    // Whether another modal node than this one is on top: the last one, as the ports read it.
+    private static boolean isCoveredByModal(long id, AccessibilityTreeSnapshot tree) {
+<span class="fc" id="L713">        long top = id;</span>
+<span class="fc bfc" id="L714" title="All 2 branches covered.">        for (AccessibilityNodeSnapshot n : tree.getNodes().values()) {</span>
+<span class="fc bfc" id="L715" title="All 2 branches covered.">            if (n.isModal()) {</span>
+<span class="fc" id="L716">                top = n.getId();</span>
+            }
+<span class="fc" id="L718">        }</span>
+<span class="fc bfc" id="L719" title="All 2 branches covered.">        return top != id;</span>
+    }
+
+    public boolean performAction(long nodeId, String actionId, final Object argument) {
+        final AccessibilityNodeSnapshot node;
+        final AccessibilityAction action;
+<span class="fc" id="L725">        synchronized (this) {</span>
+            // Across every cached surface, not just the last one built. Off-EDT
+            // readers are now handed their own window's tree, so the node they act on
+            // routinely comes from a snapshot other than the current one -- resolving
+            // only against that one would leave every button on a secondary window
+            // inert.
+<span class="fc" id="L731">            node = findNode(nodeId);</span>
+<span class="fc bfc" id="L732" title="All 2 branches covered.">            action = node == null ? null : node.getAction(actionId);</span>
+<span class="fc" id="L733">        }</span>
+<span class="pc bpc" id="L734" title="2 of 6 branches missed.">        if (node == null || action == null || !action.isEnabled()) {</span>
+<span class="fc" id="L735">            return false;</span>
+        }
+<span class="fc" id="L737">        Display.getInstance().callSerially(new Runnable() {</span>
+            @Override
+            public void run() {
+                // Asked again here, not only when the id was resolved. A window can be
+                // hidden or disposed between the two, and the action would then press a
+                // button on a surface that has gone. The question is the same narrow one
+                // the lookup asks -- has this surface been taken off screen -- rather
+                // than &quot;is it showing&quot;, which is equally false for a form that was never
+                // shown and is a live surface a caller acts on.
+<span class="fc" id="L746">                Component target = node.getComponent();</span>
+<span class="pc bpc" id="L747" title="1 of 2 branches missed.">                TopLevelContainer top = target == null ? null : target.getTopLevelContainer();</span>
+                // No surface at all means the component has been taken out of the
+                // hierarchy since the id was resolved -- a rebuilt form, a list that
+                // replaced its rows. Pressing it then acts on something no longer on
+                // screen just as surely as a hidden window does. A form that has not
+                // been shown yet is not this: its components still answer with it.
+<span class="fc bfc" id="L753" title="All 4 branches covered.">                if (top == null || isWithdrawnRoot(top.asContainer())) {</span>
+<span class="fc" id="L754">                    return;</span>
+                }
+<span class="pc bpc" id="L756" title="1 of 4 branches missed.">                if (AccessibilityAction.DISMISS.equals(action.getId()) &amp;&amp; node.isModal()</span>
+<span class="fc bfc" id="L757" title="All 2 branches covered.">                        &amp;&amp; isCoveredByModal(node.getId(), getSnapshot(top))) {</span>
+                    // another one opened over it since the port was given the tree
+<span class="fc" id="L759">                    return;</span>
+                }
+<span class="fc" id="L761">                action.perform(target, argument);</span>
+<span class="fc" id="L762">                invalidate(target, CHANGE_STATE | CHANGE_VALUE | CHANGE_CONTENT);</span>
+<span class="fc" id="L763">            }</span>
+        });
+<span class="fc" id="L765">        return true;</span>
+    }
+
+    private long idFor(Component component) {
+<span class="fc" id="L769">        AccessibilityNode semantics = component.getSemantics();</span>
+<span class="fc" id="L770">        long id = semantics.getInternalId();</span>
+<span class="fc bfc" id="L771" title="All 2 branches covered.">        if (id == 0) {</span>
+<span class="fc" id="L772">            id = nextId++;</span>
+<span class="fc" id="L773">            semantics.setInternalId(id);</span>
+        }
+<span class="fc" id="L775">        return id;</span>
+    }
+
+    private long idForVirtual(Component host, String path) {
+<span class="fc" id="L779">        AccessibilityNode semantics = host.getSemantics();</span>
+<span class="fc" id="L780">        Long id = semantics.getInternalVirtualId(path);</span>
+<span class="fc bfc" id="L781" title="All 2 branches covered.">        if (id == null) {</span>
+<span class="fc" id="L782">            id = Long.valueOf(nextId++);</span>
+<span class="fc" id="L783">            semantics.putInternalVirtualId(path, id.longValue());</span>
+        }
+<span class="fc" id="L785">        return id.longValue();</span>
+    }
+
+    // A node named by a label beside it: the label is said as part of the node, and is not
+    // read again on its own.
+    private void noteCaption(Component component, BuildNode node) {
+<span class="fc" id="L791">        Label named = component.getLabelForComponent();</span>
+<span class="pc bpc" id="L792" title="2 of 6 branches missed.">        if (named == null || named == component || isEmpty(named.getText()) //NOPMD CompareObjectsWithEquals</span>
+<span class="pc bpc" id="L793" title="1 of 2 branches missed.">                || !named.getText().equals(node.builder.label)) {</span>
+<span class="fc" id="L794">            return;</span>
+        }
+<span class="fc bfc" id="L796" title="All 2 branches covered.">        if (captions == null) {</span>
+<span class="fc" id="L797">            captions = new ArrayList&lt;Component[]&gt;();</span>
+        }
+<span class="fc" id="L799">        captions.add(new Component[] {named, component});</span>
+<span class="fc" id="L800">    }</span>
+
+    // Only a caption that is text and nothing else: one that can be pressed keeps its node.
+    private static void dropCaptions(List&lt;BuildNode&gt; nodes, List&lt;Component[]&gt; captions) {
+<span class="fc bfc" id="L804" title="All 2 branches covered.">        for (int i = nodes.size() - 1; i &gt;= 0; i--) {</span>
+<span class="fc" id="L805">            BuildNode n = nodes.get(i);</span>
+<span class="fc bfc" id="L806" title="All 6 branches covered.">            if (isPlainText(n.builder) &amp;&amp; n.children.isEmpty() &amp;&amp; isCaption(n.component, captions)</span>
+<span class="fc bfc" id="L807" title="All 2 branches covered.">                    &amp;&amp; saysItsText(n)) {</span>
+<span class="fc" id="L808">                nodes.remove(i);</span>
+            } else {
+<span class="fc" id="L810">                dropCaptions(n.children, captions);</span>
+            }
+        }
+<span class="fc" id="L813">    }</span>
+
+    // Text with nothing else said about it: a heading, a live region or a hint is lost with
+    // the node, and is not on the field the caption names.
+    private static boolean isPlainText(AccessibilityNodeSnapshot.Builder b) {
+<span class="pc bpc" id="L818" title="1 of 10 branches missed.">        return b.actions.isEmpty() &amp;&amp; b.headingLevel &lt; 0</span>
+                &amp;&amp; (b.role == AccessibilityRole.STATIC_TEXT || b.role == AccessibilityRole.GENERIC)
+<span class="pc bpc" id="L820" title="2 of 4 branches missed.">                &amp;&amp; b.liveRegion == AccessibilityLiveRegion.OFF &amp;&amp; isEmpty(b.hint) &amp;&amp; isEmpty(b.description)</span>
+<span class="pc bpc" id="L821" title="1 of 2 branches missed.">                &amp;&amp; isEmpty(b.validationError);</span>
+    }
+
+    // The field is named by the caption's text. One an application gave words of its own, &quot;Date of
+    // birth&quot; for &quot;DOB&quot;, says more than that and is still read.
+    private static boolean saysItsText(BuildNode n) {
+<span class="pc bpc" id="L827" title="2 of 4 branches missed.">        return isEmpty(n.builder.value) &amp;&amp; n.component instanceof Label</span>
+<span class="pc bpc" id="L828" title="1 of 4 branches missed.">                &amp;&amp; (isEmpty(n.builder.label) || n.builder.label.equals(((Label) n.component).getText()));</span>
+    }
+
+    private static boolean isCaption(Component c, List&lt;Component[]&gt; captions) {
+<span class="fc bfc" id="L832" title="All 2 branches covered.">        for (Component[] caption : captions) {</span>
+<span class="fc bfc" id="L833" title="All 2 branches covered.">            if (caption[0] == c) { //NOPMD CompareObjectsWithEquals</span>
+<span class="fc" id="L834">                return true;</span>
+            }
+<span class="fc" id="L836">        }</span>
+<span class="fc" id="L837">        return false;</span>
+    }
+
+    // whether a component has a node in the tree, itself or as part of one that merges it
+    private boolean isShown(List&lt;BuildNode&gt; nodes, Component component) {
+<span class="pc bpc" id="L842" title="1 of 4 branches missed.">        for (Component c = component; c != null &amp;&amp; c != buildingRoot; c = c.getParent()) { //NOPMD CompareObjectsWithEquals</span>
+<span class="fc bfc" id="L843" title="All 2 branches covered.">            if (hasNode(nodes, c)) {</span>
+<span class="fc" id="L844">                return true;</span>
+            }
+        }
+<span class="fc" id="L847">        return false;</span>
+    }
+
+    private static boolean hasNode(List&lt;BuildNode&gt; nodes, Component c) {
+<span class="fc bfc" id="L851" title="All 2 branches covered.">        for (BuildNode n : nodes) {</span>
+<span class="fc bfc" id="L852" title="All 4 branches covered.">            if (n.component == c || hasNode(n.children, c)) { //NOPMD CompareObjectsWithEquals</span>
+<span class="fc" id="L853">                return true;</span>
+            }
+<span class="fc" id="L855">        }</span>
+<span class="fc" id="L856">        return false;</span>
+    }
+
+    // The root keeps its own node -- the window and its title -- and holds the layer alone.
+    private static void keepModalLayer(Container root, List&lt;BuildNode&gt; roots, List&lt;BuildNode&gt; layer) {
+<span class="pc bpc" id="L861" title="2 of 4 branches missed.">        if (roots.size() == 1 &amp;&amp; roots.get(0).component == root) { //NOPMD CompareObjectsWithEquals</span>
+<span class="fc" id="L862">            roots.get(0).children.clear();</span>
+<span class="fc" id="L863">            roots.get(0).children.addAll(layer);</span>
+        } else {
+<span class="nc" id="L865">            roots.clear();</span>
+<span class="nc" id="L866">            roots.addAll(layer);</span>
+        }
+<span class="fc" id="L868">    }</span>
+
+    private void resolveComponent(Component component, List&lt;BuildNode&gt; destination) {
+<span class="fc" id="L871">        int start = destination.size();</span>
+<span class="fc" id="L872">        List&lt;BuildNode&gt; before = modalLayer;</span>
+<span class="fc" id="L873">        resolveComponentInto(component, destination);</span>
+        // the last one met is the one on top: a layer paints over the components before it.
+        // A layer met inside this one is over it, and stays, unless this one's node took its place:
+        // merged into one, they are the layer together, whichever of them is modal.
+        // Asked only of what produced nodes, so a hidden component is not given semantics.
+<span class="fc" id="L878">        List&lt;BuildNode&gt; made = destination.subList(start, destination.size());</span>
+<span class="fc bfc" id="L879" title="All 2 branches covered.">        boolean met = modalLayer != before; //NOPMD CompareObjectsWithEquals</span>
+<span class="fc bfc" id="L880" title="All 4 branches covered.">        boolean gone = met &amp;&amp; !holds(made, modalLayer.get(0));</span>
+<span class="fc bfc" id="L881" title="All 2 branches covered.">        if (component == buildingRoot) { //NOPMD CompareObjectsWithEquals</span>
+<span class="pc bpc" id="L882" title="1 of 2 branches missed.">            if (gone) {</span>
+<span class="nc" id="L883">                modalLayer = before;</span>
+            }
+<span class="pc bpc" id="L885" title="1 of 10 branches missed.">        } else if (gone &amp;&amp; !made.isEmpty() || !met &amp;&amp; !made.isEmpty() &amp;&amp; component.getSemantics().isModal()) {</span>
+<span class="fc" id="L886">            modalLayer = new ArrayList&lt;BuildNode&gt;(made);</span>
+        }
+<span class="fc" id="L888">    }</span>
+
+    private static boolean holds(List&lt;BuildNode&gt; nodes, BuildNode node) {
+<span class="fc bfc" id="L891" title="All 2 branches covered.">        for (BuildNode n : nodes) {</span>
+<span class="fc bfc" id="L892" title="All 4 branches covered.">            if (n == node || holds(n.children, node)) { //NOPMD CompareObjectsWithEquals</span>
+<span class="fc" id="L893">                return true;</span>
+            }
+<span class="fc" id="L895">        }</span>
+<span class="fc" id="L896">        return false;</span>
+    }
+
+    private void resolveComponentInto(Component component, List&lt;BuildNode&gt; destination) {
+<span class="pc bpc" id="L900" title="1 of 8 branches missed.">        if (component == null || (!(component instanceof Form) &amp;&amp; !component.isVisible()) || component.isHidden(true)) {</span>
+<span class="fc" id="L901">            return;</span>
+        }
+<span class="fc" id="L903">        AccessibilityNode config = component.getSemantics();</span>
+<span class="fc" id="L904">        AccessibilityGrouping grouping = config.getGrouping();</span>
+<span class="pc bpc" id="L905" title="1 of 2 branches missed.">        if (grouping == AccessibilityGrouping.EXCLUDE_SUBTREE) {</span>
+<span class="nc" id="L906">            return;</span>
+        }
+<span class="fc" id="L908">        BuildNode node = buildComponentNode(component, config);</span>
+<span class="fc" id="L909">        List&lt;BuildNode&gt; children = new ArrayList&lt;BuildNode&gt;();</span>
+<span class="pc bpc" id="L910" title="1 of 4 branches missed.">        if (grouping != AccessibilityGrouping.LEAF &amp;&amp; component instanceof Container) {</span>
+<span class="fc" id="L911">            Container container = (Container) component;</span>
+<span class="fc bfc" id="L912" title="All 2 branches covered.">            for (int i = 0; i &lt; container.getComponentCount(); i++) {</span>
+<span class="fc" id="L913">                resolveComponent(container.getComponentAt(i), children);</span>
+            }
+        }
+<span class="pc bpc" id="L916" title="1 of 2 branches missed.">        if (grouping != AccessibilityGrouping.LEAF) {</span>
+<span class="fc" id="L917">            addVirtualChildren(component, config, &quot;custom&quot;, children);</span>
+            // A closed picker shows one choice and is adjusted through the others; its items as
+            // children were swiped through one by one after it, and are list items with no list
+            // over them on the web.
+<span class="fc bfc" id="L921" title="All 4 branches covered.">            if (component instanceof com.codename1.ui.List &amp;&amp; !(component instanceof com.codename1.ui.ComboBox)) {</span>
+<span class="fc" id="L922">                addListChildren((com.codename1.ui.List) component, children);</span>
+            }
+        }
+
+<span class="fc" id="L926">        boolean expose = shouldExpose(component, config, node);</span>
+<span class="fc bfc" id="L927" title="All 2 branches covered.">        if (grouping == AccessibilityGrouping.EXCLUDE) {</span>
+<span class="fc" id="L928">            expose = false;</span>
+        }
+<span class="fc bfc" id="L930" title="All 6 branches covered.">        Component lead = grouping == AccessibilityGrouping.AUTO &amp;&amp; component instanceof Container</span>
+<span class="fc" id="L931">                &amp;&amp; !(component instanceof Form) ? ((Container) component).getLeadComponent() : null;</span>
+        // getLeadComponent() is inherited from an ancestor, so every sub-container of a
+        // MultiButton answers the same lead. Only the outermost owner becomes the node;
+        // it drops its descendants, inner ones included.
+<span class="fc" id="L935">        Container parent = component.getParent();</span>
+<span class="pc bpc" id="L936" title="2 of 6 branches missed.">        if (lead != null &amp;&amp; parent != null &amp;&amp; !(parent instanceof Form)</span>
+<span class="fc bfc" id="L937" title="All 2 branches covered.">                &amp;&amp; parent.getLeadComponent() == lead) { // NOPMD CompareObjectsWithEquals - identity: the same lead instance</span>
+<span class="fc" id="L938">            lead = null;</span>
+        }
+<span class="pc bpc" id="L940" title="1 of 4 branches missed.">        if (lead != null &amp;&amp; lead != component) { // NOPMD CompareObjectsWithEquals - identity</span>
+            // A container with a lead component is one control: a tap anywhere on it
+            // goes to the lead. Expose it as such -- the lead's role, state and actions,
+            // labelled by its content -- instead of a row of static texts beside a
+            // lead that is usually hidden and so never reaches the tree at all.
+<span class="fc" id="L945">            applyLead((Container) component, lead, config, node, children);</span>
+            // A descendant with blockLead acts on its own (Accordion's delete button):
+            // it is not part of the lead's control, so it stays as a child of the merged
+            // node, with its subtree, rather than being dropped with the static texts.
+<span class="fc" id="L949">            List&lt;BuildNode&gt; independent = new ArrayList&lt;BuildNode&gt;();</span>
+<span class="fc bfc" id="L950" title="All 2 branches covered.">            for (BuildNode child : children) {</span>
+<span class="fc bfc" id="L951" title="All 2 branches covered.">                if (isUnderBlockLead(child.builder.component, component)) {</span>
+<span class="fc" id="L952">                    independent.add(child);</span>
+                }
+<span class="fc" id="L954">            }</span>
+<span class="fc" id="L955">            children.clear();</span>
+<span class="fc" id="L956">            children.addAll(independent);</span>
+<span class="fc" id="L957">            expose = true;</span>
+        }
+<span class="fc bfc" id="L959" title="All 2 branches covered.">        if (grouping == AccessibilityGrouping.MERGE_DESCENDANTS) {</span>
+<span class="fc" id="L960">            String merged = collectLabels(children);</span>
+<span class="fc bfc" id="L961" title="All 2 branches covered.">            if (isEmpty(node.builder.label)) {</span>
+<span class="fc" id="L962">                node.builder.label = merged;</span>
+<span class="pc bpc" id="L963" title="1 of 2 branches missed.">            } else if (!isEmpty(merged)) {</span>
+<span class="fc" id="L964">                node.builder.description = join(node.builder.description, merged);</span>
+            }
+<span class="fc" id="L966">            children.clear();</span>
+<span class="fc" id="L967">            expose = true;</span>
+        }
+<span class="pc bpc" id="L969" title="2 of 4 branches missed.">        if (grouping == AccessibilityGrouping.LEAF || grouping == AccessibilityGrouping.GROUP) {</span>
+<span class="nc" id="L970">            expose = true;</span>
+        }
+
+<span class="fc bfc" id="L973" title="All 2 branches covered.">        if (expose) {</span>
+<span class="fc" id="L974">            node.children.addAll(children);</span>
+<span class="fc" id="L975">            destination.add(node);</span>
+<span class="fc" id="L976">            noteCaption(component, node);</span>
+        } else {
+<span class="fc" id="L978">            destination.addAll(children);</span>
+        }
+<span class="fc" id="L980">    }</span>
+
+    // Top to bottom, then left to right, or right to left: the order the text is seen in, which is
+    // not the order a component keeps its parts in (a MultiButton holds its second line first).
+    private static void sortInReadingOrder(List&lt;BuildNode&gt; nodes, boolean rtl) {
+<span class="fc bfc" id="L985" title="All 2 branches covered.">        for (int i = 1; i &lt; nodes.size(); i++) {</span>
+<span class="fc" id="L986">            BuildNode moving = nodes.get(i);</span>
+<span class="fc" id="L987">            int j = i - 1;</span>
+<span class="fc bfc" id="L988" title="All 4 branches covered.">            while (j &gt;= 0 &amp;&amp; readsAfter(nodes.get(j), moving, rtl)) {</span>
+<span class="fc" id="L989">                nodes.set(j + 1, nodes.get(j));</span>
+<span class="fc" id="L990">                j--;</span>
+            }
+<span class="fc" id="L992">            nodes.set(j + 1, moving);</span>
+        }
+<span class="fc" id="L994">    }</span>
+
+    private static boolean readsAfter(BuildNode a, BuildNode b, boolean rtl) {
+<span class="fc" id="L997">        Rectangle ra = a.builder.bounds;</span>
+<span class="fc" id="L998">        Rectangle rb = b.builder.bounds;</span>
+<span class="pc bpc" id="L999" title="2 of 4 branches missed.">        if (ra == null || rb == null) {</span>
+<span class="nc" id="L1000">            return false;</span>
+        }
+<span class="fc bfc" id="L1002" title="All 2 branches covered.">        if (ra.getY() != rb.getY()) {</span>
+<span class="fc bfc" id="L1003" title="All 2 branches covered.">            return ra.getY() &gt; rb.getY();</span>
+        }
+<span class="pc bpc" id="L1005" title="1 of 6 branches missed.">        return rtl ? ra.getX() + ra.getWidth() &lt; rb.getX() + rb.getWidth() : ra.getX() &gt; rb.getX();</span>
+    }
+
+    // A label or button named by another label -- &quot;Where&quot; beside the place a file is in -- is
+    // called by that name, and its own text, what it says, was lost: a screen reader heard
+    // &quot;Where&quot; and nothing after it. The text is its value, read after the name.
+    private static void applyLabelledText(Component component, AccessibilityNodeSnapshot.Builder builder) {
+<span class="fc" id="L1012">        Label named = component.getLabelForComponent();</span>
+<span class="fc bfc" id="L1013" title="All 8 branches covered.">        if (builder.value != null || Boolean.TRUE.equals(builder.obscured) || named == null || !(component instanceof TextHolder)) {</span>
+<span class="fc" id="L1014">            return;</span>
+        }
+<span class="fc" id="L1016">        String own = ((TextHolder) component).getText();</span>
+<span class="pc bpc" id="L1017" title="3 of 6 branches missed.">        if (!isEmpty(own) &amp;&amp; !isEmpty(builder.label) &amp;&amp; !own.equals(builder.label)</span>
+<span class="pc bpc" id="L1018" title="1 of 2 branches missed.">                &amp;&amp; builder.label.equals(named.getText())) {</span>
+<span class="fc" id="L1019">            builder.value = own;</span>
+        }
+<span class="fc" id="L1021">    }</span>
+
+    /// True when `c`, or an ancestor of it below `owner`, has `blockLead` set and so
+    /// handles its own input instead of forwarding it to the owner's lead.
+    private static boolean isUnderBlockLead(Component c, Component owner) {
+<span class="pc bpc" id="L1026" title="1 of 4 branches missed.">        while (c != null &amp;&amp; c != owner) { // NOPMD CompareObjectsWithEquals - identity walk up to the owner</span>
+<span class="fc bfc" id="L1027" title="All 2 branches covered.">            if (c.isBlockLead()) {</span>
+<span class="fc" id="L1028">                return true;</span>
+            }
+<span class="fc" id="L1030">            c = c.getParent();</span>
+        }
+<span class="fc" id="L1032">        return false;</span>
+    }
+
+    private void applyLead(Container owner, Component lead, AccessibilityNode config, BuildNode node,
+                           List&lt;BuildNode&gt; children) {
+<span class="fc" id="L1037">        BuildNode leadNode = buildComponentNode(lead, lead.getSemantics());</span>
+<span class="fc" id="L1038">        List&lt;BuildNode&gt; merging = new ArrayList&lt;BuildNode&gt;();</span>
+<span class="fc bfc" id="L1039" title="All 2 branches covered.">        for (BuildNode child : children) {</span>
+            // the lead's own text names the control (below) rather than being read again in it
+<span class="fc bfc" id="L1041" title="All 2 branches covered.">            if (child.builder.component != lead //NOPMD CompareObjectsWithEquals - identity of the lead</span>
+<span class="fc bfc" id="L1042" title="All 2 branches covered.">                    &amp;&amp; !isUnderBlockLead(child.builder.component, owner)) {</span>
+<span class="fc" id="L1043">                merging.add(child);</span>
+            }
+<span class="fc" id="L1045">        }</span>
+        // in the order the text is seen, which is not the order a component keeps its parts
+        // in: a MultiButton holds its second line first
+<span class="fc" id="L1048">        sortInReadingOrder(merging, owner.isRTL());</span>
+<span class="fc" id="L1049">        String merged = collectLabels(merging);</span>
+        // The lead names the control when it says something a reader would: an accessibility
+        // text of its own, or text on screen -- &quot;New Document&quot; on a card, &quot;Budget.xlsx&quot; on a
+        // row. A hidden lead's text is never seen, so the control is named by what is.
+<span class="fc" id="L1053">        String leadName = leadNode.builder.label;</span>
+<span class="pc bpc" id="L1054" title="1 of 2 branches missed.">        String leadText = lead instanceof TextHolder ? ((TextHolder) lead).getText() : null;</span>
+<span class="fc bfc" id="L1055" title="All 4 branches covered.">        boolean derived = isEmpty(leadName) || leadName.equals(leadText);</span>
+<span class="pc bpc" id="L1056" title="1 of 6 branches missed.">        if (derived &amp;&amp; (!lead.isVisible() || lead.isHidden(true))) {</span>
+<span class="fc" id="L1057">            leadName = null;</span>
+        }
+<span class="fc" id="L1059">        Label named = owner.getLabelForComponent();</span>
+        // A name the container was given is kept. One it only reads off itself is not a name:
+        // a MultiButton's text is its first line, and the control is read line by line.
+<span class="fc bfc" id="L1062" title="All 2 branches covered.">        String ownerText = owner instanceof TextHolder ? ((TextHolder) owner).getText() : null;</span>
+<span class="fc bfc" id="L1063" title="All 2 branches covered.">        boolean given = !isEmpty(config.getLabel());</span>
+<span class="pc bpc" id="L1064" title="1 of 8 branches missed.">        boolean ownerNamed = given || !isEmpty(node.builder.label) &amp;&amp; !node.builder.label.equals(ownerText)</span>
+<span class="pc bpc" id="L1065" title="1 of 2 branches missed.">                &amp;&amp; !(named != null &amp;&amp; node.builder.label.equals(named.getText()));</span>
+<span class="fc bfc" id="L1066" title="All 2 branches covered.">        if (ownerNamed) {</span>
+<span class="pc bpc" id="L1067" title="2 of 4 branches missed.">            if (given &amp;&amp; config.getLabel().equals(ownerText)) {</span>
+                // the line it is named by is not read a second time
+<span class="fc bfc" id="L1069" title="All 2 branches covered.">                for (int i = merging.size() - 1; i &gt;= 0; i--) {</span>
+<span class="pc bpc" id="L1070" title="1 of 4 branches missed.">                    if (ownerText.equals(merging.get(i).builder.label) &amp;&amp; merging.get(i).children.isEmpty()) {</span>
+<span class="fc" id="L1071">                        merging.remove(i);</span>
+                    }
+                }
+<span class="fc" id="L1074">                merged = collectLabels(merging);</span>
+            }
+<span class="pc bpc" id="L1076" title="2 of 4 branches missed.">            if (!isEmpty(merged) &amp;&amp; !merged.equals(node.builder.label)) {</span>
+<span class="fc" id="L1077">                node.builder.description = join(node.builder.description, merged);</span>
+            }
+<span class="pc bpc" id="L1079" title="1 of 6 branches missed.">        } else if (derived &amp;&amp; named != null &amp;&amp; !isEmpty(named.getText())) {</span>
+            // Named by a label beside it -- Where, beside a pop-up of folders. That is its
+            // name, and what it shows is its value, read after the name as a native pop-up's is,
+            // unless the application gave it one.
+<span class="fc" id="L1083">            node.builder.label = named.getText();</span>
+<span class="fc bfc" id="L1084" title="All 2 branches covered.">            if (node.builder.value == null) {</span>
+<span class="pc bpc" id="L1085" title="1 of 2 branches missed.">                node.builder.value = join(isEmpty(leadName) ? null : leadName, merged);</span>
+            }
+<span class="fc bfc" id="L1087" title="All 2 branches covered.">        } else if (!isEmpty(leadName)) {</span>
+<span class="fc" id="L1088">            node.builder.label = leadName;</span>
+<span class="pc bpc" id="L1089" title="1 of 4 branches missed.">            if (!isEmpty(merged) &amp;&amp; !merged.equals(leadName)) {</span>
+<span class="fc" id="L1090">                node.builder.description = join(node.builder.description, merged);</span>
+            }
+<span class="pc bpc" id="L1092" title="1 of 2 branches missed.">        } else if (!isEmpty(merged)) {</span>
+<span class="fc" id="L1093">            node.builder.label = merged;</span>
+<span class="nc bnc" id="L1094" title="All 2 branches missed.">        } else if (isEmpty(node.builder.label)) {</span>
+<span class="nc" id="L1095">            node.builder.label = leadNode.builder.label;</span>
+        }
+<span class="pc bpc" id="L1097" title="1 of 2 branches missed.">        if (config.getRole() == AccessibilityRole.NONE) {</span>
+<span class="fc" id="L1098">            node.builder.role = leadNode.builder.role;</span>
+        }
+<span class="pc bpc" id="L1100" title="1 of 2 branches missed.">        if (config.getChecked() == AccessibilityCheckedState.UNSPECIFIED) {</span>
+<span class="fc" id="L1101">            node.builder.checked = leadNode.builder.checked;</span>
+        }
+<span class="pc bpc" id="L1103" title="1 of 2 branches missed.">        if (node.builder.range == null) {</span>
+            // A Slider lead's node is dropped in favour of this one, so its range has to
+            // come along or the merged SLIDER node is one nothing can read or adjust.
+<span class="fc" id="L1106">            node.builder.range = leadNode.builder.range;</span>
+        }
+<span class="pc bpc" id="L1108" title="1 of 2 branches missed.">        if (config.getEnabled() == null) {</span>
+<span class="fc" id="L1109">            node.builder.enabled = leadNode.builder.enabled;</span>
+        }
+        // the rest of the lead's state is the control's too: an Accordion header is open or
+        // closed because its arrow is, and a screen reader says so on the row
+<span class="pc bpc" id="L1113" title="1 of 2 branches missed.">        if (config.getSelected() == null) {</span>
+<span class="fc" id="L1114">            node.builder.selected = leadNode.builder.selected;</span>
+        }
+<span class="pc bpc" id="L1116" title="1 of 2 branches missed.">        if (config.getExpanded() == null) {</span>
+<span class="fc" id="L1117">            node.builder.expanded = leadNode.builder.expanded;</span>
+        }
+<span class="pc bpc" id="L1119" title="1 of 2 branches missed.">        if (config.getPressed() == null) {</span>
+<span class="fc" id="L1120">            node.builder.pressed = leadNode.builder.pressed;</span>
+        }
+<span class="pc bpc" id="L1122" title="1 of 2 branches missed.">        if (config.getCurrent() == null) {</span>
+<span class="fc" id="L1123">            node.builder.current = leadNode.builder.current;</span>
+        }
+<span class="pc bpc" id="L1125" title="1 of 2 branches missed.">        if (node.builder.hint == null) {</span>
+<span class="fc" id="L1126">            node.builder.hint = leadNode.builder.hint;</span>
+        }
+        // focus goes to the lead, and the control is where a reader says it is
+<span class="pc bpc" id="L1129" title="1 of 4 branches missed.">        node.builder.focused = node.builder.focused || leadNode.builder.focused;</span>
+<span class="fc bfc" id="L1130" title="All 2 branches covered.">        for (AccessibilityAction action : leadNode.builder.actions) {</span>
+<span class="fc bfc" id="L1131" title="All 2 branches covered.">            if (!hasAction(node.builder.actions, action.getId())) {</span>
+<span class="fc" id="L1132">                node.builder.actions.add(new AccessibilityAction(action.getId(), action.getLabel(),</span>
+<span class="fc" id="L1133">                                                                 new LeadHandler(owner, lead, action), action.isEnabled()));</span>
+            }
+<span class="fc" id="L1135">        }</span>
+<span class="fc" id="L1136">        node.builder.focusable = true;</span>
+<span class="fc" id="L1137">    }</span>
+
+    private BuildNode buildComponentNode(final Component component, AccessibilityNode config) {
+<span class="fc" id="L1140">        BuildNode out = new BuildNode();</span>
+<span class="fc" id="L1141">        out.id = idFor(component);</span>
+<span class="fc" id="L1142">        out.builder.id = out.id;</span>
+<span class="fc" id="L1143">        out.builder.component = component;</span>
+<span class="fc" id="L1144">        out.builder.identifier = config.getIdentifier();</span>
+<span class="fc" id="L1145">        out.builder.label = firstNonEmpty(config.getLabel(), component.getAccessibilityText());</span>
+<span class="fc" id="L1146">        out.builder.hint = config.getHint();</span>
+<span class="fc" id="L1147">        out.builder.description = config.getDescription();</span>
+<span class="fc" id="L1148">        out.builder.value = config.getValue();</span>
+<span class="fc" id="L1149">        out.builder.validationError = config.getValidationError();</span>
+<span class="fc" id="L1150">        out.builder.paneTitle = config.getPaneTitle();</span>
+<span class="fc" id="L1151">        out.builder.roleDescription = config.getRoleDescription();</span>
+<span class="fc bfc" id="L1152" title="All 2 branches covered.">        out.builder.role = config.getRole() == AccessibilityRole.NONE ? inferRole(component) : config.getRole();</span>
+<span class="fc" id="L1153">        out.builder.checked = inferChecked(component, config);</span>
+<span class="fc" id="L1154">        out.builder.liveRegion = config.getLiveRegion();</span>
+<span class="fc bfc" id="L1155" title="All 2 branches covered.">        out.builder.range = config.getRange() == null ? inferRange(component) : config.getRange();</span>
+<span class="fc" id="L1156">        out.builder.collectionInfo =</span>
+<span class="pc bpc" id="L1157" title="1 of 2 branches missed.">                config.getCollectionInfo() == null ? inferCollection(component) : config.getCollectionInfo();</span>
+<span class="pc bpc" id="L1158" title="1 of 2 branches missed.">        out.builder.collectionItemInfo = config.getCollectionItemInfo() == null ? inferCollectionItem(component)</span>
+<span class="pc" id="L1159">                                                                                : config.getCollectionItemInfo();</span>
+<span class="fc" id="L1160">        out.builder.bounds = componentBounds(component);</span>
+<span class="fc" id="L1161">        out.builder.selected = config.getSelected();</span>
+<span class="pc bpc" id="L1162" title="1 of 2 branches missed.">        if (out.builder.selected == null) {</span>
+<span class="fc" id="L1163">            applyInferredSelected(component, out.builder);</span>
+        }
+<span class="fc" id="L1165">        out.builder.expanded = config.getExpanded();</span>
+<span class="fc" id="L1166">        out.builder.enabled =</span>
+<span class="pc bpc" id="L1167" title="1 of 2 branches missed.">                config.getEnabled() == null ? Boolean.valueOf(component.isEnabled()) : config.getEnabled();</span>
+<span class="fc" id="L1168">        out.builder.invalid = config.getInvalid();</span>
+<span class="fc" id="L1169">        out.builder.busy = config.getBusy();</span>
+<span class="fc" id="L1170">        out.builder.readOnly = config.getReadOnly();</span>
+<span class="fc" id="L1171">        out.builder.required = config.getRequired();</span>
+<span class="fc" id="L1172">        out.builder.multiline = config.getMultiline();</span>
+<span class="fc" id="L1173">        out.builder.obscured = config.getObscured();</span>
+<span class="fc" id="L1174">        applyInferredTextStates(component, out.builder);</span>
+<span class="fc" id="L1175">        out.builder.pressed = config.getPressed();</span>
+<span class="fc" id="L1176">        out.builder.current = config.getCurrent();</span>
+<span class="fc bfc" id="L1177" title="All 4 branches covered.">        out.builder.modal = config.isModal() || component instanceof Dialog;</span>
+<span class="fc bfc" id="L1178" title="All 4 branches covered.">        out.builder.focusable = component.isFocusable() || isInteractiveRole(out.builder.role);</span>
+<span class="fc" id="L1179">        out.builder.focused = component.hasFocus();</span>
+<span class="fc" id="L1180">        out.builder.headingLevel = config.getHeadingLevel();</span>
+<span class="fc" id="L1181">        out.builder.sortKey = config.getSortKey();</span>
+<span class="fc" id="L1182">        out.builder.traversalBefore = config.getTraversalBefore();</span>
+<span class="fc" id="L1183">        out.builder.traversalAfter = config.getTraversalAfter();</span>
+<span class="fc" id="L1184">        out.builder.actions.addAll(config.getActions());</span>
+<span class="fc" id="L1185">        addDefaultActions(component, out.builder);</span>
+<span class="pc bpc" id="L1186" title="1 of 4 branches missed.">        if (component instanceof Form &amp;&amp; isEmpty(out.builder.paneTitle)) {</span>
+<span class="fc" id="L1187">            out.builder.paneTitle = ((Form) component).getTitle();</span>
+        }
+<span class="fc" id="L1189">        out.component = component;</span>
+<span class="fc" id="L1190">        return out;</span>
+    }
+
+    private void addVirtualChildren(Component host, AccessibilityNode config, String path,
+                                    List&lt;BuildNode&gt; destination) {
+<span class="fc" id="L1195">        List&lt;AccessibilityNode&gt; virtual = new ArrayList&lt;AccessibilityNode&gt;();</span>
+<span class="fc" id="L1196">        virtual.addAll(config.getChildren());</span>
+<span class="pc bpc" id="L1197" title="1 of 2 branches missed.">        if (config.getChildProvider() != null) {</span>
+<span class="nc" id="L1198">            List&lt;AccessibilityNode&gt; provided = config.getChildProvider().getAccessibilityChildren(host);</span>
+<span class="nc bnc" id="L1199" title="All 2 branches missed.">            if (provided != null) {</span>
+<span class="nc" id="L1200">                virtual.addAll(provided);</span>
+            }
+        }
+<span class="pc bpc" id="L1203" title="1 of 2 branches missed.">        for (int i = 0; i &lt; virtual.size(); i++) {</span>
+<span class="nc" id="L1204">            AccessibilityNode child = virtual.get(i);</span>
+<span class="nc" id="L1205">            String key = child.getVirtualKey();</span>
+<span class="nc bnc" id="L1206" title="All 2 branches missed.">            if (isEmpty(key)) {</span>
+<span class="nc" id="L1207">                key = &quot;index-&quot; + i;</span>
+            }
+<span class="nc" id="L1209">            BuildNode resolved = buildVirtualNode(host, child, path + &quot;/&quot; + key);</span>
+<span class="nc" id="L1210">            addVirtualChildren(host, child, path + &quot;/&quot; + key, resolved.children);</span>
+<span class="nc" id="L1211">            destination.add(resolved);</span>
+        }
+<span class="fc" id="L1213">    }</span>
+
+    private BuildNode buildVirtualNode(Component host, AccessibilityNode config, String path) {
+<span class="fc" id="L1216">        BuildNode out = new BuildNode();</span>
+<span class="fc" id="L1217">        out.id = idForVirtual(host, path);</span>
+<span class="fc" id="L1218">        out.builder.id = out.id;</span>
+<span class="fc" id="L1219">        out.builder.component = host;</span>
+<span class="fc" id="L1220">        out.builder.virtualKey = config.getVirtualKey();</span>
+<span class="fc" id="L1221">        out.builder.identifier = config.getIdentifier();</span>
+<span class="fc" id="L1222">        out.builder.label = config.getLabel();</span>
+<span class="fc" id="L1223">        out.builder.hint = config.getHint();</span>
+<span class="fc" id="L1224">        out.builder.description = config.getDescription();</span>
+<span class="fc" id="L1225">        out.builder.value = config.getValue();</span>
+<span class="fc" id="L1226">        out.builder.validationError = config.getValidationError();</span>
+<span class="fc" id="L1227">        out.builder.paneTitle = config.getPaneTitle();</span>
+<span class="fc" id="L1228">        out.builder.roleDescription = config.getRoleDescription();</span>
+<span class="pc bpc" id="L1229" title="1 of 2 branches missed.">        out.builder.role = config.getRole() == AccessibilityRole.NONE ? AccessibilityRole.GENERIC : config.getRole();</span>
+<span class="fc" id="L1230">        out.builder.checked = config.getChecked();</span>
+<span class="fc" id="L1231">        out.builder.liveRegion = config.getLiveRegion();</span>
+<span class="fc" id="L1232">        out.builder.range = config.getRange();</span>
+<span class="fc" id="L1233">        out.builder.collectionInfo = config.getCollectionInfo();</span>
+<span class="fc" id="L1234">        out.builder.collectionItemInfo = config.getCollectionItemInfo();</span>
+<span class="fc" id="L1235">        out.builder.bounds = virtualBounds(host, config.getBounds());</span>
+<span class="fc" id="L1236">        out.builder.selected = config.getSelected();</span>
+<span class="fc" id="L1237">        out.builder.expanded = config.getExpanded();</span>
+<span class="pc bpc" id="L1238" title="1 of 2 branches missed.">        out.builder.enabled = config.getEnabled() == null ? Boolean.valueOf(host.isEnabled()) : config.getEnabled();</span>
+<span class="fc" id="L1239">        out.builder.invalid = config.getInvalid();</span>
+<span class="fc" id="L1240">        out.builder.busy = config.getBusy();</span>
+<span class="fc" id="L1241">        out.builder.readOnly = config.getReadOnly();</span>
+<span class="fc" id="L1242">        out.builder.required = config.getRequired();</span>
+<span class="fc" id="L1243">        out.builder.multiline = config.getMultiline();</span>
+<span class="fc" id="L1244">        out.builder.obscured = config.getObscured();</span>
+<span class="fc" id="L1245">        out.builder.pressed = config.getPressed();</span>
+<span class="fc" id="L1246">        out.builder.current = config.getCurrent();</span>
+<span class="fc" id="L1247">        out.builder.modal = config.isModal();</span>
+<span class="pc bpc" id="L1248" title="3 of 4 branches missed.">        out.builder.focusable = !config.getActions().isEmpty() || isInteractiveRole(out.builder.role);</span>
+<span class="fc" id="L1249">        out.builder.headingLevel = config.getHeadingLevel();</span>
+<span class="fc" id="L1250">        out.builder.sortKey = config.getSortKey();</span>
+<span class="fc" id="L1251">        out.builder.actions.addAll(config.getActions());</span>
+<span class="fc" id="L1252">        out.component = host;</span>
+<span class="fc" id="L1253">        return out;</span>
+    }
+
+    private void addListChildren(final com.codename1.ui.List list, List&lt;BuildNode&gt; destination) {
+<span class="fc" id="L1257">        int size = list.size();</span>
+<span class="fc" id="L1258">        int[] visibleItems = list.getAccessibilityVisibleItemIndices();</span>
+<span class="fc bfc" id="L1259" title="All 2 branches covered.">        for (int i : visibleItems) {</span>
+<span class="fc" id="L1260">            final int index = i;</span>
+<span class="fc" id="L1261">            AccessibilityNode item = new AccessibilityNode(&quot;item-&quot; + i)</span>
+<span class="fc" id="L1262">                                             .setRole(AccessibilityRole.LIST_ITEM)</span>
+<span class="fc" id="L1263">                                             .setLabel(list.getAccessibilityItemText(i))</span>
+<span class="fc bfc" id="L1264" title="All 2 branches covered.">                                             .setSelected(Boolean.valueOf(i == list.getSelectedIndex()))</span>
+<span class="fc" id="L1265">                                             .setCollectionItemInfo(new AccessibilityCollectionItemInfo(</span>
+                                                     i, 1, 0, 1, i + 1, size, 1, false))
+<span class="fc" id="L1267">                                             .setBounds(list.getAccessibilityItemBounds(i, new Rectangle()))</span>
+<span class="fc" id="L1268">                                             .addAction(new AccessibilityAction(AccessibilityAction.ACTIVATE, null,</span>
+                                                                                new ListActivateHandler(list, index)));
+<span class="fc" id="L1270">            destination.add(buildVirtualNode(list, item, &quot;list/item-&quot; + i));</span>
+        }
+<span class="fc" id="L1272">    }</span>
+
+    private void addDefaultActions(final Component component, AccessibilityNodeSnapshot.Builder builder) {
+<span class="pc bpc" id="L1275" title="1 of 4 branches missed.">        if (component.isFocusable() &amp;&amp; !hasAction(builder.actions, AccessibilityAction.FOCUS)) {</span>
+<span class="fc" id="L1276">            builder.actions.add(new AccessibilityAction(AccessibilityAction.FOCUS, null, FocusHandler.INSTANCE));</span>
+        }
+<span class="pc bpc" id="L1278" title="1 of 4 branches missed.">        if (component instanceof Button &amp;&amp; !hasAction(builder.actions, AccessibilityAction.ACTIVATE)) {</span>
+<span class="fc" id="L1279">            builder.actions.add(new AccessibilityAction(AccessibilityAction.ACTIVATE, null, ActivateHandler.INSTANCE));</span>
+        }
+<span class="pc bpc" id="L1281" title="1 of 4 branches missed.">        if (component instanceof Switch &amp;&amp; !hasAction(builder.actions, AccessibilityAction.ACTIVATE)) {</span>
+<span class="fc" id="L1282">            builder.actions.add(</span>
+<span class="fc" id="L1283">                    new AccessibilityAction(AccessibilityAction.ACTIVATE, null, SwitchActivateHandler.INSTANCE));</span>
+        }
+<span class="fc bfc" id="L1285" title="All 2 branches covered.">        if (component instanceof Slider) {</span>
+<span class="fc" id="L1286">            final Slider slider = (Slider) component;</span>
+<span class="pc bpc" id="L1287" title="2 of 4 branches missed.">            if (slider.isEditable() &amp;&amp; !hasAction(builder.actions, AccessibilityAction.INCREMENT)) {</span>
+<span class="fc" id="L1288">                builder.actions.add(new AccessibilityAction(AccessibilityAction.INCREMENT, null,</span>
+                                                            new SliderAdjustmentHandler(slider, 1)));
+            }
+<span class="pc bpc" id="L1291" title="2 of 4 branches missed.">            if (slider.isEditable() &amp;&amp; !hasAction(builder.actions, AccessibilityAction.DECREMENT)) {</span>
+<span class="fc" id="L1292">                builder.actions.add(new AccessibilityAction(AccessibilityAction.DECREMENT, null,</span>
+                                                            new SliderAdjustmentHandler(slider, -1)));
+            }
+        }
+<span class="fc bfc" id="L1296" title="All 2 branches covered.">        if (component instanceof com.codename1.ui.List) {</span>
+<span class="fc" id="L1297">            final com.codename1.ui.List list = (com.codename1.ui.List) component;</span>
+<span class="pc bpc" id="L1298" title="2 of 4 branches missed.">            if (list.size() &gt; 0 &amp;&amp; !hasAction(builder.actions, AccessibilityAction.SCROLL_FORWARD)) {</span>
+<span class="fc" id="L1299">                builder.actions.add(new AccessibilityAction(AccessibilityAction.SCROLL_FORWARD, null,</span>
+                                                            new ListScrollHandler(list, 1)));
+            }
+<span class="pc bpc" id="L1302" title="2 of 4 branches missed.">            if (list.size() &gt; 0 &amp;&amp; !hasAction(builder.actions, AccessibilityAction.SCROLL_BACKWARD)) {</span>
+<span class="fc" id="L1303">                builder.actions.add(new AccessibilityAction(AccessibilityAction.SCROLL_BACKWARD, null,</span>
+                                                            new ListScrollHandler(list, -1)));
+            }
+<span class="fc bfc" id="L1306" title="All 2 branches covered.">            if (list instanceof com.codename1.ui.ComboBox) {</span>
+                // A picker is adjusted to its next or previous choice, as a native one is, and
+                // read by its name and its choice, &quot;Blend mode, Normal&quot;: the choice is its value
+                // whenever something else names it.
+<span class="pc bpc" id="L1310" title="2 of 4 branches missed.">                if (list.size() &gt; 0 &amp;&amp; !hasAction(builder.actions, AccessibilityAction.INCREMENT)) {</span>
+<span class="fc" id="L1311">                    builder.actions.add(new AccessibilityAction(AccessibilityAction.INCREMENT, null,</span>
+                                                                new ListScrollHandler(list, 1)));
+                }
+<span class="pc bpc" id="L1314" title="2 of 4 branches missed.">                if (list.size() &gt; 0 &amp;&amp; !hasAction(builder.actions, AccessibilityAction.DECREMENT)) {</span>
+<span class="fc" id="L1315">                    builder.actions.add(new AccessibilityAction(AccessibilityAction.DECREMENT, null,</span>
+                                                                new ListScrollHandler(list, -1)));
+                }
+                // and opened by a double tap, as a tap opens it: with no ACTIVATE, Android gave
+                // the picker no click and TalkBack could not open it at all
+<span class="pc bpc" id="L1320" title="1 of 2 branches missed.">                if (!hasAction(builder.actions, AccessibilityAction.ACTIVATE)) {</span>
+<span class="fc" id="L1321">                    builder.actions.add(new AccessibilityAction(AccessibilityAction.ACTIVATE, null,</span>
+<span class="fc" id="L1322">                                                                ComboOpenHandler.INSTANCE));</span>
+                }
+<span class="fc" id="L1324">                int chosen = list.getSelectedIndex();</span>
+<span class="pc bpc" id="L1325" title="2 of 4 branches missed.">                String choice = chosen &lt; 0 || chosen &gt;= list.size() ? null : list.getAccessibilityItemText(chosen);</span>
+<span class="pc bpc" id="L1326" title="3 of 6 branches missed.">                if (builder.value == null &amp;&amp; !isEmpty(choice) &amp;&amp; !choice.equals(builder.label)) {</span>
+<span class="fc" id="L1327">                    builder.value = choice;</span>
+                }
+            }
+        }
+<span class="fc bfc" id="L1331" title="All 4 branches covered.">        if (component instanceof TextArea &amp;&amp; !isLabelText(component)) {</span>
+<span class="fc" id="L1332">            final TextArea text = (TextArea) component;</span>
+<span class="pc bpc" id="L1333" title="1 of 2 branches missed.">            if (!hasAction(builder.actions, AccessibilityAction.FOCUS)) {</span>
+<span class="nc" id="L1334">                builder.actions.add(new AccessibilityAction(AccessibilityAction.FOCUS, null, FocusHandler.INSTANCE));</span>
+            }
+<span class="pc bpc" id="L1336" title="1 of 4 branches missed.">            if (text.isEditable() &amp;&amp; !hasAction(builder.actions, AccessibilityAction.SET_TEXT)) {</span>
+<span class="fc" id="L1337">                builder.actions.add(</span>
+                        new AccessibilityAction(AccessibilityAction.SET_TEXT, null, new SetTextHandler(text)));
+            }
+<span class="fc bfc" id="L1340" title="All 2 branches covered.">        } else if (isDrawnField(component, builder)) {</span>
+<span class="pc bpc" id="L1341" title="1 of 2 branches missed.">            if (!hasAction(builder.actions, AccessibilityAction.FOCUS)) {</span>
+<span class="nc" id="L1342">                builder.actions.add(new AccessibilityAction(AccessibilityAction.FOCUS, null, FocusHandler.INSTANCE));</span>
+            }
+<span class="fc bfc" id="L1344" title="All 4 branches covered.">            if (!Boolean.TRUE.equals(builder.readOnly) &amp;&amp; !hasAction(builder.actions, AccessibilityAction.SET_TEXT)) {</span>
+<span class="fc" id="L1345">                builder.actions.add(new AccessibilityAction(AccessibilityAction.SET_TEXT, null,</span>
+                        new HolderSetTextHandler((TextHolder) component)));
+            }
+        }
+<span class="fc" id="L1349">    }</span>
+
+    // A component that draws its own text and says it is a field (a code or rich text editor's
+    // view): what is typed in it is its value and can be set, as a TextArea's is. Declared through
+    // its semantics, so that nothing here names a class an application may never use.
+    private static boolean isDrawnField(Component component, AccessibilityNodeSnapshot.Builder builder) {
+<span class="fc bfc" id="L1355" title="All 8 branches covered.">        return component instanceof TextHolder &amp;&amp; !(component instanceof TextArea)</span>
+                &amp;&amp; !(component instanceof Label) &amp;&amp; builder.role == AccessibilityRole.TEXT_FIELD;
+    }
+
+    private AccessibilityRole inferRole(Component component) {
+<span class="pc bpc" id="L1360" title="1 of 2 branches missed.">        if (component.getParent() instanceof Table) {</span>
+<span class="nc bnc" id="L1361" title="All 2 branches missed.">            return ((Table) component.getParent()).getCellRow(component) &lt; 0 ? AccessibilityRole.COLUMN_HEADER</span>
+                                                                             : AccessibilityRole.CELL;
+        }
+<span class="fc" id="L1364">        Tabs tabOwner = tabPanelOwner(component);</span>
+<span class="pc bpc" id="L1365" title="1 of 2 branches missed.">        if (tabOwner != null) {</span>
+<span class="nc" id="L1366">            return AccessibilityRole.TAB_PANEL;</span>
+        }
+<span class="fc bfc" id="L1368" title="All 2 branches covered.">        if (component instanceof Dialog) {</span>
+<span class="fc" id="L1369">            return AccessibilityRole.DIALOG;</span>
+        }
+<span class="pc bpc" id="L1371" title="1 of 2 branches missed.">        if (component instanceof RadioButton) {</span>
+<span class="nc" id="L1372">            return AccessibilityRole.RADIO_BUTTON;</span>
+        }
+<span class="fc bfc" id="L1374" title="All 2 branches covered.">        if (component instanceof CheckBox) {</span>
+<span class="fc" id="L1375">            return AccessibilityRole.CHECKBOX;</span>
+        }
+<span class="fc bfc" id="L1377" title="All 2 branches covered.">        if (component instanceof Button) {</span>
+<span class="pc bpc" id="L1378" title="1 of 2 branches missed.">            if (isTabButton((Button) component)) {</span>
+<span class="nc" id="L1379">                return AccessibilityRole.TAB;</span>
+            }
+<span class="pc bpc" id="L1381" title="1 of 2 branches missed.">            return ((Button) component).isToggle() ? AccessibilityRole.TOGGLE_BUTTON : AccessibilityRole.BUTTON;</span>
+        }
+<span class="fc bfc" id="L1383" title="All 2 branches covered.">        if (component instanceof Switch) {</span>
+<span class="fc" id="L1384">            return AccessibilityRole.SWITCH;</span>
+        }
+<span class="fc bfc" id="L1386" title="All 2 branches covered.">        if (component instanceof Slider) {</span>
+<span class="pc bpc" id="L1387" title="1 of 2 branches missed.">            return ((Slider) component).isEditable() ? AccessibilityRole.SLIDER : AccessibilityRole.PROGRESS_BAR;</span>
+        }
+<span class="fc bfc" id="L1389" title="All 2 branches covered.">        if (component instanceof TextField) {</span>
+<span class="fc" id="L1390">            return AccessibilityRole.TEXT_FIELD;</span>
+        }
+<span class="fc bfc" id="L1392" title="All 2 branches covered.">        if (component instanceof TextArea) {</span>
+<span class="fc bfc" id="L1393" title="All 2 branches covered.">            return isLabelText(component) ? AccessibilityRole.STATIC_TEXT : AccessibilityRole.TEXT_FIELD;</span>
+        }
+<span class="fc bfc" id="L1395" title="All 2 branches covered.">        if (component instanceof com.codename1.ui.ComboBox) {</span>
+            // a closed picker showing one choice, not a list of them
+<span class="fc" id="L1397">            return AccessibilityRole.COMBO_BOX;</span>
+        }
+<span class="fc bfc" id="L1399" title="All 2 branches covered.">        if (component instanceof com.codename1.ui.List) {</span>
+<span class="fc" id="L1400">            return AccessibilityRole.LIST;</span>
+        }
+<span class="pc bpc" id="L1402" title="1 of 2 branches missed.">        if (component instanceof Table) {</span>
+<span class="nc" id="L1403">            return AccessibilityRole.GRID;</span>
+        }
+<span class="pc bpc" id="L1405" title="1 of 2 branches missed.">        if (component instanceof Tabs) {</span>
+<span class="nc" id="L1406">            return AccessibilityRole.TAB_LIST;</span>
+        }
+<span class="fc bfc" id="L1408" title="All 2 branches covered.">        if (component instanceof Form) {</span>
+<span class="fc" id="L1409">            return AccessibilityRole.GENERIC;</span>
+        }
+<span class="fc bfc" id="L1411" title="All 2 branches covered.">        if (component instanceof Label) {</span>
+<span class="fc" id="L1412">            return AccessibilityRole.STATIC_TEXT;</span>
+        }
+<span class="fc" id="L1414">        return AccessibilityRole.NONE;</span>
+    }
+
+    /// A text area that only shows text for another component, such as the one inside
+    /// a SpanLabel or a SpanButton: it wraps text a Label can't, and nobody types in it.
+    /// So is a read-only one that cannot take focus, such as a dialog's message: a screen
+    /// reader announced that as an empty field and never read the message.
+    private static boolean isLabelText(Component component) {
+<span class="pc bpc" id="L1422" title="1 of 4 branches missed.">        if (!(component instanceof TextArea) || component instanceof TextField</span>
+<span class="fc bfc" id="L1423" title="All 2 branches covered.">                || ((TextArea) component).isEditable()) {</span>
+<span class="fc" id="L1424">            return false;</span>
+        }
+<span class="pc bpc" id="L1426" title="1 of 4 branches missed.">        return ((TextArea) component).isActAsLabel() || !component.isFocusable();</span>
+    }
+
+    @SuppressWarnings(&quot;PMD.CompareObjectsWithEquals&quot;)
+    private boolean isTabButton(Button button) {
+<span class="fc" id="L1431">        Container parent = button.getParent();</span>
+<span class="fc bfc" id="L1432" title="All 2 branches covered.">        while (parent != null) {</span>
+<span class="fc" id="L1433">            Container owner = parent.getParent();</span>
+<span class="pc bpc" id="L1434" title="3 of 4 branches missed.">            if (owner instanceof Tabs &amp;&amp; ((Tabs) owner).getTabsContainer() == parent) {</span>
+<span class="nc" id="L1435">                return true;</span>
+            }
+<span class="fc" id="L1437">            parent = parent.getParent();</span>
+<span class="fc" id="L1438">        }</span>
+<span class="fc" id="L1439">        return false;</span>
+    }
+
+    private AccessibilityCheckedState inferChecked(Component component, AccessibilityNode config) {
+<span class="fc bfc" id="L1443" title="All 2 branches covered.">        if (config.getChecked() != AccessibilityCheckedState.UNSPECIFIED) {</span>
+<span class="fc" id="L1444">            return config.getChecked();</span>
+        }
+<span class="pc bpc" id="L1446" title="1 of 4 branches missed.">        if (component instanceof CheckBox || component instanceof RadioButton) {</span>
+<span class="fc bfc" id="L1447" title="All 2 branches covered.">            return ((Button) component).isSelected() ? AccessibilityCheckedState.CHECKED</span>
+                                                     : AccessibilityCheckedState.UNCHECKED;
+        }
+<span class="fc bfc" id="L1450" title="All 2 branches covered.">        if (component instanceof Switch) {</span>
+<span class="fc bfc" id="L1451" title="All 2 branches covered.">            return ((Switch) component).isValue() ? AccessibilityCheckedState.CHECKED</span>
+                                                  : AccessibilityCheckedState.UNCHECKED;
+        }
+<span class="fc" id="L1454">        return AccessibilityCheckedState.UNSPECIFIED;</span>
+    }
+
+    @SuppressWarnings(&quot;PMD.CompareObjectsWithEquals&quot;)
+    private void applyInferredSelected(Component component, AccessibilityNodeSnapshot.Builder builder) {
+<span class="pc bpc" id="L1459" title="2 of 6 branches missed.">        if (component instanceof Button &amp;&amp; (((Button) component).isToggle() || isTabButton((Button) component))) {</span>
+<span class="nc" id="L1460">            builder.selected = Boolean.valueOf(((Button) component).isSelected());</span>
+<span class="nc" id="L1461">            return;</span>
+        }
+<span class="fc" id="L1463">        Tabs tabOwner = tabPanelOwner(component);</span>
+<span class="pc bpc" id="L1464" title="1 of 2 branches missed.">        if (tabOwner != null) {</span>
+<span class="nc bnc" id="L1465" title="All 2 branches missed.">            builder.selected = Boolean.valueOf(tabOwner.getSelectedComponent() == component);</span>
+        }
+<span class="fc" id="L1467">    }</span>
+
+    @SuppressWarnings(&quot;PMD.CompareObjectsWithEquals&quot;)
+    private Tabs tabPanelOwner(Component component) {
+<span class="fc" id="L1471">        Container parent = component.getParent();</span>
+<span class="pc bpc" id="L1472" title="1 of 4 branches missed.">        if (parent != null &amp;&amp; parent.getParent() instanceof Tabs) {</span>
+<span class="nc" id="L1473">            Tabs tabs = (Tabs) parent.getParent();</span>
+<span class="nc bnc" id="L1474" title="All 2 branches missed.">            if (tabs.getContentPane() == parent) {</span>
+<span class="nc" id="L1475">                return tabs;</span>
+            }
+        }
+<span class="fc" id="L1478">        return null;</span>
+    }
+
+    private AccessibilityRange inferRange(Component component) {
+<span class="fc bfc" id="L1482" title="All 2 branches covered.">        if (component instanceof Slider) {</span>
+<span class="fc" id="L1483">            Slider slider = (Slider) component;</span>
+<span class="fc" id="L1484">            return new AccessibilityRange(slider.getMinValue(), slider.getMaxValue(), slider.getProgress(),</span>
+<span class="fc" id="L1485">                                          slider.getIncrements(), null);</span>
+        }
+<span class="fc" id="L1487">        return null;</span>
+    }
+
+    private AccessibilityCollectionInfo inferCollection(Component component) {
+<span class="fc bfc" id="L1491" title="All 2 branches covered.">        if (component instanceof com.codename1.ui.List) {</span>
+<span class="fc" id="L1492">            return new AccessibilityCollectionInfo(((com.codename1.ui.List) component).size(), 1, false,</span>
+                                                   AccessibilityCollectionInfo.SELECTION_SINGLE);
+        }
+<span class="pc bpc" id="L1495" title="1 of 2 branches missed.">        if (component instanceof Table) {</span>
+<span class="nc" id="L1496">            Table table = (Table) component;</span>
+<span class="nc" id="L1497">            return new AccessibilityCollectionInfo(table.getModel().getRowCount(), table.getModel().getColumnCount(),</span>
+                                                   false, AccessibilityCollectionInfo.SELECTION_SINGLE);
+        }
+<span class="pc bpc" id="L1500" title="1 of 2 branches missed.">        if (component instanceof Tabs) {</span>
+<span class="nc" id="L1501">            return new AccessibilityCollectionInfo(1, ((Tabs) component).getTabCount(), false,</span>
+                                                   AccessibilityCollectionInfo.SELECTION_SINGLE);
+        }
+<span class="fc" id="L1504">        return null;</span>
+    }
+
+    private AccessibilityCollectionItemInfo inferCollectionItem(Component component) {
+<span class="pc bpc" id="L1508" title="1 of 2 branches missed.">        if (component.getParent() instanceof Table) {</span>
+<span class="nc" id="L1509">            Table table = (Table) component.getParent();</span>
+<span class="nc" id="L1510">            int sourceRow = table.getCellRow(component);</span>
+<span class="nc bnc" id="L1511" title="All 4 branches missed.">            int row = sourceRow &lt; 0 ? 0 : sourceRow + (table.isIncludeHeader() ? 1 : 0);</span>
+<span class="nc" id="L1512">            int column = table.getCellColumn(component);</span>
+<span class="nc bnc" id="L1513" title="All 2 branches missed.">            return new AccessibilityCollectionItemInfo(row, 1, column, 1, column + 1, table.getModel().getColumnCount(),</span>
+                                                       1, sourceRow &lt; 0);
+        }
+<span class="fc" id="L1516">        return null;</span>
+    }
+
+    // Whether the application gave a component its name, itself or with a label beside it. Without
+    // one a component is named by its text, but a name given can say the same as the text.
+    private static boolean isNamed(Component component) {
+<span class="fc" id="L1522">        Label beside = component.getLabelForComponent();</span>
+<span class="pc bpc" id="L1523" title="1 of 6 branches missed.">        return !isEmpty(component.getSemantics().getLabel()) || beside != null &amp;&amp; !isEmpty(beside.getText());</span>
+    }
+
+    private void applyInferredTextStates(Component component, AccessibilityNodeSnapshot.Builder builder) {
+        // a field that is drawn says what is typed in it as it does to the keyboard; what the
+        // application said of it stands
+<span class="fc bfc" id="L1529" title="All 4 branches covered.">        if (builder.obscured == null &amp;&amp; component instanceof TextInputClient</span>
+<span class="fc bfc" id="L1530" title="All 2 branches covered.">                &amp;&amp; (((TextInputClient) component).getConfig().getConstraint() &amp; TextArea.PASSWORD) != 0) {</span>
+<span class="fc" id="L1531">            builder.obscured = Boolean.TRUE;</span>
+        }
+<span class="fc bfc" id="L1533" title="All 2 branches covered.">        if (isDrawnField(component, builder)) {</span>
+            // read as a field is, by its name and then what is typed in it
+<span class="fc" id="L1535">            String content = ((TextHolder) component).getText();</span>
+            // a secret stays one: the value reaches every reader of the tree
+<span class="pc bpc" id="L1537" title="2 of 6 branches missed.">            if (builder.value == null &amp;&amp; !Boolean.TRUE.equals(builder.obscured) &amp;&amp; !isEmpty(content)</span>
+<span class="pc bpc" id="L1538" title="1 of 4 branches missed.">                    &amp;&amp; (isNamed(component) || !content.equals(builder.label))) {</span>
+<span class="fc" id="L1539">                builder.value = content;</span>
+            }
+<span class="fc" id="L1541">            return;</span>
+        }
+<span class="fc bfc" id="L1543" title="All 2 branches covered.">        if (!(component instanceof TextArea)) {</span>
+<span class="fc" id="L1544">            applyLabelledText(component, builder);</span>
+<span class="fc" id="L1545">            return;</span>
+        }
+<span class="fc bfc" id="L1547" title="All 2 branches covered.">        if (isLabelText(component)) {</span>
+<span class="fc" id="L1548">            return;</span>
+        }
+<span class="fc" id="L1550">        TextArea text = (TextArea) component;</span>
+<span class="pc bpc" id="L1551" title="1 of 2 branches missed.">        if (builder.readOnly == null) {</span>
+<span class="fc bfc" id="L1552" title="All 2 branches covered.">            builder.readOnly = Boolean.valueOf(!text.isEditable());</span>
+        }
+<span class="pc bpc" id="L1554" title="1 of 2 branches missed.">        if (builder.multiline == null) {</span>
+<span class="pc bpc" id="L1555" title="1 of 4 branches missed.">            builder.multiline = Boolean.valueOf(!(component instanceof TextField) || text.getRows() &gt; 1);</span>
+        }
+<span class="pc bpc" id="L1557" title="1 of 2 branches missed.">        if (builder.obscured == null) {</span>
+<span class="fc bfc" id="L1558" title="All 2 branches covered.">            builder.obscured = Boolean.valueOf((text.getConstraint() &amp; TextArea.PASSWORD) != 0);</span>
+        }
+<span class="fc" id="L1560">        String content = text.getText();</span>
+<span class="fc" id="L1561">        String placeholder = text.getHint();</span>
+<span class="fc bfc" id="L1562" title="All 2 branches covered.">        if (isEmpty(content)) {</span>
+            // An empty field is read by its name -- its placeholder (Component.getAccessibilityText),
+            // an associated Label or one the application gave -- and a port has to know that the
+            // name is not typed text to present it as its own field does: a hint equal to the
+            // name says so, and only while the field is empty. A port reads such a hint once. A
+            // field named by something else still has its placeholder read, as its hint.
+<span class="pc bpc" id="L1568" title="2 of 4 branches missed.">            if (builder.hint == null &amp;&amp; !isEmpty(builder.label)) {</span>
+<span class="fc bfc" id="L1569" title="All 2 branches covered.">                builder.hint = isEmpty(placeholder) ? builder.label : placeholder;</span>
+            }
+<span class="pc bpc" id="L1571" title="1 of 4 branches missed.">        } else if (builder.value == null &amp;&amp; !Boolean.TRUE.equals(builder.obscured)) {</span>
+            // A field with text in it that also has a name -- one the application gave, an
+            // associated Label, or its hint -- is read by both, &quot;Name, Logo&quot;, as a native field
+            // is: the name is its label and the text its value. A field with no name is read by
+            // its text alone, and a secret one never publishes it.
+<span class="pc bpc" id="L1576" title="1 of 4 branches missed.">            if (isNamed(component) || !content.equals(builder.label)) {</span>
+<span class="pc bpc" id="L1577" title="1 of 2 branches missed.">                if (!isEmpty(builder.label)) {</span>
+<span class="fc" id="L1578">                    builder.value = content;</span>
+                }
+<span class="fc bfc" id="L1580" title="All 2 branches covered.">            } else if (!isEmpty(placeholder)) {</span>
+<span class="fc" id="L1581">                builder.label = placeholder;</span>
+<span class="fc" id="L1582">                builder.value = content;</span>
+            }
+        }
+<span class="fc" id="L1585">    }</span>
+
+    private boolean shouldExpose(Component component, AccessibilityNode config, BuildNode node) {
+<span class="fc bfc" id="L1588" title="All 2 branches covered.">        if (component instanceof Form) {</span>
+<span class="fc" id="L1589">            return true;</span>
+        }
+<span class="fc bfc" id="L1591" title="All 2 branches covered.">        if (config.hasExplicitConfiguration()) {</span>
+<span class="fc" id="L1592">            return true;</span>
+        }
+<span class="fc bfc" id="L1594" title="All 2 branches covered.">        return node.builder.role != AccessibilityRole.NONE &amp;&amp;</span>
+<span class="fc bfc" id="L1595" title="All 6 branches covered.">                (!isEmpty(node.builder.label) || !isEmpty(node.builder.value) || node.builder.focusable ||</span>
+<span class="pc bpc" id="L1596" title="3 of 6 branches missed.">                 !node.builder.actions.isEmpty() || node.builder.collectionInfo != null || node.builder.range != null);</span>
+    }
+
+    private Rectangle componentBounds(Component component) {
+<span class="fc" id="L1600">        Rectangle bounds = new Rectangle(component.getAbsoluteX() + component.getScrollX(),</span>
+<span class="fc" id="L1601">                                         component.getAbsoluteY() + component.getScrollY(), component.getWidth(),</span>
+<span class="fc" id="L1602">                                         component.getHeight());</span>
+<span class="fc" id="L1603">        Container parent = component.getParent();</span>
+<span class="fc bfc" id="L1604" title="All 6 branches covered.">        while (parent != null &amp;&amp; bounds.getWidth() &gt; 0 &amp;&amp; bounds.getHeight() &gt; 0) {</span>
+<span class="fc" id="L1605">            Rectangle clip =</span>
+<span class="fc" id="L1606">                    new Rectangle(parent.getAbsoluteX() + parent.getScrollX(),</span>
+<span class="fc" id="L1607">                                  parent.getAbsoluteY() + parent.getScrollY(), parent.getWidth(), parent.getHeight());</span>
+<span class="fc" id="L1608">            intersect(bounds, clip);</span>
+<span class="fc" id="L1609">            parent = parent.getParent();</span>
+<span class="fc" id="L1610">        }</span>
+<span class="fc" id="L1611">        return bounds;</span>
+    }
+
+    private Rectangle virtualBounds(Component host, Rectangle relative) {
+<span class="pc bpc" id="L1615" title="1 of 2 branches missed.">        if (relative == null) {</span>
+<span class="nc" id="L1616">            return componentBounds(host);</span>
+        }
+<span class="fc" id="L1618">        Rectangle bounds = new Rectangle(host.getAbsoluteX() + host.getScrollX() + relative.getX(),</span>
+<span class="fc" id="L1619">                                         host.getAbsoluteY() + host.getScrollY() + relative.getY(), relative.getWidth(),</span>
+<span class="fc" id="L1620">                                         relative.getHeight());</span>
+<span class="fc" id="L1621">        intersect(bounds, componentBounds(host));</span>
+<span class="fc" id="L1622">        return bounds;</span>
+    }
+
+    private void intersect(Rectangle target, Rectangle clip) {
+<span class="fc" id="L1626">        int x1 = Math.max(target.getX(), clip.getX());</span>
+<span class="fc" id="L1627">        int y1 = Math.max(target.getY(), clip.getY());</span>
+<span class="fc" id="L1628">        int x2 = Math.min(target.getX() + target.getWidth(), clip.getX() + clip.getWidth());</span>
+<span class="fc" id="L1629">        int y2 = Math.min(target.getY() + target.getHeight(), clip.getY() + clip.getHeight());</span>
+<span class="fc" id="L1630">        target.setBounds(x1, y1, Math.max(0, x2 - x1), Math.max(0, y2 - y1));</span>
+<span class="fc" id="L1631">    }</span>
+
+    private void sortTree(List&lt;BuildNode&gt; nodes) {
+<span class="fc" id="L1634">        Collections.sort(nodes, SortKeyComparator.INSTANCE);</span>
+<span class="fc" id="L1635">        applyRelativeOrder(nodes);</span>
+<span class="fc bfc" id="L1636" title="All 2 branches covered.">        for (BuildNode node : nodes) {</span>
+<span class="fc" id="L1637">            sortTree(node.children);</span>
+<span class="fc" id="L1638">        }</span>
+<span class="fc" id="L1639">    }</span>
+
+    private void applyRelativeOrder(List&lt;BuildNode&gt; nodes) {
+<span class="fc" id="L1642">        int remainingPasses = nodes.size();</span>
+<span class="fc bfc" id="L1643" title="All 2 branches covered.">        while (remainingPasses &gt; 0) {</span>
+<span class="fc" id="L1644">            boolean changed = false;</span>
+<span class="fc bfc" id="L1645" title="All 2 branches covered.">            for (int i = 0; i &lt; nodes.size(); i++) {</span>
+<span class="fc" id="L1646">                BuildNode node = nodes.get(i);</span>
+<span class="fc" id="L1647">                int target = indexOf(nodes, node.builder.traversalBefore);</span>
+<span class="pc bpc" id="L1648" title="3 of 4 branches missed.">                if (target &gt;= 0 &amp;&amp; i &gt; target) {</span>
+<span class="nc" id="L1649">                    nodes.remove(i);</span>
+<span class="nc" id="L1650">                    nodes.add(target, node);</span>
+<span class="nc" id="L1651">                    changed = true;</span>
+<span class="nc" id="L1652">                    break;</span>
+                }
+<span class="fc" id="L1654">                target = indexOf(nodes, node.builder.traversalAfter);</span>
+<span class="pc bpc" id="L1655" title="3 of 4 branches missed.">                if (target &gt;= 0 &amp;&amp; i &lt; target) {</span>
+<span class="nc" id="L1656">                    nodes.remove(i);</span>
+<span class="nc" id="L1657">                    nodes.add(Math.min(target, nodes.size()), node);</span>
+<span class="nc" id="L1658">                    changed = true;</span>
+<span class="nc" id="L1659">                    break;</span>
+                }
+            }
+<span class="pc bpc" id="L1662" title="1 of 2 branches missed.">            if (!changed) {</span>
+<span class="fc" id="L1663">                return;</span>
+            }
+<span class="nc" id="L1665">            remainingPasses--;</span>
+<span class="nc" id="L1666">        }</span>
+<span class="fc" id="L1667">    }</span>
+
+    @SuppressWarnings(&quot;PMD.CompareObjectsWithEquals&quot;)
+    private int indexOf(List&lt;BuildNode&gt; nodes, Component component) {
+<span class="pc bpc" id="L1671" title="1 of 2 branches missed.">        if (component == null) {</span>
+<span class="fc" id="L1672">            return -1;</span>
+        }
+<span class="nc bnc" id="L1674" title="All 2 branches missed.">        for (int i = 0; i &lt; nodes.size(); i++) {</span>
+<span class="nc bnc" id="L1675" title="All 2 branches missed.">            if (nodes.get(i).component == component) {</span>
+<span class="nc" id="L1676">                return i;</span>
+            }
+        }
+<span class="nc" id="L1679">        return -1;</span>
+    }
+
+    private void freeze(List&lt;BuildNode&gt; source, long parentId, List&lt;Long&gt; childIds,
+                        LinkedHashMap&lt;Long, AccessibilityNodeSnapshot&gt; nodes) {
+<span class="fc bfc" id="L1684" title="All 2 branches covered.">        for (BuildNode node : source) {</span>
+<span class="fc" id="L1685">            node.builder.parentId = parentId;</span>
+<span class="fc bfc" id="L1686" title="All 2 branches covered.">            for (BuildNode child : node.children) {</span>
+<span class="fc" id="L1687">                node.builder.childIds.add(Long.valueOf(child.id));</span>
+<span class="fc" id="L1688">            }</span>
+<span class="fc" id="L1689">            AccessibilityNodeSnapshot frozen = new AccessibilityNodeSnapshot(node.builder);</span>
+<span class="fc" id="L1690">            nodes.put(Long.valueOf(node.id), frozen);</span>
+<span class="fc" id="L1691">            childIds.add(Long.valueOf(node.id));</span>
+<span class="fc" id="L1692">            List&lt;Long&gt; ignored = new ArrayList&lt;Long&gt;();</span>
+<span class="fc" id="L1693">            freeze(node.children, node.id, ignored, nodes);</span>
+<span class="fc" id="L1694">        }</span>
+<span class="fc" id="L1695">    }</span>
+
+    private String collectLabels(List&lt;BuildNode&gt; nodes) {
+<span class="fc" id="L1698">        String value = null;</span>
+<span class="fc bfc" id="L1699" title="All 2 branches covered.">        for (BuildNode node : nodes) {</span>
+<span class="fc" id="L1700">            value = join(value, node.builder.label);</span>
+<span class="fc" id="L1701">            value = join(value, collectLabels(node.children));</span>
+<span class="fc" id="L1702">        }</span>
+<span class="fc" id="L1703">        return value;</span>
+    }
+
+    private static boolean hasAction(List&lt;AccessibilityAction&gt; actions, String id) {
+<span class="fc bfc" id="L1707" title="All 2 branches covered.">        for (AccessibilityAction action : actions) {</span>
+<span class="fc bfc" id="L1708" title="All 2 branches covered.">            if (id.equals(action.getId())) {</span>
+<span class="fc" id="L1709">                return true;</span>
+            }
+<span class="fc" id="L1711">        }</span>
+<span class="fc" id="L1712">        return false;</span>
+    }
+
+    private static boolean isInteractiveRole(AccessibilityRole role) {
+<span class="pc bpc" id="L1716" title="11 of 28 branches missed.">        return role == AccessibilityRole.BUTTON || role == AccessibilityRole.TOGGLE_BUTTON ||</span>
+                role == AccessibilityRole.CHECKBOX || role == AccessibilityRole.RADIO_BUTTON ||
+                role == AccessibilityRole.SWITCH || role == AccessibilityRole.LINK ||
+                role == AccessibilityRole.TEXT_FIELD || role == AccessibilityRole.SEARCH_FIELD ||
+                role == AccessibilityRole.SLIDER || role == AccessibilityRole.TAB ||
+                role == AccessibilityRole.MENU_ITEM || role == AccessibilityRole.SPIN_BUTTON ||
+                role == AccessibilityRole.COMBO_BOX || role == AccessibilityRole.TREE_ITEM;
+    }
+
+    private static String firstNonEmpty(String first, String second) {
+<span class="fc bfc" id="L1726" title="All 2 branches covered.">        return !isEmpty(first) ? first : second;</span>
+    }
+
+    private static String join(String first, String second) {
+<span class="fc bfc" id="L1730" title="All 2 branches covered.">        if (isEmpty(first)) {</span>
+<span class="fc" id="L1731">            return second;</span>
+        }
+<span class="fc bfc" id="L1733" title="All 2 branches covered.">        if (isEmpty(second)) {</span>
+<span class="fc" id="L1734">            return first;</span>
+        }
+<span class="fc" id="L1736">        return first + &quot;, &quot; + second;</span>
+    }
+
+    private static boolean isEmpty(String value) {
+<span class="fc bfc" id="L1740" title="All 4 branches covered.">        return value == null || value.length() == 0;</span>
+    }
+
+<span class="fc" id="L1743">    private static final class BuildNode {</span>
+        long id;
+        Component component;
+<span class="fc" id="L1746">        AccessibilityNodeSnapshot.Builder builder = new AccessibilityNodeSnapshot.Builder();</span>
+<span class="fc" id="L1747">        List&lt;BuildNode&gt; children = new ArrayList&lt;BuildNode&gt;();</span>
+    }
+
+    private static final class SortKeyComparator implements Comparator&lt;BuildNode&gt; {
+<span class="fc" id="L1751">        private static final SortKeyComparator INSTANCE = new SortKeyComparator();</span>
+
+        @Override
+        public int compare(BuildNode a, BuildNode b) {
+<span class="fc" id="L1755">            boolean an = Double.isNaN(a.builder.sortKey);</span>
+<span class="fc" id="L1756">            boolean bn = Double.isNaN(b.builder.sortKey);</span>
+<span class="pc bpc" id="L1757" title="1 of 4 branches missed.">            if (an &amp;&amp; bn) {</span>
+<span class="fc" id="L1758">                return 0;</span>
+            }
+<span class="pc bpc" id="L1760" title="1 of 2 branches missed.">            if (an) {</span>
+<span class="nc" id="L1761">                return 1;</span>
+            }
+<span class="fc bfc" id="L1763" title="All 2 branches covered.">            if (bn) {</span>
+<span class="fc" id="L1764">                return -1;</span>
+            }
+<span class="fc" id="L1766">            return Double.compare(a.builder.sortKey, b.builder.sortKey);</span>
+        }
+    }
+
+    private static final class FocusHandler implements AccessibilityAction.Handler {
+<span class="fc" id="L1771">        private static final FocusHandler INSTANCE = new FocusHandler();</span>
+
+        @Override
+        public boolean perform(Component source, Object argument) {
+<span class="nc bnc" id="L1775" title="All 2 branches missed.">            if (!source.isEnabled()) {</span>
+<span class="nc" id="L1776">                return false;</span>
+            }
+<span class="nc" id="L1778">            source.requestFocus();</span>
+<span class="nc" id="L1779">            return true;</span>
+        }
+    }
+
+    private static final class ActivateHandler implements AccessibilityAction.Handler {
+<span class="fc" id="L1784">        private static final ActivateHandler INSTANCE = new ActivateHandler();</span>
+
+        @Override
+        public boolean perform(Component source, Object argument) {
+<span class="fc bfc" id="L1788" title="All 2 branches covered.">            if (!source.isEnabled()) {</span>
+<span class="fc" id="L1789">                return false;</span>
+            }
+            // Touch-only ports need not map a hardware GAME_FIRE key. Invoke
+            // the button's semantic action, including CheckBox/RadioButton
+            // state changes, without routing it through keyboard translation.
+<span class="fc" id="L1794">            Button button = (Button) source;</span>
+<span class="fc" id="L1795">            button.pressed();</span>
+<span class="fc" id="L1796">            button.released();</span>
+<span class="fc" id="L1797">            return true;</span>
+        }
+    }
+
+    // A picker opens its choices on the release of a tap, which is what this sends it.
+    private static final class ComboOpenHandler implements AccessibilityAction.Handler {
+<span class="fc" id="L1803">        private static final ComboOpenHandler INSTANCE = new ComboOpenHandler();</span>
+
+        @Override
+        public boolean perform(Component source, Object argument) {
+<span class="pc bpc" id="L1807" title="1 of 2 branches missed.">            if (!source.isEnabled()) {</span>
+<span class="nc" id="L1808">                return false;</span>
+            }
+<span class="fc" id="L1810">            source.pointerReleased(source.getAbsoluteX() + source.getWidth() / 2,</span>
+<span class="fc" id="L1811">                    source.getAbsoluteY() + source.getHeight() / 2);</span>
+<span class="fc" id="L1812">            return true;</span>
+        }
+    }
+
+    /// Toggles a Switch the way a tap does, so its animation runs and its action
+    /// listeners hear of the change: setValue() alone fires the change listeners only.
+    private static final class SwitchActivateHandler implements AccessibilityAction.Handler {
+<span class="fc" id="L1819">        private static final SwitchActivateHandler INSTANCE = new SwitchActivateHandler();</span>
+
+        @Override
+        public boolean perform(Component source, Object argument) {
+<span class="fc bfc" id="L1823" title="All 2 branches covered.">            if (!source.isEnabled()) {</span>
+<span class="fc" id="L1824">                return false;</span>
+            }
+<span class="fc" id="L1826">            int x = source.getAbsoluteX() + source.getWidth() / 2;</span>
+<span class="fc" id="L1827">            int y = source.getAbsoluteY() + source.getHeight() / 2;</span>
+<span class="fc" id="L1828">            source.pointerPressed(x, y);</span>
+<span class="fc" id="L1829">            source.pointerReleased(x, y);</span>
+<span class="fc" id="L1830">            return true;</span>
+        }
+    }
+
+    /// Runs one of the lead component's own actions on the lead, whatever node the
+    /// platform delivered it to.
+    private static final class LeadHandler implements AccessibilityAction.Handler {
+        private final Container owner;
+        private final Component lead;
+        private final AccessibilityAction action;
+
+<span class="fc" id="L1841">        private LeadHandler(Container owner, Component lead, AccessibilityAction action) {</span>
+<span class="fc" id="L1842">            this.owner = owner;</span>
+<span class="fc" id="L1843">            this.lead = lead;</span>
+<span class="fc" id="L1844">            this.action = action;</span>
+<span class="fc" id="L1845">        }</span>
+
+        @Override
+        public boolean perform(Component source, Object argument) {
+            // The action was built from this lead's node, so it only applies while this
+            // lead is still the container's: a replaced lead may be another kind of
+            // control (a Slider where a Button was), and its action would misfire.
+            // A lead change invalidates the tree, so the next snapshot carries the new
+            // lead's actions.
+<span class="fc bfc" id="L1854" title="All 2 branches covered.">            if (owner.getLeadComponent() != lead) { // NOPMD CompareObjectsWithEquals - identity of the lead instance</span>
+<span class="fc" id="L1855">                return false;</span>
+            }
+            // The container must be on screen. The lead need not be in the tree at all:
+            // ToastBar's lead button is never added, only assigned; but a lead that IS in
+            // a tree and was removed from it is gone.
+<span class="pc bpc" id="L1860" title="1 of 2 branches missed.">            if (owner.getTopLevelContainer() == null</span>
+<span class="pc bpc" id="L1861" title="2 of 4 branches missed.">                    || (lead.getParent() != null &amp;&amp; lead.getTopLevelContainer() == null)) {</span>
+<span class="nc" id="L1862">                return false;</span>
+            }
+<span class="fc" id="L1864">            return action.perform(lead, argument);</span>
+        }
+    }
+
+    private static final class ListActivateHandler implements AccessibilityAction.Handler {
+        private final com.codename1.ui.List list;
+        private final int index;
+
+<span class="fc" id="L1872">        private ListActivateHandler(com.codename1.ui.List list, int index) {</span>
+<span class="fc" id="L1873">            this.list = list;</span>
+<span class="fc" id="L1874">            this.index = index;</span>
+<span class="fc" id="L1875">        }</span>
+
+        @Override
+        public boolean perform(Component source, Object argument) {
+<span class="fc bfc" id="L1879" title="All 2 branches covered.">            if (!list.isEnabled()) {</span>
+<span class="fc" id="L1880">                return false;</span>
+            }
+<span class="fc" id="L1882">            return list.accessibilityActivateItem(index);</span>
+        }
+    }
+
+    private static final class ListScrollHandler implements AccessibilityAction.Handler {
+        private final com.codename1.ui.List list;
+        private final int direction;
+
+<span class="fc" id="L1890">        private ListScrollHandler(com.codename1.ui.List list, int direction) {</span>
+<span class="fc" id="L1891">            this.list = list;</span>
+<span class="fc" id="L1892">            this.direction = direction;</span>
+<span class="fc" id="L1893">        }</span>
+
+        @Override
+        public boolean perform(Component source, Object argument) {
+<span class="pc bpc" id="L1897" title="1 of 4 branches missed.">            if (!list.isEnabled() || list.size() == 0) {</span>
+<span class="fc" id="L1898">                return false;</span>
+            }
+<span class="fc" id="L1900">            int selected = list.getSelectedIndex();</span>
+<span class="pc bpc" id="L1901" title="1 of 2 branches missed.">            if (selected &lt; 0) {</span>
+<span class="nc bnc" id="L1902" title="All 2 branches missed.">                selected = direction &gt; 0 ? 0 : list.size() - 1;</span>
+            } else {
+<span class="fc" id="L1904">                selected = Math.max(0, Math.min(list.size() - 1, selected + direction));</span>
+            }
+<span class="pc bpc" id="L1906" title="1 of 2 branches missed.">            if (selected == list.getSelectedIndex()) {</span>
+<span class="nc" id="L1907">                return false;</span>
+            }
+<span class="pc bpc" id="L1909" title="1 of 2 branches missed.">            if (list instanceof com.codename1.ui.ComboBox) {</span>
+<span class="fc" id="L1910">                return list.accessibilityActivateItem(selected);</span>
+            }
+<span class="nc" id="L1912">            list.setSelectedIndex(selected);</span>
+<span class="nc" id="L1913">            return true;</span>
+        }
+    }
+
+    private static final class SliderAdjustmentHandler implements AccessibilityAction.Handler {
+        private final Slider slider;
+        private final int direction;
+
+<span class="fc" id="L1921">        private SliderAdjustmentHandler(Slider slider, int direction) {</span>
+<span class="fc" id="L1922">            this.slider = slider;</span>
+<span class="fc" id="L1923">            this.direction = direction;</span>
+<span class="fc" id="L1924">        }</span>
+
+        @Override
+        public boolean perform(Component source, Object argument) {
+<span class="nc" id="L1928">            int increment = Math.max(1, slider.getIncrements());</span>
+<span class="nc" id="L1929">            int value = slider.getProgress() + direction * increment;</span>
+<span class="nc" id="L1930">            slider.setProgress(Math.max(slider.getMinValue(), Math.min(slider.getMaxValue(), value)));</span>
+<span class="nc" id="L1931">            return true;</span>
+        }
+    }
+
+    private static final class SetTextHandler implements AccessibilityAction.Handler {
+        private final TextArea text;
+
+<span class="fc" id="L1938">        private SetTextHandler(TextArea text) {</span>
+<span class="fc" id="L1939">            this.text = text;</span>
+<span class="fc" id="L1940">        }</span>
+
+        @Override
+        public boolean perform(Component source, Object argument) {
+            // asked again: the field may have become read-only since the action was offered
+<span class="pc bpc" id="L1945" title="1 of 4 branches missed.">            if (!(argument instanceof String) || !text.isEditable()) {</span>
+<span class="fc" id="L1946">                return false;</span>
+            }
+<span class="fc" id="L1948">            text.setText((String) argument);</span>
+<span class="fc" id="L1949">            return true;</span>
+        }
+    }
+
+    private static final class HolderSetTextHandler implements AccessibilityAction.Handler {
+        private final TextHolder text;
+
+<span class="fc" id="L1956">        private HolderSetTextHandler(TextHolder text) {</span>
+<span class="fc" id="L1957">            this.text = text;</span>
+<span class="fc" id="L1958">        }</span>
+
+        @Override
+        public boolean perform(Component source, Object argument) {
+<span class="pc bpc" id="L1962" title="2 of 4 branches missed.">            if (!(argument instanceof String) || Boolean.TRUE.equals(source.getSemantics().getReadOnly())) {</span>
+<span class="fc" id="L1963">                return false;</span>
+            }
+<span class="nc" id="L1965">            text.setText((String) argument);</span>
+<span class="nc" id="L1966">            return true;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>EditConflict.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.orm.sync</a> &gt; <span class="el_source">EditConflict.java</span></div><h1>EditConflict.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.orm.sync;
+
+import com.codename1.impl.orm.sync.SyncCodec;
+import com.codename1.impl.orm.sync.SyncStore;
+
+import java.io.IOException;
+import java.util.Collections;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+
+/// An edit of this device that met another change to the same thing.
+///
+/// It is settled already: one side was stored. The record is there so that
+/// nobody's work disappears unseen. [EntitySync#dismiss(EditConflict)] agrees,
+/// and [EntitySync#keepDevice(EditConflict)] stores this device's side after all.
+///
+/// Values have the types [EditedRow#getOldValue(String)] describes.
+public final class EditConflict {
+    /// What met.
+<span class="nc" id="L43">    public enum Kind {</span>
+        /// Both sides changed one field.
+<span class="nc" id="L45">        FIELD,</span>
+        /// The device changed a row the server had deleted. The row stayed deleted.
+<span class="nc" id="L47">        ROW_DELETED,</span>
+        /// The device deleted a row the server had changed. The row stayed.
+<span class="nc" id="L49">        ROW_CHANGED</span>
+    }
+
+    private final SyncStore.Conflict conflict;
+
+<span class="fc" id="L54">    EditConflict(SyncStore.Conflict conflict) {</span>
+<span class="fc" id="L55">        this.conflict = conflict;</span>
+<span class="fc" id="L56">    }</span>
+
+    SyncStore.Conflict conflict() {
+<span class="fc" id="L59">        return conflict;</span>
+    }
+
+    /// What met.
+    public Kind getKind() {
+<span class="nc bnc" id="L64" title="All 2 branches missed.">        return &quot;deleted&quot;.equals(conflict.kind) ? Kind.ROW_DELETED</span>
+<span class="nc bnc" id="L65" title="All 2 branches missed.">                : &quot;changed&quot;.equals(conflict.kind) ? Kind.ROW_CHANGED : Kind.FIELD;</span>
+    }
+
+    /// The class of the row's entity.
+    public Class&lt;?&gt; getEntity() {
+<span class="nc" id="L70">        return conflict.model.type();</span>
+    }
+
+    /// The identifier, as `Session.find` takes it.
+    public Object getIdentifier() throws IOException {
+<span class="nc" id="L75">        return SyncCodec.id(conflict.model, conflict.key);</span>
+    }
+
+    /// The Java name of the field both sides changed, or null when a whole row
+    /// was deleted.
+    public String getField() {
+<span class="nc" id="L81">        return conflict.field;</span>
+    }
+
+    /// The value both sides started from.
+    public Object getBaseValue() throws IOException {
+<span class="nc" id="L86">        return value(conflict.field, conflict.base);</span>
+    }
+
+    /// The value this device stored.
+    public Object getDeviceValue() throws IOException {
+<span class="fc" id="L91">        return value(conflict.field, conflict.device);</span>
+    }
+
+    /// The value the server had when the device's arrived. Also null when the
+    /// server did not send it: the user no longer reads the row, or the values of
+    /// many conflicts at once were too long.
+    public Object getServerValue() throws IOException {
+<span class="fc" id="L98">        return value(conflict.field, conflict.server);</span>
+    }
+
+    /// Whether the device's value is the one that was stored.
+    public boolean isDeviceKept() {
+<span class="nc" id="L103">        return conflict.deviceWon;</span>
+    }
+
+    /// The fields of the deleted row this device had changed, or an empty list.
+    public List&lt;String&gt; getRowFields() {
+<span class="nc" id="L108">        return Collections.unmodifiableList(conflict.fields());</span>
+    }
+
+    /// The value of any field of the deleted row, as this device had it.
+    public Object getRowValue(String field) throws IOException {
+<span class="nc" id="L113">        Map&lt;String, String&gt; row = conflict.row;</span>
+<span class="nc bnc" id="L114" title="All 2 branches missed.">        return row == null ? null : value(field, row.get(field));</span>
+    }
+
+    /// When the device learned of it.
+    public Date getTime() {
+<span class="nc" id="L119">        return new Date(conflict.found);</span>
+    }
+
+    private Object value(String field, String text) throws IOException {
+<span class="pc bpc" id="L123" title="2 of 4 branches missed.">        return field == null || text == null ? null</span>
+<span class="fc" id="L124">                : SyncCodec.decode(conflict.model.attributes()[conflict.model.index(field)], text);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

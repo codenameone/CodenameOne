@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MeshToonMaterial.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">MeshToonMaterial.java</span></div><h1>MeshToonMaterial.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import com.codename1.gpu.Camera;
+import com.codename1.gpu.Light;
+import com.codename1.gpu.Material;
+import com.codename1.gpu.shader.ShaderMaterial;
+import com.codename1.gpu.shader.ShaderNode;
+import com.codename1.gpu.shader.ShaderType;
+
+/// Cel shading in two tones, as three.js `MeshToonMaterial` without a
+/// gradient map: the lit side at full colour, the rest at 70%, plus ambient
+/// light. It is lit by the main directional light; point and spot lights do
+/// not reach it.
+public class MeshToonMaterial extends NodeMaterial {
+    private static final String AMBIENT = &quot;cn1ToonAmbient&quot;;
+    /// Colour added regardless of light.
+    public int emissive;
+
+    /// Creates a white toon material.
+    public MeshToonMaterial() {
+<span class="fc" id="L43">        super(Material.Type.UNLIT);</span>
+<span class="fc" id="L44">    }</span>
+
+    /// Creates a toon material of a colour.
+    ///
+    /// #### Parameters
+    ///
+    /// - `color`: 0xRRGGBB
+    public MeshToonMaterial(int color) {
+<span class="fc" id="L52">        this();</span>
+<span class="fc" id="L53">        this.color = color;</span>
+<span class="fc" id="L54">    }</span>
+
+    @Override
+    ShaderMaterial build() {
+<span class="fc" id="L58">        ShaderMaterial s = new ShaderMaterial().declareUniform(AMBIENT, ShaderType.VEC3);</span>
+<span class="fc" id="L59">        ShaderNode ndl = ShaderNode.dot(ShaderNode.worldNormal(), ShaderNode.sunDir());</span>
+<span class="fc" id="L60">        ShaderNode band = ShaderNode.smoothstep(0.69f, 0.71f, ndl.mul(0.5f).add(0.5f)).mul(0.3f).add(0.7f);</span>
+<span class="fc" id="L61">        ShaderNode light = ShaderNode.sunColor().mul(band).add(ShaderNode.uniform(AMBIENT, ShaderType.VEC3));</span>
+<span class="fc" id="L62">        ShaderNode base = ShaderNode.baseColor();</span>
+<span class="fc" id="L63">        return s.set(ShaderMaterial.Hook.BASE_COLOR, ShaderNode.vec(base.rgb().mul(light), base.w()))</span>
+<span class="fc" id="L64">                .set(ShaderMaterial.Hook.EMISSIVE, ShaderNode.color(emissive));</span>
+    }
+
+    @Override
+    String graphKey() {
+<span class="fc" id="L69">        return Integer.toHexString(emissive);</span>
+    }
+
+    @Override
+    void update(ShaderMaterial s, SceneCamera camera, Camera engineCamera, Light light) {
+<span class="fc" id="L74">        int a = light.getAmbientColor();</span>
+<span class="fc" id="L75">        s.setUniform(AMBIENT, ((a &gt;&gt; 16) &amp; 0xff) / 255f, ((a &gt;&gt; 8) &amp; 0xff) / 255f, (a &amp; 0xff) / 255f);</span>
+<span class="fc" id="L76">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

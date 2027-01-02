@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SharedMap.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.collab</a> &gt; <span class="el_source">SharedMap.java</span></div><h1>SharedMap.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.collab;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/// String keys to string values, concurrently edited: the last write wins.
+///
+/// &quot;Last&quot; is the larger operation id, so every replica picks the same winner
+/// without a clock that the replicas agree on. Formatting, cell contents and
+/// object properties live in maps.
+@com.codename1.impl.SharedWithBackend
+public final class SharedMap extends SharedObject {
+    private static final class Entry {
+        final OpId stamp;
+        final String value;
+
+<span class="fc" id="L42">        Entry(OpId stamp, String value) {</span>
+<span class="fc" id="L43">            this.stamp = stamp;</span>
+<span class="fc" id="L44">            this.value = value;</span>
+<span class="fc" id="L45">        }</span>
+    }
+
+<span class="fc" id="L48">    private final Map&lt;String, Entry&gt; entries = new HashMap&lt;String, Entry&gt;();</span>
+
+    SharedMap(CollabDocument document, String name) {
+<span class="fc" id="L51">        super(document, name);</span>
+<span class="fc" id="L52">    }</span>
+
+    @Override
+    String kind() {
+<span class="fc" id="L56">        return &quot;map&quot;;</span>
+    }
+
+    /// Writes an entry.
+    ///
+    /// #### Parameters
+    ///
+    /// - `key`: the key; never null
+    ///
+    /// - `value`: the value, or null to remove the entry
+    public void put(String key, String value) {
+<span class="pc bpc" id="L67" title="1 of 2 branches missed.">        if (key == null) {</span>
+<span class="nc" id="L68">            throw new IllegalArgumentException(&quot;key is null&quot;);</span>
+        }
+<span class="fc" id="L70">        String current = get(key);</span>
+<span class="fc bfc" id="L71" title="All 6 branches covered.">        if (current == null ? value == null : current.equals(value)) {</span>
+<span class="fc" id="L72">            return;</span>
+        }
+<span class="fc" id="L74">        getDocument().issue(getName(), Op.SET, null, key, value);</span>
+<span class="fc" id="L75">    }</span>
+
+    /// Removes an entry.
+    ///
+    /// #### Parameters
+    ///
+    /// - `key`: the key
+    public void remove(String key) {
+<span class="fc" id="L83">        put(key, null);</span>
+<span class="fc" id="L84">    }</span>
+
+    /// Reads an entry.
+    ///
+    /// #### Parameters
+    ///
+    /// - `key`: the key
+    ///
+    /// #### Returns
+    ///
+    /// the value, or null when there is none
+    public String get(String key) {
+<span class="fc" id="L96">        Entry e = entries.get(key);</span>
+<span class="fc bfc" id="L97" title="All 2 branches covered.">        return e == null ? null : e.value;</span>
+    }
+
+    /// The keys that have a value, in no particular order.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the keys
+    public List&lt;String&gt; keys() {
+<span class="fc" id="L106">        List&lt;String&gt; out = new ArrayList&lt;String&gt;(entries.size());</span>
+<span class="fc bfc" id="L107" title="All 2 branches covered.">        for (Map.Entry&lt;String, Entry&gt; e : entries.entrySet()) {</span>
+<span class="fc bfc" id="L108" title="All 2 branches covered.">            if (e.getValue().value != null) {</span>
+<span class="fc" id="L109">                out.add(e.getKey());</span>
+            }
+<span class="fc" id="L111">        }</span>
+<span class="fc" id="L112">        return out;</span>
+    }
+
+    /// The id of the operation that wrote the entry's current value, or null.
+    OpId stampOf(String key) {
+<span class="fc" id="L117">        Entry e = entries.get(key);</span>
+<span class="fc bfc" id="L118" title="All 2 branches covered.">        return e == null ? null : e.stamp;</span>
+    }
+
+    @Override
+    boolean accepts(Op op) {
+<span class="pc bpc" id="L123" title="1 of 4 branches missed.">        return op.getKind() == Op.SET &amp;&amp; op.getKey() != null;</span>
+    }
+
+    @Override
+    boolean canApply(Op op) {
+<span class="pc bpc" id="L128" title="2 of 4 branches missed.">        return op.getKind() == Op.SET &amp;&amp; op.getKey() != null;</span>
+    }
+
+    @Override
+    Edit inverse(Op op) {
+<span class="fc" id="L133">        return new Edit(getName(), Op.SET, null, op.getKey(), get(op.getKey()), op.getId(), stampOf(op.getKey()));</span>
+    }
+
+    @Override
+    void apply(Op op) {
+<span class="fc" id="L138">        Entry current = entries.get(op.getKey());</span>
+<span class="fc bfc" id="L139" title="All 4 branches covered.">        if (current != null &amp;&amp; current.stamp.compareTo(op.getId()) &gt;= 0) {</span>
+<span class="fc" id="L140">            return;</span>
+        }
+<span class="fc bfc" id="L142" title="All 2 branches covered.">        String old = current == null ? null : current.value;</span>
+<span class="fc" id="L143">        entries.put(op.getKey(), new Entry(op.getId(), op.getValue()));</span>
+<span class="fc bfc" id="L144" title="All 4 branches covered.">        boolean same = old == null ? op.getValue() == null : old.equals(op.getValue());</span>
+<span class="fc bfc" id="L145" title="All 2 branches covered.">        if (!same) {</span>
+<span class="fc" id="L146">            getDocument().fireEntryChanged(this, op.getKey(), old, op.getValue());</span>
+        }
+<span class="fc" id="L148">    }</span>
+
+    @Override
+    void writeState(StringBuilder sb) {
+<span class="fc" id="L152">        List&lt;String&gt; names = new ArrayList&lt;String&gt;(entries.keySet());</span>
+<span class="fc" id="L153">        Collections.sort(names);</span>
+<span class="fc bfc" id="L154" title="All 2 branches covered.">        for (String k : names) {</span>
+<span class="fc" id="L155">            Entry e = entries.get(k);</span>
+<span class="fc" id="L156">            sb.append(&quot;e\t&quot;);</span>
+<span class="fc" id="L157">            OpCodec.field(sb, k);</span>
+<span class="fc" id="L158">            sb.append('\t').append(e.stamp.toString()).append('\t');</span>
+<span class="fc" id="L159">            OpCodec.field(sb, e.value);</span>
+<span class="fc" id="L160">            sb.append('\n');</span>
+<span class="fc" id="L161">        }</span>
+<span class="fc" id="L162">    }</span>
+
+    @Override
+    void absorb(SharedObject other) {
+<span class="nc bnc" id="L166" title="All 2 branches missed.">        if (!(other instanceof SharedMap)) {</span>
+<span class="nc" id="L167">            return;</span>
+        }
+<span class="nc bnc" id="L169" title="All 2 branches missed.">        for (Map.Entry&lt;String, Entry&gt; e : ((SharedMap) other).entries.entrySet()) {</span>
+<span class="nc" id="L170">            mergeEntry(e.getKey(), e.getValue().stamp, e.getValue().value);</span>
+<span class="nc" id="L171">        }</span>
+<span class="nc" id="L172">    }</span>
+
+    /// Merges one entry of a snapshot: the later stamp wins, as it does for a
+    /// `SET` operation. A removed key keeps its stamp, so an older write that
+    /// arrives afterwards still loses to the removal.
+    void mergeEntry(String key, OpId stamp, String value) {
+<span class="fc" id="L178">        apply(new Op(stamp, 1, getName(), Op.SET, null, key, value));</span>
+<span class="fc" id="L179">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

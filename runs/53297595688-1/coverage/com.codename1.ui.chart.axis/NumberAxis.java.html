@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>NumberAxis.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart.axis</a> &gt; <span class="el_source">NumberAxis.java</span></div><h1>NumberAxis.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart.axis;
+
+/// A linear numeric axis, the default for both directions of a cartesian chart.
+public class NumberAxis extends Axis {
+    private double tickStep;
+
+    /// Creates a numeric axis.
+    ///
+    /// #### Parameters
+    ///
+    /// - `position`: one of `Axis.BOTTOM`, `Axis.LEFT`, `Axis.RIGHT` or `Axis.TOP`
+    public NumberAxis(int position) {
+<span class="fc" id="L35">        super(position);</span>
+<span class="fc" id="L36">    }</span>
+
+    /// Puts the ticks at multiples of a step, such as 3 for the hours of a day, in place of steps of
+    /// 1, 2, 2.5 and 5. Where they do not all fit the step doubles until they do. Where
+    /// fewer than two of them are in the visible range, as when zoomed in, the ticks are automatic. They
+    /// are also automatic where doubling would leave out a high end that was set with `setRange` and
+    /// is a multiple of the step: 0, 5000 and 10000 when there is no room for every 2000.
+    ///
+    /// #### Parameters
+    ///
+    /// - `step`: the distance of two ticks, or 0 for automatic ones
+    public NumberAxis setTickStep(double step) {
+<span class="fc" id="L48">        tickStep = step;</span>
+<span class="fc" id="L49">        return this;</span>
+    }
+
+    /// The step set with `#setTickStep(double)`, 0 when ticks are automatic.
+    public double getTickStep() {
+<span class="nc" id="L54">        return tickStep;</span>
+    }
+
+    /// Ticks at round values. With a high end that was set with `setRange`, one of them is at that end
+    /// if a round step leads there: 0, 100, 200, 300, 400 and 500 rather than 0, 200 and 400.
+    @Override
+    public double[] ticks(int maxCount) {
+<span class="fc" id="L61">        double min = getVisibleMin();</span>
+<span class="fc" id="L62">        double max = getVisibleMax();</span>
+<span class="fc" id="L63">        int most = Math.max(2, maxCount);</span>
+<span class="fc bfc" id="L64" title="All 2 branches covered.">        if (tickStep &gt; 0) {</span>
+<span class="fc" id="L65">            double[] stepped = stepped(min, max, most);</span>
+<span class="fc bfc" id="L66" title="All 4 branches covered.">            if (stepped != null &amp;&amp; !losesTheEnd(stepped, max)) {</span>
+<span class="fc" id="L67">                return stepped;</span>
+            }
+        }
+<span class="fc" id="L70">        double[] round = super.ticks(maxCount);</span>
+<span class="fc" id="L71">        double span = max - min;</span>
+<span class="pc bpc" id="L72" title="2 of 6 branches missed.">        if (!isMaxFixed() || !(span &gt; 0) || Double.isInfinite(span) //NOPMD LogicInversion - also rejects NaN</span>
+<span class="fc bfc" id="L73" title="All 2 branches covered.">                || Math.abs(round[round.length - 1] - max) &lt;= span * 1e-9) {</span>
+<span class="fc" id="L74">            return round;</span>
+        }
+<span class="fc bfc" id="L76" title="All 2 branches covered.">        for (int parts = most - 1; parts &gt; 1; parts--) {</span>
+<span class="fc" id="L77">            double step = span / parts;</span>
+<span class="fc" id="L78">            double start = min / step;</span>
+<span class="fc bfc" id="L79" title="All 4 branches covered.">            if (Math.abs(Ticks.niceStep(step) - step) &lt;= step * 1e-9 &amp;&amp; Math.abs(start - Math.rint(start)) &lt;= 1e-9) {</span>
+<span class="fc" id="L80">                double[] out = new double[parts + 1];</span>
+<span class="fc bfc" id="L81" title="All 2 branches covered.">                for (int i = 0; i &lt; parts; i++) {</span>
+<span class="fc" id="L82">                    out[i] = min + i * step;</span>
+                }
+<span class="fc" id="L84">                out[parts] = max;</span>
+<span class="fc" id="L85">                return out;</span>
+            }
+        }
+<span class="fc" id="L88">        return round;</span>
+    }
+
+    /// Whether there was no room for every step, and the end of the range, which is one of the
+    /// steps, is among those left out. Without its number the axis does not tell how far it goes.
+    private boolean losesTheEnd(double[] stepped, double max) {
+<span class="fc" id="L94">        double last = stepped[stepped.length - 1];</span>
+<span class="pc bpc" id="L95" title="1 of 4 branches missed.">        return isMaxFixed() &amp;&amp; max - last &gt; tickStep * 1e-9</span>
+<span class="fc bfc" id="L96" title="All 2 branches covered.">                &amp;&amp; Math.abs(max / tickStep - Math.rint(max / tickStep)) &lt;= 1e-9;</span>
+    }
+
+    private double[] stepped(double min, double max, int most) {
+<span class="fc" id="L100">        double step = tickStep;</span>
+        double first;
+        double count;
+        while (true) {
+<span class="fc" id="L104">            first = Math.ceil(min / step - 1e-9);</span>
+<span class="fc" id="L105">            count = Math.floor(max / step + 1e-9) - first + 1;</span>
+<span class="fc bfc" id="L106" title="All 2 branches covered.">            if (!(count &gt; most)) { //NOPMD LogicInversion - also ends for NaN</span>
+<span class="fc" id="L107">                break;</span>
+            }
+<span class="fc" id="L109">            step *= 2;</span>
+        }
+<span class="fc bfc" id="L111" title="All 2 branches covered.">        if (!(count &gt;= 2)) { //NOPMD LogicInversion - also rejects NaN</span>
+            // zoomed in between two of them, or at only one: an axis has two labels or more
+<span class="fc" id="L113">            return null;</span>
+        }
+<span class="fc" id="L115">        double[] out = new double[(int) count];</span>
+<span class="fc bfc" id="L116" title="All 2 branches covered.">        for (int i = 0; i &lt; out.length; i++) {</span>
+            // rounding can put the outer ones past the range, and at the end of the double range past that
+<span class="fc" id="L118">            out[i] = Math.max(min, Math.min(max, (first + i) * step)) + 0.0;</span>
+        }
+<span class="fc" id="L120">        return out;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

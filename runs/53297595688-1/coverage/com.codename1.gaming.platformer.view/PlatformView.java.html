@@ -1,0 +1,1276 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PlatformView.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gaming.platformer.view</a> &gt; <span class="el_source">PlatformView.java</span></div><h1>PlatformView.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.gaming.platformer.view;
+
+import com.codename1.gaming.AnimatedModel;
+import com.codename1.gaming.GameCamera;
+import com.codename1.gaming.GameView;
+import com.codename1.gaming.Model;
+import com.codename1.gaming.Sprite;
+import com.codename1.gaming.SpriteSheet;
+import com.codename1.gaming.platformer.Actor;
+import com.codename1.gaming.platformer.Body;
+import com.codename1.gaming.platformer.LevelEntity;
+import com.codename1.gaming.platformer.MovingPlatform;
+import com.codename1.gaming.platformer.PlatformWorld;
+import com.codename1.gaming.platformer.Tile;
+import com.codename1.gaming.platformer.TileGrid;
+import com.codename1.gaming.platformer.WorldEvent;
+import com.codename1.gpu.GraphicsDevice;
+import com.codename1.gpu.Material;
+import com.codename1.gpu.Mesh;
+import com.codename1.gpu.Primitives;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.Image;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/// Plays a `PlatformWorld` on screen: steps it at a fixed 60 Hz from the player's
+/// input, draws it through a `PlatformArt`, follows the player with a
+/// `GameCamera`'s follow mode and plays each tick's events through `Feedback`.
+///
+/// ```java
+/// import com.codename1.gaming.platformer.*;
+/// import com.codename1.gaming.platformer.view.*;
+///
+/// LevelData level = LevelData.parse(&quot;{\&quot;tileSize\&quot;:16,\&quot;spawn\&quot;:[1,1],\&quot;tiles\&quot;:[\&quot;........\&quot;,\&quot;........\&quot;,\&quot;########\&quot;]}&quot;);
+/// PlatformWorld world = level.createWorld(1);
+/// Form form = new Form(&quot;Level&quot;, new BorderLayout());
+/// PlatformView view = new PlatformView(world, new ProceduralArt(level.getTileSize()));
+/// form.add(BorderLayout.CENTER, view);
+/// form.show();
+/// view.start();
+/// ```
+///
+/// Drawing is interpolated between the last two ticks, so motion is smooth at
+/// any display rate while the simulation stays exactly 60 Hz. Tiles are baked
+/// into chunk images once and re-baked only where the grid changes. Positions
+/// are in world pixels multiplied by a scale chosen so `#setVisibleRows` rows of
+/// tiles fill the height of the view.
+///
+/// `#setDepth(boolean)` turns on 2.5D: the same world, the same rules and the
+/// same replay, drawn with a perspective camera. Solid ground becomes extruded
+/// blocks and actors, entities and backdrops become billboards at depth, so
+/// backdrops get real parallax. The simulation cannot tell the difference.
+///
+/// Override `#onEvent` for game rules the view should react to (a HUD, a
+/// win screen), or set an `InputSource` to drive the world from a replay or a
+/// network peer instead of the local player.
+public class PlatformView extends GameView {
+    private static final int CHUNK = 16;
+    private static final int Z_BACK = -100;
+    private static final int Z_TILES = 0;
+    private static final int Z_PLATFORMS = 5;
+    private static final int Z_ENTITIES = 10;
+    private static final int Z_ACTORS = 20;
+    private static final int Z_PARTICLES = 30;
+    private static final int Z_FLASH = 1000;
+    private static final int MAX_PARTICLES = 160;
+
+    private PlatformWorld world;
+    private PlatformArt art;
+    private final GameCamera camera;
+<span class="nc" id="L97">    private Feedback feedback = new Feedback();</span>
+<span class="nc" id="L98">    private InputMapper mapper = new InputMapper();</span>
+    private InputSource source;
+    private Feedback.Sink sink;
+<span class="nc" id="L101">    private final Feedback.Sink ownSink = new Feedback.Sink() {</span>
+        @Override
+        public void sound(String name, double x, double y) {
+<span class="nc bnc" id="L104" title="All 2 branches missed.">            if (sink != null) {</span>
+<span class="nc" id="L105">                sink.sound(name, x, y);</span>
+            }
+<span class="nc" id="L107">        }</span>
+
+        @Override
+        public void burst(double x, double y, int count, int color) {
+<span class="nc" id="L111">            spawnParticles(x, y, count, color);</span>
+<span class="nc bnc" id="L112" title="All 2 branches missed.">            if (sink != null) {</span>
+<span class="nc" id="L113">                sink.burst(x, y, count, color);</span>
+            }
+<span class="nc" id="L115">        }</span>
+    };
+<span class="nc" id="L117">    private final List&lt;Particle&gt; particles = new ArrayList&lt;Particle&gt;();</span>
+<span class="nc" id="L118">    private final java.util.Random particleRandom = new java.util.Random(7);</span>
+    private Image particleImage;
+
+    /// A spark of a feedback burst: view state only, never part of the world.
+    private static final class Particle {
+        Sprite sprite;
+        double x;
+        double y;
+        double vx;
+        double vy;
+        double life;
+        double max;
+        double size;
+    }
+<span class="nc" id="L132">    private double visibleRows = 12;</span>
+    private double minVisibleCols;
+<span class="nc" id="L134">    private double zoom = 1;</span>
+<span class="nc" id="L135">    private double shownZoom = 1;</span>
+<span class="nc" id="L136">    private boolean frameAllPlayers = true;</span>
+    private PlatformModels models;
+    private InputMapper[] playerMappers;
+    private int[] playerInputs;
+    private double lastDelta;
+<span class="nc" id="L141">    private double artScale = 1;</span>
+<span class="nc" id="L142">    private double scale = 1;</span>
+<span class="nc" id="L143">    private final Map&lt;Object, Shown&gt; shown = new HashMap&lt;Object, Shown&gt;();</span>
+<span class="nc" id="L144">    private final List&lt;Object&gt; gone = new ArrayList&lt;Object&gt;();</span>
+<span class="nc" id="L145">    private Sprite[] chunks = new Sprite[0];</span>
+<span class="nc" id="L146">    private boolean[] dirty = new boolean[0];</span>
+<span class="nc" id="L147">    private byte[] cells = new byte[0];</span>
+    private int chunkCols;
+    private Sprite flash;
+<span class="nc" id="L150">    private final List&lt;Sprite&gt; backgrounds = new ArrayList&lt;Sprite&gt;();</span>
+    private int lastBits;
+    private boolean depth;
+    private GraphicsDevice device;
+<span class="nc" id="L154">    private final Model[] blocks = new Model[4];</span>
+<span class="nc" id="L155">    private final int[] blockColors = {0xff5b4b8a, 0xff8a6a4a, 0xffd8dde8, 0xffb08850};</span>
+<span class="nc" id="L156">    private final Image[] blockImages = new Image[4];</span>
+<span class="nc" id="L157">    private boolean blocksDirty = true;</span>
+<span class="nc" id="L158">    private float fov = 40f;</span>
+<span class="nc" id="L159">    private float depthTilt = 0.18f;</span>
+<span class="nc" id="L160">    private float blockDepth = 1.6f;</span>
+
+    /// Supplies the player's input instead of the device, for a replay or a
+    /// remote player.
+    public interface InputSource {
+        /// The input for the next tick.
+        ///
+        /// #### Parameters
+        ///
+        /// - `world`: the world about to step
+        /// - `local`: what the local devices read this tick
+        ///
+        /// #### Returns
+        ///
+        /// `com.codename1.gaming.platformer.Input` bits per actor, in the
+        /// order they were added; actors with a brain ignore theirs
+        int[] next(PlatformWorld world, int local);
+    }
+
+    private static final class Shown {
+        final Sprite sprite;
+        final ActorAnimator.Track track;
+        double prevX;
+        double prevY;
+        double x;
+        double y;
+        boolean seen;
+        AnimatedModel model;
+        boolean noModel;
+        float modelScale;
+        float modelFloor;
+
+<span class="nc" id="L192">        Shown(Sprite sprite, boolean actor) {</span>
+<span class="nc" id="L193">            this.sprite = sprite;</span>
+<span class="nc bnc" id="L194" title="All 2 branches missed.">            this.track = actor ? new ActorAnimator.Track() : null;</span>
+<span class="nc" id="L195">        }</span>
+    }
+
+    /// Creates a view.
+    ///
+    /// #### Parameters
+    ///
+    /// - `world`: the world to play
+    /// - `art`: draws it
+<span class="nc" id="L204">    public PlatformView(PlatformWorld world, PlatformArt art) {</span>
+<span class="nc" id="L205">        setFixedTimestep(1.0 / PlatformWorld.TICKS_PER_SECOND);</span>
+<span class="nc" id="L206">        camera = getCamera();</span>
+<span class="nc" id="L207">        Image white = Image.createImage(1, 1, 0xffffffff);</span>
+<span class="nc" id="L208">        flash = new Sprite(white);</span>
+<span class="nc" id="L209">        flash.setAnchor(0, 0);</span>
+<span class="nc" id="L210">        flash.setParallax(0, 0);</span>
+<span class="nc" id="L211">        flash.setZOrder(Z_FLASH);</span>
+<span class="nc" id="L212">        flash.setVisible(false);</span>
+<span class="nc" id="L213">        getScene().add(flash);</span>
+<span class="nc" id="L214">        setWorld(world, art);</span>
+<span class="nc" id="L215">    }</span>
+
+    /// Replaces the world, as when the next level starts or a level restarts.
+    ///
+    /// #### Parameters
+    ///
+    /// - `world`: the new world
+    /// - `art`: draws it
+    public final void setWorld(PlatformWorld world, PlatformArt art) {
+<span class="nc bnc" id="L224" title="All 2 branches missed.">        for (Shown s : shown.values()) {</span>
+<span class="nc" id="L225">            getScene().remove(s.sprite);</span>
+<span class="nc" id="L226">        }</span>
+<span class="nc" id="L227">        shown.clear();</span>
+<span class="nc bnc" id="L228" title="All 2 branches missed.">        for (int i = 0; i &lt; chunks.length; i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow</span>
+<span class="nc bnc" id="L229" title="All 2 branches missed.">            if (chunks[i] != null) {</span>
+<span class="nc" id="L230">                getScene().remove(chunks[i]);</span>
+<span class="nc" id="L231">                releaseTexture(chunks[i].getImage());</span>
+            }
+        }
+<span class="nc" id="L234">        this.world = world;</span>
+<span class="nc" id="L235">        this.art = art;</span>
+<span class="nc" id="L236">        TileGrid g = world.getGrid();</span>
+<span class="nc" id="L237">        chunkCols = (g.getCols() + CHUNK - 1) / CHUNK;</span>
+<span class="nc" id="L238">        int chunkRows = (g.getRows() + CHUNK - 1) / CHUNK;</span>
+<span class="nc" id="L239">        chunks = new Sprite[chunkCols * chunkRows];</span>
+<span class="nc" id="L240">        dirty = new boolean[chunks.length];</span>
+<span class="nc bnc" id="L241" title="All 2 branches missed.">        for (int i = 0; i &lt; dirty.length; i++) {</span>
+<span class="nc" id="L242">            dirty[i] = true;</span>
+        }
+<span class="nc" id="L244">        cells = new byte[g.getCols() * g.getRows()];</span>
+<span class="nc" id="L245">        snapshotCells(false);</span>
+<span class="nc" id="L246">        camera.setBounds(0, 0, g.getCols() * (g.getTileSize() &gt;&gt; 16), g.getRows() * (g.getTileSize() &gt;&gt; 16));</span>
+<span class="nc" id="L247">        blocksDirty = true;</span>
+<span class="nc" id="L248">        syncSprites(true);</span>
+<span class="nc" id="L249">        snapCamera();</span>
+<span class="nc" id="L250">    }</span>
+
+    /// Draws in 2.5D: a perspective camera over extruded blocks and billboard
+    /// sprites. Call before `#start()` or at any time after.
+    ///
+    /// #### Parameters
+    ///
+    /// - `depth`: true for 2.5D, false for flat 2D
+    public void setDepth(boolean depth) {
+<span class="nc" id="L259">        this.depth = depth;</span>
+<span class="nc bnc" id="L260" title="All 2 branches missed.">        if (depth) {</span>
+<span class="nc" id="L261">            getCamera().setPerspective(fov, 0.1f, 600f);</span>
+        } else {
+<span class="nc" id="L263">            getCamera().setOrthographic2D();</span>
+        }
+<span class="nc" id="L265">        blocksDirty = true;</span>
+<span class="nc bnc" id="L266" title="All 2 branches missed.">        for (int i = 0; i &lt; chunks.length; i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow</span>
+<span class="nc bnc" id="L267" title="All 2 branches missed.">            if (chunks[i] != null) {</span>
+<span class="nc bnc" id="L268" title="All 2 branches missed.">                chunks[i].setVisible(!depth);</span>
+            }
+        }
+<span class="nc" id="L271">    }</span>
+
+    /// Whether the view draws in 2.5D.
+    ///
+    /// #### Returns
+    ///
+    /// true in 2.5D
+    public boolean isDepth() {
+<span class="nc" id="L279">        return depth;</span>
+    }
+
+    /// Tunes the 2.5D look.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fovDegrees`: the vertical field of view, 40 by default
+    /// - `tilt`: how far above the action the camera sits, as a fraction of its
+    ///   distance; 0.18 by default
+    /// - `blockDepth`: how deep solid ground extrudes, in tiles; 1.6 by default
+    public void setDepthLook(float fovDegrees, float tilt, float blockDepth) {
+<span class="nc" id="L291">        this.fov = fovDegrees;</span>
+<span class="nc" id="L292">        this.depthTilt = tilt;</span>
+<span class="nc" id="L293">        this.blockDepth = blockDepth;</span>
+<span class="nc" id="L294">        blocksDirty = true;</span>
+<span class="nc bnc" id="L295" title="All 2 branches missed.">        if (depth) {</span>
+<span class="nc" id="L296">            getCamera().setPerspective(fov, 0.1f, 600f);</span>
+        }
+<span class="nc" id="L298">    }</span>
+
+    /// Textures the depth mode's blocks with tile art instead of flat colour.
+    /// Every face of a block shows the whole image, so a tile with grass
+    /// along its top reads as a grassy block from the front and the side.
+    /// Any argument may be null to keep that kind's colour. Call before the
+    /// view starts.
+    ///
+    /// #### Parameters
+    ///
+    /// - `solid`: solid ground and slopes
+    /// - `ledge`: one-way ledges
+    /// - `hazard`: spikes
+    /// - `ladder`: ladders
+    public void setDepthTextures(Image solid, Image ledge, Image hazard, Image ladder) {
+<span class="nc" id="L313">        blockImages[0] = solid;</span>
+<span class="nc" id="L314">        blockImages[1] = ledge;</span>
+<span class="nc" id="L315">        blockImages[2] = hazard;</span>
+<span class="nc" id="L316">        blockImages[3] = ladder;</span>
+<span class="nc" id="L317">    }</span>
+
+    /// The 2.5D block colors.
+    ///
+    /// #### Parameters
+    ///
+    /// - `solid`: ground and slopes
+    /// - `ledge`: one-way ledges
+    /// - `hazard`: spikes
+    /// - `ladder`: ladders
+    public void setDepthColors(int solid, int ledge, int hazard, int ladder) {
+<span class="nc" id="L328">        blockColors[0] = solid;</span>
+<span class="nc" id="L329">        blockColors[1] = ledge;</span>
+<span class="nc" id="L330">        blockColors[2] = hazard;</span>
+<span class="nc" id="L331">        blockColors[3] = ladder;</span>
+<span class="nc bnc" id="L332" title="All 2 branches missed.">        for (int i = 0; i &lt; blocks.length; i++) {</span>
+<span class="nc bnc" id="L333" title="All 2 branches missed.">            if (blocks[i] != null) {</span>
+<span class="nc" id="L334">                blocks[i].getMaterial().setColor(blockColors[i]);</span>
+            }
+        }
+<span class="nc" id="L337">    }</span>
+
+    @Override
+    protected void onSetup(GraphicsDevice device) {
+<span class="nc" id="L341">        super.onSetup(device);</span>
+<span class="nc" id="L342">        this.device = device;</span>
+<span class="nc" id="L343">        Mesh cube = Primitives.cube(device, 1f);</span>
+<span class="nc bnc" id="L344" title="All 2 branches missed.">        for (int i = 0; i &lt; blocks.length; i++) {</span>
+<span class="nc" id="L345">            Material mat = new Material(Material.Type.LAMBERT).setColor(blockColors[i]);</span>
+<span class="nc bnc" id="L346" title="All 2 branches missed.">            if (blockImages[i] != null) {</span>
+<span class="nc" id="L347">                mat.setColor(0xffffffff).setTexture(device.createTexture(blockImages[i]));</span>
+            }
+<span class="nc" id="L349">            blocks[i] = new Model(cube, mat);</span>
+<span class="nc" id="L350">            blocks[i].setVisible(false);</span>
+<span class="nc" id="L351">            addModel(blocks[i]);</span>
+        }
+<span class="nc" id="L353">        blocksDirty = true;</span>
+<span class="nc" id="L354">    }</span>
+
+    private void rebuildBlocks() {
+<span class="nc" id="L357">        blocksDirty = false;</span>
+<span class="nc bnc" id="L358" title="All 2 branches missed.">        if (device == null) {</span>
+<span class="nc" id="L359">            return;</span>
+        }
+<span class="nc" id="L361">        TileGrid g = world.getGrid();</span>
+<span class="nc" id="L362">        float[][] m = new float[4][];</span>
+<span class="nc" id="L363">        int[] n = new int[4];</span>
+<span class="nc" id="L364">        int cap = g.getCols() * g.getRows() * 4;</span>
+<span class="nc bnc" id="L365" title="All 2 branches missed.">        for (int i = 0; i &lt; 4; i++) {</span>
+<span class="nc" id="L366">            m[i] = new float[16 * Math.min(cap, 64)];</span>
+        }
+<span class="nc bnc" id="L368" title="All 2 branches missed.">        for (int r = 0; r &lt; g.getRows(); r++) {</span>
+<span class="nc bnc" id="L369" title="All 2 branches missed.">            for (int c = 0; c &lt; g.getCols(); c++) {</span>
+<span class="nc" id="L370">                int k = g.get(c, r);</span>
+<span class="nc bnc" id="L371" title="All 2 branches missed.">                if (k == Tile.SOLID) {</span>
+<span class="nc" id="L372">                    m[0] = box(m[0], n[0]++, c, r, 0, 0, 1, 1, blockDepth);</span>
+<span class="nc bnc" id="L373" title="All 2 branches missed.">                } else if (Tile.isSlope(k)) {</span>
+                    // A slope is a staircase of four columns sampled at their
+                    // centers, close enough at play distance.
+<span class="nc bnc" id="L376" title="All 2 branches missed.">                    for (int s = 0; s &lt; 4; s++) {</span>
+<span class="nc" id="L377">                        int fs = 4 &lt;&lt; 16;</span>
+<span class="nc" id="L378">                        int top = Tile.slopeDepth(k, (s &lt;&lt; 16) + (1 &lt;&lt; 15), fs);</span>
+<span class="nc" id="L379">                        float t = top / 65536f / 4f;</span>
+<span class="nc" id="L380">                        m[0] = box(m[0], n[0]++, c, r, s / 4f, t, 0.25f, 1 - t, blockDepth);</span>
+                    }
+<span class="nc bnc" id="L382" title="All 2 branches missed.">                } else if (k == Tile.ONE_WAY) {</span>
+<span class="nc" id="L383">                    m[1] = box(m[1], n[1]++, c, r, 0, 0, 1, 0.22f, blockDepth * 0.8f);</span>
+<span class="nc bnc" id="L384" title="All 2 branches missed.">                } else if (k == Tile.HAZARD) {</span>
+<span class="nc bnc" id="L385" title="All 2 branches missed.">                    for (int s = 0; s &lt; 3; s++) {</span>
+<span class="nc" id="L386">                        m[2] = box(m[2], n[2]++, c, r, s / 3f + 0.08f, 0.55f, 0.18f, 0.45f, blockDepth * 0.6f);</span>
+                    }
+<span class="nc bnc" id="L388" title="All 2 branches missed.">                } else if (k == Tile.LADDER) {</span>
+<span class="nc" id="L389">                    m[3] = box(m[3], n[3]++, c, r, 0.18f, 0, 0.1f, 1, 0.1f);</span>
+<span class="nc" id="L390">                    m[3] = box(m[3], n[3]++, c, r, 0.72f, 0, 0.1f, 1, 0.1f);</span>
+<span class="nc" id="L391">                    m[3] = box(m[3], n[3]++, c, r, 0.18f, 0.45f, 0.64f, 0.08f, 0.1f);</span>
+                }
+            }
+        }
+<span class="nc bnc" id="L395" title="All 2 branches missed.">        for (int i = 0; i &lt; 4; i++) {</span>
+<span class="nc" id="L396">            blocks[i].setInstances(m[i], null, n[i]);</span>
+<span class="nc bnc" id="L397" title="All 4 branches missed.">            blocks[i].setVisible(depth &amp;&amp; n[i] &gt; 0);</span>
+        }
+<span class="nc" id="L399">    }</span>
+
+    /// Writes the transform of a box in tile units: cell (c, r), offset (ox, oy)
+    /// from its top-left, size w x h, extruded `d` into the screen. World y is up.
+    private static float[] box(float[] m, int index, int c, int r, float ox, float oy, float w, float h, float d) {
+<span class="nc" id="L404">        float[] out = m;</span>
+<span class="nc bnc" id="L405" title="All 2 branches missed.">        if ((index + 1) * 16 &gt; out.length) {</span>
+<span class="nc" id="L406">            out = new float[out.length * 2];</span>
+<span class="nc" id="L407">            System.arraycopy(m, 0, out, 0, m.length);</span>
+        }
+<span class="nc" id="L409">        int o = index * 16;</span>
+<span class="nc bnc" id="L410" title="All 2 branches missed.">        for (int i = 0; i &lt; 16; i++) {</span>
+<span class="nc" id="L411">            out[o + i] = 0;</span>
+        }
+<span class="nc" id="L413">        out[o] = w;</span>
+<span class="nc" id="L414">        out[o + 5] = h;</span>
+<span class="nc" id="L415">        out[o + 10] = d;</span>
+<span class="nc" id="L416">        out[o + 12] = c + ox + w / 2;</span>
+<span class="nc" id="L417">        out[o + 13] = -(r + oy + h / 2);</span>
+<span class="nc" id="L418">        out[o + 14] = -d / 2 + 0.5f;</span>
+<span class="nc" id="L419">        out[o + 15] = 1;</span>
+<span class="nc" id="L420">        return out;</span>
+    }
+
+    /// Adds a parallax backdrop behind the level, repeated across the view.
+    ///
+    /// #### Parameters
+    ///
+    /// - `image`: the layer
+    /// - `factor`: how much it scrolls with the world; 0 pinned, 1 with the level
+    /// - `y`: its top in world pixels
+    public void addBackground(Image image, float factor, double y) {
+<span class="nc" id="L431">        TileGrid g = world.getGrid();</span>
+<span class="nc" id="L432">        double worldW = g.getCols() * (g.getTileSize() &gt;&gt; 16);</span>
+        // Copies to cross the whole level, in world pixels: the image is
+        // `artScale` art pixels to one of those, and dividing by its art
+        // width left a far layer a quarter of the copies it needed, ending
+        // mid-screen. The level's width, not `factor` of it, also covers a
+        // view wider than the distance a slow layer travels.
+<span class="nc" id="L438">        double imageW = image.getWidth() / artScale;</span>
+<span class="nc" id="L439">        int copies = (int) Math.ceil(worldW / imageW) + 2;</span>
+        // One copy starts left of the level: in depth the layer is laid out
+        // about the camera's centre, so at the level's left edge it reaches
+        // further left than the first copy.
+<span class="nc bnc" id="L443" title="All 2 branches missed.">        for (int i = -1; i &lt; copies; i++) {</span>
+<span class="nc" id="L444">            Sprite s = new Sprite(image);</span>
+<span class="nc" id="L445">            s.setAnchor(0, 0);</span>
+<span class="nc" id="L446">            s.setParallax(factor, factor);</span>
+<span class="nc" id="L447">            s.setZOrder(Z_BACK + backgrounds.size());</span>
+<span class="nc" id="L448">            s.setUserData(new double[] {i * image.getWidth() / artScale, y});</span>
+<span class="nc" id="L449">            backgrounds.add(s);</span>
+<span class="nc" id="L450">            getScene().add(s);</span>
+        }
+<span class="nc" id="L452">    }</span>
+
+    /// How many art pixels the `PlatformArt` draws per world pixel. A level with
+    /// 16 pixel tiles and art drawn at 64 pixels a tile uses 4: tiles, sprites
+    /// and backdrops are then drawn at their full resolution instead of being
+    /// scaled up from the level's own pixel size. Call before `#start()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `scale`: art pixels per world pixel, 1 by default
+    public void setArtScale(double scale) {
+<span class="nc" id="L463">        this.artScale = Math.max(0.25, scale);</span>
+<span class="nc bnc" id="L464" title="All 2 branches missed.">        for (int i = 0; i &lt; dirty.length; i++) {</span>
+<span class="nc" id="L465">            dirty[i] = true;</span>
+        }
+<span class="nc" id="L467">    }</span>
+
+    /// Draws every tile again from the art on the next frame. Call it when
+    /// the art changes what a tile looks like -- a new palette, a new
+    /// tileset -- since the view keeps the tiles it has drawn.
+    public void refreshTiles() {
+<span class="nc bnc" id="L473" title="All 2 branches missed.">        for (int i = 0; i &lt; dirty.length; i++) {</span>
+<span class="nc" id="L474">            dirty[i] = true;</span>
+        }
+<span class="nc" id="L476">        blocksDirty = true;</span>
+<span class="nc" id="L477">    }</span>
+
+    /// Art pixels per world pixel.
+    ///
+    /// #### Returns
+    ///
+    /// the art scale
+    public double getArtScale() {
+<span class="nc" id="L485">        return artScale;</span>
+    }
+
+    /// How many rows of tiles fill the view's height; sets the scale.
+    ///
+    /// #### Parameters
+    ///
+    /// - `rows`: rows, 12 by default
+    public void setVisibleRows(double rows) {
+<span class="nc" id="L494">        visibleRows = Math.max(2, rows);</span>
+<span class="nc" id="L495">    }</span>
+
+    /// Keeps at least this many tile columns in view, so a narrow screen (a
+    /// phone held upright) zooms out instead of hiding what is ahead. The
+    /// view shows `setVisibleRows` rows or this many columns, whichever needs
+    /// the smaller tiles. 0, the default, fits rows only.
+    ///
+    /// #### Parameters
+    ///
+    /// - `cols`: columns, or 0
+    public void setMinVisibleColumns(double cols) {
+<span class="nc" id="L506">        minVisibleCols = Math.max(0, cols);</span>
+<span class="nc" id="L507">    }</span>
+
+    /// Reads one mapper per player, for a shared-screen game
+    /// (`PlatformWorld#setPlayerCount(int)`): each tick player `i` gets what
+    /// `mappers[i]` reads, typically `InputMapper#forPlayer(int)`. An
+    /// `InputSource`, when set, still has the last word: it receives player
+    /// one's bits as `local` and can read the rest from `getPlayerInputs()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `mappers`: one per player, or null for a single player
+    public void setPlayerMappers(InputMapper... mappers) {
+<span class="nc bnc" id="L519" title="All 4 branches missed.">        if (mappers == null || mappers.length == 0) {</span>
+<span class="nc" id="L520">            playerMappers = null;</span>
+<span class="nc" id="L521">            playerInputs = null;</span>
+<span class="nc" id="L522">            return;</span>
+        }
+<span class="nc" id="L524">        playerMappers = new InputMapper[mappers.length];</span>
+<span class="nc" id="L525">        System.arraycopy(mappers, 0, playerMappers, 0, mappers.length);</span>
+<span class="nc" id="L526">        playerInputs = new int[mappers.length];</span>
+<span class="nc" id="L527">    }</span>
+
+    /// What each player's mapper read this tick.
+    ///
+    /// #### Returns
+    ///
+    /// the live array, or null without `setPlayerMappers`
+    public int[] getPlayerInputs() {
+<span class="nc" id="L535">        return playerInputs;</span>
+    }
+
+    /// Draws actors as 3D models in depth mode. See `PlatformModels`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `models`: the models, or null for billboards
+    public void setModels(PlatformModels models) {
+<span class="nc" id="L544">        this.models = models;</span>
+<span class="nc" id="L545">    }</span>
+
+    /// Zooms the view: 2 shows half as much at twice the size. The change is
+    /// eased over a few frames.
+    ///
+    /// #### Parameters
+    ///
+    /// - `zoom`: above 0
+    public void setZoom(double zoom) {
+<span class="nc" id="L554">        this.zoom = Math.max(0.1, zoom);</span>
+<span class="nc" id="L555">    }</span>
+
+    /// The zoom set by `setZoom`.
+    ///
+    /// #### Returns
+    ///
+    /// the zoom
+    public double getZoom() {
+<span class="nc" id="L563">        return zoom;</span>
+    }
+
+    /// Whether, with more than one player (`PlatformWorld.setPlayerCount`),
+    /// the camera frames all of them and zooms out as they spread. On by
+    /// default; off follows the first player only.
+    ///
+    /// #### Parameters
+    ///
+    /// - `all`: true to frame every player
+    public void setFrameAllPlayers(boolean all) {
+<span class="nc" id="L574">        frameAllPlayers = all;</span>
+<span class="nc" id="L575">    }</span>
+
+    /// The feedback, to change what events look and sound like.
+    ///
+    /// #### Returns
+    ///
+    /// the feedback
+    public Feedback getFeedback() {
+<span class="nc" id="L583">        return feedback;</span>
+    }
+
+    /// Replaces the feedback.
+    ///
+    /// #### Parameters
+    ///
+    /// - `feedback`: the feedback
+    public void setFeedback(Feedback feedback) {
+<span class="nc" id="L592">        this.feedback = feedback;</span>
+<span class="nc" id="L593">    }</span>
+
+    /// Receives the sounds and particle bursts of the feedback.
+    ///
+    /// #### Parameters
+    ///
+    /// - `sink`: the sink, may be null
+    public void setFeedbackSink(Feedback.Sink sink) {
+<span class="nc" id="L601">        this.sink = sink;</span>
+<span class="nc" id="L602">    }</span>
+
+    /// The input mapper, to remap keys.
+    ///
+    /// #### Returns
+    ///
+    /// the mapper
+    public InputMapper getInputMapper() {
+<span class="nc" id="L610">        return mapper;</span>
+    }
+
+    /// Replaces the input mapper.
+    ///
+    /// #### Parameters
+    ///
+    /// - `mapper`: the mapper
+    public void setInputMapper(InputMapper mapper) {
+<span class="nc" id="L619">        this.mapper = mapper;</span>
+<span class="nc" id="L620">    }</span>
+
+    /// Drives the world from somewhere other than the local devices.
+    ///
+    /// #### Parameters
+    ///
+    /// - `source`: the source, or null for the local player
+    public void setInputSource(InputSource source) {
+<span class="nc" id="L628">        this.source = source;</span>
+<span class="nc" id="L629">    }</span>
+
+    /// The world being played.
+    ///
+    /// #### Returns
+    ///
+    /// the world
+    public PlatformWorld getWorld() {
+<span class="nc" id="L637">        return world;</span>
+    }
+
+    /// The art the view draws with.
+    ///
+    /// #### Returns
+    ///
+    /// the art
+    public PlatformArt getArt() {
+<span class="nc" id="L646">        return art;</span>
+    }
+
+    /// The `Input` bits the local devices produced on the last tick, for a
+    /// recorder.
+    ///
+    /// #### Returns
+    ///
+    /// the bits
+    public int getLastInput() {
+<span class="nc" id="L656">        return lastBits;</span>
+    }
+
+    @Override
+    protected void update(double deltaSeconds) {
+<span class="nc bnc" id="L661" title="All 4 branches missed.">        if (world.isComplete() || world.isGameOver()) {</span>
+<span class="nc" id="L662">            return;</span>
+        }
+        int local;
+<span class="nc bnc" id="L665" title="All 2 branches missed.">        if (playerMappers != null) {</span>
+<span class="nc bnc" id="L666" title="All 2 branches missed.">            for (int i = 0; i &lt; playerMappers.length; i++) {</span>
+<span class="nc" id="L667">                playerInputs[i] = playerMappers[i].read(getInput());</span>
+            }
+<span class="nc" id="L669">            local = playerInputs[0];</span>
+        } else {
+<span class="nc" id="L671">            local = mapper.read(getInput());</span>
+        }
+<span class="nc" id="L673">        lastBits = local;</span>
+<span class="nc bnc" id="L674" title="All 2 branches missed.">        for (Shown s : shown.values()) {</span>
+<span class="nc" id="L675">            s.prevX = s.x;</span>
+<span class="nc" id="L676">            s.prevY = s.y;</span>
+<span class="nc" id="L677">        }</span>
+<span class="nc bnc" id="L678" title="All 2 branches missed.">        if (source != null) {</span>
+<span class="nc" id="L679">            world.step(source.next(world, local));</span>
+<span class="nc bnc" id="L680" title="All 2 branches missed.">        } else if (playerInputs != null) {</span>
+<span class="nc" id="L681">            world.step(playerInputs);</span>
+        } else {
+<span class="nc" id="L683">            world.step(local);</span>
+        }
+<span class="nc bnc" id="L685" title="All 2 branches missed.">        for (int i = 0; i &lt; ghosts.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick</span>
+<span class="nc" id="L686">            Ghost gh = ghosts.get(i);</span>
+<span class="nc bnc" id="L687" title="All 4 branches missed.">            if (!gh.world.isComplete() &amp;&amp; !gh.world.isGameOver()) {</span>
+<span class="nc" id="L688">                int t = gh.world.getTick();</span>
+<span class="nc bnc" id="L689" title="All 2 branches missed.">                gh.world.step(t &lt; gh.inputs.length ? gh.inputs[t] : 0);</span>
+            }
+        }
+<span class="nc" id="L692">        onTick(local);</span>
+<span class="nc" id="L693">        Actor player = world.getPlayer();</span>
+<span class="nc" id="L694">        List&lt;WorldEvent&gt; events = world.getEvents();</span>
+<span class="nc bnc" id="L695" title="All 2 branches missed.">        for (int i = 0; i &lt; events.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow</span>
+<span class="nc" id="L696">            WorldEvent e = events.get(i);</span>
+<span class="nc bnc" id="L697" title="All 4 branches missed.">            boolean aboutPlayer = player != null &amp;&amp; player.getId().equals(e.getSubject());</span>
+<span class="nc" id="L698">            feedback.react(e, aboutPlayer, camera, ownSink);</span>
+<span class="nc bnc" id="L699" title="All 6 branches missed.">            if (e.getType() == WorldEvent.DEATH &amp;&amp; aboutPlayer &amp;&amp; player.isAlive()) {</span>
+                // Respawned: jump the camera rather than pan across the level.
+<span class="nc" id="L701">                snapCamera();</span>
+            }
+<span class="nc" id="L703">            onEvent(e);</span>
+        }
+<span class="nc" id="L705">        snapshotCells(true);</span>
+<span class="nc" id="L706">        syncSprites(false);</span>
+<span class="nc" id="L707">    }</span>
+
+    /// Called after every tick, before the events are played.
+    ///
+    /// #### Parameters
+    ///
+    /// - `localInput`: what the local devices read
+    protected void onTick(int localInput) {
+<span class="nc" id="L715">    }</span>
+
+    /// Called for every event of every tick, after its feedback played.
+    ///
+    /// #### Parameters
+    ///
+    /// - `e`: the event
+    protected void onEvent(WorldEvent e) {
+<span class="nc" id="L723">    }</span>
+
+    private void snapshotCells(boolean markChanges) {
+<span class="nc" id="L726">        TileGrid g = world.getGrid();</span>
+<span class="nc" id="L727">        int w = g.getCols();</span>
+<span class="nc bnc" id="L728" title="All 2 branches missed.">        for (int r = 0; r &lt; g.getRows(); r++) {</span>
+<span class="nc bnc" id="L729" title="All 2 branches missed.">            for (int c = 0; c &lt; w; c++) {</span>
+<span class="nc" id="L730">                byte k = (byte) g.get(c, r);</span>
+<span class="nc" id="L731">                int i = r * w + c;</span>
+<span class="nc bnc" id="L732" title="All 2 branches missed.">                if (cells[i] != k) {</span>
+<span class="nc" id="L733">                    cells[i] = k;</span>
+<span class="nc bnc" id="L734" title="All 2 branches missed.">                    if (markChanges) {</span>
+<span class="nc" id="L735">                        blocksDirty = true;</span>
+<span class="nc" id="L736">                        markDirty(c, r);</span>
+<span class="nc" id="L737">                        markDirty(c, r + 1);</span>
+                    }
+                }
+            }
+        }
+<span class="nc" id="L742">    }</span>
+
+    private void markDirty(int c, int r) {
+<span class="nc" id="L745">        TileGrid g = world.getGrid();</span>
+<span class="nc bnc" id="L746" title="All 8 branches missed.">        if (c &lt; 0 || r &lt; 0 || c &gt;= g.getCols() || r &gt;= g.getRows()) {</span>
+<span class="nc" id="L747">            return;</span>
+        }
+<span class="nc" id="L749">        dirty[(r / CHUNK) * chunkCols + c / CHUNK] = true;</span>
+<span class="nc" id="L750">    }</span>
+
+    private void bakeChunks() {
+<span class="nc" id="L753">        TileGrid g = world.getGrid();</span>
+<span class="nc" id="L754">        int ts = (g.getTileSize() &gt;&gt; 16);</span>
+<span class="nc" id="L755">        int px = (int) Math.round(ts * artScale);</span>
+<span class="nc bnc" id="L756" title="All 2 branches missed.">        for (int i = 0; i &lt; chunks.length; i++) {</span>
+<span class="nc bnc" id="L757" title="All 2 branches missed.">            if (!dirty[i]) {</span>
+<span class="nc" id="L758">                continue;</span>
+            }
+<span class="nc" id="L760">            dirty[i] = false;</span>
+<span class="nc" id="L761">            int chunkRow = i / chunkCols;</span>
+<span class="nc" id="L762">            int c0 = (i - chunkRow * chunkCols) * CHUNK;</span>
+<span class="nc" id="L763">            int r0 = chunkRow * CHUNK;</span>
+<span class="nc" id="L764">            Image img = null;</span>
+<span class="nc" id="L765">            Graphics gr = null;</span>
+<span class="nc bnc" id="L766" title="All 2 branches missed.">            for (int r = r0; r &lt; Math.min(r0 + CHUNK, g.getRows()); r++) {</span>
+<span class="nc bnc" id="L767" title="All 2 branches missed.">                for (int c = c0; c &lt; Math.min(c0 + CHUNK, g.getCols()); c++) {</span>
+<span class="nc" id="L768">                    Image t = art.tile(g, c, r);</span>
+<span class="nc bnc" id="L769" title="All 2 branches missed.">                    if (t == null) {</span>
+<span class="nc" id="L770">                        continue;</span>
+                    }
+<span class="nc bnc" id="L772" title="All 2 branches missed.">                    if (img == null) {</span>
+<span class="nc" id="L773">                        img = Image.createImage(CHUNK * px, CHUNK * px, 0);</span>
+<span class="nc" id="L774">                        gr = img.getGraphics();</span>
+                    }
+<span class="nc" id="L776">                    gr.drawImage(t, (c - c0) * px, (r - r0) * px, px, px);</span>
+                }
+            }
+<span class="nc" id="L779">            Sprite s = chunks[i];</span>
+<span class="nc bnc" id="L780" title="All 2 branches missed.">            if (s != null) {</span>
+<span class="nc" id="L781">                releaseTexture(s.getImage());</span>
+<span class="nc bnc" id="L782" title="All 2 branches missed.">                if (img == null) {</span>
+<span class="nc" id="L783">                    getScene().remove(s);</span>
+<span class="nc" id="L784">                    chunks[i] = null;</span>
+                } else {
+<span class="nc" id="L786">                    s.setImage(img);</span>
+                }
+<span class="nc bnc" id="L788" title="All 2 branches missed.">            } else if (img != null) {</span>
+<span class="nc" id="L789">                s = new Sprite(img);</span>
+<span class="nc" id="L790">                s.setAnchor(0, 0);</span>
+<span class="nc" id="L791">                s.setZOrder(Z_TILES);</span>
+<span class="nc" id="L792">                s.setUserData(new double[] {c0 * ts, r0 * ts});</span>
+<span class="nc bnc" id="L793" title="All 2 branches missed.">                s.setVisible(!depth);</span>
+<span class="nc" id="L794">                chunks[i] = s;</span>
+<span class="nc" id="L795">                getScene().add(s);</span>
+            }
+        }
+<span class="nc" id="L798">    }</span>
+
+<span class="nc" id="L800">    private final Object goalKey = new Object();</span>
+<span class="nc" id="L801">    private final List&lt;Ghost&gt; ghosts = new ArrayList&lt;Ghost&gt;();</span>
+
+    /// A recorded run raced alongside the live one: its own world, stepped
+    /// tick for tick with the live world from its own input log.
+    private static final class Ghost {
+        final PlatformWorld world;
+        final int[] inputs;
+        final int alpha;
+
+<span class="nc" id="L810">        Ghost(PlatformWorld world, int[] inputs, int alpha) {</span>
+<span class="nc" id="L811">            this.world = world;</span>
+<span class="nc" id="L812">            this.inputs = inputs;</span>
+<span class="nc" id="L813">            this.alpha = alpha;</span>
+<span class="nc" id="L814">        }</span>
+    }
+
+    /// Races a recorded run alongside this one: `ghostWorld` is stepped with
+    /// `inputs` on every tick the live world steps, and its hero is drawn
+    /// translucent. Nothing it does reaches the live world, the feedback or
+    /// the events -- it is a picture of another run, which is exactly what a
+    /// replayed log reproduces. Build `ghostWorld` from the same level and
+    /// seed the run was recorded with, and add it before the first tick.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ghostWorld`: a fresh world for the ghost
+    /// - `inputs`: its input for every tick, as `InputLog.toArray` gives it
+    /// - `alpha`: how opaque to draw it, 0 to 255
+    public void addGhost(PlatformWorld ghostWorld, int[] inputs, int alpha) {
+<span class="nc" id="L830">        ghosts.add(new Ghost(ghostWorld, inputs, Math.max(0, Math.min(255, alpha))));</span>
+<span class="nc" id="L831">    }</span>
+
+    /// Removes every ghost.
+    public void clearGhosts() {
+<span class="nc" id="L835">        ghosts.clear();</span>
+<span class="nc" id="L836">    }</span>
+
+    /// The ghosts' worlds, in the order they were added, so a HUD can say who
+    /// is ahead.
+    ///
+    /// #### Returns
+    ///
+    /// a new list
+    public List&lt;PlatformWorld&gt; getGhostWorlds() {
+<span class="nc" id="L845">        List&lt;PlatformWorld&gt; out = new ArrayList&lt;PlatformWorld&gt;();</span>
+<span class="nc bnc" id="L846" title="All 2 branches missed.">        for (int i = 0; i &lt; ghosts.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator</span>
+<span class="nc" id="L847">            out.add(ghosts.get(i).world);</span>
+        }
+<span class="nc" id="L849">        return out;</span>
+    }
+
+    private void syncSprites(boolean reset) {
+<span class="nc bnc" id="L853" title="All 2 branches missed.">        for (Shown s : shown.values()) {</span>
+<span class="nc" id="L854">            s.seen = false;</span>
+<span class="nc" id="L855">        }</span>
+<span class="nc" id="L856">        List&lt;MovingPlatform&gt; plats = world.getPlatforms();</span>
+<span class="nc bnc" id="L857" title="All 2 branches missed.">        for (int i = 0; i &lt; plats.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow</span>
+<span class="nc" id="L858">            MovingPlatform p = plats.get(i);</span>
+<span class="nc" id="L859">            Shown s = show(p, Z_PLATFORMS, false);</span>
+<span class="nc" id="L860">            s.sprite.setImage(art.platform(p));</span>
+<span class="nc" id="L861">            place(s, p.getX(), p.getY(), reset);</span>
+        }
+<span class="nc" id="L863">        List&lt;LevelEntity&gt; ents = world.getEntities();</span>
+<span class="nc bnc" id="L864" title="All 2 branches missed.">        for (int i = 0; i &lt; ents.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow</span>
+<span class="nc" id="L865">            LevelEntity e = ents.get(i);</span>
+<span class="nc" id="L866">            Image img = art.entity(e, world.getTick());</span>
+<span class="nc" id="L867">            Shown s = show(e, Z_ENTITIES, false);</span>
+<span class="nc bnc" id="L868" title="All 2 branches missed.">            s.sprite.setVisible(img != null);</span>
+<span class="nc bnc" id="L869" title="All 2 branches missed.">            if (img != null) {</span>
+<span class="nc" id="L870">                s.sprite.setImage(img);</span>
+            }
+<span class="nc" id="L872">            place(s, e.x + e.w / 2, e.y + e.h / 2, reset);</span>
+        }
+<span class="nc" id="L874">        int[] goal = world.getGoal();</span>
+<span class="nc bnc" id="L875" title="All 4 branches missed.">        if (goal[2] &gt; 0 &amp;&amp; goal[3] &gt; 0) {</span>
+<span class="nc" id="L876">            Image img = art.goal(goal[2] &gt;&gt; 16, goal[3] &gt;&gt; 16, world.getTick());</span>
+<span class="nc" id="L877">            Shown s = show(goalKey, Z_ENTITIES - 1, false);</span>
+<span class="nc bnc" id="L878" title="All 2 branches missed.">            s.sprite.setVisible(img != null);</span>
+<span class="nc bnc" id="L879" title="All 2 branches missed.">            if (img != null) {</span>
+<span class="nc" id="L880">                s.sprite.setImage(img);</span>
+            }
+<span class="nc" id="L882">            place(s, goal[0] + goal[2] / 2, goal[1] + goal[3] / 2, reset);</span>
+        }
+<span class="nc" id="L884">        List&lt;Actor&gt; actors = world.getActors();</span>
+<span class="nc bnc" id="L885" title="All 2 branches missed.">        for (int i = 0; i &lt; actors.size(); i++) {</span>
+<span class="nc" id="L886">            Actor a = actors.get(i);</span>
+<span class="nc bnc" id="L887" title="All 2 branches missed.">            if (!a.isAlive()) {</span>
+<span class="nc" id="L888">                continue;</span>
+            }
+<span class="nc bnc" id="L890" title="All 2 branches missed.">            Shown s = show(a, Z_ACTORS + (i == 0 ? 1 : 0), true);</span>
+<span class="nc" id="L891">            s.track.tick(a.getState());</span>
+<span class="nc" id="L892">            SpriteSheet sheet = art.sheet(a);</span>
+<span class="nc" id="L893">            int frame = art.animator(a).frameFor(s.track);</span>
+<span class="nc" id="L894">            s.sprite.setImage(sheet.getFrame(Math.max(0, Math.min(frame, sheet.getFrameCount() - 1))));</span>
+<span class="nc" id="L895">            Body b = a.getBody();</span>
+<span class="nc" id="L896">            place(s, b.x + b.w / 2, b.y + b.h, reset);</span>
+<span class="nc bnc" id="L897" title="All 6 branches missed.">            boolean blink = a.getHealth() != null &amp;&amp; a.getHealth().isInvulnerable() &amp;&amp; (world.getTick() / 4) % 2 == 0;</span>
+<span class="nc bnc" id="L898" title="All 2 branches missed.">            s.sprite.setAlpha(blink ? 90 : 255);</span>
+<span class="nc bnc" id="L899" title="All 2 branches missed.">            s.sprite.setUserData(a.getFacing() &lt; 0 ? Boolean.TRUE : Boolean.FALSE);</span>
+        }
+<span class="nc bnc" id="L901" title="All 2 branches missed.">        for (int i = 0; i &lt; ghosts.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick</span>
+<span class="nc" id="L902">            Ghost gh = ghosts.get(i);</span>
+<span class="nc" id="L903">            Actor a = gh.world.getPlayer();</span>
+<span class="nc bnc" id="L904" title="All 6 branches missed.">            if (a == null || !a.isAlive() || gh.world.isComplete()) {</span>
+<span class="nc" id="L905">                continue;</span>
+            }
+<span class="nc" id="L907">            Shown s = show(gh, Z_ACTORS - 1, true);</span>
+<span class="nc" id="L908">            s.track.tick(a.getState());</span>
+<span class="nc" id="L909">            SpriteSheet sheet = art.sheet(a);</span>
+<span class="nc" id="L910">            int frame = art.animator(a).frameFor(s.track);</span>
+<span class="nc" id="L911">            s.sprite.setImage(sheet.getFrame(Math.max(0, Math.min(frame, sheet.getFrameCount() - 1))));</span>
+<span class="nc" id="L912">            Body b = a.getBody();</span>
+<span class="nc" id="L913">            place(s, b.x + b.w / 2, b.y + b.h, reset);</span>
+<span class="nc" id="L914">            s.sprite.setAlpha(gh.alpha);</span>
+<span class="nc bnc" id="L915" title="All 2 branches missed.">            s.sprite.setUserData(a.getFacing() &lt; 0 ? Boolean.TRUE : Boolean.FALSE);</span>
+        }
+<span class="nc" id="L917">        gone.clear();</span>
+<span class="nc bnc" id="L918" title="All 2 branches missed.">        for (Map.Entry&lt;Object, Shown&gt; en : shown.entrySet()) {</span>
+<span class="nc bnc" id="L919" title="All 2 branches missed.">            if (!en.getValue().seen) {</span>
+<span class="nc" id="L920">                gone.add(en.getKey());</span>
+            }
+<span class="nc" id="L922">        }</span>
+<span class="nc bnc" id="L923" title="All 2 branches missed.">        for (int i = 0; i &lt; gone.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow</span>
+<span class="nc" id="L924">            Shown g = shown.remove(gone.get(i));</span>
+<span class="nc" id="L925">            getScene().remove(g.sprite);</span>
+<span class="nc bnc" id="L926" title="All 2 branches missed.">            if (g.model != null) {</span>
+<span class="nc" id="L927">                g.model.removeFrom(this);</span>
+            }
+        }
+<span class="nc" id="L930">    }</span>
+
+    private Shown show(Object key, int z, boolean actor) {
+<span class="nc" id="L933">        Shown s = shown.get(key);</span>
+<span class="nc bnc" id="L934" title="All 2 branches missed.">        if (s == null) {</span>
+<span class="nc" id="L935">            Sprite sp = new Sprite();</span>
+<span class="nc bnc" id="L936" title="All 2 branches missed.">            sp.setAnchor(0.5, actor ? 1 : 0.5);</span>
+<span class="nc bnc" id="L937" title="All 2 branches missed.">            if (key instanceof MovingPlatform) {</span>
+<span class="nc" id="L938">                sp.setAnchor(0, 0);</span>
+            }
+<span class="nc" id="L940">            sp.setZOrder(z);</span>
+<span class="nc" id="L941">            getScene().add(sp);</span>
+<span class="nc" id="L942">            s = new Shown(sp, actor);</span>
+<span class="nc" id="L943">            shown.put(key, s);</span>
+<span class="nc" id="L944">            s.seen = true;</span>
+<span class="nc" id="L945">            s.prevX = Double.NaN;</span>
+<span class="nc" id="L946">            return s;</span>
+        }
+<span class="nc" id="L948">        s.seen = true;</span>
+<span class="nc" id="L949">        return s;</span>
+    }
+
+    private static void place(Shown s, int fx, int fy, boolean reset) {
+<span class="nc" id="L953">        s.x = fx / 65536.0;</span>
+<span class="nc" id="L954">        s.y = fy / 65536.0;</span>
+<span class="nc bnc" id="L955" title="All 4 branches missed.">        if (reset || Double.isNaN(s.prevX)) {</span>
+<span class="nc" id="L956">            s.prevX = s.x;</span>
+<span class="nc" id="L957">            s.prevY = s.y;</span>
+        }
+<span class="nc" id="L959">    }</span>
+
+    /// The box around every live player, interpolated, or null with one player.
+    private double[] playersBox(double alpha) {
+<span class="nc" id="L963">        int n = Math.min(world.getPlayerCount(), world.getActors().size());</span>
+<span class="nc bnc" id="L964" title="All 2 branches missed.">        if (n &lt; 2) {</span>
+<span class="nc" id="L965">            return null;</span>
+        }
+<span class="nc" id="L967">        double[] box = null;</span>
+<span class="nc bnc" id="L968" title="All 2 branches missed.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="nc" id="L969">            Actor a = world.getActors().get(i);</span>
+<span class="nc bnc" id="L970" title="All 2 branches missed.">            if (!a.isAlive()) {</span>
+<span class="nc" id="L971">                continue;</span>
+            }
+<span class="nc" id="L973">            Body b = a.getBody();</span>
+<span class="nc" id="L974">            Shown ps = shown.get(a);</span>
+<span class="nc bnc" id="L975" title="All 2 branches missed.">            double cx = ps == null ? (b.x + b.w / 2) / 65536.0 : ps.prevX + (ps.x - ps.prevX) * alpha;</span>
+<span class="nc bnc" id="L976" title="All 2 branches missed.">            double cy = ps == null ? (b.y + b.h / 2) / 65536.0 : ps.prevY + (ps.y - ps.prevY) * alpha;</span>
+<span class="nc bnc" id="L977" title="All 2 branches missed.">            if (box == null) {</span>
+<span class="nc" id="L978">                box = new double[] {cx, cy, cx, cy};</span>
+            } else {
+<span class="nc" id="L980">                box[0] = Math.min(box[0], cx);</span>
+<span class="nc" id="L981">                box[1] = Math.min(box[1], cy);</span>
+<span class="nc" id="L982">                box[2] = Math.max(box[2], cx);</span>
+<span class="nc" id="L983">                box[3] = Math.max(box[3], cy);</span>
+            }
+        }
+<span class="nc" id="L986">        return box;</span>
+    }
+
+    private void snapCamera() {
+<span class="nc" id="L990">        Actor p = world.getPlayer();</span>
+<span class="nc bnc" id="L991" title="All 2 branches missed.">        if (p != null) {</span>
+<span class="nc" id="L992">            Body b = p.getBody();</span>
+<span class="nc" id="L993">            camera.snapTo((b.x + b.w / 2) / 65536.0, (b.y + b.h / 2) / 65536.0);</span>
+        }
+<span class="nc" id="L995">    }</span>
+
+    /// Positions everything for this frame, between the last two ticks.
+    @Override
+    public void frame(double deltaSeconds) {
+<span class="nc" id="L1000">        super.frame(deltaSeconds);</span>
+<span class="nc" id="L1001">        lastDelta = deltaSeconds;</span>
+<span class="nc" id="L1002">        int vw = Math.max(1, getWidth());</span>
+<span class="nc" id="L1003">        int vh = Math.max(1, getHeight());</span>
+<span class="nc" id="L1004">        TileGrid g = world.getGrid();</span>
+<span class="nc" id="L1005">        int tpx = g.getTileSize() &gt;&gt; 16;</span>
+<span class="nc" id="L1006">        double fit = vh / (visibleRows * tpx);</span>
+<span class="nc bnc" id="L1007" title="All 2 branches missed.">        if (minVisibleCols &gt; 0) {</span>
+<span class="nc" id="L1008">            fit = Math.min(fit, vw / (minVisibleCols * tpx));</span>
+        }
+<span class="nc" id="L1010">        double alpha = getInterpolationAlpha();</span>
+<span class="nc" id="L1011">        double want = zoom;</span>
+<span class="nc bnc" id="L1012" title="All 2 branches missed.">        double[] spread = frameAllPlayers ? playersBox(alpha) : null;</span>
+<span class="nc bnc" id="L1013" title="All 2 branches missed.">        if (spread != null) {</span>
+<span class="nc" id="L1014">            double needW = (spread[2] - spread[0]) + 6 * tpx;</span>
+<span class="nc" id="L1015">            double needH = (spread[3] - spread[1]) + 5 * tpx;</span>
+<span class="nc" id="L1016">            want = Math.min(want, Math.min(vw / (fit * needW), vh / (fit * needH)));</span>
+<span class="nc" id="L1017">            want = Math.max(want, 0.35);</span>
+        }
+<span class="nc" id="L1019">        shownZoom += (want - shownZoom) * Math.min(1, deltaSeconds * 4);</span>
+<span class="nc" id="L1020">        scale = fit * shownZoom;</span>
+<span class="nc" id="L1021">        camera.setViewSize(vw / scale, vh / scale);</span>
+<span class="nc" id="L1022">        Actor p = world.getPlayer();</span>
+<span class="nc bnc" id="L1023" title="All 2 branches missed.">        if (spread != null) {</span>
+<span class="nc" id="L1024">            camera.follow((spread[0] + spread[2]) / 2, (spread[1] + spread[3]) / 2, 0, deltaSeconds);</span>
+<span class="nc bnc" id="L1025" title="All 4 branches missed.">        } else if (p != null &amp;&amp; p.isAlive()) {</span>
+<span class="nc" id="L1026">            Shown ps = shown.get(p);</span>
+<span class="nc" id="L1027">            Body b = p.getBody();</span>
+<span class="nc bnc" id="L1028" title="All 2 branches missed.">            double cx = ps == null ? (b.x + b.w / 2) / 65536.0 : ps.prevX + (ps.x - ps.prevX) * alpha;</span>
+<span class="nc bnc" id="L1029" title="All 2 branches missed.">            double cy = ps == null ? (b.y + b.h / 2) / 65536.0</span>
+                    : ps.prevY + (ps.y - ps.prevY) * alpha - (b.h / 65536.0) / 2;
+<span class="nc" id="L1031">            camera.follow(cx, cy, p.getFacing(), deltaSeconds);</span>
+        }
+<span class="nc" id="L1033">        feedback.update(deltaSeconds);</span>
+<span class="nc" id="L1034">        updateParticles(deltaSeconds);</span>
+<span class="nc" id="L1035">        bakeChunks();</span>
+<span class="nc bnc" id="L1036" title="All 2 branches missed.">        if (blocksDirty) {</span>
+<span class="nc" id="L1037">            rebuildBlocks();</span>
+        }
+<span class="nc bnc" id="L1039" title="All 2 branches missed.">        if (depth) {</span>
+<span class="nc" id="L1040">            positionDepth(alpha);</span>
+        } else {
+<span class="nc" id="L1042">            positionFlat(alpha);</span>
+        }
+<span class="nc" id="L1044">        int f = feedback.getFlash();</span>
+<span class="nc bnc" id="L1045" title="All 2 branches missed.">        flash.setVisible(f != 0);</span>
+<span class="nc bnc" id="L1046" title="All 2 branches missed.">        if (f != 0) {</span>
+<span class="nc" id="L1047">            flash.setColor(f);</span>
+<span class="nc bnc" id="L1048" title="All 2 branches missed.">            if (depth) {</span>
+<span class="nc" id="L1049">                double ts = (g.getTileSize() &gt;&gt; 16);</span>
+<span class="nc" id="L1050">                double cx = (camera.getViewX() + camera.getViewWidth() / 2) / ts;</span>
+<span class="nc" id="L1051">                double cy = -(camera.getViewY() + camera.getViewHeight() / 2) / ts;</span>
+<span class="nc" id="L1052">                double dist = cameraDistance();</span>
+<span class="nc" id="L1053">                double hh = 2 * (dist / 2) * Math.tan(Math.toRadians(fov / 2)) * 1.2;</span>
+<span class="nc" id="L1054">                flash.setAnchor(0.5, 0.5);</span>
+<span class="nc" id="L1055">                flash.setPosition(cx, cy, dist / 2);</span>
+<span class="nc" id="L1056">                flash.setSize((float) (hh * vw / vh), (float) hh);</span>
+<span class="nc" id="L1057">            } else {</span>
+<span class="nc" id="L1058">                flash.setAnchor(0, 0);</span>
+<span class="nc" id="L1059">                flash.setPosition(0, 0);</span>
+<span class="nc" id="L1060">                flash.setSize(vw, vh);</span>
+            }
+        }
+<span class="nc" id="L1063">    }</span>
+
+    /// The image a particle is drawn with: a soft white dot, tinted per burst.
+    /// Override for sparks, leaves or embers.
+    ///
+    /// #### Returns
+    ///
+    /// the particle image
+    protected Image createParticleImage() {
+<span class="nc" id="L1072">        int d = 16;</span>
+<span class="nc" id="L1073">        Image img = Image.createImage(d, d, 0);</span>
+<span class="nc" id="L1074">        Graphics g = img.getGraphics();</span>
+<span class="nc" id="L1075">        g.setAntiAliased(true);</span>
+<span class="nc bnc" id="L1076" title="All 2 branches missed.">        for (int r = d / 2; r &gt; 0; r--) {</span>
+<span class="nc" id="L1077">            int a = 255 * (d / 2 - r + 1) / (d / 2);</span>
+<span class="nc" id="L1078">            g.setColor(0xffffff);</span>
+<span class="nc" id="L1079">            g.setAlpha(Math.min(255, a));</span>
+<span class="nc" id="L1080">            g.fillArc(d / 2 - r, d / 2 - r, r * 2, r * 2, 0, 360);</span>
+        }
+<span class="nc" id="L1082">        return img;</span>
+    }
+
+    private void spawnParticles(double x, double y, int count, int color) {
+<span class="nc bnc" id="L1086" title="All 2 branches missed.">        if (particleImage == null) {</span>
+<span class="nc" id="L1087">            particleImage = createParticleImage();</span>
+        }
+<span class="nc" id="L1089">        int n = (int) Math.round(count * feedback.getIntensity());</span>
+<span class="nc bnc" id="L1090" title="All 4 branches missed.">        for (int i = 0; i &lt; n &amp;&amp; particles.size() &lt; MAX_PARTICLES; i++) {</span>
+<span class="nc" id="L1091">            Particle p = new Particle();</span>
+<span class="nc" id="L1092">            double a = particleRandom.nextDouble() * Math.PI * 2;</span>
+<span class="nc" id="L1093">            double v = 30 + particleRandom.nextDouble() * 110;</span>
+<span class="nc" id="L1094">            p.x = x;</span>
+<span class="nc" id="L1095">            p.y = y;</span>
+<span class="nc" id="L1096">            p.vx = Math.cos(a) * v;</span>
+<span class="nc" id="L1097">            p.vy = Math.sin(a) * v - 60;</span>
+<span class="nc" id="L1098">            p.max = 0.35 + particleRandom.nextDouble() * 0.4;</span>
+<span class="nc" id="L1099">            p.life = p.max;</span>
+<span class="nc" id="L1100">            p.size = 2 + particleRandom.nextDouble() * 3;</span>
+<span class="nc" id="L1101">            p.sprite = new Sprite(particleImage);</span>
+<span class="nc" id="L1102">            p.sprite.setAnchor(0.5, 0.5);</span>
+<span class="nc" id="L1103">            p.sprite.setZOrder(Z_PARTICLES);</span>
+<span class="nc" id="L1104">            p.sprite.setColor(color | 0xff000000);</span>
+<span class="nc" id="L1105">            particles.add(p);</span>
+<span class="nc" id="L1106">            getScene().add(p.sprite);</span>
+        }
+<span class="nc" id="L1108">    }</span>
+
+    private void updateParticles(double dt) {
+<span class="nc" id="L1111">        double ts = world.getGrid().getTileSize() &gt;&gt; 16;</span>
+<span class="nc bnc" id="L1112" title="All 2 branches missed.">        for (int i = particles.size() - 1; i &gt;= 0; i--) {</span>
+<span class="nc" id="L1113">            Particle p = particles.get(i);</span>
+<span class="nc" id="L1114">            p.life -= dt;</span>
+<span class="nc bnc" id="L1115" title="All 2 branches missed.">            if (p.life &lt;= 0) {</span>
+<span class="nc" id="L1116">                getScene().remove(p.sprite);</span>
+<span class="nc" id="L1117">                particles.remove(i);</span>
+<span class="nc" id="L1118">                continue;</span>
+            }
+<span class="nc" id="L1120">            p.vy += 260 * dt;</span>
+<span class="nc" id="L1121">            p.vx *= 1 - 2.5 * dt;</span>
+<span class="nc" id="L1122">            p.x += p.vx * dt;</span>
+<span class="nc" id="L1123">            p.y += p.vy * dt;</span>
+<span class="nc" id="L1124">            double k = p.life / p.max;</span>
+<span class="nc" id="L1125">            p.sprite.setAlpha((int) (255 * Math.min(1, k * 1.6)));</span>
+<span class="nc" id="L1126">            double size = p.size * (0.4 + 0.6 * k);</span>
+<span class="nc bnc" id="L1127" title="All 2 branches missed.">            if (depth) {</span>
+<span class="nc" id="L1128">                p.sprite.setPosition(p.x / ts, -p.y / ts, 0.7);</span>
+<span class="nc" id="L1129">                p.sprite.setSize((float) (size / ts), (float) (size / ts));</span>
+            } else {
+<span class="nc" id="L1131">                p.sprite.setPosition(p.x * scale, p.y * scale, 0);</span>
+<span class="nc" id="L1132">                p.sprite.setSize((float) (size * scale), (float) (size * scale));</span>
+            }
+        }
+<span class="nc" id="L1135">    }</span>
+
+    private double cameraDistance() {
+<span class="nc" id="L1138">        return (visibleRows / 2) / Math.tan(Math.toRadians(fov / 2));</span>
+    }
+
+    /// Places an actor's model, making it on first use. False keeps the
+    /// billboard.
+    private boolean placeModel(Actor a, Shown s, double x, double y) {
+<span class="nc bnc" id="L1144" title="All 6 branches missed.">        if (models == null || s.noModel || device == null) {</span>
+<span class="nc" id="L1145">            return false;</span>
+        }
+<span class="nc bnc" id="L1147" title="All 2 branches missed.">        if (s.model == null) {</span>
+<span class="nc" id="L1148">            s.model = models.model(device, a);</span>
+<span class="nc bnc" id="L1149" title="All 2 branches missed.">            if (s.model == null) {</span>
+<span class="nc" id="L1150">                s.noModel = true;</span>
+<span class="nc" id="L1151">                return false;</span>
+            }
+<span class="nc" id="L1153">            float[] bounds = s.model.getBounds();</span>
+<span class="nc bnc" id="L1154" title="All 2 branches missed.">            float tall = bounds == null ? 1f : Math.max(0.001f, bounds[4] - bounds[1]);</span>
+<span class="nc" id="L1155">            s.modelScale = models.height(a) / tall;</span>
+<span class="nc bnc" id="L1156" title="All 2 branches missed.">            s.modelFloor = bounds == null ? 0f : bounds[1];</span>
+<span class="nc" id="L1157">            s.model.setScale(s.modelScale);</span>
+<span class="nc" id="L1158">            s.model.addTo(this);</span>
+        }
+<span class="nc" id="L1160">        String clip = models.clip(a);</span>
+<span class="nc bnc" id="L1161" title="All 4 branches missed.">        if (clip != null &amp;&amp; !clip.equals(s.model.getClipName())) {</span>
+<span class="nc" id="L1162">            s.model.crossFade(clip, 0.15f, true);</span>
+        }
+<span class="nc" id="L1164">        s.model.update((float) lastDelta);</span>
+<span class="nc bnc" id="L1165" title="All 2 branches missed.">        s.model.setVisible(s.sprite.getAlpha() &gt; 0);</span>
+<span class="nc bnc" id="L1166" title="All 2 branches missed.">        s.model.setTint(s.sprite.getAlpha() &lt; 255 ? (s.sprite.getAlpha() &lt;&lt; 24) | 0xffffff : 0xffffffff);</span>
+<span class="nc bnc" id="L1167" title="All 2 branches missed.">        s.model.setRotation(0, a.getFacing() &lt; 0 ? -90 : 90, 0);</span>
+        // Stand on the middle of the blocks' top face. A block spans z from
+        // 0.5 - blockDepth to 0.5; at 0.5 the model straddled the front edge,
+        // and seen from the raised camera its feet sank into the front face.
+<span class="nc" id="L1171">        s.model.setPosition((float) x, (float) y - s.modelFloor * s.modelScale, 0.5f - blockDepth / 2);</span>
+<span class="nc" id="L1172">        s.model.pose();</span>
+<span class="nc" id="L1173">        return true;</span>
+    }
+
+    private void positionFlat(double alpha) {
+<span class="nc" id="L1177">        double camX = camera.getViewX();</span>
+<span class="nc" id="L1178">        double camY = camera.getViewY();</span>
+<span class="nc" id="L1179">        getScene().setCamera((int) Math.round(camX * scale), (int) Math.round(camY * scale));</span>
+<span class="nc bnc" id="L1180" title="All 2 branches missed.">        for (int i = 0; i &lt; chunks.length; i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow</span>
+<span class="nc" id="L1181">            Sprite s = chunks[i];</span>
+<span class="nc bnc" id="L1182" title="All 2 branches missed.">            if (s != null) {</span>
+<span class="nc" id="L1183">                double[] at = (double[]) s.getUserData();</span>
+<span class="nc" id="L1184">                s.setPosition(Math.floor(at[0] * scale), Math.floor(at[1] * scale), 0);</span>
+                // Overlap by a pixel so a fractional scale never opens a seam.
+<span class="nc" id="L1186">                s.setSize((float) Math.ceil(s.getImage().getWidth() * scale / artScale) + 1,</span>
+<span class="nc" id="L1187">                        (float) Math.ceil(s.getImage().getHeight() * scale / artScale) + 1);</span>
+            }
+        }
+<span class="nc bnc" id="L1190" title="All 2 branches missed.">        for (Map.Entry&lt;Object, Shown&gt; en : shown.entrySet()) {</span>
+<span class="nc" id="L1191">            Shown s = en.getValue();</span>
+<span class="nc" id="L1192">            double x = s.prevX + (s.x - s.prevX) * alpha;</span>
+<span class="nc" id="L1193">            double y = s.prevY + (s.y - s.prevY) * alpha;</span>
+<span class="nc" id="L1194">            s.sprite.setPosition(x * scale, y * scale, 0);</span>
+<span class="nc" id="L1195">            s.sprite.setSize(0, 0);</span>
+<span class="nc bnc" id="L1196" title="All 2 branches missed.">            if (s.model != null) {</span>
+<span class="nc" id="L1197">                s.model.setVisible(false);</span>
+<span class="nc" id="L1198">                s.sprite.setVisible(true);</span>
+            }
+<span class="nc bnc" id="L1200" title="All 4 branches missed.">            boolean flip = en.getKey() instanceof Actor &amp;&amp; Boolean.TRUE.equals(s.sprite.getUserData());</span>
+<span class="nc" id="L1201">            float k = (float) (scale / artScale);</span>
+<span class="nc bnc" id="L1202" title="All 2 branches missed.">            s.sprite.setScale(flip ? -k : k, k);</span>
+<span class="nc" id="L1203">        }</span>
+        // A layer is placed where it sits with the camera at the level's
+        // floor. It moves `factor` as fast as the world, so laid out by the
+        // level alone a slow layer in a level taller than the view started
+        // that far below the floor and was never on screen: lift it by what
+        // it lags behind over the camera's full climb.
+<span class="nc" id="L1209">        TileGrid grid = world.getGrid();</span>
+<span class="nc" id="L1210">        double climb = Math.max(0, grid.getRows() * (grid.getTileSize() &gt;&gt; 16) - camera.getViewHeight());</span>
+<span class="nc bnc" id="L1211" title="All 2 branches missed.">        for (int i = 0; i &lt; backgrounds.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow</span>
+<span class="nc" id="L1212">            Sprite s = backgrounds.get(i);</span>
+<span class="nc" id="L1213">            double[] at = (double[]) s.getUserData();</span>
+<span class="nc" id="L1214">            s.setPosition(at[0] * scale, (at[1] - (1 - s.getParallaxY()) * climb) * scale, 0);</span>
+<span class="nc" id="L1215">            s.setScale((float) (scale / artScale));</span>
+        }
+<span class="nc" id="L1217">    }</span>
+
+    private void positionDepth(double alpha) {
+<span class="nc" id="L1220">        double ts = (world.getGrid().getTileSize() &gt;&gt; 16);</span>
+<span class="nc" id="L1221">        double cx = (camera.getViewX() + camera.getViewWidth() / 2) / ts;</span>
+<span class="nc" id="L1222">        double cy = -(camera.getViewY() + camera.getViewHeight() / 2) / ts;</span>
+<span class="nc" id="L1223">        double dist = cameraDistance();</span>
+<span class="nc" id="L1224">        getCamera().setPosition((float) cx, (float) (cy + dist * depthTilt), (float) dist);</span>
+<span class="nc" id="L1225">        getCamera().setTarget((float) cx, (float) cy, 0f);</span>
+<span class="nc" id="L1226">        float unit = (float) (1 / (ts * artScale));</span>
+<span class="nc bnc" id="L1227" title="All 2 branches missed.">        for (Map.Entry&lt;Object, Shown&gt; en : shown.entrySet()) {</span>
+<span class="nc" id="L1228">            Shown s = en.getValue();</span>
+<span class="nc" id="L1229">            double x = s.prevX + (s.x - s.prevX) * alpha;</span>
+<span class="nc" id="L1230">            double y = s.prevY + (s.y - s.prevY) * alpha;</span>
+<span class="nc" id="L1231">            boolean isActor = en.getKey() instanceof Actor;</span>
+<span class="nc bnc" id="L1232" title="All 4 branches missed.">            if (isActor &amp;&amp; placeModel((Actor) en.getKey(), s, x / ts, -y / ts)) {</span>
+<span class="nc" id="L1233">                s.sprite.setVisible(false);</span>
+<span class="nc" id="L1234">                continue;</span>
+            }
+<span class="nc bnc" id="L1236" title="All 2 branches missed.">            if (s.model != null) {</span>
+<span class="nc" id="L1237">                s.model.setVisible(false);</span>
+<span class="nc" id="L1238">                s.sprite.setVisible(true);</span>
+            }
+<span class="nc bnc" id="L1240" title="All 2 branches missed.">            s.sprite.setPosition(x / ts, -y / ts, isActor ? 0.6 : 0.55);</span>
+<span class="nc" id="L1241">            Image img = s.sprite.getImage();</span>
+<span class="nc bnc" id="L1242" title="All 2 branches missed.">            if (img != null) {</span>
+<span class="nc" id="L1243">                s.sprite.setSize(img.getWidth() * unit, img.getHeight() * unit);</span>
+            }
+<span class="nc bnc" id="L1245" title="All 4 branches missed.">            boolean flip = isActor &amp;&amp; Boolean.TRUE.equals(s.sprite.getUserData());</span>
+<span class="nc bnc" id="L1246" title="All 2 branches missed.">            s.sprite.setScale(flip ? -1f : 1f, 1f);</span>
+<span class="nc" id="L1247">        }</span>
+<span class="nc bnc" id="L1248" title="All 2 branches missed.">        for (int i = 0; i &lt; backgrounds.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow</span>
+<span class="nc" id="L1249">            Sprite s = backgrounds.get(i);</span>
+<span class="nc" id="L1250">            double[] at = (double[]) s.getUserData();</span>
+<span class="nc" id="L1251">            float factor = s.getParallaxX();</span>
+            // Depth gives parallax for free: a layer that scrolls at `factor`
+            // sits where perspective makes it move that fast.
+            // Never in front of the back of the ground blocks, or a layer
+            // that scrolls almost with the world hides actors standing on them.
+<span class="nc" id="L1256">            double z = Math.min(0.5 - blockDepth - 0.05, -dist * (1 / Math.max(0.05, factor) - 1));</span>
+            // A sprite in depth is a billboard turned to the raised camera,
+            // hinged at its top edge here, so its bottom swings toward the
+            // viewer by its height times the sine of the tilt. A layer screens
+            // tall swung through the ground and the actors on it: push it back
+            // by that swing.
+<span class="nc" id="L1262">            double tiltSin = depthTilt / Math.sqrt(1 + depthTilt * depthTilt);</span>
+<span class="nc" id="L1263">            z -= s.getImage().getHeight() * unit * ((dist - z) / dist) * tiltSin;</span>
+<span class="nc" id="L1264">            double grow = (dist - z) / dist;</span>
+            // About the camera's centre on both axes, so the layer stays in
+            // view and slides at `factor` of the world's speed.
+<span class="nc" id="L1267">            float h = (float) (s.getImage().getHeight() * unit * grow);</span>
+            // The anchor (0, 0) is the image's top-left in depth as in 2D, so
+            // the layer is placed by its top edge.
+<span class="nc" id="L1270">            s.setPosition(at[0] / ts * grow + cx * (1 - grow), -at[1] / ts * grow + cy * (1 - grow), z);</span>
+<span class="nc" id="L1271">            s.setSize((float) (s.getImage().getWidth() * unit * grow), h);</span>
+<span class="nc" id="L1272">            s.setScale(1f);</span>
+        }
+<span class="nc" id="L1274">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

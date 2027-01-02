@@ -1,0 +1,591 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BackgroundTransfer.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.io</a> &gt; <span class="el_source">BackgroundTransfer.java</span></div><h1>BackgroundTransfer.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.io;
+
+import com.codename1.impl.HandlesSilentFailure;
+import com.codename1.ui.CN;
+import com.codename1.ui.events.ActionListener;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/// File downloads and uploads with progress and a completion listener.
+///
+/// Transfers run on the network thread and report on the EDT. They continue
+/// while the app is in the background for as long as the operating system
+/// keeps the process alive. `#isProcessIndependent()` tells whether the
+/// platform hands transfers to a system service that also survives the
+/// process; it answers false on every platform today, so a transfer that
+/// matters should be restarted when the app launches and finds it
+/// incomplete.
+///
+/// ```java
+/// String dest = FileSystemStorage.getInstance().getAppHomePath() + &quot;video.mp4&quot;;
+/// BackgroundTransfer.download(&quot;https://example.com/video.mp4&quot;, dest,
+///         new BackgroundTransfer.Listener() {
+///     public void onProgress(BackgroundTransfer.Transfer t, long done, long total) {
+///         Log.p(&quot;Downloaded &quot; + done + &quot; of &quot; + total);
+///     }
+///
+///     public void onComplete(BackgroundTransfer.Transfer t, boolean success, int status) {
+///         Log.p(&quot;Download finished: &quot; + success);
+///     }
+/// });
+/// ```
+public final class BackgroundTransfer {
+<span class="fc" id="L59">    private static final List&lt;Transfer&gt; ACTIVE = new ArrayList&lt;Transfer&gt;();</span>
+<span class="fc" id="L60">    private static final ProgressHolder PROGRESS = new ProgressHolder();</span>
+    /// Downloads that are over while their network thread is at the temporary file
+    /// still, which is not used again until it is done.
+<span class="fc" id="L63">    private static final List&lt;Transfer&gt; WRITING = new ArrayList&lt;Transfer&gt;();</span>
+    /// How many temporary files in a row have to be missing before no more of what an
+    /// earlier run of the application left are looked for.
+    private static final int MISSING = 8;
+
+    private BackgroundTransfer() {
+    }
+
+    /// Receives transfer progress and completion on the EDT.
+    public interface Listener {
+        /// Called as bytes move.
+        ///
+        /// #### Parameters
+        ///
+        /// - `transfer`: the transfer
+        ///
+        /// - `done`: bytes transferred so far
+        ///
+        /// - `total`: total bytes, or -1 when unknown
+        void onProgress(Transfer transfer, long done, long total);
+
+        /// Called once when the transfer ends.
+        ///
+        /// #### Parameters
+        ///
+        /// - `transfer`: the transfer
+        ///
+        /// - `success`: true when the server answered with a 2xx status and, for a
+        ///   download, the file is at its path
+        ///
+        /// - `status`: the HTTP status, or -1 for a network error, a cancel or a file
+        ///   that could not be put in its place
+        void onComplete(Transfer transfer, boolean success, int status);
+    }
+
+    /// A transfer started by `#download` or `#upload`.
+    public static final class Transfer {
+        private final String url;
+        private final String path;
+        private final boolean upload;
+        private final Listener listener;
+        private ConnectionRequest request;
+        private boolean done;
+        /// Where a download goes until it is complete.
+        String part;
+        /// Whether the network thread is at the temporary file.
+<span class="fc" id="L109">        final AtomicBoolean writing = new AtomicBoolean();</span>
+        /// Whether it is over: nothing begins to write then.
+<span class="fc" id="L111">        final AtomicBoolean closed = new AtomicBoolean();</span>
+
+<span class="fc" id="L113">        Transfer(String url, String path, boolean upload, Listener listener) {</span>
+<span class="fc" id="L114">            this.url = url;</span>
+<span class="fc" id="L115">            this.path = path;</span>
+<span class="fc" id="L116">            this.upload = upload;</span>
+<span class="fc" id="L117">            this.listener = listener;</span>
+<span class="fc" id="L118">        }</span>
+
+        /// The remote URL.
+        ///
+        /// #### Returns
+        ///
+        /// the URL
+        public String getUrl() {
+<span class="nc" id="L126">            return url;</span>
+        }
+
+        /// The local file path.
+        ///
+        /// #### Returns
+        ///
+        /// the `FileSystemStorage` path
+        public String getPath() {
+<span class="nc" id="L135">            return path;</span>
+        }
+
+        /// True for an upload.
+        ///
+        /// #### Returns
+        ///
+        /// true for an upload, false for a download
+        public boolean isUpload() {
+<span class="fc" id="L144">            return upload;</span>
+        }
+
+        /// True once the transfer completed, failed or was cancelled.
+        ///
+        /// #### Returns
+        ///
+        /// true when finished
+        public boolean isDone() {
+<span class="nc" id="L153">            return done;</span>
+        }
+
+        /// Cancels the transfer. The listener gets `onComplete` with false.
+        public void cancel() {
+<span class="pc bpc" id="L158" title="2 of 4 branches missed.">            if (!done &amp;&amp; request != null) {</span>
+<span class="fc" id="L159">                request.kill();</span>
+<span class="fc" id="L160">                finish(-1);</span>
+            }
+<span class="fc" id="L162">        }</span>
+
+        void progress(long sent, long total) {
+<span class="pc bpc" id="L165" title="2 of 4 branches missed.">            if (!done &amp;&amp; listener != null) {</span>
+<span class="fc" id="L166">                listener.onProgress(this, sent, total);</span>
+            }
+<span class="fc" id="L168">        }</span>
+
+        void finish(int responseCode) {
+<span class="fc bfc" id="L171" title="All 2 branches covered.">            if (done) {</span>
+<span class="fc" id="L172">                return;</span>
+            }
+<span class="fc" id="L174">            done = true;</span>
+<span class="fc" id="L175">            closed.set(true);</span>
+<span class="fc" id="L176">            int status = responseCode;</span>
+<span class="fc bfc" id="L177" title="All 4 branches covered.">            boolean ok = status &gt;= 200 &amp;&amp; status &lt; 300;</span>
+            // A download goes to a temporary file beside the target; only a
+            // complete 2xx response replaces the target.
+<span class="fc bfc" id="L180" title="All 6 branches covered.">            if (!upload &amp;&amp; !commitDownload(part, path, ok) &amp;&amp; ok) {</span>
+<span class="fc" id="L181">                status = -1;</span>
+            }
+<span class="fc bfc" id="L183" title="All 2 branches covered.">            if (writing.get()) {</span>
+                // It deletes the file when it is done.
+<span class="fc" id="L185">                WRITING.add(this);</span>
+            }
+<span class="fc" id="L187">            ACTIVE.remove(this);</span>
+<span class="pc bpc" id="L188" title="1 of 4 branches missed.">            if (ACTIVE.isEmpty() &amp;&amp; PROGRESS.listener != null) {</span>
+<span class="fc" id="L189">                NetworkManager.getInstance().removeProgressListener(PROGRESS.listener);</span>
+<span class="fc" id="L190">                PROGRESS.listener = null;</span>
+            }
+<span class="fc bfc" id="L192" title="All 2 branches covered.">            if (listener != null) {</span>
+<span class="fc bfc" id="L193" title="All 4 branches covered.">                listener.onComplete(this, status &gt;= 200 &amp;&amp; status &lt; 300, status);</span>
+            }
+<span class="fc" id="L195">        }</span>
+    }
+
+    /// True when transfers are handed to a system service that survives the
+    /// app process.
+    ///
+    /// #### Returns
+    ///
+    /// false on every platform today
+    public static boolean isProcessIndependent() {
+<span class="fc" id="L205">        return false;</span>
+    }
+
+    /// Downloads a URL into a file.
+    ///
+    /// #### Parameters
+    ///
+    /// - `url`: the URL to fetch
+    ///
+    /// - `destinationPath`: the `FileSystemStorage` path to write. The data
+    ///   goes to the same path plus `.part` first, or `.part.2` and so on while
+    ///   another download, or one that was cancelled just now, uses that. Files of
+    ///   these names are taken for what an earlier download left, and deleted. It
+    ///   replaces the target only when the
+    ///   response succeeded; a failed or cancelled download leaves the target
+    ///   as it was. While it is replaced the old file has the same path plus
+    ///   `.part.old`
+    ///
+    /// - `listener`: progress and completion listener; may be null
+    ///
+    /// #### Returns
+    ///
+    /// the transfer
+    public static Transfer download(String url, String destinationPath, Listener listener) {
+<span class="pc bpc" id="L229" title="1 of 4 branches missed.">        if (url == null || destinationPath == null) {</span>
+<span class="fc" id="L230">            throw new IllegalArgumentException(&quot;url and destinationPath are required&quot;);</span>
+        }
+<span class="fc" id="L232">        Transfer t = new Transfer(url, destinationPath, false, listener);</span>
+<span class="fc" id="L233">        DownloadRequest r = new DownloadRequest(t);</span>
+<span class="fc" id="L234">        r.setUrl(url);</span>
+<span class="fc" id="L235">        r.setPost(false);</span>
+<span class="fc" id="L236">        recover(destinationPath);</span>
+<span class="fc" id="L237">        t.part = freePart(destinationPath);</span>
+<span class="fc" id="L238">        deleteOldParts(destinationPath);</span>
+<span class="fc" id="L239">        r.setDestinationFile(t.part);</span>
+<span class="fc" id="L240">        start(t, r);</span>
+<span class="fc" id="L241">        return t;</span>
+    }
+
+    /// Uploads a file as a multipart form POST.
+    ///
+    /// #### Parameters
+    ///
+    /// - `url`: the URL to post to
+    ///
+    /// - `filePath`: the `FileSystemStorage` path of the file
+    ///
+    /// - `fieldName`: the form field name
+    ///
+    /// - `mimeType`: the file MIME type
+    ///
+    /// - `listener`: progress and completion listener; may be null
+    ///
+    /// #### Returns
+    ///
+    /// the transfer
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: if the file cannot be read
+    public static Transfer upload(String url, String filePath, String fieldName, String mimeType,
+            Listener listener) throws IOException {
+<span class="pc bpc" id="L267" title="2 of 6 branches missed.">        if (url == null || filePath == null || fieldName == null) {</span>
+<span class="fc" id="L268">            throw new IllegalArgumentException(&quot;url, filePath and fieldName are required&quot;);</span>
+        }
+<span class="fc" id="L270">        Transfer t = new Transfer(url, filePath, true, listener);</span>
+<span class="fc" id="L271">        UploadRequest r = new UploadRequest(t);</span>
+<span class="fc" id="L272">        r.setUrl(url);</span>
+<span class="pc bpc" id="L273" title="1 of 2 branches missed.">        r.addData(fieldName, filePath, mimeType == null ? &quot;application/octet-stream&quot; : mimeType);</span>
+<span class="fc" id="L274">        start(t, r);</span>
+<span class="fc" id="L275">        return t;</span>
+    }
+
+    static String partPath(String destinationPath) {
+<span class="fc" id="L279">        return destinationPath + &quot;.part&quot;;</span>
+    }
+
+    /// Where the old file is while it is replaced. A name of ours: an application
+    /// can keep a `.old` of its own.
+    static String asidePath(String destinationPath) {
+<span class="fc" id="L285">        return partPath(destinationPath) + &quot;.old&quot;;</span>
+    }
+
+    /// Puts the old file back when the process ended while it was replaced, or
+    /// deletes it when the new one was there already.
+    private static void recover(String destinationPath) {
+<span class="fc" id="L291">        FileSystemStorage fs = FileSystemStorage.getInstance();</span>
+<span class="fc" id="L292">        String aside = asidePath(destinationPath);</span>
+<span class="fc bfc" id="L293" title="All 2 branches covered.">        if (fs.exists(aside)) {</span>
+<span class="fc bfc" id="L294" title="All 2 branches covered.">            if (fs.exists(destinationPath)) {</span>
+<span class="fc" id="L295">                fs.delete(aside);</span>
+            } else {
+<span class="fc" id="L297">                fs.rename(aside, nameOf(destinationPath));</span>
+            }
+        }
+<span class="fc" id="L300">    }</span>
+
+    /// A temporary file no other transfer writes: two can have one target.
+    private static String freePart(String destinationPath) {
+<span class="fc" id="L304">        String result = partPath(destinationPath);</span>
+<span class="fc bfc" id="L305" title="All 2 branches covered.">        for (int i = 2; isPart(result); i++) {</span>
+<span class="fc" id="L306">            result = partPath(destinationPath) + &quot;.&quot; + i;</span>
+        }
+<span class="fc" id="L308">        return result;</span>
+    }
+
+    /// Deletes what an application that ended left of downloads to this target,
+    /// those behind the first, which the next download overwrites.
+    private static void deleteOldParts(String destinationPath) {
+<span class="fc" id="L314">        FileSystemStorage fs = FileSystemStorage.getInstance();</span>
+<span class="fc" id="L315">        int missing = 0;</span>
+<span class="fc bfc" id="L316" title="All 2 branches covered.">        for (int i = 2; missing &lt; MISSING; i++) {</span>
+<span class="fc" id="L317">            String path = partPath(destinationPath) + &quot;.&quot; + i;</span>
+<span class="fc bfc" id="L318" title="All 2 branches covered.">            if (isPart(path)) {</span>
+<span class="fc" id="L319">                missing = 0;</span>
+<span class="fc bfc" id="L320" title="All 2 branches covered.">            } else if (fs.exists(path)) {</span>
+<span class="fc" id="L321">                fs.delete(path);</span>
+<span class="fc" id="L322">                missing = 0;</span>
+            } else {
+<span class="fc" id="L324">                missing++;</span>
+            }
+        }
+<span class="fc" id="L327">    }</span>
+
+    private static boolean isPart(String path) {
+<span class="fc bfc" id="L330" title="All 2 branches covered.">        for (int i = WRITING.size() - 1; i &gt;= 0; i--) {</span>
+<span class="fc" id="L331">            Transfer t = WRITING.get(i);</span>
+<span class="fc bfc" id="L332" title="All 2 branches covered.">            if (!t.writing.get()) {</span>
+<span class="fc" id="L333">                WRITING.remove(i);</span>
+<span class="fc bfc" id="L334" title="All 2 branches covered.">            } else if (path.equals(t.part)) {</span>
+<span class="fc" id="L335">                return true;</span>
+            }
+        }
+<span class="fc bfc" id="L338" title="All 2 branches covered.">        for (Transfer t : ACTIVE) {</span>
+<span class="fc bfc" id="L339" title="All 2 branches covered.">            if (path.equals(t.part)) {</span>
+<span class="fc" id="L340">                return true;</span>
+            }
+<span class="fc" id="L342">        }</span>
+<span class="fc" id="L343">        return false;</span>
+    }
+
+    private static String nameOf(String path) {
+<span class="fc" id="L347">        return path.substring(path.lastIndexOf('/') + 1);</span>
+    }
+
+    /// Moves a finished download into place, or deletes what a failed or
+    /// cancelled one left behind. Answers whether the target now holds the
+    /// download.
+    static boolean commitDownload(String partPath, String destinationPath, boolean success) {
+<span class="fc" id="L354">        FileSystemStorage fs = FileSystemStorage.getInstance();</span>
+        try {
+<span class="fc bfc" id="L356" title="All 2 branches covered.">            if (!success) {</span>
+<span class="fc bfc" id="L357" title="All 2 branches covered.">                if (fs.exists(partPath)) {</span>
+<span class="fc" id="L358">                    fs.delete(partPath);</span>
+                }
+<span class="fc" id="L360">                return false;</span>
+            }
+<span class="pc bpc" id="L362" title="1 of 2 branches missed.">            if (!fs.exists(partPath)) {</span>
+<span class="nc" id="L363">                return false;</span>
+            }
+            // Not every port replaces a file by renaming another one to it. The
+            // old one is only put aside, and comes back when that fails.
+<span class="fc" id="L367">            String aside = asidePath(destinationPath);</span>
+<span class="fc" id="L368">            boolean replaces = fs.exists(destinationPath);</span>
+<span class="pc bpc" id="L369" title="1 of 2 branches missed.">            if (replaces) {</span>
+<span class="pc bpc" id="L370" title="1 of 2 branches missed.">                if (fs.exists(aside)) {</span>
+<span class="nc" id="L371">                    fs.delete(aside);</span>
+                }
+<span class="fc" id="L373">                fs.rename(destinationPath, nameOf(aside));</span>
+            }
+<span class="fc" id="L375">            boolean moved = false;</span>
+            try {
+<span class="fc" id="L377">                fs.rename(partPath, nameOf(destinationPath));</span>
+<span class="pc bpc" id="L378" title="1 of 4 branches missed.">                moved = !fs.exists(partPath) &amp;&amp; fs.exists(destinationPath);</span>
+            } finally {
+<span class="fc bfc" id="L380" title="All 2 branches covered.">                if (moved) {</span>
+<span class="pc bpc" id="L381" title="2 of 4 branches missed.">                    if (replaces &amp;&amp; fs.exists(aside)) {</span>
+<span class="fc" id="L382">                        fs.delete(aside);</span>
+                    }
+                } else {
+<span class="pc bpc" id="L385" title="1 of 4 branches missed.">                    if (replaces &amp;&amp; !fs.exists(destinationPath)) {</span>
+<span class="fc" id="L386">                        fs.rename(aside, nameOf(destinationPath));</span>
+                    }
+<span class="pc bpc" id="L388" title="1 of 2 branches missed.">                    if (fs.exists(partPath)) {</span>
+<span class="fc" id="L389">                        fs.delete(partPath);</span>
+                    }
+                }
+            }
+<span class="fc" id="L393">            return moved;</span>
+<span class="nc" id="L394">        } catch (RuntimeException err) {</span>
+<span class="nc" id="L395">            Log.e(err);</span>
+<span class="nc" id="L396">            deletePart(partPath);</span>
+<span class="nc" id="L397">            return false;</span>
+        }
+    }
+
+    private static void deletePart(String path) {
+        try {
+<span class="fc" id="L403">            FileSystemStorage fs = FileSystemStorage.getInstance();</span>
+<span class="pc bpc" id="L404" title="1 of 2 branches missed.">            if (fs.exists(path)) {</span>
+<span class="fc" id="L405">                fs.delete(path);</span>
+            }
+<span class="nc" id="L407">        } catch (RuntimeException err) {</span>
+<span class="nc" id="L408">            Log.e(err);</span>
+<span class="fc" id="L409">        }</span>
+<span class="fc" id="L410">    }</span>
+
+    /// The transfers that have not finished yet.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the active transfers
+    public static Transfer[] getActiveTransfers() {
+<span class="fc" id="L418">        return ACTIVE.toArray(new Transfer[ACTIVE.size()]);</span>
+    }
+
+    private static void start(Transfer t, ConnectionRequest r) {
+<span class="fc" id="L422">        t.request = r;</span>
+<span class="fc" id="L423">        r.setFailSilently(true);</span>
+<span class="fc" id="L424">        r.setReadResponseForErrors(false);</span>
+        // A kept answer would end the request without a word to anybody.
+<span class="fc" id="L426">        r.setCacheMode(ConnectionRequest.CachingMode.OFF);</span>
+<span class="fc" id="L427">        ACTIVE.add(t);</span>
+<span class="fc bfc" id="L428" title="All 2 branches covered.">        if (PROGRESS.listener == null) {</span>
+<span class="fc" id="L429">            PROGRESS.listener = new ProgressListener();</span>
+<span class="fc" id="L430">            NetworkManager.getInstance().addProgressListener(PROGRESS.listener);</span>
+        }
+<span class="fc" id="L432">        NetworkManager.getInstance().addToQueue(r);</span>
+<span class="fc" id="L433">    }</span>
+
+    static Transfer findTransfer(ConnectionRequest req) {
+<span class="fc bfc" id="L436" title="All 2 branches covered.">        for (Transfer t : ACTIVE) {</span>
+<span class="fc bfc" id="L437" title="All 2 branches covered.">            if (t.request == req) { //NOPMD CompareObjectsWithEquals</span>
+<span class="fc" id="L438">                return t;</span>
+            }
+<span class="fc" id="L440">        }</span>
+<span class="fc" id="L441">        return null;</span>
+    }
+
+    private static final class ProgressHolder {
+        private ProgressListener listener;
+    }
+
+    private static final class ProgressListener implements ActionListener&lt;NetworkEvent&gt; {
+        @Override
+        public void actionPerformed(NetworkEvent evt) {
+<span class="fc" id="L451">            Transfer t = findTransfer(evt.getConnectionRequest());</span>
+<span class="fc bfc" id="L452" title="All 2 branches covered.">            if (t == null) {</span>
+<span class="fc" id="L453">                return;</span>
+            }
+<span class="fc" id="L455">            int type = evt.getProgressType();</span>
+<span class="pc bpc" id="L456" title="1 of 4 branches missed.">            if (type == NetworkEvent.PROGRESS_TYPE_INPUT || type == NetworkEvent.PROGRESS_TYPE_OUTPUT) {</span>
+<span class="fc" id="L457">                t.progress(evt.getSentReceived(), evt.getLength());</span>
+            }
+<span class="fc" id="L459">        }</span>
+    }
+
+    private static final class DownloadRequest extends ConnectionRequest implements HandlesSilentFailure {
+        private final Transfer transfer;
+
+<span class="fc" id="L465">        DownloadRequest(Transfer transfer) {</span>
+<span class="fc" id="L466">            this.transfer = transfer;</span>
+<span class="fc" id="L467">        }</span>
+
+        // Identity: two transfers of the same URL are separate requests, and
+        // ConnectionRequest's value equality would let the queue merge them.
+        @Override
+        public boolean equals(Object o) {
+<span class="nc bnc" id="L473" title="All 2 branches missed.">            return o == this; //NOPMD CompareObjectsWithEquals</span>
+        }
+
+        @Override
+        public int hashCode() {
+<span class="nc" id="L478">            return System.identityHashCode(this);</span>
+        }
+
+        @Override
+        protected void readResponse(InputStream input) throws IOException {
+<span class="fc" id="L483">            transfer.writing.set(true);</span>
+<span class="fc bfc" id="L484" title="All 2 branches covered.">            if (transfer.closed.get()) {</span>
+                // Another download may have the temporary file by now.
+<span class="fc" id="L486">                transfer.writing.set(false);</span>
+<span class="fc" id="L487">                return;</span>
+            }
+            try {
+<span class="fc" id="L490">                super.readResponse(input);</span>
+            } finally {
+<span class="fc bfc" id="L492" title="All 2 branches covered.">                if (transfer.closed.get()) {</span>
+<span class="fc" id="L493">                    deletePart(transfer.part);</span>
+                }
+<span class="fc" id="L495">                transfer.writing.set(false);</span>
+            }
+<span class="fc" id="L497">        }</span>
+
+        @Override
+        protected void postResponse() {
+<span class="fc" id="L501">            transfer.finish(getResponseCode());</span>
+<span class="fc" id="L502">        }</span>
+
+        @Override
+        protected void handleErrorResponseCode(int code, String message) {
+<span class="fc" id="L506">            CN.callSerially(new Finish(transfer, code));</span>
+<span class="fc" id="L507">        }</span>
+
+        /// Also by the network manager, for one that cannot wait: a request that
+        /// is killed tells nobody.
+        @Override
+        public void kill() {
+<span class="fc" id="L513">            super.kill();</span>
+<span class="fc" id="L514">            CN.callSerially(new Finish(transfer, -1));</span>
+<span class="fc" id="L515">        }</span>
+
+        @Override
+        protected void handleIOException(IOException err) {
+<span class="fc" id="L519">            CN.callSerially(new Finish(transfer, -1));</span>
+<span class="fc" id="L520">        }</span>
+
+        @Override
+        protected void handleRuntimeException(RuntimeException err) {
+<span class="fc" id="L524">            CN.callSerially(new Finish(transfer, -1));</span>
+<span class="fc" id="L525">        }</span>
+    }
+
+    private static final class UploadRequest extends MultipartRequest implements HandlesSilentFailure {
+        private final Transfer transfer;
+
+<span class="fc" id="L531">        UploadRequest(Transfer transfer) {</span>
+<span class="fc" id="L532">            this.transfer = transfer;</span>
+<span class="fc" id="L533">        }</span>
+
+        // Identity: two transfers of the same URL are separate requests, and
+        // ConnectionRequest's value equality would let the queue merge them.
+        @Override
+        public boolean equals(Object o) {
+<span class="nc bnc" id="L539" title="All 2 branches missed.">            return o == this; //NOPMD CompareObjectsWithEquals</span>
+        }
+
+        @Override
+        public int hashCode() {
+<span class="nc" id="L544">            return System.identityHashCode(this);</span>
+        }
+
+        @Override
+        protected void postResponse() {
+<span class="nc" id="L549">            transfer.finish(getResponseCode());</span>
+<span class="nc" id="L550">        }</span>
+
+        @Override
+        protected void handleErrorResponseCode(int code, String message) {
+<span class="nc" id="L554">            CN.callSerially(new Finish(transfer, code));</span>
+<span class="nc" id="L555">        }</span>
+
+        /// Also by the network manager, for one that cannot wait: a request that
+        /// is killed tells nobody.
+        @Override
+        public void kill() {
+<span class="nc" id="L561">            super.kill();</span>
+<span class="nc" id="L562">            CN.callSerially(new Finish(transfer, -1));</span>
+<span class="nc" id="L563">        }</span>
+
+        @Override
+        protected void handleIOException(IOException err) {
+<span class="fc" id="L567">            CN.callSerially(new Finish(transfer, -1));</span>
+<span class="fc" id="L568">        }</span>
+
+        @Override
+        protected void handleRuntimeException(RuntimeException err) {
+<span class="nc" id="L572">            CN.callSerially(new Finish(transfer, -1));</span>
+<span class="nc" id="L573">        }</span>
+    }
+
+    private static final class Finish implements Runnable {
+        private final Transfer transfer;
+        private final int status;
+
+<span class="fc" id="L580">        Finish(Transfer transfer, int status) {</span>
+<span class="fc" id="L581">            this.transfer = transfer;</span>
+<span class="fc" id="L582">            this.status = status;</span>
+<span class="fc" id="L583">        }</span>
+
+        @Override
+        public void run() {
+<span class="fc" id="L587">            transfer.finish(status);</span>
+<span class="fc" id="L588">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

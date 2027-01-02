@@ -1,0 +1,459 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ConversationList.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.components</a> &gt; <span class="el_source">ConversationList.java</span></div><h1>ConversationList.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.l10n.SimpleDateFormat;
+import com.codename1.messaging.Conversation;
+import com.codename1.messaging.ConversationKind;
+import com.codename1.messaging.ConversationMessage;
+import com.codename1.messaging.Folder;
+import com.codename1.messaging.MessagingAccount;
+import com.codename1.messaging.MessagingEvent;
+import com.codename1.messaging.MessagingListener;
+import com.codename1.messaging.Participant;
+import com.codename1.messaging.Presence;
+import com.codename1.ui.Button;
+import com.codename1.ui.CN;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.FontImage;
+import com.codename1.ui.Label;
+import com.codename1.ui.SwipeableContainer;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.util.EventDispatcher;
+import com.codename1.util.AsyncResource;
+import com.codename1.util.SuccessCallback;
+
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.List;
+
+/// An inbox: one row per [Conversation], newest activity first, each with an
+/// [Avatar], the title, a preview of the last message, its time and an unread
+/// count. It serves a mail folder, a chat service's direct messages and
+/// channels, and AI conversations alike.
+///
+/// [#bind(MessagingAccount, Folder)] fills it from an account and keeps it
+/// current as messages arrive; [#setConversations(List)] fills it by hand.
+///
+/// ```java
+/// void showInbox(Form form, MessagingAccount account) {
+///     ConversationList inbox = new ConversationList();
+///     inbox.addSelectionListener(e -&gt; System.out.println(inbox.getSelected().getTitle()));
+///     inbox.bind(account, null);
+///     form.add(inbox);
+/// }
+/// ```
+///
+/// While a bound list loads it shows [Skeleton] rows, and when there is
+/// nothing to show an [EmptyState] ([#setEmptyState(Component)] replaces
+/// it). On a bound list an unread row swipes open to a &quot;Read&quot; action.
+///
+/// UIIDs: `ConversationList`, `ConversationRow`, `ConversationTitle` (and
+/// `ConversationTitleUnread`), `ConversationPreview`, `ConversationTime` and
+/// `ConversationUnread`, the count badge, and `ConversationSwipeAction` for
+/// the action a swipe reveals.
+public class ConversationList extends Container {
+<span class="fc" id="L81">    private final List&lt;Conversation&gt; conversations = new ArrayList&lt;Conversation&gt;();</span>
+<span class="fc" id="L82">    private final EventDispatcher selection = new EventDispatcher();</span>
+    private Conversation selected;
+    private MessagingAccount account;
+    private MessagingListener listener;
+    private boolean loading;
+    private Component emptyState;
+
+    /// Creates an empty list.
+    public ConversationList() {
+<span class="fc" id="L91">        super(BoxLayout.y());</span>
+<span class="fc" id="L92">        setUIID(&quot;ConversationList&quot;);</span>
+<span class="fc" id="L93">        setScrollableY(true);</span>
+<span class="fc" id="L94">    }</span>
+
+    /// Replaces the rows with `list`, ordered newest activity first.
+    ///
+    /// #### Parameters
+    ///
+    /// - `list`: the conversations
+    public void setConversations(List&lt;Conversation&gt; list) {
+<span class="fc" id="L102">        conversations.clear();</span>
+<span class="fc" id="L103">        conversations.addAll(list);</span>
+<span class="fc" id="L104">        sort();</span>
+<span class="fc" id="L105">        rebuild();</span>
+<span class="fc" id="L106">    }</span>
+
+    /// What the list shows when it has no conversations, an [EmptyState] by
+    /// default.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the component, or null for the default
+    public void setEmptyState(Component c) {
+<span class="fc" id="L115">        emptyState = c;</span>
+<span class="fc" id="L116">        rebuild();</span>
+<span class="fc" id="L117">    }</span>
+
+    private Component emptyState() {
+<span class="fc bfc" id="L120" title="All 2 branches covered.">        if (emptyState == null) {</span>
+<span class="fc" id="L121">            emptyState = new EmptyState(FontImage.MATERIAL_INBOX, &quot;No conversations&quot;,</span>
+                    &quot;New messages show up here.&quot;);
+        }
+<span class="fc" id="L124">        return emptyState;</span>
+    }
+
+    /// The conversations in the order shown.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the list
+    public List&lt;Conversation&gt; getConversations() {
+<span class="fc" id="L133">        return new ArrayList&lt;Conversation&gt;(conversations);</span>
+    }
+
+    /// Adds `c`, or redraws its row when one with its id is shown, moving it to
+    /// where its last activity places it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the conversation
+    public void updateConversation(Conversation c) {
+<span class="pc bpc" id="L143" title="1 of 2 branches missed.">        for (int i = 0; i &lt; conversations.size(); i++) {</span>
+<span class="fc bfc" id="L144" title="All 2 branches covered.">            if (conversations.get(i).getId().equals(c.getId())) {</span>
+<span class="fc" id="L145">                conversations.remove(i);</span>
+<span class="fc" id="L146">                break;</span>
+            }
+        }
+<span class="fc" id="L149">        conversations.add(c);</span>
+<span class="fc" id="L150">        sort();</span>
+<span class="fc" id="L151">        rebuild();</span>
+<span class="fc" id="L152">    }</span>
+
+    /// Removes the conversation with `id`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the conversation id
+    public void removeConversation(String id) {
+<span class="pc bpc" id="L160" title="1 of 2 branches missed.">        for (int i = 0; i &lt; conversations.size(); i++) {</span>
+<span class="fc bfc" id="L161" title="All 2 branches covered.">            if (conversations.get(i).getId().equals(id)) {</span>
+<span class="fc" id="L162">                conversations.remove(i);</span>
+<span class="fc" id="L163">                rebuild();</span>
+<span class="fc" id="L164">                return;</span>
+            }
+        }
+<span class="nc" id="L167">    }</span>
+
+    /// Called when a row is pressed; [#getSelected()] then answers which.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addSelectionListener(ActionListener l) {
+<span class="fc" id="L175">        selection.addListener(l);</span>
+<span class="fc" id="L176">    }</span>
+
+    /// Stops calling `l`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeSelectionListener(ActionListener l) {
+<span class="nc" id="L184">        selection.removeListener(l);</span>
+<span class="nc" id="L185">    }</span>
+
+    /// The conversation last pressed.
+    ///
+    /// #### Returns
+    ///
+    /// the conversation, or null
+    public Conversation getSelected() {
+<span class="fc" id="L193">        return selected;</span>
+    }
+
+    /// Fills the list from `account` and keeps it current: a received or
+    /// changed message, or a changed conversation, moves its row up.
+    ///
+    /// #### Parameters
+    ///
+    /// - `account`: the account; it should be connected
+    ///
+    /// - `folder`: the folder to show, or null for the account's default
+    ///
+    /// #### Returns
+    ///
+    /// the request that loads the conversations
+    public AsyncResource&lt;List&lt;Conversation&gt;&gt; bind(MessagingAccount account, Folder folder) {
+<span class="fc" id="L209">        unbind();</span>
+<span class="fc" id="L210">        this.account = account;</span>
+<span class="fc" id="L211">        final BindingListener bound = new BindingListener();</span>
+<span class="fc" id="L212">        listener = bound;</span>
+<span class="fc" id="L213">        account.addListener(listener);</span>
+<span class="fc" id="L214">        loading = true;</span>
+<span class="fc" id="L215">        rebuild();</span>
+<span class="fc" id="L216">        AsyncResource&lt;List&lt;Conversation&gt;&gt; r = account.listConversations(folder);</span>
+<span class="fc" id="L217">        r.except(new SuccessCallback&lt;Throwable&gt;() {</span>
+            @Override
+            public void onSucess(Throwable err) {
+<span class="nc" id="L220">                CN.callSerially(new Runnable() {</span>
+                    @Override
+                    public void run() {
+<span class="nc bnc" id="L223" title="All 2 branches missed.">                        if (listener == bound) { // NOPMD CompareObjectsWithEquals - is this binding still the current one</span>
+<span class="nc" id="L224">                            loading = false;</span>
+<span class="nc" id="L225">                            rebuild();</span>
+                        }
+<span class="nc" id="L227">                    }</span>
+                });
+<span class="nc" id="L229">            }</span>
+        });
+<span class="fc" id="L231">        r.ready(new SuccessCallback&lt;List&lt;Conversation&gt;&gt;() {</span>
+            @Override
+            public void onSucess(final List&lt;Conversation&gt; value) {
+<span class="fc" id="L234">                CN.callSerially(new Runnable() {</span>
+                    @Override
+                    public void run() {
+                        // A rebind while this list loaded makes it stale.
+<span class="pc bpc" id="L238" title="1 of 2 branches missed.">                        if (listener == bound) { // NOPMD CompareObjectsWithEquals - is this binding still the current one</span>
+<span class="fc" id="L239">                            loading = false;</span>
+<span class="fc" id="L240">                            setConversations(value);</span>
+                        }
+<span class="fc" id="L242">                    }</span>
+                });
+<span class="fc" id="L244">            }</span>
+        });
+<span class="fc" id="L246">        return r;</span>
+    }
+
+    /// Stops following the account bound last.
+    public void unbind() {
+<span class="pc bpc" id="L251" title="1 of 4 branches missed.">        if (account != null &amp;&amp; listener != null) {</span>
+<span class="fc" id="L252">            account.removeListener(listener);</span>
+        }
+<span class="fc bfc" id="L254" title="All 2 branches covered.">        boolean wasBound = account != null;</span>
+<span class="fc" id="L255">        account = null;</span>
+<span class="fc" id="L256">        listener = null;</span>
+<span class="fc" id="L257">        loading = false;</span>
+<span class="fc bfc" id="L258" title="All 2 branches covered.">        if (wasBound) {</span>
+            // Rows built while bound swipe to mark read through that account.
+<span class="fc" id="L260">            rebuild();</span>
+        }
+<span class="fc" id="L262">    }</span>
+
+<span class="fc" id="L264">    private final class BindingListener implements MessagingListener {</span>
+        @Override
+        public void messagingEvent(MessagingEvent e) {
+<span class="nc" id="L267">            Conversation c = e.getConversation();</span>
+            // An event queued before unbind or a rebind belongs to the old account.
+<span class="nc bnc" id="L269" title="All 4 branches missed.">            if (c == null || listener != this) { // NOPMD CompareObjectsWithEquals - is this binding still the current one</span>
+<span class="nc" id="L270">                return;</span>
+            }
+<span class="nc bnc" id="L272" title="All 2 branches missed.">            if (e.getType() == MessagingEvent.Type.MESSAGE_RECEIVED</span>
+<span class="nc bnc" id="L273" title="All 2 branches missed.">                    &amp;&amp; e.getMessage() != null) {</span>
+<span class="nc" id="L274">                c.setLastMessage(e.getMessage());</span>
+            }
+<span class="nc bnc" id="L276" title="All 2 branches missed.">            if (e.getType() == MessagingEvent.Type.MESSAGE_RECEIVED</span>
+<span class="nc bnc" id="L277" title="All 2 branches missed.">                    || e.getType() == MessagingEvent.Type.MESSAGE_UPDATED</span>
+<span class="nc bnc" id="L278" title="All 2 branches missed.">                    || e.getType() == MessagingEvent.Type.CONVERSATION_UPDATED) {</span>
+<span class="nc" id="L279">                updateConversation(c);</span>
+            }
+<span class="nc" id="L281">        }</span>
+    }
+
+    private void sort() {
+        // Insertion sort: stable, and the list is short and nearly ordered.
+<span class="fc bfc" id="L286" title="All 2 branches covered.">        for (int i = 1; i &lt; conversations.size(); i++) {</span>
+<span class="fc" id="L287">            Conversation c = conversations.get(i);</span>
+<span class="fc" id="L288">            long t = lastActivity(c);</span>
+<span class="fc" id="L289">            int j = i - 1;</span>
+<span class="fc bfc" id="L290" title="All 4 branches covered.">            while (j &gt;= 0 &amp;&amp; lastActivity(conversations.get(j)) &lt; t) {</span>
+<span class="fc" id="L291">                conversations.set(j + 1, conversations.get(j));</span>
+<span class="fc" id="L292">                j--;</span>
+            }
+<span class="fc" id="L294">            conversations.set(j + 1, c);</span>
+        }
+<span class="fc" id="L296">    }</span>
+
+    private static long lastActivity(Conversation c) {
+<span class="fc" id="L299">        ConversationMessage m = c.getLastMessage();</span>
+<span class="pc bpc" id="L300" title="1 of 2 branches missed.">        return m == null ? 0 : m.getTimestamp();</span>
+    }
+
+    private void rebuild() {
+<span class="fc" id="L304">        removeAll();</span>
+<span class="fc bfc" id="L305" title="All 2 branches covered.">        if (conversations.isEmpty()) {</span>
+<span class="fc bfc" id="L306" title="All 2 branches covered.">            add(loading ? Skeleton.rows(6) : emptyState());</span>
+        }
+<span class="fc bfc" id="L308" title="All 2 branches covered.">        for (Conversation c : conversations) {</span>
+<span class="fc" id="L309">            add(createRow(c));</span>
+<span class="fc" id="L310">        }</span>
+<span class="fc" id="L311">        revalidateLater();</span>
+<span class="fc" id="L312">    }</span>
+
+    /// Builds the row for `c`. Override to change how a row looks; call
+    /// [#select(Conversation)] when it is pressed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the conversation
+    ///
+    /// #### Returns
+    ///
+    /// the row
+    protected Component createRow(final Conversation c) {
+<span class="fc" id="L325">        Container row = new Container(new BorderLayout());</span>
+<span class="fc" id="L326">        row.setUIID(&quot;ConversationRow&quot;);</span>
+<span class="fc" id="L327">        Participant peer = peer(c);</span>
+<span class="pc bpc" id="L328" title="1 of 2 branches missed.">        String name = c.getTitle() == null ? &quot;&quot; : c.getTitle();</span>
+<span class="fc bfc" id="L329" title="All 2 branches covered.">        Avatar avatar = new Avatar(name, peer == null ? null : peer.getAvatar());</span>
+<span class="pc bpc" id="L330" title="1 of 4 branches missed.">        if (peer != null &amp;&amp; c.getKind() == ConversationKind.DIRECT</span>
+<span class="pc bpc" id="L331" title="2 of 4 branches missed.">                &amp;&amp; peer.getPresence() != null &amp;&amp; peer.getPresence() != Presence.UNKNOWN) {</span>
+<span class="nc" id="L332">            avatar.setStatusColor(peer.getPresence().getStatusColor());</span>
+        }
+<span class="fc" id="L334">        row.add(BorderLayout.WEST, avatar);</span>
+
+<span class="fc bfc" id="L336" title="All 2 branches covered.">        boolean unread = c.getUnreadCount() &gt; 0;</span>
+<span class="fc bfc" id="L337" title="All 2 branches covered.">        Button title = new Button(name, unread ? &quot;ConversationTitleUnread&quot; : &quot;ConversationTitle&quot;);</span>
+<span class="fc" id="L338">        Label preview = new Label(preview(c), &quot;ConversationPreview&quot;);</span>
+<span class="fc" id="L339">        row.add(BorderLayout.CENTER, BoxLayout.encloseY(title, preview));</span>
+
+<span class="fc" id="L341">        Container side = new Container(BoxLayout.y());</span>
+<span class="fc" id="L342">        ConversationMessage last = c.getLastMessage();</span>
+<span class="fc bfc" id="L343" title="All 2 branches covered.">        side.add(new Label(last == null ? &quot;&quot; : time(last.getTimestamp()), &quot;ConversationTime&quot;));</span>
+<span class="fc bfc" id="L344" title="All 2 branches covered.">        if (unread) {</span>
+<span class="pc bpc" id="L345" title="1 of 2 branches missed.">            side.add(new Label(c.getUnreadCount() &gt; 99 ? &quot;99+&quot;</span>
+<span class="fc" id="L346">                    : String.valueOf(c.getUnreadCount()), &quot;ConversationUnread&quot;));</span>
+        }
+<span class="fc" id="L348">        row.add(BorderLayout.EAST, side);</span>
+<span class="fc" id="L349">        row.setLeadComponent(title);</span>
+<span class="fc" id="L350">        title.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="fc" id="L353">                select(c);</span>
+<span class="fc" id="L354">            }</span>
+        });
+<span class="fc" id="L356">        final MessagingAccount bound = account;</span>
+<span class="fc bfc" id="L357" title="All 4 branches covered.">        if (!unread || bound == null) {</span>
+<span class="fc" id="L358">            return row;</span>
+        }
+<span class="fc" id="L360">        Button read = new Button(&quot;Read&quot;, &quot;ConversationSwipeAction&quot;);</span>
+<span class="fc" id="L361">        FontImage.setMaterialIcon(read, FontImage.MATERIAL_MARK_EMAIL_READ);</span>
+<span class="fc" id="L362">        read.setTextPosition(Component.BOTTOM);</span>
+<span class="fc" id="L363">        final SwipeableContainer swipe = new SwipeableContainer(null, read, row);</span>
+<span class="fc" id="L364">        read.addActionListener(new MarkRead(swipe, bound, c));</span>
+<span class="fc" id="L365">        return swipe;</span>
+    }
+
+    private static final class MarkRead implements ActionListener {
+        private final SwipeableContainer swipe;
+        private final MessagingAccount account;
+        private final Conversation conversation;
+
+<span class="fc" id="L373">        MarkRead(SwipeableContainer swipe, MessagingAccount account, Conversation conversation) {</span>
+<span class="fc" id="L374">            this.swipe = swipe;</span>
+<span class="fc" id="L375">            this.account = account;</span>
+<span class="fc" id="L376">            this.conversation = conversation;</span>
+<span class="fc" id="L377">        }</span>
+
+        @Override
+        public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L381">            swipe.close();</span>
+<span class="nc" id="L382">            account.markRead(conversation, null);</span>
+<span class="nc" id="L383">        }</span>
+    }
+
+    /// Makes `c` the selection and notifies the selection listeners.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the conversation
+    protected void select(Conversation c) {
+<span class="fc" id="L392">        selected = c;</span>
+<span class="fc" id="L393">        selection.fireActionEvent(new ActionEvent(this));</span>
+<span class="fc" id="L394">    }</span>
+
+    /// The other side of a direct conversation, or the first other participant.
+    private static Participant peer(Conversation c) {
+<span class="fc bfc" id="L398" title="All 2 branches covered.">        for (Participant p : c.getParticipants()) {</span>
+<span class="pc bpc" id="L399" title="1 of 2 branches missed.">            if (!p.isSelf()) {</span>
+<span class="fc" id="L400">                return p;</span>
+            }
+<span class="nc" id="L402">        }</span>
+<span class="fc" id="L403">        return null;</span>
+    }
+
+    /// The first line of the last message's text, with the sender's name in a
+    /// group. A mail thread's title is already its subject, so its preview is
+    /// the body, falling back to the subject only for a mail with no text.
+    static String preview(Conversation c) {
+<span class="fc" id="L410">        ConversationMessage m = c.getLastMessage();</span>
+<span class="fc bfc" id="L411" title="All 2 branches covered.">        if (m == null) {</span>
+<span class="pc bpc" id="L412" title="1 of 2 branches missed.">            return c.getTopic() == null ? &quot;&quot; : c.getTopic();</span>
+        }
+<span class="fc" id="L414">        String text = firstLine(m.getText());</span>
+<span class="pc bpc" id="L415" title="1 of 4 branches missed.">        if (text == null &amp;&amp; c.getKind() == ConversationKind.MAIL_THREAD) {</span>
+<span class="fc" id="L416">            text = m.getSubject();</span>
+        }
+<span class="pc bpc" id="L418" title="1 of 2 branches missed.">        if (text == null) {</span>
+<span class="nc bnc" id="L419" title="All 2 branches missed.">            text = m.getAttachments().isEmpty() ? &quot;&quot; : m.getAttachments().get(0).getName();</span>
+        }
+<span class="fc" id="L421">        Participant s = m.getSender();</span>
+<span class="pc bpc" id="L422" title="2 of 6 branches missed.">        if (s != null &amp;&amp; !s.isSelf() &amp;&amp; c.getKind() != ConversationKind.DIRECT</span>
+<span class="pc bpc" id="L423" title="1 of 4 branches missed.">                &amp;&amp; c.getKind() != ConversationKind.MAIL_THREAD &amp;&amp; s.getDisplayName() != null) {</span>
+<span class="fc" id="L424">            return s.getDisplayName() + &quot;: &quot; + text;</span>
+        }
+<span class="pc bpc" id="L426" title="1 of 2 branches missed.">        return text == null ? &quot;&quot; : text;</span>
+    }
+
+    /// The first line of `text` that is not blank, or null.
+    private static String firstLine(String text) {
+<span class="pc bpc" id="L431" title="1 of 2 branches missed.">        if (text == null) {</span>
+<span class="nc" id="L432">            return null;</span>
+        }
+<span class="fc" id="L434">        int start = 0;</span>
+<span class="fc" id="L435">        int len = text.length();</span>
+<span class="fc bfc" id="L436" title="All 2 branches covered.">        while (start &lt; len) {</span>
+<span class="fc" id="L437">            int nl = text.indexOf('\n', start);</span>
+<span class="fc bfc" id="L438" title="All 2 branches covered.">            int end = nl &lt; 0 ? len : nl;</span>
+<span class="fc" id="L439">            String line = text.substring(start, end).trim();</span>
+<span class="fc bfc" id="L440" title="All 2 branches covered.">            if (line.length() &gt; 0) {</span>
+<span class="fc" id="L441">                return line;</span>
+            }
+<span class="fc" id="L443">            start = end + 1;</span>
+<span class="fc" id="L444">        }</span>
+<span class="fc" id="L445">        return null;</span>
+    }
+
+    /// The time of day for today, otherwise the date.
+    static String time(long millis) {
+<span class="fc" id="L450">        Calendar now = Calendar.getInstance();</span>
+<span class="fc" id="L451">        Calendar then = Calendar.getInstance();</span>
+<span class="fc" id="L452">        then.setTime(new Date(millis));</span>
+<span class="pc bpc" id="L453" title="1 of 2 branches missed.">        boolean today = now.get(Calendar.YEAR) == then.get(Calendar.YEAR)</span>
+<span class="nc bnc" id="L454" title="All 2 branches missed.">                &amp;&amp; now.get(Calendar.MONTH) == then.get(Calendar.MONTH)</span>
+<span class="pc bnc" id="L455" title="All 2 branches missed.">                &amp;&amp; now.get(Calendar.DAY_OF_MONTH) == then.get(Calendar.DAY_OF_MONTH);</span>
+<span class="pc bpc" id="L456" title="1 of 2 branches missed.">        return new SimpleDateFormat(today ? &quot;HH:mm&quot; : &quot;MMM d&quot;).format(new Date(millis));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

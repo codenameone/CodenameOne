@@ -1,0 +1,289 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Locator.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.extension</a> &gt; <span class="el_source">Locator.java</span></div><h1>Locator.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.extension;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/// Finds an element on a page a `Guide` runs on. Locators describe what the user sees -- visible
+/// text, an accessible role and name, the label next to a value -- rather than the page's markup,
+/// so a guide keeps working when the site restyles or regenerates its class names.
+///
+/// ```java
+/// // the element whose text is &quot;Team Keys&quot;
+/// Locator keys = Locator.text(&quot;Team Keys&quot;);
+/// // a button with that accessible name
+/// Locator generate = Locator.role(&quot;button&quot;, &quot;Generate API Key&quot;);
+/// // the value shown next to &quot;Issuer ID&quot;
+/// Locator issuer = Locator.label(&quot;Issuer ID&quot;);
+/// // the same, only inside an open dialog
+/// Locator keyId = Locator.label(&quot;Key ID&quot;).within(Locator.role(&quot;dialog&quot;, null));
+/// ```
+///
+/// When several elements match, the first visible one in document order wins; `nth(int)` picks
+/// another. Text and names are compared trimmed, with runs of white space collapsed and case
+/// ignored. `css(String)` exists for a page with nothing better to go on, and is the first thing
+/// to break when the site changes.
+public final class Locator {
+    /// Matches by visible text.
+    public static final String BY_TEXT = &quot;text&quot;;
+
+    /// Matches by ARIA role and accessible name.
+    public static final String BY_ROLE = &quot;role&quot;;
+
+    /// Matches the value presented next to a label.
+    public static final String BY_LABEL = &quot;label&quot;;
+
+    /// Matches a `data-testid` attribute.
+    public static final String BY_TEST_ID = &quot;testid&quot;;
+
+    /// Matches a CSS selector.
+    public static final String BY_CSS = &quot;css&quot;;
+
+    private final String by;
+    private final String value;
+    private final String name;
+    private final boolean partial;
+    private final int index;
+    private final Locator scope;
+
+<span class="fc" id="L70">    private Locator(String by, String value, String name, boolean partial, int index, Locator scope) {</span>
+<span class="pc bpc" id="L71" title="2 of 4 branches missed.">        if (value == null || value.length() == 0) {</span>
+<span class="nc" id="L72">            throw new IllegalArgumentException(&quot;A locator needs a value&quot;);</span>
+        }
+<span class="fc" id="L74">        this.by = by;</span>
+<span class="fc" id="L75">        this.value = value;</span>
+<span class="fc" id="L76">        this.name = name;</span>
+<span class="fc" id="L77">        this.partial = partial;</span>
+<span class="fc" id="L78">        this.index = index;</span>
+<span class="fc" id="L79">        this.scope = scope;</span>
+<span class="fc" id="L80">    }</span>
+
+    /// Matches the innermost visible element whose own text equals `text`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the visible text
+    ///
+    /// #### Returns
+    ///
+    /// the locator
+    public static Locator text(String text) {
+<span class="fc" id="L92">        return new Locator(BY_TEXT, text, null, false, 0, null);</span>
+    }
+
+    /// Matches an element by ARIA role, explicit or implied by its tag (`button`, `link`,
+    /// `textbox`, `checkbox`, `heading`, `dialog`, `row`, `cell` and the rest of the ARIA roles),
+    /// and optionally by accessible name: `aria-label`, the element referenced by
+    /// `aria-labelledby`, an associated `label`, or the element's text.
+    ///
+    /// #### Parameters
+    ///
+    /// - `role`: the role
+    /// - `accessibleName`: the accessible name, or null to match any element with the role
+    ///
+    /// #### Returns
+    ///
+    /// the locator
+    public static Locator role(String role, String accessibleName) {
+<span class="fc" id="L109">        return new Locator(BY_ROLE, role, accessibleName, false, 0, null);</span>
+    }
+
+    /// Matches the value a page presents for a label. A form field labelled `label` yields the
+    /// field; otherwise the element after the label -- the `dd` after a `dt`, the cell after a
+    /// header cell, the next sibling -- holds the value. This is the locator to read a value with.
+    ///
+    /// #### Parameters
+    ///
+    /// - `label`: the label text
+    ///
+    /// #### Returns
+    ///
+    /// the locator
+    public static Locator label(String label) {
+<span class="fc" id="L124">        return new Locator(BY_LABEL, label, null, false, 0, null);</span>
+    }
+
+    /// Matches an element by its `data-testid` attribute.
+    ///
+    /// #### Parameters
+    ///
+    /// - `testId`: the attribute value
+    ///
+    /// #### Returns
+    ///
+    /// the locator
+    public static Locator testId(String testId) {
+<span class="fc" id="L137">        return new Locator(BY_TEST_ID, testId, null, false, 0, null);</span>
+    }
+
+    /// Matches a CSS selector. A last resort: markup changes far more often than what the user
+    /// sees.
+    ///
+    /// #### Parameters
+    ///
+    /// - `selector`: the selector
+    ///
+    /// #### Returns
+    ///
+    /// the locator
+    public static Locator css(String selector) {
+<span class="nc" id="L151">        return new Locator(BY_CSS, selector, null, false, 0, null);</span>
+    }
+
+    /// Returns a copy that matches text or a name containing the value instead of equal to it.
+    ///
+    /// #### Returns
+    ///
+    /// the new locator
+    public Locator partial() {
+<span class="fc" id="L160">        return new Locator(by, value, name, true, index, scope);</span>
+    }
+
+    /// Returns a copy that picks the match at `index`, counting from 0, instead of the first.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the index of the match
+    ///
+    /// #### Returns
+    ///
+    /// the new locator
+    public Locator nth(int index) {
+<span class="pc bpc" id="L173" title="1 of 2 branches missed.">        if (index &lt; 0) {</span>
+<span class="nc" id="L174">            throw new IllegalArgumentException(&quot;Negative locator index &quot; + index);</span>
+        }
+<span class="fc" id="L176">        return new Locator(by, value, name, partial, index, scope);</span>
+    }
+
+    /// Returns a copy that only searches inside the element `container` matches.
+    ///
+    /// #### Parameters
+    ///
+    /// - `container`: the locator of the element to search in
+    ///
+    /// #### Returns
+    ///
+    /// the new locator
+    public Locator within(Locator container) {
+<span class="fc" id="L189">        return new Locator(by, value, name, partial, index, container);</span>
+    }
+
+    /// Returns how this locator matches: one of the `BY_` constants.
+    ///
+    /// #### Returns
+    ///
+    /// the kind of match
+    public String getBy() {
+<span class="fc" id="L198">        return by;</span>
+    }
+
+    /// Returns the text, role, label, test id or selector this locator matches.
+    ///
+    /// #### Returns
+    ///
+    /// the value
+    public String getValue() {
+<span class="nc" id="L207">        return value;</span>
+    }
+
+    /// Returns the accessible name of a role locator.
+    ///
+    /// #### Returns
+    ///
+    /// the accessible name, or null
+    public String getAccessibleName() {
+<span class="fc" id="L216">        return name;</span>
+    }
+
+    /// Returns true when text and names match by containment.
+    ///
+    /// #### Returns
+    ///
+    /// true for a partial match
+    public boolean isPartial() {
+<span class="fc" id="L225">        return partial;</span>
+    }
+
+    /// Returns the index of the match this locator picks.
+    ///
+    /// #### Returns
+    ///
+    /// the index, counting from 0
+    public int getIndex() {
+<span class="nc" id="L234">        return index;</span>
+    }
+
+    /// Returns the locator of the element this one searches in.
+    ///
+    /// #### Returns
+    ///
+    /// the container locator, or null for the whole page
+    public Locator getScope() {
+<span class="nc" id="L243">        return scope;</span>
+    }
+
+    Map&lt;String, Object&gt; toMap() {
+<span class="fc" id="L247">        Map&lt;String, Object&gt; out = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="fc" id="L248">        out.put(&quot;by&quot;, by);</span>
+<span class="fc" id="L249">        out.put(&quot;value&quot;, value);</span>
+<span class="fc bfc" id="L250" title="All 2 branches covered.">        if (name != null) {</span>
+<span class="fc" id="L251">            out.put(&quot;name&quot;, name);</span>
+        }
+<span class="fc bfc" id="L253" title="All 2 branches covered.">        if (partial) {</span>
+<span class="fc" id="L254">            out.put(&quot;partial&quot;, Boolean.TRUE);</span>
+        }
+<span class="fc bfc" id="L256" title="All 2 branches covered.">        if (index != 0) {</span>
+<span class="fc" id="L257">            out.put(&quot;index&quot;, Integer.valueOf(index));</span>
+        }
+<span class="fc bfc" id="L259" title="All 2 branches covered.">        if (scope != null) {</span>
+<span class="fc" id="L260">            out.put(&quot;within&quot;, scope.toMap());</span>
+        }
+<span class="fc" id="L262">        return out;</span>
+    }
+
+    static Locator fromMap(Object o) {
+<span class="fc" id="L266">        return fromMap(o, 0);</span>
+    }
+
+    // Nesting is bounded: a hostile guide would otherwise overflow the stack, which on iOS is a
+    // native crash rather than an exception.
+    private static Locator fromMap(Object o, int depth) {
+<span class="fc bfc" id="L272" title="All 2 branches covered.">        if (depth &gt; 8) {</span>
+<span class="fc" id="L273">            throw new IllegalArgumentException(&quot;Locators nest at most 8 deep&quot;);</span>
+        }
+<span class="fc bfc" id="L275" title="All 2 branches covered.">        if (!(o instanceof Map)) {</span>
+<span class="fc" id="L276">            return null;</span>
+        }
+<span class="fc" id="L278">        Map&lt;?, ?&gt; m = (Map&lt;?, ?&gt;) o;</span>
+<span class="fc" id="L279">        String by = GuideStep.string(m.get(&quot;by&quot;));</span>
+<span class="fc bfc" id="L280" title="All 6 branches covered.">        if (!BY_TEXT.equals(by) &amp;&amp; !BY_ROLE.equals(by) &amp;&amp; !BY_LABEL.equals(by)</span>
+<span class="pc bpc" id="L281" title="1 of 4 branches missed.">                &amp;&amp; !BY_TEST_ID.equals(by) &amp;&amp; !BY_CSS.equals(by)) {</span>
+<span class="fc" id="L282">            throw new IllegalArgumentException(&quot;Unknown locator kind &quot; + by);</span>
+        }
+<span class="fc" id="L284">        return new Locator(by, GuideStep.string(m.get(&quot;value&quot;)), GuideStep.string(m.get(&quot;name&quot;)),</span>
+<span class="pc bpc" id="L285" title="1 of 4 branches missed.">                Boolean.TRUE.equals(m.get(&quot;partial&quot;)) || &quot;true&quot;.equals(GuideStep.string(m.get(&quot;partial&quot;))),</span>
+<span class="fc" id="L286">                GuideStep.integer(m.get(&quot;index&quot;)), fromMap(m.get(&quot;within&quot;), depth + 1));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,202 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Downsample.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart.series</a> &gt; <span class="el_source">Downsample.java</span></div><h1>Downsample.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart.series;
+
+/// Largest-Triangle-Three-Buckets downsampling (Steinarsson, 2013): picks the points of a long
+/// series that keep its visual shape, so a million samples can be handed to a chart as a few
+/// thousand.
+///
+/// A `LineSeries` already draws only the highest and lowest point of every pixel column, so it
+/// stays fast without this. Use it to cut memory and the cost of animating, hit testing and
+/// tooltips on very large data:
+///
+/// ```java
+/// double[] x = null;
+/// double[] y = new double[100000];
+/// for (int i = 0; i &lt; y.length; i++) {
+///     y[i] = Math.sin(i / 500.0);
+/// }
+/// LineSeries series = new LineSeries(&quot;Signal&quot;);
+/// int[] keep = Downsample.lttb(x, y, 2000);
+/// // pick(x, keep) is the kept indices when x is null, so the points keep their positions
+/// series.setData(Downsample.pick(x, keep), Downsample.pick(y, keep));
+/// ```
+public final class Downsample {
+    private Downsample() {
+    }
+
+    /// The indices of the points LTTB keeps, ascending; the first and last are always kept.
+    ///
+    /// A NaN value is a gap. Gaps never take part in the triangle areas or bucket averages. A
+    /// bucket that contains one keeps its first NaN index as a gap marker, so the gap survives
+    /// downsampling rather than being bridged, and also keeps its best real point, so a sparse
+    /// NaN does not cost the bucket its peak. The result therefore has `threshold` indices when
+    /// the data has no gaps, and never more than `2 * threshold - 2`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: the x values, ascending; null means the index
+    ///
+    /// - `y`: the y values
+    ///
+    /// - `threshold`: how many points to keep, at least 3
+    ///
+    /// #### Returns
+    ///
+    /// the kept indices; every index when the series is already that short
+    public static int[] lttb(double[] x, double[] y, int threshold) {
+<span class="fc" id="L68">        int n = y.length;</span>
+<span class="pc bpc" id="L69" title="1 of 4 branches missed.">        if (threshold &gt;= n || threshold &lt; 3) {</span>
+<span class="fc" id="L70">            int[] all = new int[n];</span>
+<span class="fc bfc" id="L71" title="All 2 branches covered.">            for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L72">                all[i] = i;</span>
+            }
+<span class="fc" id="L74">            return all;</span>
+        }
+        // one slot per bucket, plus a gap marker for each bucket that holds a NaN
+<span class="fc" id="L77">        int[] out = new int[2 * threshold - 2];</span>
+<span class="fc" id="L78">        int outLen = 1;</span>
+<span class="fc" id="L79">        double every = (n - 2) / (double) (threshold - 2);</span>
+<span class="fc" id="L80">        out[0] = 0;</span>
+        // the anchor is the last kept point that has a value; a NaN never anchors a triangle
+<span class="fc" id="L82">        double ax = 0;</span>
+<span class="fc" id="L83">        double ay = 0;</span>
+<span class="pc bpc" id="L84" title="1 of 2 branches missed.">        for (int j = 0; j &lt; n; j++) {</span>
+<span class="fc bfc" id="L85" title="All 2 branches covered.">            if (!isGap(x, y, j)) {</span>
+<span class="fc" id="L86">                ax = xAt(x, j);</span>
+<span class="fc" id="L87">                ay = y[j];</span>
+<span class="fc" id="L88">                break;</span>
+            }
+        }
+<span class="fc bfc" id="L91" title="All 2 branches covered.">        for (int i = 0; i &lt; threshold - 2; i++) {</span>
+            // the average of the next bucket is the third corner of the triangle; NaN gaps are
+            // left out of it
+<span class="fc" id="L94">            int avgStart = (int) Math.floor((i + 1) * every) + 1;</span>
+<span class="fc" id="L95">            int avgEnd = Math.min(n, (int) Math.floor((i + 2) * every) + 1);</span>
+<span class="fc" id="L96">            double avgX = 0;</span>
+<span class="fc" id="L97">            double avgY = 0;</span>
+<span class="fc" id="L98">            int len = 0;</span>
+<span class="fc bfc" id="L99" title="All 2 branches covered.">            for (int j = avgStart; j &lt; avgEnd; j++) {</span>
+<span class="fc bfc" id="L100" title="All 2 branches covered.">                if (!isGap(x, y, j)) {</span>
+<span class="fc" id="L101">                    avgX += xAt(x, j);</span>
+<span class="fc" id="L102">                    avgY += y[j];</span>
+<span class="fc" id="L103">                    len++;</span>
+                }
+            }
+<span class="fc bfc" id="L106" title="All 2 branches covered.">            if (len &gt; 0) {</span>
+<span class="fc" id="L107">                avgX /= len;</span>
+<span class="fc" id="L108">                avgY /= len;</span>
+            } else {
+<span class="fc" id="L110">                avgX = ax;</span>
+<span class="fc" id="L111">                avgY = ay;</span>
+            }
+<span class="fc" id="L113">            int start = (int) Math.floor(i * every) + 1;</span>
+<span class="fc" id="L114">            int end = (int) Math.floor((i + 1) * every) + 1;</span>
+<span class="fc" id="L115">            double best = -1;</span>
+<span class="fc" id="L116">            int pick = -1;</span>
+<span class="fc" id="L117">            int gap = -1;</span>
+<span class="fc bfc" id="L118" title="All 2 branches covered.">            for (int j = start; j &lt; end; j++) {</span>
+<span class="fc bfc" id="L119" title="All 2 branches covered.">                if (isGap(x, y, j)) {</span>
+<span class="fc bfc" id="L120" title="All 2 branches covered.">                    if (gap &lt; 0) {</span>
+<span class="fc" id="L121">                        gap = j;</span>
+                    }
+                    continue;
+                }
+<span class="fc" id="L125">                double area = Math.abs((ax - avgX) * (y[j] - ay) - (ax - xAt(x, j)) * (avgY - ay));</span>
+<span class="fc bfc" id="L126" title="All 2 branches covered.">                if (area != area) {</span>
+                    // an overflow (infinity minus infinity); counted as the smallest area, so it
+                    // still picks a point rather than none but never wins over a real extreme -
+                    // as `best` a NaN would fail every later comparison and keep this point
+<span class="fc" id="L130">                    area = -1;</span>
+                }
+<span class="fc bfc" id="L132" title="All 4 branches covered.">                if (area &gt; best || pick &lt; 0) {</span>
+<span class="fc" id="L133">                    best = area;</span>
+<span class="fc" id="L134">                    pick = j;</span>
+                }
+            }
+<span class="fc bfc" id="L137" title="All 2 branches covered.">            if (pick &lt; 0) {</span>
+                // nothing but gap in this bucket; an empty bucket adds nothing
+<span class="pc bpc" id="L139" title="1 of 2 branches missed.">                if (gap &gt;= 0) {</span>
+<span class="fc" id="L140">                    out[outLen++] = gap;</span>
+                }
+                continue;
+            }
+<span class="fc" id="L144">            ax = xAt(x, pick);</span>
+<span class="fc" id="L145">            ay = y[pick];</span>
+<span class="fc bfc" id="L146" title="All 4 branches covered.">            if (gap &gt;= 0 &amp;&amp; gap &lt; pick) {</span>
+                // a bucket holding a gap keeps it, so a line drawn from the result still breaks there
+<span class="fc" id="L148">                out[outLen++] = gap;</span>
+<span class="fc" id="L149">                gap = -1;</span>
+            }
+<span class="fc" id="L151">            out[outLen++] = pick;</span>
+<span class="fc bfc" id="L152" title="All 2 branches covered.">            if (gap &gt;= 0) {</span>
+<span class="fc" id="L153">                out[outLen++] = gap;</span>
+            }
+        }
+<span class="fc" id="L156">        out[outLen++] = n - 1;</span>
+<span class="pc bpc" id="L157" title="1 of 2 branches missed.">        if (outLen == out.length) {</span>
+<span class="nc" id="L158">            return out;</span>
+        }
+<span class="fc" id="L160">        int[] trimmed = new int[outLen];</span>
+<span class="fc" id="L161">        System.arraycopy(out, 0, trimmed, 0, outLen);</span>
+<span class="fc" id="L162">        return trimmed;</span>
+    }
+
+    /// The values at the given indices.
+    ///
+    /// #### Parameters
+    ///
+    /// - `values`: the full array; null stands for an index based x, so the result is the kept
+    ///   indices themselves as doubles and the points keep their original x positions
+    ///
+    /// - `indices`: what `lttb` returned
+    ///
+    /// #### Returns
+    ///
+    /// a new array of the picked values
+    public static double[] pick(double[] values, int[] indices) {
+<span class="fc" id="L178">        double[] out = new double[indices.length];</span>
+<span class="fc bfc" id="L179" title="All 2 branches covered.">        for (int i = 0; i &lt; indices.length; i++) {</span>
+<span class="fc bfc" id="L180" title="All 2 branches covered.">            out[i] = values == null ? indices[i] : values[indices[i]];</span>
+        }
+<span class="fc" id="L182">        return out;</span>
+    }
+
+    /// A NaN or infinite y, or x, is a gap.
+    private static boolean isGap(double[] x, double[] y, int j) {
+<span class="fc" id="L187">        double v = y[j];</span>
+<span class="fc bfc" id="L188" title="All 4 branches covered.">        if (v != v || Double.isInfinite(v)) {</span>
+<span class="fc" id="L189">            return true;</span>
+        }
+<span class="pc bpc" id="L191" title="1 of 2 branches missed.">        if (x == null) {</span>
+<span class="fc" id="L192">            return false;</span>
+        }
+<span class="nc" id="L194">        double xv = x[j];</span>
+<span class="nc bnc" id="L195" title="All 4 branches missed.">        return xv != xv || Double.isInfinite(xv);</span>
+    }
+
+    private static double xAt(double[] x, int i) {
+<span class="pc bpc" id="L199" title="1 of 2 branches missed.">        return x == null ? i : x[i];</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

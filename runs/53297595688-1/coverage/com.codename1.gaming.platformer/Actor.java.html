@@ -1,0 +1,636 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Actor.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gaming.platformer</a> &gt; <span class="el_source">Actor.java</span></div><h1>Actor.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.gaming.platformer;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// A player or an enemy: a `Body` driven by an ordered list of `Ability`s.
+///
+/// Each `PlatformWorld#step` the actor takes its tick of `Input` bits (from a
+/// player, a replay or an `AIBrain`), runs its abilities, applies gravity unless an
+/// ability turned it off, moves the body, and settles a `MovementState` that the
+/// renderer animates. All tuning is in fixed point (`Fx`), in pixels and ticks at
+/// 60 ticks per second.
+///
+/// ```java
+/// import com.codename1.gaming.platformer.*;
+///
+/// LevelData level = LevelData.parse(&quot;{\&quot;tileSize\&quot;:16,\&quot;spawn\&quot;:[1,1],\&quot;tiles\&quot;:[\&quot;........\&quot;,\&quot;........\&quot;,\&quot;########\&quot;]}&quot;);
+/// PlatformWorld world = level.createWorld(1);
+/// Actor hero = new Actor(&quot;hero&quot;, Fx.of(32), Fx.of(80), Fx.of(12), Fx.of(14));
+/// hero.addAbility(new MoveAbility());
+/// hero.addAbility(new LadderAbility());
+/// hero.addAbility(new WallJumpAbility());
+/// hero.addAbility(new JumpAbility());
+/// hero.addAbility(new CrouchAbility());
+/// hero.addAbility(new DashAbility());
+/// world.addActor(hero);
+/// ```
+@com.codename1.impl.SharedWithBackend
+public class Actor {
+    private final String id;
+    private final Body body;
+<span class="fc" id="L55">    private final List&lt;Ability&gt; abilities = new ArrayList&lt;Ability&gt;();</span>
+    private int input;
+    private int previousInput;
+<span class="fc" id="L58">    private int facing = 1;</span>
+<span class="fc" id="L59">    private MovementState state = MovementState.IDLE;</span>
+    private boolean stateClaimed;
+    private boolean gravityActive;
+<span class="fc" id="L62">    private int gravity = Fx.ratio(1, 4);</span>
+<span class="fc" id="L63">    private int maxFall = Fx.of(6);</span>
+    private int controlLock;
+    private int airTicks;
+    private boolean jumpConsumed;
+<span class="fc" id="L67">    private boolean alive = true;</span>
+    private int defeatChannel;
+    private final int standHeight;
+    private int team;
+    private HitPoints health;
+    private int contactDamage;
+    private boolean stompable;
+    private AIBrain brain;
+<span class="fc" id="L75">    private String kind = &quot;hero&quot;;</span>
+
+    /// Creates an actor.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: a name, unique in its world
+    /// - `x`: left, fixed point
+    /// - `y`: top, fixed point
+    /// - `w`: width, fixed point
+    /// - `h`: standing height, fixed point
+<span class="fc" id="L86">    public Actor(String id, int x, int y, int w, int h) {</span>
+<span class="fc" id="L87">        this.id = id;</span>
+<span class="fc" id="L88">        this.body = new Body(x, y, w, h);</span>
+<span class="fc" id="L89">        this.standHeight = h;</span>
+<span class="fc" id="L90">    }</span>
+
+    /// Adds an ability at the end of the processing order.
+    ///
+    /// #### Parameters
+    ///
+    /// - `a`: the ability
+    ///
+    /// #### Returns
+    ///
+    /// this actor, for chaining
+    public Actor addAbility(Ability a) {
+<span class="fc" id="L102">        abilities.add(a);</span>
+<span class="fc" id="L103">        return this;</span>
+    }
+
+    /// Finds an ability by class, to tune it or switch it on.
+    ///
+    /// #### Parameters
+    ///
+    /// - `type`: the ability's class
+    ///
+    /// #### Returns
+    ///
+    /// the first ability of that class or a subclass of it, or null
+    @SuppressWarnings(&quot;unchecked&quot;)
+    public &lt;T extends Ability&gt; T getAbility(Class&lt;T&gt; type) {
+<span class="fc bfc" id="L117" title="All 2 branches covered.">        for (int i = 0; i &lt; abilities.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow</span>
+<span class="fc" id="L118">            Ability a = abilities.get(i);</span>
+<span class="fc bfc" id="L119" title="All 2 branches covered.">            if (type.isInstance(a)) {</span>
+<span class="fc" id="L120">                return (T) a;</span>
+            }
+        }
+<span class="fc" id="L123">        return null;</span>
+    }
+
+    /// Advances one tick. Called by `PlatformWorld#step`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `world`: the world
+    /// - `bits`: this tick's `Input`
+    public void tick(PlatformWorld world, int bits) {
+<span class="fc" id="L133">        previousInput = input;</span>
+<span class="fc" id="L134">        input = bits;</span>
+<span class="pc bpc" id="L135" title="1 of 2 branches missed.">        if (!alive) {</span>
+<span class="nc" id="L136">            return;</span>
+        }
+<span class="fc bfc" id="L138" title="All 2 branches covered.">        if (health != null) {</span>
+<span class="fc" id="L139">            health.tick();</span>
+        }
+<span class="fc" id="L141">        stateClaimed = false;</span>
+<span class="fc" id="L142">        gravityActive = true;</span>
+<span class="fc" id="L143">        jumpConsumed = false;</span>
+<span class="fc bfc" id="L144" title="All 2 branches covered.">        if (controlLock &gt; 0) {</span>
+<span class="fc" id="L145">            controlLock--;</span>
+        }
+<span class="fc bfc" id="L147" title="All 2 branches covered.">        for (int i = 0; i &lt; abilities.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow</span>
+<span class="fc" id="L148">            Ability a = abilities.get(i);</span>
+<span class="pc bpc" id="L149" title="1 of 2 branches missed.">            if (a.isEnabled()) {</span>
+<span class="fc" id="L150">                a.earlyProcess(this, world);</span>
+            }
+        }
+<span class="fc bfc" id="L153" title="All 2 branches covered.">        for (int i = 0; i &lt; abilities.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow</span>
+<span class="fc" id="L154">            Ability a = abilities.get(i);</span>
+<span class="pc bpc" id="L155" title="1 of 2 branches missed.">            if (a.isEnabled()) {</span>
+<span class="fc" id="L156">                a.process(this, world);</span>
+            }
+        }
+<span class="fc bfc" id="L159" title="All 2 branches covered.">        if (gravityActive) {</span>
+<span class="fc" id="L160">            body.vy = Math.min(body.vy + gravity, maxFall);</span>
+        }
+<span class="fc" id="L162">        body.move(world.getGrid(), world.getPlatforms());</span>
+<span class="fc bfc" id="L163" title="All 2 branches covered.">        if (body.isGrounded()) {</span>
+<span class="fc" id="L164">            airTicks = 0;</span>
+        } else {
+<span class="fc" id="L166">            airTicks++;</span>
+        }
+<span class="fc bfc" id="L168" title="All 2 branches covered.">        for (int i = 0; i &lt; abilities.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow</span>
+<span class="fc" id="L169">            Ability a = abilities.get(i);</span>
+<span class="pc bpc" id="L170" title="1 of 2 branches missed.">            if (a.isEnabled()) {</span>
+<span class="fc" id="L171">                a.lateProcess(this, world);</span>
+            }
+        }
+<span class="fc bfc" id="L174" title="All 2 branches covered.">        if (!stateClaimed) {</span>
+<span class="fc bfc" id="L175" title="All 2 branches covered.">            if (body.isGrounded()) {</span>
+<span class="fc bfc" id="L176" title="All 2 branches covered.">                state = body.vx == 0 ? MovementState.IDLE : MovementState.WALKING;</span>
+            } else {
+<span class="fc bfc" id="L178" title="All 2 branches covered.">                state = body.vy &lt; 0 ? MovementState.JUMPING : MovementState.FALLING;</span>
+            }
+        }
+<span class="fc" id="L181">    }</span>
+
+    /// Sets this tick's state. The first ability to claim one wins, so the order of
+    /// abilities is also their priority.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: the state
+    public void claimState(MovementState s) {
+<span class="fc bfc" id="L190" title="All 2 branches covered.">        if (!stateClaimed) {</span>
+<span class="fc" id="L191">            state = s;</span>
+<span class="fc" id="L192">            stateClaimed = true;</span>
+        }
+<span class="fc" id="L194">    }</span>
+
+    /// Replaces this tick's state even if one was claimed, for states that override
+    /// everything such as being hurt.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: the state
+    public void forceState(MovementState s) {
+<span class="fc" id="L203">        state = s;</span>
+<span class="fc" id="L204">        stateClaimed = true;</span>
+<span class="fc" id="L205">    }</span>
+
+    /// The art kind the view draws this actor with (`&quot;hero&quot;`, `&quot;slime&quot;`).
+    ///
+    /// #### Returns
+    ///
+    /// the kind
+    public String getKind() {
+<span class="fc" id="L213">        return kind;</span>
+    }
+
+    /// Sets the art kind.
+    ///
+    /// #### Parameters
+    ///
+    /// - `kind`: the kind
+    ///
+    /// #### Returns
+    ///
+    /// this actor
+    public Actor setKind(String kind) {
+<span class="fc" id="L226">        this.kind = kind;</span>
+<span class="fc" id="L227">        return this;</span>
+    }
+
+    /// The team: 0 for the player's side. Projectiles and contact damage never
+    /// hurt their own team.
+    ///
+    /// #### Returns
+    ///
+    /// the team
+    public int getTeam() {
+<span class="fc" id="L237">        return team;</span>
+    }
+
+    /// Sets the team.
+    ///
+    /// #### Parameters
+    ///
+    /// - `team`: the team
+    ///
+    /// #### Returns
+    ///
+    /// this actor
+    public Actor setTeam(int team) {
+<span class="fc" id="L250">        this.team = team;</span>
+<span class="fc" id="L251">        return this;</span>
+    }
+
+    /// Hit points, or null for an actor that dies at the first hit.
+    ///
+    /// #### Returns
+    ///
+    /// the health
+    public HitPoints getHealth() {
+<span class="fc" id="L260">        return health;</span>
+    }
+
+    /// Gives the actor hit points.
+    ///
+    /// #### Parameters
+    ///
+    /// - `health`: the health, or null
+    ///
+    /// #### Returns
+    ///
+    /// this actor
+    public Actor setHealth(HitPoints health) {
+<span class="fc" id="L273">        this.health = health;</span>
+<span class="fc" id="L274">        return this;</span>
+    }
+
+    /// Damage dealt to actors of another team on contact.
+    ///
+    /// #### Returns
+    ///
+    /// the damage, 0 for harmless
+    public int getContactDamage() {
+<span class="fc" id="L283">        return contactDamage;</span>
+    }
+
+    /// Sets contact damage.
+    ///
+    /// #### Parameters
+    ///
+    /// - `damage`: the damage
+    ///
+    /// #### Returns
+    ///
+    /// this actor
+    public Actor setContactDamage(int damage) {
+<span class="fc" id="L296">        this.contactDamage = damage;</span>
+<span class="fc" id="L297">        return this;</span>
+    }
+
+    /// Whether landing on this actor's head hurts it and bounces the player.
+    ///
+    /// #### Returns
+    ///
+    /// true if stompable
+    public boolean isStompable() {
+<span class="fc" id="L306">        return stompable;</span>
+    }
+
+    /// Sets whether the actor can be stomped.
+    ///
+    /// #### Parameters
+    ///
+    /// - `stompable`: true if stompable
+    ///
+    /// #### Returns
+    ///
+    /// this actor
+    public Actor setStompable(boolean stompable) {
+<span class="fc" id="L319">        this.stompable = stompable;</span>
+<span class="fc" id="L320">        return this;</span>
+    }
+
+    /// Sets a switch channel the actor's defeat turns on, so beating a boss can
+    /// open the way out. 0, the default, turns nothing on.
+    ///
+    /// #### Parameters
+    ///
+    /// - `channel`: the channel
+    ///
+    /// #### Returns
+    ///
+    /// this actor
+    public Actor setDefeatChannel(int channel) {
+<span class="fc" id="L334">        this.defeatChannel = channel;</span>
+<span class="fc" id="L335">        return this;</span>
+    }
+
+    /// The switch channel the actor's defeat turns on.
+    ///
+    /// #### Returns
+    ///
+    /// the channel, 0 for none
+    public int getDefeatChannel() {
+<span class="fc" id="L344">        return defeatChannel;</span>
+    }
+
+    /// The brain that drives a non-player actor, or null.
+    ///
+    /// #### Returns
+    ///
+    /// the brain
+    public AIBrain getBrain() {
+<span class="fc" id="L353">        return brain;</span>
+    }
+
+    /// Gives the actor a brain; the world then ignores its input slot.
+    ///
+    /// #### Parameters
+    ///
+    /// - `brain`: the brain, or null
+    ///
+    /// #### Returns
+    ///
+    /// this actor
+    public Actor setBrain(AIBrain brain) {
+<span class="fc" id="L366">        this.brain = brain;</span>
+<span class="fc" id="L367">        return this;</span>
+    }
+
+    /// The actor's id.
+    ///
+    /// #### Returns
+    ///
+    /// the id
+    public String getId() {
+<span class="fc" id="L376">        return id;</span>
+    }
+
+    /// The collision box.
+    ///
+    /// #### Returns
+    ///
+    /// the body
+    public Body getBody() {
+<span class="fc" id="L385">        return body;</span>
+    }
+
+    /// The height the actor stands at, which crouching shrinks from.
+    ///
+    /// #### Returns
+    ///
+    /// the standing height, fixed point
+    public int getStandHeight() {
+<span class="fc" id="L394">        return standHeight;</span>
+    }
+
+    /// This tick's input bits.
+    ///
+    /// #### Returns
+    ///
+    /// the input
+    public int getInput() {
+<span class="fc" id="L403">        return input;</span>
+    }
+
+    /// Whether a button is held this tick.
+    ///
+    /// #### Parameters
+    ///
+    /// - `button`: an `Input` constant
+    ///
+    /// #### Returns
+    ///
+    /// true while held
+    public boolean held(int button) {
+<span class="fc" id="L416">        return Input.held(input, button);</span>
+    }
+
+    /// Whether a button went down this tick.
+    ///
+    /// #### Parameters
+    ///
+    /// - `button`: an `Input` constant
+    ///
+    /// #### Returns
+    ///
+    /// true on the press edge
+    public boolean pressed(int button) {
+<span class="fc" id="L429">        return Input.pressed(input, previousInput, button);</span>
+    }
+
+    /// Whether a button was released this tick.
+    ///
+    /// #### Parameters
+    ///
+    /// - `button`: an `Input` constant
+    ///
+    /// #### Returns
+    ///
+    /// true on the release edge
+    public boolean released(int button) {
+<span class="fc" id="L442">        return Input.pressed(previousInput, input, button);</span>
+    }
+
+    /// Facing: 1 right, -1 left.
+    ///
+    /// #### Returns
+    ///
+    /// the facing
+    public int getFacing() {
+<span class="fc" id="L451">        return facing;</span>
+    }
+
+    /// Sets the facing.
+    ///
+    /// #### Parameters
+    ///
+    /// - `facing`: 1 right, -1 left
+    public void setFacing(int facing) {
+<span class="fc bfc" id="L460" title="All 2 branches covered.">        this.facing = facing &lt; 0 ? -1 : 1;</span>
+<span class="fc" id="L461">    }</span>
+
+    /// The state settled in the last tick.
+    ///
+    /// #### Returns
+    ///
+    /// the state
+    public MovementState getState() {
+<span class="fc" id="L469">        return state;</span>
+    }
+
+    /// Whether an ability already claimed this tick's state.
+    ///
+    /// #### Returns
+    ///
+    /// true once claimed
+    public boolean isStateClaimed() {
+<span class="nc" id="L478">        return stateClaimed;</span>
+    }
+
+    /// Turns gravity off for this tick (a ladder, a dash, a jetpack).
+    public void suspendGravity() {
+<span class="fc" id="L483">        gravityActive = false;</span>
+<span class="fc" id="L484">    }</span>
+
+    /// Gravity, fixed point per tick squared.
+    ///
+    /// #### Returns
+    ///
+    /// the gravity
+    public int getGravity() {
+<span class="fc" id="L492">        return gravity;</span>
+    }
+
+    /// Sets gravity.
+    ///
+    /// #### Parameters
+    ///
+    /// - `gravity`: fixed point per tick squared
+    public void setGravity(int gravity) {
+<span class="nc" id="L501">        this.gravity = gravity;</span>
+<span class="nc" id="L502">    }</span>
+
+    /// Terminal falling speed. Keep it under a tile per tick.
+    ///
+    /// #### Returns
+    ///
+    /// the speed, fixed point per tick
+    public int getMaxFall() {
+<span class="nc" id="L510">        return maxFall;</span>
+    }
+
+    /// Sets the terminal falling speed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `maxFall`: fixed point per tick
+    public void setMaxFall(int maxFall) {
+<span class="nc" id="L519">        this.maxFall = maxFall;</span>
+<span class="nc" id="L520">    }</span>
+
+    /// Locks horizontal control for a number of ticks, so a wall jump or a
+    /// knock-back carries the actor away before input steers again.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ticks`: how long input is ignored by `MoveAbility`
+    public void lockControl(int ticks) {
+<span class="fc" id="L529">        controlLock = Math.max(controlLock, ticks);</span>
+<span class="fc" id="L530">    }</span>
+
+    /// Whether horizontal control is locked.
+    ///
+    /// #### Returns
+    ///
+    /// true while locked
+    public boolean isControlLocked() {
+<span class="fc bfc" id="L538" title="All 2 branches covered.">        return controlLock &gt; 0;</span>
+    }
+
+    /// Ticks since the actor last stood on something.
+    ///
+    /// #### Returns
+    ///
+    /// 0 while grounded
+    public int getAirTicks() {
+<span class="fc" id="L547">        return airTicks;</span>
+    }
+
+    /// Marks this tick's jump press as used, so later abilities do not act on it.
+    public void consumeJump() {
+<span class="fc" id="L552">        jumpConsumed = true;</span>
+<span class="fc" id="L553">    }</span>
+
+    /// Whether an earlier ability used this tick's jump press.
+    ///
+    /// #### Returns
+    ///
+    /// true once consumed
+    public boolean isJumpConsumed() {
+<span class="fc" id="L561">        return jumpConsumed;</span>
+    }
+
+    /// Whether the actor is alive.
+    ///
+    /// #### Returns
+    ///
+    /// false after `kill`
+    public boolean isAlive() {
+<span class="fc" id="L570">        return alive;</span>
+    }
+
+    /// Kills the actor; it stops processing until `respawn`.
+    public void kill() {
+<span class="fc" id="L575">        alive = false;</span>
+<span class="fc" id="L576">        state = MovementState.DEAD;</span>
+<span class="fc" id="L577">        body.vx = 0;</span>
+<span class="fc" id="L578">        body.vy = 0;</span>
+<span class="fc" id="L579">    }</span>
+
+    /// Brings the actor back at a point, standing and still.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: left, fixed point
+    /// - `y`: top, fixed point
+    public void respawn(int x, int y) {
+<span class="fc" id="L588">        alive = true;</span>
+<span class="fc" id="L589">        body.x = x;</span>
+<span class="fc" id="L590">        body.y = y;</span>
+<span class="fc" id="L591">        body.vx = 0;</span>
+<span class="fc" id="L592">        body.vy = 0;</span>
+<span class="fc" id="L593">        body.h = standHeight;</span>
+<span class="fc" id="L594">        body.setIgnoreOneWay(false);</span>
+<span class="fc" id="L595">        state = MovementState.IDLE;</span>
+<span class="fc" id="L596">        controlLock = 0;</span>
+<span class="fc" id="L597">        airTicks = 0;</span>
+<span class="fc bfc" id="L598" title="All 2 branches covered.">        if (health != null) {</span>
+<span class="fc" id="L599">            health.reset();</span>
+        }
+<span class="fc bfc" id="L601" title="All 2 branches covered.">        for (int i = 0; i &lt; abilities.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per respawn</span>
+<span class="fc" id="L602">            abilities.get(i).reset();</span>
+        }
+<span class="fc" id="L604">    }</span>
+
+    /// The actor's state as a hash, for replay verification.
+    ///
+    /// #### Parameters
+    ///
+    /// - `h`: the running hash
+    ///
+    /// #### Returns
+    ///
+    /// the updated hash
+    public long hash(long h) {
+<span class="fc" id="L616">        long r = Ability.mix(h, body.x);</span>
+<span class="fc" id="L617">        r = Ability.mix(r, body.y);</span>
+<span class="fc" id="L618">        r = Ability.mix(r, body.vx);</span>
+<span class="fc" id="L619">        r = Ability.mix(r, body.vy);</span>
+<span class="fc" id="L620">        r = Ability.mix(r, body.h);</span>
+<span class="fc" id="L621">        r = Ability.mix(r, state.ordinal());</span>
+<span class="fc" id="L622">        r = Ability.mix(r, facing);</span>
+<span class="fc bfc" id="L623" title="All 2 branches covered.">        r = Ability.mix(r, alive ? 1 : 0);</span>
+<span class="fc bfc" id="L624" title="All 2 branches covered.">        for (int i = 0; i &lt; abilities.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow</span>
+<span class="fc" id="L625">            r = abilities.get(i).hashState(r);</span>
+        }
+<span class="fc bfc" id="L627" title="All 2 branches covered.">        if (health != null) {</span>
+<span class="fc" id="L628">            r = health.hash(r);</span>
+        }
+<span class="fc bfc" id="L630" title="All 2 branches covered.">        if (brain != null) {</span>
+<span class="fc" id="L631">            r = brain.hash(r);</span>
+        }
+<span class="fc" id="L633">        return r;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

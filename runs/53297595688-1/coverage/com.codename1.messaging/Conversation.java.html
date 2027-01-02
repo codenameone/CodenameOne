@@ -1,0 +1,268 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Conversation.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.messaging</a> &gt; <span class="el_source">Conversation.java</span></div><h1>Conversation.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.messaging;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/// A thread of messages: a chat with someone, a group, a channel, a mail
+/// thread, an AI session.
+///
+/// Accounts create conversations and keep them current; an update arrives as
+/// a [MessagingEvent.Type#CONVERSATION_UPDATED] event carrying the same object.
+public class Conversation {
+    private final String id;
+    private final ConversationKind kind;
+    private String title;
+    private String topic;
+    private String avatarUrl;
+    private int unreadCount;
+    private boolean muted;
+    private String folderId;
+    private ConversationMessage lastMessage;
+<span class="fc" id="L44">    private final List&lt;Participant&gt; participants = new ArrayList&lt;Participant&gt;();</span>
+
+    /// Creates a conversation.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the service's id for it; never null
+    ///
+    /// - `kind`: what sort it is; never null
+    ///
+    /// - `title`: the name to show, or null to derive one from the participants
+<span class="fc" id="L55">    public Conversation(String id, ConversationKind kind, String title) {</span>
+<span class="pc bpc" id="L56" title="2 of 4 branches missed.">        if (id == null || kind == null) {</span>
+<span class="nc" id="L57">            throw new IllegalArgumentException(&quot;id and kind are required&quot;);</span>
+        }
+<span class="fc" id="L59">        this.id = id;</span>
+<span class="fc" id="L60">        this.kind = kind;</span>
+<span class="fc" id="L61">        this.title = title;</span>
+<span class="fc" id="L62">    }</span>
+
+    /// The service's id for this conversation.
+    ///
+    /// #### Returns
+    ///
+    /// the id, never null
+    public String getId() {
+<span class="fc" id="L70">        return id;</span>
+    }
+
+    /// What sort of conversation it is.
+    ///
+    /// #### Returns
+    ///
+    /// the kind, never null
+    public ConversationKind getKind() {
+<span class="fc" id="L79">        return kind;</span>
+    }
+
+    /// The name to show: the title, else the other participants' names.
+    ///
+    /// #### Returns
+    ///
+    /// a title, never null
+    public String getTitle() {
+<span class="pc bpc" id="L88" title="1 of 4 branches missed.">        if (title != null &amp;&amp; title.length() &gt; 0) {</span>
+<span class="fc" id="L89">            return title;</span>
+        }
+<span class="fc" id="L91">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc bfc" id="L92" title="All 2 branches covered.">        for (Participant p : participants) {</span>
+<span class="fc bfc" id="L93" title="All 2 branches covered.">            if (p.isSelf()) {</span>
+<span class="fc" id="L94">                continue;</span>
+            }
+<span class="fc bfc" id="L96" title="All 2 branches covered.">            if (sb.length() &gt; 0) {</span>
+<span class="fc" id="L97">                sb.append(&quot;, &quot;);</span>
+            }
+<span class="fc" id="L99">            sb.append(p.getDisplayName());</span>
+<span class="fc" id="L100">        }</span>
+<span class="pc bpc" id="L101" title="1 of 2 branches missed.">        return sb.length() == 0 ? id : sb.toString();</span>
+    }
+
+    /// Sets the title.
+    ///
+    /// #### Parameters
+    ///
+    /// - `title`: the title, or null
+    public void setTitle(String title) {
+<span class="fc" id="L110">        this.title = title;</span>
+<span class="fc" id="L111">    }</span>
+
+    /// The channel topic, or the subject of a mail thread.
+    ///
+    /// #### Returns
+    ///
+    /// the topic, or null
+    public String getTopic() {
+<span class="fc" id="L119">        return topic;</span>
+    }
+
+    /// Sets the topic.
+    ///
+    /// #### Parameters
+    ///
+    /// - `topic`: the topic, or null
+    public void setTopic(String topic) {
+<span class="fc" id="L128">        this.topic = topic;</span>
+<span class="fc" id="L129">    }</span>
+
+    /// The URL of the conversation's own picture (a room icon).
+    ///
+    /// #### Returns
+    ///
+    /// a URL, or null
+    public String getAvatarUrl() {
+<span class="nc" id="L137">        return avatarUrl;</span>
+    }
+
+    /// Sets the URL of the conversation's picture.
+    ///
+    /// #### Parameters
+    ///
+    /// - `avatarUrl`: a URL, or null
+    public void setAvatarUrl(String avatarUrl) {
+<span class="nc" id="L146">        this.avatarUrl = avatarUrl;</span>
+<span class="nc" id="L147">    }</span>
+
+    /// How many messages the user has not read.
+    ///
+    /// #### Returns
+    ///
+    /// the unread count
+    public int getUnreadCount() {
+<span class="fc" id="L155">        return unreadCount;</span>
+    }
+
+    /// Sets the unread count.
+    ///
+    /// #### Parameters
+    ///
+    /// - `unreadCount`: the count
+    public void setUnreadCount(int unreadCount) {
+<span class="fc" id="L164">        this.unreadCount = Math.max(0, unreadCount);</span>
+<span class="fc" id="L165">    }</span>
+
+    /// True if the user silenced notifications for this conversation.
+    ///
+    /// #### Returns
+    ///
+    /// whether it is muted
+    public boolean isMuted() {
+<span class="nc" id="L173">        return muted;</span>
+    }
+
+    /// Sets whether the conversation is muted.
+    ///
+    /// #### Parameters
+    ///
+    /// - `muted`: true if muted
+    public void setMuted(boolean muted) {
+<span class="nc" id="L182">        this.muted = muted;</span>
+<span class="nc" id="L183">    }</span>
+
+    /// The [Folder#getId()] holding this conversation, for services with folders.
+    ///
+    /// #### Returns
+    ///
+    /// a folder id, or null
+    public String getFolderId() {
+<span class="fc" id="L191">        return folderId;</span>
+    }
+
+    /// Sets the folder.
+    ///
+    /// #### Parameters
+    ///
+    /// - `folderId`: a folder id, or null
+    public void setFolderId(String folderId) {
+<span class="fc" id="L200">        this.folderId = folderId;</span>
+<span class="fc" id="L201">    }</span>
+
+    /// The newest message, for a list's preview line.
+    ///
+    /// #### Returns
+    ///
+    /// the message, or null
+    public ConversationMessage getLastMessage() {
+<span class="fc" id="L209">        return lastMessage;</span>
+    }
+
+    /// Sets the newest message.
+    ///
+    /// #### Parameters
+    ///
+    /// - `lastMessage`: the message, or null
+    public void setLastMessage(ConversationMessage lastMessage) {
+<span class="fc" id="L218">        this.lastMessage = lastMessage;</span>
+<span class="fc" id="L219">    }</span>
+
+    /// The people in the conversation, as far as the service lists them.
+    ///
+    /// #### Returns
+    ///
+    /// the participants, never null
+    public List&lt;Participant&gt; getParticipants() {
+<span class="fc" id="L227">        return Collections.unmodifiableList(participants);</span>
+    }
+
+    /// Adds a participant, unless one with the same id is already here.
+    ///
+    /// #### Parameters
+    ///
+    /// - `p`: the participant
+    public void addParticipant(Participant p) {
+<span class="pc bpc" id="L236" title="1 of 4 branches missed.">        if (p != null &amp;&amp; !participants.contains(p)) {</span>
+<span class="fc" id="L237">            participants.add(p);</span>
+        }
+<span class="fc" id="L239">    }</span>
+
+    /// Removes a participant.
+    ///
+    /// #### Parameters
+    ///
+    /// - `p`: the participant
+    public void removeParticipant(Participant p) {
+<span class="nc" id="L247">        participants.remove(p);</span>
+<span class="nc" id="L248">    }</span>
+
+    /// Finds a participant by id.
+    ///
+    /// #### Parameters
+    ///
+    /// - `participantId`: the id
+    ///
+    /// #### Returns
+    ///
+    /// the participant, or null
+    public Participant findParticipant(String participantId) {
+<span class="fc bfc" id="L260" title="All 2 branches covered.">        for (Participant p : participants) {</span>
+<span class="fc bfc" id="L261" title="All 2 branches covered.">            if (p.getId().equals(participantId)) {</span>
+<span class="fc" id="L262">                return p;</span>
+            }
+<span class="fc" id="L264">        }</span>
+<span class="fc" id="L265">        return null;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

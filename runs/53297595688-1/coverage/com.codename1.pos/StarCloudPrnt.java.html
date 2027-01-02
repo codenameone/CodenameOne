@@ -1,0 +1,265 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>StarCloudPrnt.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.pos</a> &gt; <span class="el_source">StarCloudPrnt.java</span></div><h1>StarCloudPrnt.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.pos;
+
+import com.codename1.util.AsyncResource;
+import java.io.UnsupportedEncodingException;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+
+/// The server side of Star CloudPRNT: a queue of print jobs that a Star
+/// printer (mC-Print, TSP100IV and others) collects by polling a URL you
+/// configure on it. The printer can be anywhere with internet access; it
+/// never needs to be reachable from the app.
+///
+/// Wire the three CloudPRNT requests from your HTTP server to this class:
+///
+/// - the printer's `POST` poll: answer with [#handlePoll(String)] as JSON
+/// - `GET ?token=...`: answer with [#getJobData(String)] and
+///   [#getJobMediaType(String)] as the content type
+/// - `DELETE ?token=...&amp;code=...`: call [#handleConfirm(String, String)]
+///
+/// ```java
+/// StarCloudPrnt queue = new StarCloudPrnt();
+/// queue.print(new com.codename1.pos.ReceiptDocument().line(&quot;Order 42&quot;).cut())
+///         .ready(ok -&gt; System.out.println(&quot;Printed&quot;));
+/// String pollAnswer = queue.handlePoll(&quot;{\&quot;statusCode\&quot;:\&quot;200 OK\&quot;}&quot;);
+/// ```
+///
+/// A [ReceiptDocument] is served as `text/plain`, which every CloudPRNT printer
+/// accepts: alignment is kept, while bold, size, QR codes and images are
+/// not. Use [#printRaw(byte[], String)] to serve richer data, such as
+/// StarPRNT commands or a PNG, in a media type the printer lists.
+///
+/// The methods can be called from any thread, including server threads.
+<span class="fc" id="L55">public class StarCloudPrnt implements ReceiptPrinter {</span>
+    private static final class Job {
+        final String token;
+        final byte[] data;
+        final String mediaType;
+        final AsyncResource&lt;Boolean&gt; done;
+
+<span class="fc" id="L62">        Job(String token, byte[] data, String mediaType, AsyncResource&lt;Boolean&gt; done) {</span>
+<span class="fc" id="L63">            this.token = token;</span>
+<span class="fc" id="L64">            this.data = data;</span>
+<span class="fc" id="L65">            this.mediaType = mediaType;</span>
+<span class="fc" id="L66">            this.done = done;</span>
+<span class="fc" id="L67">        }</span>
+    }
+
+<span class="fc" id="L70">    private final AtomicReference&lt;Job[]&gt; queue = new AtomicReference&lt;Job[]&gt;(new Job[0]);</span>
+<span class="fc" id="L71">    private final AtomicInteger counter = new AtomicInteger();</span>
+
+    @Override
+    public AsyncResource&lt;Boolean&gt; print(ReceiptDocument receipt) {
+        try {
+<span class="fc" id="L76">            return printRaw(renderText(receipt).getBytes(&quot;UTF-8&quot;), &quot;text/plain&quot;);</span>
+<span class="nc" id="L77">        } catch (UnsupportedEncodingException e) {</span>
+<span class="nc" id="L78">            AsyncResource&lt;Boolean&gt; r = new AsyncResource&lt;Boolean&gt;();</span>
+<span class="nc" id="L79">            r.error(e);</span>
+<span class="nc" id="L80">            return r;</span>
+        }
+    }
+
+    /// Queues data in a media type of your choice.
+    ///
+    /// #### Parameters
+    ///
+    /// - `data`: the print data
+    /// - `mediaType`: its CloudPRNT media type, such as
+    ///   `application/vnd.star.starprnt` or `image/png`
+    ///
+    /// #### Returns
+    ///
+    /// completes with true when the printer confirms it printed the job, or
+    /// fails with the status code it reported
+    public AsyncResource&lt;Boolean&gt; printRaw(byte[] data, String mediaType) {
+<span class="fc" id="L97">        AsyncResource&lt;Boolean&gt; done = new AsyncResource&lt;Boolean&gt;();</span>
+<span class="fc" id="L98">        Job job = new Job(&quot;j&quot; + counter.incrementAndGet(), data, mediaType, done);</span>
+        while (true) {
+<span class="fc" id="L100">            Job[] cur = queue.get();</span>
+<span class="fc" id="L101">            Job[] next = new Job[cur.length + 1];</span>
+<span class="fc" id="L102">            System.arraycopy(cur, 0, next, 0, cur.length);</span>
+<span class="fc" id="L103">            next[cur.length] = job;</span>
+<span class="pc bpc" id="L104" title="1 of 2 branches missed.">            if (queue.compareAndSet(cur, next)) {</span>
+<span class="fc" id="L105">                return done;</span>
+            }
+<span class="nc" id="L107">        }</span>
+    }
+
+    /// The number of jobs waiting for the printer.
+    ///
+    /// #### Returns
+    ///
+    /// the queue length
+    public int getPendingCount() {
+<span class="fc" id="L116">        return queue.get().length;</span>
+    }
+
+    /// Answers the printer's poll.
+    ///
+    /// #### Parameters
+    ///
+    /// - `requestJson`: the poll's JSON body; read for nothing but kept for
+    ///   subclasses that track printer status
+    ///
+    /// #### Returns
+    ///
+    /// the JSON response body
+    public String handlePoll(String requestJson) {
+<span class="fc" id="L130">        Job[] cur = queue.get();</span>
+<span class="fc bfc" id="L131" title="All 2 branches covered.">        if (cur.length == 0) {</span>
+<span class="fc" id="L132">            return &quot;{\&quot;jobReady\&quot;:false}&quot;;</span>
+        }
+<span class="fc" id="L134">        Job j = cur[0];</span>
+<span class="fc" id="L135">        return &quot;{\&quot;jobReady\&quot;:true,\&quot;mediaTypes\&quot;:[\&quot;&quot; + j.mediaType + &quot;\&quot;],\&quot;jobToken\&quot;:\&quot;&quot; + j.token</span>
+                + &quot;\&quot;,\&quot;deleteMethod\&quot;:\&quot;DELETE\&quot;}&quot;;
+    }
+
+    private Job find(String token) {
+<span class="fc" id="L140">        Job[] cur = queue.get();</span>
+<span class="fc bfc" id="L141" title="All 2 branches covered.">        if (cur.length == 0) {</span>
+<span class="fc" id="L142">            return null;</span>
+        }
+<span class="pc bpc" id="L144" title="1 of 4 branches missed.">        if (token == null || token.length() == 0) {</span>
+            // printers before job tokens fetch the head of the queue
+<span class="fc" id="L146">            return cur[0];</span>
+        }
+<span class="pc bpc" id="L148" title="1 of 2 branches missed.">        for (Job j : cur) {</span>
+<span class="pc bpc" id="L149" title="1 of 2 branches missed.">            if (j.token.equals(token)) {</span>
+<span class="fc" id="L150">                return j;</span>
+            }
+        }
+<span class="nc" id="L153">        return null;</span>
+    }
+
+    /// The data of a job, for the printer's GET.
+    ///
+    /// #### Parameters
+    ///
+    /// - `token`: the `token` query parameter, or null when the printer
+    ///   sent none
+    ///
+    /// #### Returns
+    ///
+    /// the data, or null when there is no such job (answer 404)
+    public byte[] getJobData(String token) {
+<span class="fc" id="L167">        Job j = find(token);</span>
+<span class="fc bfc" id="L168" title="All 2 branches covered.">        return j == null ? null : j.data;</span>
+    }
+
+    /// The media type of a job, for the GET's content type.
+    ///
+    /// #### Parameters
+    ///
+    /// - `token`: the `token` query parameter, or null
+    ///
+    /// #### Returns
+    ///
+    /// the media type, or null when there is no such job
+    public String getJobMediaType(String token) {
+<span class="fc" id="L181">        Job j = find(token);</span>
+<span class="pc bpc" id="L182" title="1 of 2 branches missed.">        return j == null ? null : j.mediaType;</span>
+    }
+
+    /// Handles the printer's confirmation, removing the job.
+    ///
+    /// #### Parameters
+    ///
+    /// - `token`: the `token` query parameter, or null
+    /// - `code`: the `code` query parameter, such as &quot;200 OK&quot;
+    public void handleConfirm(String token, String code) {
+        while (true) {
+<span class="fc" id="L193">            Job[] cur = queue.get();</span>
+<span class="fc" id="L194">            Job j = find(token);</span>
+<span class="pc bpc" id="L195" title="1 of 2 branches missed.">            if (j == null) {</span>
+<span class="nc" id="L196">                return;</span>
+            }
+<span class="fc" id="L198">            Job[] next = new Job[cur.length - 1];</span>
+<span class="fc" id="L199">            int n = 0;</span>
+<span class="fc bfc" id="L200" title="All 2 branches covered.">            for (Job o : cur) {</span>
+<span class="pc bpc" id="L201" title="1 of 4 branches missed.">                if (o != j &amp;&amp; n &lt; next.length) { // NOPMD CompareObjectsWithEquals - removing this exact job</span>
+<span class="fc" id="L202">                    next[n++] = o;</span>
+                }
+            }
+<span class="pc bpc" id="L205" title="1 of 2 branches missed.">            if (queue.compareAndSet(cur, next)) {</span>
+<span class="pc bpc" id="L206" title="1 of 4 branches missed.">                if (code != null &amp;&amp; code.startsWith(&quot;2&quot;)) {</span>
+<span class="fc" id="L207">                    j.done.complete(Boolean.TRUE);</span>
+                } else {
+<span class="fc" id="L209">                    j.done.error(new java.io.IOException(&quot;The printer reported &quot; + code));</span>
+                }
+<span class="fc" id="L211">                return;</span>
+            }
+<span class="nc" id="L213">        }</span>
+    }
+
+    /// The plain-text form of a receipt served to the printer.
+    ///
+    /// #### Parameters
+    ///
+    /// - `receipt`: the receipt
+    ///
+    /// #### Returns
+    ///
+    /// the text, one line per receipt line
+    public static String renderText(ReceiptDocument receipt) {
+<span class="fc" id="L226">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc" id="L227">        int align = ReceiptDocument.LEFT;</span>
+<span class="fc" id="L228">        int width = receipt.getWidth();</span>
+<span class="fc bfc" id="L229" title="All 2 branches covered.">        for (ReceiptDocument.Op op : receipt.getOps()) {</span>
+<span class="pc bpc" id="L230" title="3 of 5 branches missed.">            switch (op.getType()) {</span>
+                case ReceiptDocument.Op.ALIGN:
+<span class="fc" id="L232">                    align = op.getValue();</span>
+<span class="fc" id="L233">                    break;</span>
+                case ReceiptDocument.Op.LINE:
+                case ReceiptDocument.Op.QR:
+                case ReceiptDocument.Op.BARCODE:
+<span class="fc" id="L237">                    pad(sb, op.getText(), align, width);</span>
+<span class="fc" id="L238">                    sb.append('\n');</span>
+<span class="fc" id="L239">                    break;</span>
+                case ReceiptDocument.Op.FEED:
+<span class="nc bnc" id="L241" title="All 2 branches missed.">                    for (int i = 0; i &lt; op.getValue(); i++) {</span>
+<span class="nc" id="L242">                        sb.append('\n');</span>
+                    }
+<span class="nc" id="L244">                    break;</span>
+                case ReceiptDocument.Op.CUT:
+<span class="nc" id="L246">                    sb.append(&quot;\n\n\n&quot;);</span>
+<span class="nc" id="L247">                    break;</span>
+                default:
+                    break;
+            }
+<span class="fc" id="L251">        }</span>
+<span class="fc" id="L252">        return sb.toString();</span>
+    }
+
+    private static void pad(StringBuilder sb, String text, int align, int width) {
+<span class="pc bpc" id="L256" title="1 of 2 branches missed.">        String t = text == null ? &quot;&quot; : text;</span>
+<span class="fc" id="L257">        int space = width - t.length();</span>
+<span class="pc bpc" id="L258" title="3 of 4 branches missed.">        int lead = align == ReceiptDocument.CENTER ? space / 2 : align == ReceiptDocument.RIGHT ? space : 0;</span>
+<span class="fc bfc" id="L259" title="All 2 branches covered.">        for (int i = 0; i &lt; lead; i++) {</span>
+<span class="fc" id="L260">            sb.append(' ');</span>
+        }
+<span class="fc" id="L262">        sb.append(t);</span>
+<span class="fc" id="L263">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

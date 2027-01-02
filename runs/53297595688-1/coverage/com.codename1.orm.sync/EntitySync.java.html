@@ -1,0 +1,857 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>EntitySync.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.orm.sync</a> &gt; <span class="el_source">EntitySync.java</span></div><h1>EntitySync.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.orm.sync;
+
+import com.codename1.db.Database;
+import com.codename1.impl.orm.EntityModel;
+import com.codename1.impl.orm.Models;
+import com.codename1.impl.orm.SessionSqlAccess;
+import com.codename1.impl.orm.sync.FileStore;
+import com.codename1.impl.orm.sync.SyncCodec;
+import com.codename1.impl.orm.sync.SyncJournal;
+import com.codename1.impl.orm.sync.SyncStore;
+import com.codename1.io.ConnectionRequest;
+import com.codename1.io.JSONParser;
+import com.codename1.io.JSONWriter;
+import com.codename1.io.Log;
+import com.codename1.io.NetworkEvent;
+import com.codename1.io.NetworkManager;
+import com.codename1.io.NetworkTypeListener;
+import com.codename1.orm.EntityManager;
+import com.codename1.ui.CN;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.util.SuccessCallback;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.Timer;
+
+/// Keeps the `@Synced` entities of a device's database and a server in step.
+///
+/// While it runs it sends each local transaction soon after its commit, tries
+/// again when a network appears, and asks for the server's changes at the
+/// interval of [#setPollInterval(int)]. An app that learns of a change another
+/// way, from a push message or a WebSocket, calls [#syncNow()].
+///
+/// The server decides who may read and write what, so its requests have to say
+/// who the user is. Give the server's address an authorizer:
+///
+/// ```java
+/// void signedIn(RequestAuthorizer authorizer) {
+///     NetworkManager.getInstance().setAuthorizer(&quot;https://api.example.com&quot;, authorizer);
+/// }
+/// ```
+///
+/// Use it on the EDT only. It needs one database per user: rows and unsent
+/// edits of one must not be seen, or sent, by another.
+///
+/// #### When the app is not open
+///
+/// A [com.codename1.background.BackgroundWorker] can open the database and call
+/// [#syncNow(SuccessCallback)], whose callback is what completes the work. Its
+/// `performWork` may run on another thread, so both go into a
+/// [CN#callSerially(Runnable)] there.
+public final class EntitySync {
+    /// The code of a failure the server has no part in.
+    private static final int ON_DEVICE = -1;
+    /// Rows written in one go. A step has to fit between two frames.
+    private static final int STEP_ROWS = 25;
+    private static final int PAGE_ROWS = 500;
+    private static final int TRANSACTIONS = 50;
+    private static final int BUSY_DELAY = 30;
+    private static final int EDIT_DELAY = 300;
+    private static final int FILE_RETRY = 30000;
+    private static final int MIN_BACKOFF = 1000;
+    private static final int MAX_BACKOFF = 300000;
+    /// A connection that is silent for this long is taken for lost.
+    static final int READ_TIMEOUT = 120000;
+    static final String STOPPED = &quot;Stopped&quot;;
+
+    private final Database database;
+    private final SyncStore store;
+    private final String url;
+    private final SyncFiles files;
+<span class="fc" id="L99">    private final List&lt;EntitySyncListener&gt; listeners = new ArrayList&lt;EntitySyncListener&gt;();</span>
+<span class="fc" id="L100">    private final Runnable edited = new Runnable() {</span>
+        @Override
+        public void run() {
+<span class="fc" id="L103">            statusChanged();</span>
+<span class="fc bfc" id="L104" title="All 2 branches covered.">            if (syncing) {</span>
+<span class="fc" id="L105">                again = true;</span>
+            } else {
+<span class="fc" id="L107">                schedule(EDIT_DELAY);</span>
+            }
+<span class="fc" id="L109">        }</span>
+    };
+<span class="fc" id="L111">    private final NetworkTypeListener network = new NetworkTypeListener() {</span>
+        @Override
+        public void onNetworkTypeChanged(int oldType, int newType, boolean vpnActive) {
+<span class="pc bpc" id="L114" title="1 of 2 branches missed.">            if (newType != NetworkManager.NETWORK_TYPE_NONE) {</span>
+<span class="fc" id="L115">                syncNow();</span>
+            }
+<span class="fc" id="L117">        }</span>
+    };
+<span class="fc" id="L119">    private List&lt;SuccessCallback&lt;Boolean&gt;&gt; waiting = new ArrayList&lt;SuccessCallback&lt;Boolean&gt;&gt;();</span>
+<span class="fc" id="L120">    private int pollInterval = 60000;</span>
+    private boolean started;
+    private boolean syncing;
+    /// Whether the last request had edits in it.
+    private boolean pushed;
+    /// How many go into one request.
+<span class="fc" id="L126">    private int transactions = TRANSACTIONS;</span>
+    private boolean again;
+    /// Whether the server could not store an edit in this sync. No more are sent
+    /// until the next, which is no reason not to read what there is.
+    private boolean unstored;
+    /// Whether a timer started this sync, and nobody asked for it since.
+    private boolean automatic;
+    private int failures;
+    /// Why the last pass over the files failed, how long to wait after it and until
+    /// when. Files that failed rest until then, unless somebody asks for a sync.
+    private String fileError;
+    private int fileCode;
+    private int fileDelay;
+    private long filesAt;
+    private int wanted;
+    /// Counts the calls to [#stop()].
+    private int stops;
+    /// How many there were when this sync was asked for.
+    private int asked;
+    private String error;
+    private int errorCode;
+    private Date lastSync;
+    /// The timers that have not gone off. Each has a thread of its own, on iOS
+    /// also after it was cancelled, so a sync put off does not get another: the
+    /// one there is goes off too early and waits for the rest. A new one goes off
+    /// before all the others.
+<span class="fc" id="L152">    private final List&lt;Alarm&gt; alarms = new ArrayList&lt;Alarm&gt;();</span>
+    /// When to sync next, or 0 for not by itself.
+    private long due;
+    /// How long that was away when it was decided.
+    private int delay;
+    /// Whether that is for the next poll and nothing else.
+    private boolean polls;
+
+<span class="fc" id="L160">    private EntitySync(Database database, SyncStore store, FileStore fileStore, String url, String mark) {</span>
+<span class="fc" id="L161">        this.database = database;</span>
+<span class="fc" id="L162">        this.store = store;</span>
+<span class="fc" id="L163">        this.url = url;</span>
+<span class="fc" id="L164">        this.files = new SyncFiles(this, database, fileStore, url, mark);</span>
+<span class="fc" id="L165">    }</span>
+
+    /// Prepares sync for a database whose entity tables exist already.
+    ///
+    /// The first time after an entity became `@Synced` this queues the rows its table
+    /// has, all of them before it returns.
+    ///
+    /// - `url`: the server's sync address, without a query
+    /// - `user`: who is signed in. The database remembers it and is refused for
+    ///   anybody else.
+    public static EntitySync open(EntityManager entities, String url, String user) throws IOException {
+<span class="pc bpc" id="L176" title="4 of 8 branches missed.">        if (entities == null || url == null || user == null || user.length() == 0) {</span>
+<span class="nc" id="L177">            throw new IllegalArgumentException(&quot;entities/url/user is missing&quot;);</span>
+        }
+        // The files are at an address below it.
+<span class="fc" id="L180">        String address = url;</span>
+<span class="fc bfc" id="L181" title="All 2 branches covered.">        while (address.endsWith(&quot;/&quot;)) {</span>
+<span class="fc" id="L182">            address = address.substring(0, address.length() - 1);</span>
+        }
+<span class="fc bfc" id="L184" title="All 2 branches covered.">        if (address.length() == 0) {</span>
+<span class="fc" id="L185">            throw new IllegalArgumentException(&quot;The address of the sync server is empty&quot;);</span>
+        }
+        // Also refused by the request, when nobody is there to be told.
+<span class="pc bpc" id="L188" title="1 of 4 branches missed.">        if (!url.regionMatches(true, 0, &quot;http://&quot;, 0, 7) &amp;&amp; !url.regionMatches(true, 0, &quot;https://&quot;, 0, 8)) {</span>
+<span class="fc" id="L189">            throw new IllegalArgumentException(&quot;The address of the sync server is not http or https: &quot; + url);</span>
+        }
+<span class="pc bpc" id="L191" title="1 of 4 branches missed.">        if (url.indexOf('?') &gt;= 0 || url.indexOf('#') &gt;= 0) {</span>
+<span class="fc" id="L192">            throw new IllegalArgumentException(&quot;The address of the sync server takes no query: &quot; + url);</span>
+        }
+<span class="fc" id="L194">        SyncStore store = new SyncStore(new SessionSqlAccess(entities.database(), true), Models.snapshot());</span>
+<span class="fc" id="L195">        store.open(user);</span>
+<span class="fc" id="L196">        FileStore files = new FileStore(new SessionSqlAccess(entities.database(), true), Models.snapshot());</span>
+<span class="fc" id="L197">        files.open();</span>
+<span class="fc" id="L198">        files.collect(System.currentTimeMillis() - SyncFiles.UNUSED);</span>
+<span class="fc" id="L199">        return new EntitySync(entities.database(), store, files, address, SyncCodec.mark(user));</span>
+    }
+
+    /// The files that `@SyncedFile` fields refer to.
+    public SyncFiles files() {
+<span class="fc" id="L204">        return files;</span>
+    }
+
+    /// Syncs now and from here on, until [#stop()].
+    public void start() {
+<span class="pc bpc" id="L209" title="1 of 2 branches missed.">        if (!started) {</span>
+<span class="fc" id="L210">            started = true;</span>
+<span class="fc" id="L211">            SyncJournal.addListener(edited);</span>
+<span class="fc" id="L212">            NetworkManager.getInstance().addNetworkTypeListener(network);</span>
+        }
+<span class="fc" id="L214">        syncNow();</span>
+<span class="fc" id="L215">    }</span>
+
+    /// Stops syncing by itself. Edits go on being recorded and are sent after the
+    /// next [#start()]. A request under way is finished, and the rest waits.
+    public void stop() {
+<span class="fc" id="L220">        stops++;</span>
+<span class="fc bfc" id="L221" title="All 2 branches covered.">        if (started) {</span>
+<span class="fc" id="L222">            started = false;</span>
+<span class="fc" id="L223">            due = 0;</span>
+<span class="fc bfc" id="L224" title="All 2 branches covered.">            for (Alarm alarm : alarms) {</span>
+<span class="fc" id="L225">                alarm.timer.cancel();</span>
+<span class="fc" id="L226">            }</span>
+<span class="fc" id="L227">            alarms.clear();</span>
+<span class="fc" id="L228">            SyncJournal.removeListener(edited);</span>
+<span class="fc" id="L229">            NetworkManager.getInstance().removeNetworkTypeListener(network);</span>
+        }
+<span class="fc" id="L231">    }</span>
+
+    /// How often to ask for the server's changes while started, in milliseconds;
+    /// one minute unless set, 0 for never.
+    public void setPollInterval(int millis) {
+<span class="pc bpc" id="L236" title="1 of 2 branches missed.">        if (millis &lt; 0) {</span>
+<span class="nc" id="L237">            throw new IllegalArgumentException(&quot;millis &lt; 0&quot;);</span>
+        }
+<span class="fc" id="L239">        pollInterval = millis;</span>
+<span class="fc bfc" id="L240" title="All 4 branches covered.">        if (started &amp;&amp; !syncing) {</span>
+<span class="pc bpc" id="L241" title="1 of 2 branches missed.">            if (polls) {</span>
+<span class="nc" id="L242">                due = 0;</span>
+            }
+<span class="fc" id="L244">            schedulePoll();</span>
+        }
+<span class="fc" id="L246">    }</span>
+
+    /// Adds a listener.
+    public void addListener(EntitySyncListener listener) {
+<span class="fc" id="L250">        listeners.add(listener);</span>
+<span class="fc" id="L251">    }</span>
+
+    /// Removes a listener.
+    public void removeListener(EntitySyncListener listener) {
+<span class="fc" id="L255">        listeners.remove(listener);</span>
+<span class="fc" id="L256">    }</span>
+
+    /// Sends and fetches everything there is, started or not.
+    public void syncNow() {
+<span class="fc" id="L260">        syncNow(null);</span>
+<span class="fc" id="L261">    }</span>
+
+    /// Sends and fetches everything there is, started or not.
+    ///
+    /// - `done`: told true when the rows are in step and the server took and gave
+    ///   the files it could, false when it could not be reached or did not take
+    ///   part, see [#getError()]; null for nobody. A file it refused, or has no row
+    ///   for yet, is still in [SyncFiles#getPendingCount()] or has a
+    ///   [SyncFiles#getRefusal(String)].
+    public void syncNow(SuccessCallback&lt;Boolean&gt; done) {
+<span class="fc bfc" id="L271" title="All 2 branches covered.">        if (done != null) {</span>
+<span class="fc" id="L272">            waiting.add(done);</span>
+        }
+<span class="fc" id="L274">        automatic = false;</span>
+<span class="fc" id="L275">        begin();</span>
+<span class="fc" id="L276">    }</span>
+
+    private void begin() {
+<span class="fc" id="L279">        due = 0;</span>
+<span class="fc" id="L280">        asked = stops;</span>
+<span class="fc bfc" id="L281" title="All 2 branches covered.">        if (syncing) {</span>
+<span class="fc" id="L282">            again = true;</span>
+<span class="fc" id="L283">            return;</span>
+        }
+<span class="fc" id="L285">        syncing = true;</span>
+<span class="fc" id="L286">        unstored = false;</span>
+<span class="fc" id="L287">        wanted = 0;</span>
+<span class="fc" id="L288">        statusChanged();</span>
+<span class="fc" id="L289">        round();</span>
+<span class="fc" id="L290">    }</span>
+
+    /// Whether a sync is under way, of the rows or of the files after them. The
+    /// database must stay open until it is not, also after [#stop()].
+    public boolean isSyncing() {
+<span class="fc bfc" id="L295" title="All 4 branches covered.">        return syncing || files.isBusy();</span>
+    }
+
+    /// When all rows were last exchanged, or null if that did not happen since
+    /// this object was opened. Files go after them.
+    public Date getLastSync() {
+<span class="fc" id="L301">        return lastSync;</span>
+    }
+
+    /// Why the last sync failed, also when only a file did, or null when it did not.
+    public String getError() {
+<span class="fc" id="L306">        return error;</span>
+    }
+
+    /// The HTTP status of the last failure, such as 401 for a user who has to
+    /// sign in again, or 409 when the sign-in is not that of the user this
+    /// database belongs to; 0 when there was no answer that arrived whole, or no
+    /// failure, and -1 when it was this device that failed, such as one without
+    /// room, or was told to stop.
+    public int getErrorCode() {
+<span class="fc" id="L315">        return errorCode;</span>
+    }
+
+    /// How many local transactions are waiting for the server to confirm them.
+    /// Those it refused are not counted, see [#getRefused()]: only when there are
+    /// none of either does the server have everything that was done here.
+    public int getPendingCount() throws IOException {
+<span class="fc" id="L322">        return store.pending();</span>
+    }
+
+    /// The transactions the server refused, oldest first.
+    public List&lt;RefusedEdit&gt; getRefused() throws IOException {
+<span class="fc" id="L327">        List&lt;RefusedEdit&gt; result = new ArrayList&lt;RefusedEdit&gt;();</span>
+<span class="fc bfc" id="L328" title="All 2 branches covered.">        for (SyncStore.Tx tx : store.refused()) {</span>
+<span class="fc" id="L329">            result.add(new RefusedEdit(tx));</span>
+<span class="fc" id="L330">        }</span>
+<span class="fc" id="L331">        return result;</span>
+    }
+
+    /// Sends a refused transaction again, as one with all that waited behind it (see
+    /// [RefusedEdit]). The server takes that as a whole or refuses it as a whole. So
+    /// first correct the rows as usual, then retry.
+    public void retry(RefusedEdit edit) throws IOException {
+<span class="fc" id="L338">        requireIdle();</span>
+<span class="fc" id="L339">        store.retry(edit.id());</span>
+<span class="fc" id="L340">        settled();</span>
+<span class="fc" id="L341">    }</span>
+
+    /// Takes a refused transaction back. Its rows show the server's values
+    /// again, with the later edits still made to them. A row it created goes,
+    /// and what was edited in that row with it.
+    public void discard(RefusedEdit edit) throws IOException {
+<span class="fc" id="L347">        requireIdle();</span>
+<span class="fc" id="L348">        store.discard(edit.id());</span>
+<span class="fc" id="L349">        settled();</span>
+<span class="fc" id="L350">    }</span>
+
+    /// The conflicts nobody has settled, oldest first.
+    public List&lt;EditConflict&gt; getConflicts() throws IOException {
+<span class="fc" id="L354">        List&lt;EditConflict&gt; result = new ArrayList&lt;EditConflict&gt;();</span>
+<span class="fc bfc" id="L355" title="All 2 branches covered.">        for (SyncStore.Conflict conflict : store.conflicts()) {</span>
+<span class="fc" id="L356">            result.add(new EditConflict(conflict));</span>
+<span class="fc" id="L357">        }</span>
+<span class="fc" id="L358">        return result;</span>
+    }
+
+    /// Accepts what was stored and forgets the conflict. Conflicts about the other
+    /// columns of one reference go with it.
+    public void dismiss(EditConflict conflict) throws IOException {
+<span class="fc" id="L364">        requireIdle();</span>
+<span class="fc" id="L365">        store.dismiss(conflict.conflict());</span>
+<span class="fc" id="L366">        statusChanged();</span>
+<span class="fc" id="L367">    }</span>
+
+    /// Makes this device's side of a conflict a new edit: stores its value,
+    /// brings back the row it had changed, or deletes the one it had deleted. A
+    /// reference that takes several columns is settled whole.
+    ///
+    /// Fails, and keeps the conflict, when it is about a field of a row that is not
+    /// on this device any more; there is only [#dismiss(EditConflict)] then.
+    public void keepDevice(EditConflict conflict) throws IOException {
+<span class="fc" id="L376">        requireIdle();</span>
+<span class="fc" id="L377">        store.keepDevice(conflict.conflict());</span>
+<span class="fc" id="L378">        settled();</span>
+<span class="fc" id="L379">    }</span>
+
+    private void requireIdle() throws IOException {
+<span class="fc bfc" id="L382" title="All 2 branches covered.">        if (database.isInTransaction()) {</span>
+<span class="fc" id="L383">            throw new IOException(&quot;Commit or roll back the open transaction first&quot;);</span>
+        }
+<span class="fc" id="L385">    }</span>
+
+    private void settled() {
+<span class="fc" id="L388">        rowsChanged();</span>
+<span class="fc" id="L389">        statusChanged();</span>
+<span class="fc" id="L390">        nudge();</span>
+<span class="fc" id="L391">    }</span>
+
+    // ------------------------------------------------------------ the rounds
+
+    /// One request. Everything here runs on the EDT, a step at a time, except
+    /// reading the reply off the network.
+    private void round() {
+<span class="fc bfc" id="L398" title="All 2 branches covered.">        if (asked != stops) {</span>
+<span class="fc" id="L399">            finish(STOPPED, ON_DEVICE);</span>
+<span class="fc" id="L400">            return;</span>
+        }
+<span class="fc bfc" id="L402" title="All 2 branches covered.">        if (database.isInTransaction()) {</span>
+            // The app is in the middle of an edit it will finish shortly.
+<span class="fc" id="L404">            later(new Runnable() {</span>
+                @Override
+                public void run() {
+<span class="fc" id="L407">                    round();</span>
+<span class="fc" id="L408">                }</span>
+            });
+<span class="fc" id="L410">            return;</span>
+        }
+<span class="fc" id="L412">        again = false;</span>
+        Map&lt;String, Object&gt; request;
+        try {
+<span class="fc bfc" id="L415" title="All 2 branches covered.">            request = store.request(unstored ? 0 : transactions, PAGE_ROWS);</span>
+<span class="nc" id="L416">        } catch (IOException | RuntimeException failure) {</span>
+            // Also of an entity's constructor or converter.
+<span class="nc" id="L418">            Log.e(failure);</span>
+<span class="nc" id="L419">            finish(reason(failure), ON_DEVICE);</span>
+<span class="nc" id="L420">            return;</span>
+<span class="fc" id="L421">        }</span>
+<span class="fc" id="L422">        List&lt;?&gt; push = (List&lt;?&gt;) request.get(&quot;push&quot;);</span>
+        try {
+<span class="fc" id="L424">            NetworkManager.getInstance().addToQueue(new Post(JSONWriter.toJson(request), push));</span>
+<span class="nc" id="L425">        } catch (RuntimeException failure) {</span>
+<span class="nc" id="L426">            Log.e(failure);</span>
+<span class="nc" id="L427">            finish(reason(failure), ON_DEVICE);</span>
+<span class="fc" id="L428">        }</span>
+<span class="fc" id="L429">    }</span>
+
+    /// A server, or one in front of it, takes no request of this size. Edits then
+    /// go one transaction at a time, and one that is too large alone is handed
+    /// back to the user. When it was not about edits it is a failure like others.
+    private void cut(final List&lt;?&gt; push, final String message, final int code) {
+<span class="pc bpc" id="L435" title="1 of 2 branches missed.">        if (push.isEmpty()) {</span>
+<span class="nc" id="L436">            finish(message, code);</span>
+<span class="nc" id="L437">            return;</span>
+        }
+<span class="fc bfc" id="L439" title="All 2 branches covered.">        if (database.isInTransaction()) {</span>
+            // It would be undone with that one.
+<span class="fc" id="L441">            later(new Runnable() {</span>
+                @Override
+                public void run() {
+<span class="fc" id="L444">                    cut(push, message, code);</span>
+<span class="fc" id="L445">                }</span>
+            });
+<span class="fc" id="L447">            return;</span>
+        }
+<span class="fc bfc" id="L449" title="All 2 branches covered.">        if (push.size() == 1) {</span>
+            try {
+<span class="fc" id="L451">                store.tooLarge(String.valueOf(((Map&lt;?, ?&gt;) push.get(0)).get(&quot;id&quot;)));</span>
+<span class="nc" id="L452">            } catch (IOException failure) {</span>
+<span class="nc" id="L453">                Log.e(failure);</span>
+<span class="nc" id="L454">                finish(message, code);</span>
+<span class="nc" id="L455">                return;</span>
+<span class="fc" id="L456">            }</span>
+        }
+<span class="fc" id="L458">        transactions = 1;</span>
+<span class="fc" id="L459">        round();</span>
+<span class="fc" id="L460">    }</span>
+
+    /// Runs `what` when the transaction that is open may be over.
+    static void later(Runnable what) {
+<span class="fc" id="L464">        new Later(what);</span>
+<span class="fc" id="L465">    }</span>
+
+    /// A timer has a thread, which is there until it is cancelled.
+    private static final class Later implements Runnable {
+        private final Runnable what;
+        private final Timer timer;
+
+<span class="fc" id="L472">        Later(Runnable what) {</span>
+<span class="fc" id="L473">            this.what = what;</span>
+<span class="fc" id="L474">            timer = CN.setTimeout(BUSY_DELAY, this);</span>
+<span class="fc" id="L475">        }</span>
+
+        @Override
+        public void run() {
+<span class="fc" id="L479">            timer.cancel();</span>
+<span class="fc" id="L480">            what.run();</span>
+<span class="fc" id="L481">        }</span>
+    }
+
+    private void answered(Map&lt;?, ?&gt; answer, boolean pushed, int asked) {
+        try {
+<span class="pc bpc" id="L486" title="1 of 4 branches missed.">            if (asked != stops &amp;&amp; !store.isBound()) {</span>
+                // The first answer ever, after somebody may have signed out
+                // and somebody else in: it could be about that user.
+<span class="fc bfc" id="L489" title="All 2 branches covered.">                if (this.asked == stops) {</span>
+                    // Whoever wanted a sync since then gets one of its own.
+<span class="fc" id="L491">                    round();</span>
+                } else {
+<span class="fc" id="L493">                    finish(&quot;Stopped before the first sync was done&quot;, ON_DEVICE);</span>
+                }
+<span class="fc" id="L495">                return;</span>
+            }
+<span class="nc" id="L497">        } catch (IOException | RuntimeException failure) {</span>
+            // Also of an entity's constructor or converter.
+<span class="nc" id="L499">            Log.e(failure);</span>
+<span class="nc" id="L500">            finish(reason(failure), ON_DEVICE);</span>
+<span class="nc" id="L501">            return;</span>
+<span class="fc" id="L502">        }</span>
+<span class="pc bpc" id="L503" title="1 of 6 branches missed.">        if (!(answer.get(&quot;scopes&quot;) instanceof Map) || !(answer.get(&quot;results&quot;) instanceof List)</span>
+<span class="pc bpc" id="L504" title="1 of 2 branches missed.">                || pushed &amp;&amp; ((List&lt;?&gt;) answer.get(&quot;results&quot;)).isEmpty()) {</span>
+<span class="fc" id="L505">            finish(&quot;The address did not answer as a sync server: &quot; + url, 200);</span>
+<span class="fc" id="L506">            return;</span>
+        }
+<span class="fc bfc" id="L508" title="All 2 branches covered.">        if (answer.get(&quot;end&quot;) == null) {</span>
+            // The parser takes what there is of an answer that was cut off. How
+            // far to read on comes before the rows, which would be skipped.
+<span class="fc" id="L511">            finish(&quot;The answer did not arrive whole&quot;, 0);</span>
+<span class="fc" id="L512">            return;</span>
+        }
+<span class="fc" id="L514">        this.pushed = pushed;</span>
+<span class="fc" id="L515">        apply(new SyncStore.Reply(answer));</span>
+<span class="fc" id="L516">    }</span>
+
+    private void apply(final SyncStore.Reply reply) {
+<span class="fc bfc" id="L519" title="All 2 branches covered.">        if (database.isInTransaction()) {</span>
+<span class="fc" id="L520">            later(new Runnable() {</span>
+                @Override
+                public void run() {
+<span class="fc" id="L523">                    apply(reply);</span>
+<span class="fc" id="L524">                }</span>
+            });
+<span class="fc" id="L526">            return;</span>
+        }
+        boolean goOn;
+        try {
+<span class="fc" id="L530">            store.apply(reply, STEP_ROWS);</span>
+<span class="fc bfc" id="L531" title="All 2 branches covered.">            if (!reply.isDone()) {</span>
+<span class="fc" id="L532">                rowsChanged();</span>
+<span class="fc" id="L533">                CN.callSerially(new Runnable() {</span>
+                    @Override
+                    public void run() {
+<span class="fc" id="L536">                        apply(reply);</span>
+<span class="fc" id="L537">                    }</span>
+                });
+<span class="fc" id="L539">                return;</span>
+            }
+<span class="fc" id="L541">            rowsChanged();</span>
+            // Rows that could not be stored are asked for again as long as that
+            // gets somewhere; the rest waits for the next sync.
+<span class="fc" id="L544">            int missing = store.wanted();</span>
+<span class="fc" id="L545">            unstored |= reply.isRetry();</span>
+<span class="pc bpc" id="L546" title="5 of 14 branches missed.">            goOn = reply.isMore() || missing &gt; 0 &amp;&amp; (wanted == 0 || missing &lt; wanted)</span>
+<span class="pc bpc" id="L547" title="1 of 4 branches missed.">                    || !unstored &amp;&amp; (again || (!pushed || reply.isSettled()) &amp;&amp; store.canPush());</span>
+<span class="fc" id="L548">            wanted = missing;</span>
+<span class="fc" id="L549">        } catch (IOException | RuntimeException failure) {</span>
+            // Also of an entity's constructor or converter.
+<span class="fc" id="L551">            Log.e(failure);</span>
+<span class="fc" id="L552">            finish(reason(failure), ON_DEVICE);</span>
+<span class="fc" id="L553">            return;</span>
+<span class="fc" id="L554">        }</span>
+<span class="fc" id="L555">        statusChanged();</span>
+        // A listener may just have made an edit.
+<span class="pc bpc" id="L557" title="1 of 6 branches missed.">        if (goOn || again &amp;&amp; !unstored) {</span>
+<span class="fc" id="L558">            round();</span>
+<span class="fc bfc" id="L559" title="All 2 branches covered.">        } else if (unstored) {</span>
+<span class="fc" id="L560">            finish(&quot;The server could not store an edit and will be asked again&quot;, 200, true);</span>
+        } else {
+<span class="fc" id="L562">            finish(null, 0);</span>
+        }
+<span class="fc" id="L564">    }</span>
+
+    private void finish(String failure, int code) {
+<span class="fc bfc" id="L567" title="All 2 branches covered.">        finish(failure, code, failure == null);</span>
+<span class="fc" id="L568">    }</span>
+
+    /// `read` is whether the rows of the server are all here, and the files next.
+    private void finish(String failure, int code, boolean read) {
+<span class="fc" id="L572">        syncing = false;</span>
+<span class="fc" id="L573">        transactions = TRANSACTIONS;</span>
+<span class="fc" id="L574">        error = failure;</span>
+<span class="fc bfc" id="L575" title="All 2 branches covered.">        errorCode = failure == null ? 0 : code;</span>
+<span class="fc bfc" id="L576" title="All 2 branches covered.">        if (failure == null) {</span>
+<span class="fc" id="L577">            failures = 0;</span>
+<span class="fc" id="L578">            lastSync = new Date();</span>
+<span class="fc" id="L579">            schedulePoll();</span>
+        } else {
+<span class="fc" id="L581">            int delay = MIN_BACKOFF;</span>
+<span class="pc bpc" id="L582" title="1 of 4 branches missed.">            for (int i = 0; i &lt; failures &amp;&amp; delay &lt; MAX_BACKOFF; i++) {</span>
+<span class="fc" id="L583">                delay *= 2;</span>
+            }
+<span class="fc" id="L585">            failures++;</span>
+<span class="pc bpc" id="L586" title="1 of 2 branches missed.">            schedule(delay &lt; MAX_BACKOFF ? delay : MAX_BACKOFF);</span>
+        }
+<span class="fc" id="L588">        List&lt;SuccessCallback&lt;Boolean&gt;&gt; told = waiting;</span>
+<span class="fc" id="L589">        waiting = new ArrayList&lt;SuccessCallback&lt;Boolean&gt;&gt;();</span>
+        // Not before the pause after their last failure is over, unless the clock was
+        // set back.
+<span class="fc" id="L592">        long rest = filesAt - System.currentTimeMillis();</span>
+<span class="pc bpc" id="L593" title="1 of 6 branches missed.">        boolean resting = automatic &amp;&amp; rest &gt; MIN_BACKOFF &amp;&amp; rest &lt;= fileDelay;</span>
+<span class="fc bfc" id="L594" title="All 2 branches covered.">        if (failure == null) {</span>
+<span class="fc" id="L595">            files.run(told, asked, resting);</span>
+        } else {
+<span class="fc bfc" id="L597" title="All 2 branches covered.">            if (read) {</span>
+                // First, so that whoever is told sees that it goes on.
+<span class="fc" id="L599">                files.run(new ArrayList&lt;SuccessCallback&lt;Boolean&gt;&gt;(), asked, resting);</span>
+            }
+<span class="fc bfc" id="L601" title="All 2 branches covered.">            for (SuccessCallback&lt;Boolean&gt; callback : told) {</span>
+<span class="fc" id="L602">                tell(callback, false);</span>
+<span class="fc" id="L603">            }</span>
+        }
+<span class="fc" id="L605">        statusChanged();</span>
+<span class="fc" id="L606">    }</span>
+
+    static void tell(SuccessCallback&lt;Boolean&gt; callback, boolean good) {
+        try {
+<span class="fc" id="L610">            callback.onSucess(Boolean.valueOf(good));</span>
+<span class="fc" id="L611">        } catch (RuntimeException failure) {</span>
+            // The others are still to be told.
+<span class="fc" id="L613">            Log.e(failure);</span>
+<span class="fc" id="L614">        }</span>
+<span class="fc" id="L615">    }</span>
+
+    /// A file could not be moved. `pass` is whether all of them had their turn, and
+    /// not only one somebody wants to see: then the next waits, longer each time.
+    void filesFailed(String failure, int code, boolean pass) {
+<span class="fc" id="L620">        fileError = failure;</span>
+<span class="fc" id="L621">        fileCode = code;</span>
+<span class="fc bfc" id="L622" title="All 2 branches covered.">        if (pass) {</span>
+<span class="fc bfc" id="L623" title="All 2 branches covered.">            fileDelay = fileDelay == 0 ? FILE_RETRY : Math.min(MAX_BACKOFF, fileDelay * 2);</span>
+<span class="fc" id="L624">            filesAt = System.currentTimeMillis() + fileDelay;</span>
+        }
+<span class="fc bfc" id="L626" title="All 2 branches covered.">        filesWait(pass ? fileDelay : FILE_RETRY);</span>
+<span class="fc" id="L627">    }</span>
+
+    /// Some files were left for later, because they failed before.
+    void filesRest() {
+<span class="fc" id="L631">        filesWait((int) Math.max(MIN_BACKOFF, Math.min(filesAt - System.currentTimeMillis(), fileDelay)));</span>
+<span class="fc" id="L632">    }</span>
+
+    private void filesWait(int millis) {
+<span class="pc bpc" id="L635" title="1 of 2 branches missed.">        if (failures == 0) {</span>
+<span class="fc" id="L636">            error = fileError;</span>
+<span class="fc" id="L637">            errorCode = fileCode;</span>
+            // A sync that is under way gets to the files itself.
+<span class="fc" id="L639">            schedule(millis);</span>
+        }
+<span class="fc" id="L641">    }</span>
+
+    /// No file is left that failed.
+    void filesDone() {
+<span class="fc" id="L645">        fileDelay = 0;</span>
+<span class="fc" id="L646">        filesAt = 0;</span>
+<span class="fc" id="L647">    }</span>
+
+    /// How often [#stop()] was called.
+    int stops() {
+<span class="fc" id="L651">        return stops;</span>
+    }
+
+    /// There is something to do now, if it is running.
+    void nudge() {
+<span class="fc bfc" id="L656" title="All 2 branches covered.">        if (started) {</span>
+<span class="fc" id="L657">            syncNow();</span>
+        }
+<span class="fc" id="L659">    }</span>
+
+    /// Syncs after `millis`, or when it was going to if that is earlier. So edits
+    /// that follow each other closely do not put it off for ever.
+    private boolean schedule(int millis) {
+<span class="pc bpc" id="L664" title="1 of 4 branches missed.">        if (!started || syncing) {</span>
+<span class="fc" id="L665">            return false;</span>
+        }
+<span class="fc" id="L667">        long at = System.currentTimeMillis() + millis;</span>
+<span class="fc" id="L668">        polls = false;</span>
+<span class="fc bfc" id="L669" title="All 4 branches covered.">        if (due != 0 &amp;&amp; due &lt;= at) {</span>
+            // The timer for that can be late: it stands still while the device sleeps.
+<span class="fc" id="L671">            arm(at, millis);</span>
+<span class="fc" id="L672">            return false;</span>
+        }
+<span class="fc" id="L674">        due = at;</span>
+<span class="fc" id="L675">        delay = millis;</span>
+<span class="fc" id="L676">        arm(at, millis);</span>
+<span class="fc" id="L677">        return true;</span>
+    }
+
+    /// Has a timer go off in `millis`, unless one is sure to do so before. When it
+    /// was meant to go off does not tell that, how long it was given does.
+    private void arm(long at, int millis) {
+<span class="fc bfc" id="L683" title="All 2 branches covered.">        for (Alarm pending : alarms) {</span>
+<span class="fc bfc" id="L684" title="All 2 branches covered.">            if (pending.millis &lt;= millis) {</span>
+<span class="fc" id="L685">                return;</span>
+            }
+<span class="fc" id="L687">        }</span>
+<span class="fc" id="L688">        alarms.add(new Alarm(at, millis));</span>
+<span class="fc" id="L689">    }</span>
+
+    private void schedulePoll() {
+<span class="fc bfc" id="L692" title="All 4 branches covered.">        if (pollInterval &gt; 0 &amp;&amp; schedule(pollInterval)) {</span>
+<span class="fc" id="L693">            polls = true;</span>
+        }
+<span class="fc" id="L695">    }</span>
+
+    /// Syncs when it is time to, and otherwise waits for the rest of it.
+    private final class Alarm implements Runnable {
+        private final long at;
+        private final int millis;
+        private final Timer timer;
+
+<span class="fc" id="L703">        Alarm(long at, int millis) {</span>
+<span class="fc" id="L704">            this.at = at;</span>
+<span class="fc" id="L705">            this.millis = millis;</span>
+<span class="fc" id="L706">            timer = CN.setTimeout(millis, this);</span>
+<span class="fc" id="L707">        }</span>
+
+        @Override
+        public void run() {
+<span class="fc" id="L711">            timer.cancel();</span>
+<span class="pc bpc" id="L712" title="2 of 4 branches missed.">            if (!alarms.remove(this) || due == 0) {</span>
+<span class="nc" id="L713">                return;</span>
+            }
+<span class="fc bfc" id="L715" title="All 2 branches covered.">            if (due &lt;= at) {</span>
+<span class="pc bpc" id="L716" title="1 of 2 branches missed.">                if (!syncing) {</span>
+<span class="fc" id="L717">                    automatic = true;</span>
+                }
+<span class="fc" id="L719">                begin();</span>
+            } else {
+                // Never longer than was asked for, whatever became of the clock.
+<span class="fc" id="L722">                arm(due, (int) Math.min(due - at, delay));</span>
+            }
+<span class="fc" id="L724">        }</span>
+    }
+
+    private void rowsChanged() {
+<span class="fc" id="L728">        List&lt;String&gt; names = store.takeChanged();</span>
+<span class="fc bfc" id="L729" title="All 2 branches covered.">        if (names.isEmpty()) {</span>
+<span class="fc" id="L730">            return;</span>
+        }
+<span class="fc" id="L732">        Map&lt;String, EntityModel&lt;?&gt;&gt; models = Models.snapshot();</span>
+<span class="fc" id="L733">        List&lt;Class&lt;?&gt;&gt; classes = new ArrayList&lt;Class&lt;?&gt;&gt;();</span>
+<span class="fc bfc" id="L734" title="All 2 branches covered.">        for (String name : names) {</span>
+<span class="fc" id="L735">            classes.add(models.get(name).type());</span>
+<span class="fc" id="L736">        }</span>
+<span class="fc bfc" id="L737" title="All 2 branches covered.">        for (EntitySyncListener listener : new ArrayList&lt;EntitySyncListener&gt;(listeners)) {</span>
+            try {
+<span class="fc" id="L739">                listener.rowsChanged(classes);</span>
+<span class="fc" id="L740">            } catch (RuntimeException failure) {</span>
+                // Not the end of a sync that is in the middle of its work.
+<span class="fc" id="L742">                Log.e(failure);</span>
+<span class="fc" id="L743">            }</span>
+<span class="fc" id="L744">        }</span>
+<span class="fc" id="L745">    }</span>
+
+    void statusChanged() {
+<span class="fc bfc" id="L748" title="All 2 branches covered.">        for (EntitySyncListener listener : new ArrayList&lt;EntitySyncListener&gt;(listeners)) {</span>
+            try {
+<span class="fc" id="L750">                listener.statusChanged(this);</span>
+<span class="fc" id="L751">            } catch (RuntimeException failure) {</span>
+<span class="fc" id="L752">                Log.e(failure);</span>
+<span class="fc" id="L753">            }</span>
+<span class="fc" id="L754">        }</span>
+<span class="fc" id="L755">    }</span>
+
+    static String reason(Throwable failure) {
+<span class="fc bfc" id="L758" title="All 2 branches covered.">        return failure.getMessage() == null ? failure.toString() : failure.getMessage();</span>
+    }
+
+    /// The request. A reply can hold hundreds of rows, so it is parsed on the
+    /// network thread.
+    private final class Post extends ConnectionRequest {
+        private final List&lt;?&gt; push;
+<span class="fc" id="L765">        private final int asked = stops;</span>
+        private Map&lt;?, ?&gt; answer;
+        private boolean reading;
+        private boolean failed;
+        /// Whether the sync went on with what came of this. Used on the EDT.
+        private boolean over;
+
+<span class="fc" id="L772">        Post(String body, List&lt;?&gt; push) {</span>
+<span class="fc" id="L773">            this.push = push;</span>
+<span class="fc" id="L774">            setUrl(url);</span>
+<span class="fc" id="L775">            setPost(true);</span>
+<span class="fc" id="L776">            setHttpMethod(&quot;POST&quot;);</span>
+<span class="fc" id="L777">            setContentType(&quot;application/json&quot;);</span>
+<span class="fc" id="L778">            setRequestBody(body);</span>
+<span class="fc" id="L779">            setReadResponseForErrors(false);</span>
+            // Being offline is ordinary here: nothing for the application's
+            // network error dialog. This class reports it in getError().
+<span class="fc" id="L782">            setFailSilently(true);</span>
+<span class="fc" id="L783">            setReadTimeout(READ_TIMEOUT);</span>
+<span class="fc" id="L784">            addExceptionListener(new ActionListener&lt;NetworkEvent&gt;() {</span>
+                @Override
+                public void actionPerformed(NetworkEvent event) {
+<span class="pc bpc" id="L787" title="1 of 2 branches missed.">                    failed((reading ? &quot;The answer did not arrive whole: &quot; : &quot;No connection: &quot;)</span>
+<span class="fc" id="L788">                            + reason(event.getError()), 0);</span>
+<span class="fc" id="L789">                }</span>
+            });
+<span class="fc" id="L791">        }</span>
+
+        @Override
+        protected void readResponse(InputStream input) throws IOException {
+<span class="fc" id="L795">            reading = true;</span>
+<span class="fc" id="L796">            JSONParser parser = new JSONParser();</span>
+            // A field that is null and one that was not sent are two things.
+<span class="fc" id="L798">            parser.setIncludeNullsInstance(true);</span>
+<span class="fc" id="L799">            answer = parser.parseJSON(new InputStreamReader(input, &quot;UTF-8&quot;));</span>
+<span class="fc" id="L800">        }</span>
+
+        @Override
+        protected void postResponse() {
+<span class="pc bpc" id="L804" title="2 of 4 branches missed.">            if (failed || over) {</span>
+<span class="nc" id="L805">                return;</span>
+            }
+<span class="fc" id="L807">            over = true;</span>
+<span class="pc bpc" id="L808" title="1 of 2 branches missed.">            if (answer == null) {</span>
+<span class="nc" id="L809">                finish(&quot;The server sent nothing&quot;, getResponseCode());</span>
+            } else {
+<span class="fc bfc" id="L811" title="All 2 branches covered.">                answered(answer, !push.isEmpty(), asked);</span>
+            }
+<span class="fc" id="L813">        }</span>
+
+        @Override
+        protected void handleErrorResponseCode(final int code, final String message) {
+<span class="pc bpc" id="L817" title="1 of 2 branches missed.">            failed(&quot;The server answered &quot; + code + (message == null ? &quot;&quot; : &quot; &quot; + message), code);</span>
+<span class="fc" id="L818">        }</span>
+
+        /// An urgent request of the application ends the one that is running, and
+        /// nobody else would say so.
+        @Override
+        public void kill() {
+<span class="fc" id="L824">            super.kill();</span>
+<span class="fc" id="L825">            failed(&quot;The request was ended&quot;, 0);</span>
+<span class="fc" id="L826">        }</span>
+
+        private void failed(final String message, final int code) {
+<span class="fc" id="L829">            failed = true;</span>
+<span class="fc" id="L830">            CN.callSerially(new Runnable() {</span>
+                @Override
+                public void run() {
+<span class="fc bfc" id="L833" title="All 2 branches covered.">                    if (over) {</span>
+<span class="fc" id="L834">                        return;</span>
+                    }
+<span class="fc" id="L836">                    over = true;</span>
+<span class="fc bfc" id="L837" title="All 2 branches covered.">                    if (code == 413) {</span>
+<span class="fc" id="L838">                        cut(push, message, code);</span>
+                    } else {
+<span class="fc" id="L840">                        finish(message, code);</span>
+                    }
+<span class="fc" id="L842">                }</span>
+            });
+<span class="fc" id="L844">        }</span>
+
+        @Override
+        public boolean equals(Object other) {
+<span class="nc bnc" id="L848" title="All 2 branches missed.">            return this == other;</span>
+        }
+
+        @Override
+        public int hashCode() {
+<span class="nc" id="L853">            return System.identityHashCode(this);</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

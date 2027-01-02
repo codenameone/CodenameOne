@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GripAbility.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gaming.platformer</a> &gt; <span class="el_source">GripAbility.java</span></div><h1>GripAbility.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.gaming.platformer;
+
+/// Ledge grab: falling past the top corner of a solid tile while holding toward
+/// it, the actor catches the edge and hangs (`MovementState.GRIPPING`). Jump or
+/// up climbs onto the ledge; down or away lets go. Hanging takes no stamina and
+/// lasts until the player decides.
+///
+/// Only a corner with open space above it is gripped -- the top of a wall, the
+/// lip of a platform -- never the middle of a wall, which `WallJumpAbility`
+/// owns. Put `grip` after `walljump` and before `jump` in the ability list.
+@com.codename1.impl.SharedWithBackend
+<span class="fc" id="L35">public class GripAbility extends Ability {</span>
+    /// Ticks after letting go before the same actor can grab again, so a drop
+    /// is not caught by the corner it just left.
+<span class="fc" id="L38">    public int regrabTicks = 14;</span>
+    /// How far below the corner, fixed point, the actor's head may be and
+    /// still catch it: the reach of the hands.
+<span class="fc" id="L41">    public int reach = Fx.of(6);</span>
+
+    private int side;
+    private int ledgeX;
+    private int ledgeY;
+    private int cooldown;
+
+    /// Whether the actor is hanging from a ledge.
+    ///
+    /// #### Returns
+    ///
+    /// true while gripping
+    public boolean isGripping() {
+<span class="nc bnc" id="L54" title="All 2 branches missed.">        return side != 0;</span>
+    }
+
+    @Override
+    public void process(Actor c, PlatformWorld world) {
+<span class="fc bfc" id="L59" title="All 2 branches covered.">        if (cooldown &gt; 0) {</span>
+<span class="fc" id="L60">            cooldown--;</span>
+        }
+<span class="fc bfc" id="L62" title="All 2 branches covered.">        if (side == 0) {</span>
+<span class="fc" id="L63">            return;</span>
+        }
+<span class="fc" id="L65">        Body b = c.getBody();</span>
+<span class="fc" id="L66">        int in = c.getInput();</span>
+<span class="fc" id="L67">        int dir = Input.horizontal(in);</span>
+<span class="pc bpc" id="L68" title="1 of 4 branches missed.">        if (c.pressed(Input.JUMP) || (in &amp; Input.UP) != 0) {</span>
+<span class="pc bpc" id="L69" title="1 of 2 branches missed.">            int nx = side &gt; 0 ? ledgeX : ledgeX - b.w;</span>
+<span class="fc" id="L70">            int ny = ledgeY - b.h;</span>
+<span class="pc bpc" id="L71" title="1 of 2 branches missed.">            if (!world.getGrid().blocked(nx, ny, b.w, b.h)) {</span>
+<span class="fc" id="L72">                b.x = nx;</span>
+<span class="fc" id="L73">                b.y = ny;</span>
+<span class="fc" id="L74">                b.vx = 0;</span>
+<span class="fc" id="L75">                b.vy = 0;</span>
+<span class="pc bpc" id="L76" title="1 of 2 branches missed.">                if (c.pressed(Input.JUMP)) {</span>
+<span class="nc" id="L77">                    c.consumeJump();</span>
+                }
+<span class="fc" id="L79">                release(0);</span>
+<span class="fc" id="L80">                c.claimState(MovementState.IDLE);</span>
+<span class="fc" id="L81">                return;</span>
+            }
+        }
+<span class="pc bpc" id="L84" title="1 of 4 branches missed.">        if ((in &amp; Input.DOWN) != 0 || dir == -side) {</span>
+<span class="fc" id="L85">            release(regrabTicks);</span>
+<span class="fc" id="L86">            return;</span>
+        }
+<span class="fc" id="L88">        c.suspendGravity();</span>
+<span class="fc" id="L89">        b.vx = 0;</span>
+<span class="fc" id="L90">        b.vy = 0;</span>
+<span class="fc" id="L91">        b.y = ledgeY;</span>
+<span class="fc" id="L92">        c.setFacing(side);</span>
+<span class="fc" id="L93">        c.claimState(MovementState.GRIPPING);</span>
+<span class="fc" id="L94">    }</span>
+
+    @Override
+    public void lateProcess(Actor c, PlatformWorld world) {
+<span class="fc" id="L98">        Body b = c.getBody();</span>
+<span class="pc bpc" id="L99" title="1 of 8 branches missed.">        if (side != 0 || cooldown &gt; 0 || b.isGrounded() || b.vy &lt; 0) {</span>
+<span class="fc" id="L100">            return;</span>
+        }
+<span class="fc" id="L102">        int dir = Input.horizontal(c.getInput());</span>
+<span class="pc bpc" id="L103" title="1 of 4 branches missed.">        int touching = b.hitLeft() ? -1 : b.hitRight() ? 1 : 0;</span>
+<span class="pc bpc" id="L104" title="1 of 4 branches missed.">        if (touching == 0 || dir != touching) {</span>
+<span class="fc" id="L105">            return;</span>
+        }
+<span class="fc" id="L107">        TileGrid g = world.getGrid();</span>
+<span class="fc" id="L108">        int ts = g.getTileSize();</span>
+<span class="pc bpc" id="L109" title="1 of 2 branches missed.">        int wallCol = touching &gt; 0 ? g.col(b.x + b.w) : g.col(b.x - 1);</span>
+        // The head moved down by vy this tick; a corner it passed in that step
+        // counts, or a fast fall would skip every corner between two ticks.
+<span class="fc" id="L112">        int from = b.y - b.vy;</span>
+<span class="fc" id="L113">        int r = g.row(from);</span>
+        // The corner is the top of the first solid cell the head passed or is
+        // within reach of, whose cell above is open, as is the space the hanging
+        // body needs.
+<span class="fc bfc" id="L117" title="All 2 branches covered.">        for (int k = 0; k &lt; 3; k++) {</span>
+<span class="fc" id="L118">            int row = r + k;</span>
+<span class="fc" id="L119">            int top = row * ts;</span>
+<span class="fc bfc" id="L120" title="All 4 branches covered.">            if (top &lt; from || top - b.y &gt; reach) {</span>
+<span class="fc" id="L121">                continue;</span>
+            }
+<span class="pc bpc" id="L123" title="1 of 4 branches missed.">            if (g.get(wallCol, row) == Tile.SOLID &amp;&amp; g.get(wallCol, row - 1) == Tile.EMPTY</span>
+<span class="pc bpc" id="L124" title="1 of 2 branches missed.">                    &amp;&amp; !g.blocked(b.x, top, b.w, b.h)) {</span>
+<span class="fc" id="L125">                side = touching;</span>
+<span class="pc bpc" id="L126" title="1 of 2 branches missed.">                ledgeX = touching &gt; 0 ? wallCol * ts : (wallCol + 1) * ts;</span>
+<span class="fc" id="L127">                ledgeY = top;</span>
+<span class="fc" id="L128">                b.y = top;</span>
+<span class="fc" id="L129">                b.vy = 0;</span>
+<span class="fc" id="L130">                c.claimState(MovementState.GRIPPING);</span>
+<span class="fc" id="L131">                return;</span>
+            }
+        }
+<span class="fc" id="L134">    }</span>
+
+    private void release(int ticks) {
+<span class="fc" id="L137">        side = 0;</span>
+<span class="fc" id="L138">        cooldown = ticks;</span>
+<span class="fc" id="L139">    }</span>
+
+    @Override
+    public long hashState(long h) {
+<span class="nc" id="L143">        return mix(mix(mix(mix(h, side), ledgeX), ledgeY), cooldown);</span>
+    }
+
+    @Override
+    public void reset() {
+<span class="nc" id="L148">        side = 0;</span>
+<span class="nc" id="L149">        ledgeX = 0;</span>
+<span class="nc" id="L150">        ledgeY = 0;</span>
+<span class="nc" id="L151">        cooldown = 0;</span>
+<span class="nc" id="L152">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TcpLink.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.io.link</a> &gt; <span class="el_source">TcpLink.java</span></div><h1>TcpLink.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.io.link;
+
+import com.codename1.io.Socket;
+import com.codename1.io.SocketConnection;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.concurrent.atomic.AtomicReference;
+
+/// A TCP connection to a device on the local network: a receipt printer on
+/// port 9100, a ZVT or nexo terminal on its configured port.
+///
+/// Needs [Socket#isSupported()]: the desktop ports, Android and iOS. A web
+/// page cannot open raw sockets.
+public class TcpLink extends StreamLink {
+    private final String host;
+    private final int port;
+<span class="fc" id="L40">    private int connectTimeout = 10000;</span>
+
+    /// #### Parameters
+    ///
+    /// - `host`: the device's address
+    ///
+    /// - `port`: its port
+<span class="fc" id="L47">    public TcpLink(String host, int port) {</span>
+<span class="fc" id="L48">        this.host = host;</span>
+<span class="fc" id="L49">        this.port = port;</span>
+<span class="fc" id="L50">    }</span>
+
+    /// How long [#open()] waits for the connection. Defaults to ten seconds.
+    ///
+    /// #### Parameters
+    ///
+    /// - `connectTimeout`: the limit in milliseconds
+    public void setConnectTimeout(int connectTimeout) {
+<span class="nc" id="L58">        this.connectTimeout = connectTimeout;</span>
+<span class="nc" id="L59">    }</span>
+
+    @Override
+    public void open() throws IOException {
+<span class="nc" id="L63">        checkNotEdt();</span>
+<span class="nc bnc" id="L64" title="All 2 branches missed.">        if (isOpen()) {</span>
+<span class="nc" id="L65">            return;</span>
+        }
+<span class="nc bnc" id="L67" title="All 2 branches missed.">        if (!Socket.isSupported()) {</span>
+<span class="nc" id="L68">            throw new IOException(&quot;This platform has no TCP sockets&quot;);</span>
+        }
+        // Answered on the socket's thread.
+<span class="nc" id="L71">        final AtomicReference&lt;Object&gt; result = new AtomicReference&lt;Object&gt;();</span>
+<span class="nc" id="L72">        SocketConnection sc = new SocketConnection() {</span>
+            @Override
+            public void connectionError(int errorCode, String message) {
+<span class="nc" id="L75">                result.compareAndSet(null, new IOException(&quot;Cannot reach &quot; + host + &quot;:&quot; + port + &quot;: &quot; + message));</span>
+<span class="nc" id="L76">            }</span>
+
+            @Override
+            public void connectionEstablished(InputStream is, OutputStream os) {
+<span class="nc bnc" id="L80" title="All 2 branches missed.">                if (!result.compareAndSet(null, new Object[] {is, os})) {</span>
+<span class="nc" id="L81">                    closeQuietly(is, os);</span>
+                }
+<span class="nc" id="L83">            }</span>
+        };
+<span class="nc" id="L85">        sc.setConnectTimeout(connectTimeout);</span>
+<span class="nc" id="L86">        Socket.connect(host, port, sc);</span>
+<span class="nc" id="L87">        long end = System.currentTimeMillis() + connectTimeout + 1000L;</span>
+<span class="nc bnc" id="L88" title="All 4 branches missed.">        while (result.get() == null &amp;&amp; System.currentTimeMillis() &lt; end) {</span>
+<span class="nc" id="L89">            pause(10);</span>
+        }
+<span class="nc" id="L91">        Object r = result.getAndSet(new IOException(&quot;timed out&quot;));</span>
+<span class="nc bnc" id="L92" title="All 2 branches missed.">        if (r instanceof Object[]) {</span>
+<span class="nc" id="L93">            Object[] streams = (Object[]) r;</span>
+<span class="nc" id="L94">            setStreams((InputStream) streams[0], (OutputStream) streams[1]);</span>
+<span class="nc" id="L95">            return;</span>
+        }
+        // A connection that lands after this is closed by the callback.
+<span class="nc bnc" id="L98" title="All 4 branches missed.">        throw r instanceof IOException &amp;&amp; !&quot;timed out&quot;.equals(((IOException) r).getMessage())</span>
+                ? (IOException) r : new IOException(&quot;Timed out connecting to &quot; + host + &quot;:&quot; + port);
+    }
+
+    private static void closeQuietly(InputStream is, OutputStream os) {
+        try {
+<span class="nc" id="L104">            is.close();</span>
+<span class="nc" id="L105">        } catch (IOException e) {</span>
+            // late connection, discarded
+<span class="nc" id="L107">        }</span>
+        try {
+<span class="nc" id="L109">            os.close();</span>
+<span class="nc" id="L110">        } catch (IOException e) {</span>
+            // late connection, discarded
+<span class="nc" id="L112">        }</span>
+<span class="nc" id="L113">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

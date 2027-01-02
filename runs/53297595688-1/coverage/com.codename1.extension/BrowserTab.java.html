@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BrowserTab.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.extension</a> &gt; <span class="el_source">BrowserTab.java</span></div><h1>BrowserTab.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.extension;
+
+import java.util.Map;
+
+/// A browser tab, as the extension sees it.
+public final class BrowserTab {
+    private final int id;
+    private final int windowId;
+    private final String url;
+    private final String title;
+    private final boolean active;
+
+<span class="nc" id="L35">    BrowserTab(int id, int windowId, String url, String title, boolean active) {</span>
+<span class="nc" id="L36">        this.id = id;</span>
+<span class="nc" id="L37">        this.windowId = windowId;</span>
+<span class="nc" id="L38">        this.url = url;</span>
+<span class="nc" id="L39">        this.title = title;</span>
+<span class="nc" id="L40">        this.active = active;</span>
+<span class="nc" id="L41">    }</span>
+
+    static BrowserTab fromMap(Object o) {
+<span class="nc bnc" id="L44" title="All 2 branches missed.">        if (!(o instanceof Map)) {</span>
+<span class="nc" id="L45">            return null;</span>
+        }
+<span class="nc" id="L47">        Map&lt;?, ?&gt; m = (Map&lt;?, ?&gt;) o;</span>
+<span class="nc" id="L48">        int id = Json.integer(m.get(&quot;id&quot;), -1);</span>
+<span class="nc bnc" id="L49" title="All 2 branches missed.">        if (id &lt; 0) {</span>
+<span class="nc" id="L50">            return null;</span>
+        }
+<span class="nc" id="L52">        return new BrowserTab(id, Json.integer(m.get(&quot;windowId&quot;), -1), Json.string(m.get(&quot;url&quot;)),</span>
+<span class="nc" id="L53">                Json.string(m.get(&quot;title&quot;)), Boolean.TRUE.equals(m.get(&quot;active&quot;)));</span>
+    }
+
+    /// Returns the browser's id for the tab.
+    ///
+    /// #### Returns
+    ///
+    /// the tab id
+    public int getId() {
+<span class="nc" id="L62">        return id;</span>
+    }
+
+    /// Returns the id of the window the tab is in.
+    ///
+    /// #### Returns
+    ///
+    /// the window id, or -1
+    public int getWindowId() {
+<span class="nc" id="L71">        return windowId;</span>
+    }
+
+    /// Returns the tab's address. Readable only for sites the extension has host permission for,
+    /// or for the active tab right after the user invoked the extension.
+    ///
+    /// #### Returns
+    ///
+    /// the address, or null
+    public String getUrl() {
+<span class="nc" id="L81">        return url;</span>
+    }
+
+    /// Returns the tab's title, under the same conditions as `getUrl()`.
+    ///
+    /// #### Returns
+    ///
+    /// the title, or null
+    public String getTitle() {
+<span class="nc" id="L90">        return title;</span>
+    }
+
+    /// Returns true for the selected tab of its window.
+    ///
+    /// #### Returns
+    ///
+    /// true when active
+    public boolean isActive() {
+<span class="nc" id="L99">        return active;</span>
+    }
+
+    /// Returns a `Page` for driving this tab's document.
+    ///
+    /// #### Returns
+    ///
+    /// the page
+    public Page getPage() {
+<span class="nc" id="L108">        return new Page(id);</span>
+    }
+
+    @Override
+    public String toString() {
+<span class="nc" id="L113">        return &quot;BrowserTab[&quot; + id + &quot;, &quot; + url + &quot;]&quot;;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

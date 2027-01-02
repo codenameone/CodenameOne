@@ -1,0 +1,294 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SupportJson.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.messaging.support</a> &gt; <span class="el_source">SupportJson.java</span></div><h1>SupportJson.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.messaging.support;
+
+import com.codename1.ai.ToolLoop;
+import com.codename1.io.NetworkEvent;
+import com.codename1.io.rest.ErrorCodeHandler;
+import com.codename1.io.rest.RequestBuilder;
+import com.codename1.io.rest.Response;
+import com.codename1.io.rest.Rest;
+
+import com.codename1.ui.events.ActionListener;
+
+import java.util.List;
+import java.util.Map;
+
+/// The HTTP and JSON plumbing both support accounts share.
+final class SupportJson {
+    private SupportJson() {
+    }
+
+    static String obj(String... keyValues) {
+<span class="fc" id="L43">        StringBuilder b = new StringBuilder(&quot;{&quot;);</span>
+<span class="fc bfc" id="L44" title="All 2 branches covered.">        for (int i = 0; i + 1 &lt; keyValues.length; i += 2) {</span>
+<span class="fc bfc" id="L45" title="All 2 branches covered.">            if (keyValues[i + 1] == null) {</span>
+<span class="fc" id="L46">                continue;</span>
+            }
+<span class="fc bfc" id="L48" title="All 2 branches covered.">            if (b.length() &gt; 1) {</span>
+<span class="fc" id="L49">                b.append(',');</span>
+            }
+<span class="fc" id="L51">            b.append(ToolLoop.quoteJson(keyValues[i])).append(':')</span>
+<span class="fc" id="L52">                    .append(ToolLoop.quoteJson(keyValues[i + 1]));</span>
+        }
+<span class="fc" id="L54">        return b.append('}').toString();</span>
+    }
+
+    /// GET or POST; null when the server could not be reached or refused.
+    static Map call(String method, String url, String body, String bearer) {
+<span class="fc" id="L59">        return call(method, url, body, bearer, null);</span>
+    }
+
+    /// As [#call(String, String, String, String)], also writing the HTTP
+    /// status into `status[0]` when `status` is not null (0 when unreachable).
+    static Map call(String method, String url, String body, String bearer, int[] status) {
+<span class="fc bfc" id="L65" title="All 2 branches covered.">        RequestBuilder r = &quot;POST&quot;.equals(method) ? Rest.post(url) : Rest.get(url);</span>
+<span class="fc" id="L66">        r.acceptJson().timeout(20000);</span>
+        // A refusal or an outage is answered by the caller (null), never by
+        // the default retry dialog, which would block a background thread on
+        // the user and show desk errors to someone who did not ask.
+<span class="fc" id="L70">        r.onErrorCodeJSON(new ErrorCodeHandler&lt;Map&gt;() {</span>
+            @Override
+            public void onError(Response&lt;Map&gt; err) {
+<span class="fc" id="L73">            }</span>
+        });
+<span class="fc" id="L75">        r.onError(new ActionListener&lt;NetworkEvent&gt;() {</span>
+            @Override
+            public void actionPerformed(NetworkEvent evt) {
+<span class="nc" id="L78">                evt.consume();</span>
+<span class="nc" id="L79">            }</span>
+        });
+<span class="fc bfc" id="L81" title="All 2 branches covered.">        if (bearer != null) {</span>
+            // A followed redirect would resend this bearer to wherever the
+            // Location points, another origin included. The desk API never
+            // redirects, so a credentialed request simply does not follow one
+            // (the 3xx is answered as a failure). Plain http is accepted on
+            // purpose: developers run the desk on localhost or a LAN server,
+            // production deployments use https, and the URL is the
+            // operator's own configuration.
+<span class="fc" id="L89">            r.followRedirects(false);</span>
+<span class="fc" id="L90">            r.header(&quot;Authorization&quot;, &quot;Bearer &quot; + bearer);</span>
+        }
+<span class="fc bfc" id="L92" title="All 2 branches covered.">        if (body != null) {</span>
+<span class="fc" id="L93">            r.jsonContent().body(body);</span>
+        }
+<span class="fc" id="L95">        Response&lt;Map&gt; res = r.getAsJsonMap();</span>
+<span class="pc bpc" id="L96" title="1 of 4 branches missed.">        if (status != null &amp;&amp; status.length &gt; 0) {</span>
+<span class="fc" id="L97">            status[0] = res.getResponseCode();</span>
+        }
+<span class="pc bpc" id="L99" title="1 of 4 branches missed.">        if (res.getResponseCode() &lt; 200 || res.getResponseCode() &gt;= 300) {</span>
+<span class="fc" id="L100">            return null;</span>
+        }
+<span class="fc" id="L102">        return res.getResponseData();</span>
+    }
+
+    /// Writes a flat string map as a JSON object.
+    static String map(Map&lt;String, String&gt; m) {
+<span class="fc" id="L107">        StringBuilder b = new StringBuilder(&quot;{&quot;);</span>
+<span class="fc bfc" id="L108" title="All 2 branches covered.">        for (Map.Entry&lt;String, String&gt; e : m.entrySet()) {</span>
+<span class="fc bfc" id="L109" title="All 2 branches covered.">            if (e.getValue() == null) {</span>
+<span class="fc" id="L110">                continue;</span>
+            }
+<span class="fc bfc" id="L112" title="All 2 branches covered.">            if (b.length() &gt; 1) {</span>
+<span class="fc" id="L113">                b.append(',');</span>
+            }
+<span class="fc" id="L115">            b.append(ToolLoop.quoteJson(e.getKey())).append(':').append(ToolLoop.quoteJson(e.getValue()));</span>
+<span class="fc" id="L116">        }</span>
+<span class="fc" id="L117">        return b.append('}').toString();</span>
+    }
+
+    /// POSTs raw bytes as a file; null when refused or unreachable.
+    static Map upload(String url, String fileName, final byte[] data, String bearer) {
+<span class="nc" id="L122">        RequestBuilder r = Rest.post(url);</span>
+<span class="nc" id="L123">        r.acceptJson().timeout(60000);</span>
+<span class="nc" id="L124">        r.onErrorCodeJSON(new ErrorCodeHandler&lt;Map&gt;() {</span>
+            @Override
+            public void onError(Response&lt;Map&gt; err) {
+<span class="nc" id="L127">            }</span>
+        });
+<span class="nc" id="L129">        r.onError(new ActionListener&lt;NetworkEvent&gt;() {</span>
+            @Override
+            public void actionPerformed(NetworkEvent evt) {
+<span class="nc" id="L132">                evt.consume();</span>
+<span class="nc" id="L133">            }</span>
+        });
+<span class="nc bnc" id="L135" title="All 2 branches missed.">        if (bearer != null) {</span>
+            // A followed redirect would resend this bearer to wherever the
+            // Location points, another origin included. The desk API never
+            // redirects, so a credentialed request simply does not follow one
+            // (the 3xx is answered as a failure). Plain http is accepted on
+            // purpose: developers run the desk on localhost or a LAN server,
+            // production deployments use https, and the URL is the
+            // operator's own configuration.
+<span class="nc" id="L143">            r.followRedirects(false);</span>
+<span class="nc" id="L144">            r.header(&quot;Authorization&quot;, &quot;Bearer &quot; + bearer);</span>
+        }
+<span class="nc bnc" id="L146" title="All 2 branches missed.">        r.header(&quot;X-File-Name&quot;, fileName == null ? &quot;file&quot; : fileName);</span>
+<span class="nc" id="L147">        r.contentType(&quot;application/octet-stream&quot;);</span>
+<span class="nc" id="L148">        r.body(new com.codename1.io.Data() {</span>
+            @Override
+            public void appendTo(java.io.OutputStream output) throws java.io.IOException {
+<span class="nc" id="L151">                output.write(data);</span>
+<span class="nc" id="L152">            }</span>
+
+            @Override
+            public long getSize() {
+<span class="nc" id="L156">                return data.length;</span>
+            }
+        });
+<span class="nc" id="L159">        Response&lt;Map&gt; res = r.getAsJsonMap();</span>
+<span class="nc bnc" id="L160" title="All 4 branches missed.">        if (res.getResponseCode() &lt; 200 || res.getResponseCode() &gt;= 300) {</span>
+<span class="nc" id="L161">            return null;</span>
+        }
+<span class="nc" id="L163">        return res.getResponseData();</span>
+    }
+
+    /// GETs bytes; null when refused or unreachable.
+    static byte[] download(String url, String bearer) {
+<span class="nc" id="L168">        RequestBuilder r = Rest.get(url);</span>
+<span class="nc" id="L169">        r.timeout(60000);</span>
+<span class="nc" id="L170">        r.onErrorCodeBytes(new ErrorCodeHandler&lt;byte[]&gt;() {</span>
+            @Override
+            public void onError(Response&lt;byte[]&gt; err) {
+<span class="nc" id="L173">            }</span>
+        });
+<span class="nc" id="L175">        r.onError(new ActionListener&lt;NetworkEvent&gt;() {</span>
+            @Override
+            public void actionPerformed(NetworkEvent evt) {
+<span class="nc" id="L178">                evt.consume();</span>
+<span class="nc" id="L179">            }</span>
+        });
+<span class="nc bnc" id="L181" title="All 2 branches missed.">        if (bearer != null) {</span>
+            // A followed redirect would resend this bearer to wherever the
+            // Location points, another origin included. The desk API never
+            // redirects, so a credentialed request simply does not follow one
+            // (the 3xx is answered as a failure). Plain http is accepted on
+            // purpose: developers run the desk on localhost or a LAN server,
+            // production deployments use https, and the URL is the
+            // operator's own configuration.
+<span class="nc" id="L189">            r.followRedirects(false);</span>
+<span class="nc" id="L190">            r.header(&quot;Authorization&quot;, &quot;Bearer &quot; + bearer);</span>
+        }
+<span class="nc" id="L192">        Response&lt;byte[]&gt; res = r.getAsBytes();</span>
+<span class="nc bnc" id="L193" title="All 4 branches missed.">        if (res.getResponseCode() &lt; 200 || res.getResponseCode() &gt;= 300) {</span>
+<span class="nc" id="L194">            return null;</span>
+        }
+<span class="nc" id="L196">        return res.getResponseData();</span>
+    }
+
+    /// Opens an attachment a bubble showed as a file button: ChatView only
+    /// reports the tap, and MessagingBinding installs no handler. A file
+    /// served by the desk is protected, so it is downloaded with the visitor's
+    /// or the agent's token, written to the app's home and handed to the
+    /// platform, off the EDT.
+    static void openAttachment(final com.codename1.messaging.Attachment a, final String bearer) {
+<span class="nc bnc" id="L205" title="All 2 branches missed.">        if (a == null) {</span>
+<span class="nc" id="L206">            return;</span>
+        }
+<span class="nc" id="L208">        new Thread(new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="nc" id="L211">                byte[] data = a.getData();</span>
+<span class="nc bnc" id="L212" title="All 4 branches missed.">                if (data == null &amp;&amp; a.getUrl() != null) {</span>
+<span class="nc" id="L213">                    data = download(a.getUrl(), bearer);</span>
+                }
+<span class="nc bnc" id="L215" title="All 2 branches missed.">                String path = data == null ? null : save(a.getName(), data);</span>
+<span class="nc" id="L216">                final String target = path;</span>
+<span class="nc" id="L217">                com.codename1.ui.Display.getInstance().callSerially(new Runnable() {</span>
+                    @Override
+                    public void run() {
+<span class="nc bnc" id="L220" title="All 2 branches missed.">                        if (target == null) {</span>
+<span class="nc" id="L221">                            com.codename1.components.ToastBar.showErrorMessage(SupportUi.t(</span>
+                                    &quot;support.chat.fileFailed&quot;, &quot;The file could not be opened.&quot;));
+                        } else {
+<span class="nc" id="L224">                            com.codename1.ui.Display.getInstance().execute(target);</span>
+                        }
+<span class="nc" id="L226">                    }</span>
+                });
+<span class="nc" id="L228">            }</span>
+<span class="nc" id="L229">        }, &quot;support-attachment&quot;).start();</span>
+<span class="nc" id="L230">    }</span>
+
+    private static String save(String name, byte[] data) {
+<span class="nc" id="L233">        StringBuilder safe = new StringBuilder();</span>
+<span class="nc bnc" id="L234" title="All 2 branches missed.">        String n = name == null ? &quot;file&quot; : name;</span>
+<span class="nc bnc" id="L235" title="All 4 branches missed.">        for (int i = 0; i &lt; n.length() &amp;&amp; safe.length() &lt; 80; i++) {</span>
+<span class="nc" id="L236">            char ch = n.charAt(i);</span>
+<span class="nc bnc" id="L237" title="All 18 branches missed.">            boolean ok = ch &gt;= 'a' &amp;&amp; ch &lt;= 'z' || ch &gt;= 'A' &amp;&amp; ch &lt;= 'Z' || ch &gt;= '0' &amp;&amp; ch &lt;= '9'</span>
+                    || ch == '.' || ch == '-' || ch == '_';
+<span class="nc bnc" id="L239" title="All 2 branches missed.">            safe.append(ok ? ch : '_');</span>
+        }
+<span class="nc" id="L241">        com.codename1.io.FileSystemStorage fs = com.codename1.io.FileSystemStorage.getInstance();</span>
+<span class="nc" id="L242">        String path = fs.getAppHomePath() + &quot;support-&quot; + safe;</span>
+<span class="nc" id="L243">        java.io.OutputStream out = null; // NOPMD CloseResource - closed by Util.cleanup below</span>
+        try {
+<span class="nc" id="L245">            out = fs.openOutputStream(path);</span>
+<span class="nc" id="L246">            out.write(data);</span>
+<span class="nc" id="L247">            return path;</span>
+<span class="nc" id="L248">        } catch (java.io.IOException e) {</span>
+<span class="nc" id="L249">            return null;</span>
+        } finally {
+<span class="nc" id="L251">            com.codename1.io.Util.cleanup(out);</span>
+        }
+    }
+
+    static Map sub(Map m, String key) {
+<span class="fc bfc" id="L256" title="All 2 branches covered.">        Object o = m == null ? null : m.get(key);</span>
+<span class="pc bpc" id="L257" title="1 of 2 branches missed.">        return o instanceof Map ? (Map) o : null;</span>
+    }
+
+    static String str(Map m, String key) {
+<span class="fc bfc" id="L261" title="All 2 branches covered.">        Object o = m == null ? null : m.get(key);</span>
+<span class="fc bfc" id="L262" title="All 2 branches covered.">        return o == null ? null : o.toString();</span>
+    }
+
+    static long num(Map m, String key) {
+<span class="pc bpc" id="L266" title="1 of 2 branches missed.">        Object o = m == null ? null : m.get(key);</span>
+<span class="fc bfc" id="L267" title="All 2 branches covered.">        if (o instanceof Number) {</span>
+<span class="fc" id="L268">            return ((Number) o).longValue();</span>
+        }
+<span class="pc bpc" id="L270" title="1 of 2 branches missed.">        if (o instanceof String) {</span>
+            try {
+<span class="nc" id="L272">                return Long.parseLong((String) o);</span>
+<span class="nc" id="L273">            } catch (NumberFormatException e) {</span>
+<span class="nc" id="L274">                return 0;</span>
+            }
+        }
+<span class="fc" id="L277">        return 0;</span>
+    }
+
+    static boolean bool(Map m, String key) {
+<span class="fc bfc" id="L281" title="All 2 branches covered.">        Object o = m == null ? null : m.get(key);</span>
+<span class="pc bpc" id="L282" title="1 of 4 branches missed.">        return Boolean.TRUE.equals(o) || &quot;true&quot;.equals(o);</span>
+    }
+
+    static List list(Map m, String key) {
+<span class="pc bpc" id="L286" title="1 of 2 branches missed.">        Object o = m == null ? null : m.get(key);</span>
+<span class="fc bfc" id="L287" title="All 2 branches covered.">        return o instanceof List ? (List) o : null;</span>
+    }
+
+    static String encode(String s) {
+<span class="fc" id="L291">        return com.codename1.io.Util.encodeUrl(s);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

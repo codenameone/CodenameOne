@@ -1,0 +1,430 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ProceduralArt.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gaming.platformer.view</a> &gt; <span class="el_source">ProceduralArt.java</span></div><h1>ProceduralArt.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.gaming.platformer.view;
+
+import com.codename1.gaming.SpriteSheet;
+import com.codename1.gaming.platformer.Actor;
+import com.codename1.gaming.platformer.LevelEntity;
+import com.codename1.gaming.platformer.MovementState;
+import com.codename1.gaming.platformer.MovingPlatform;
+import com.codename1.gaming.platformer.Tile;
+import com.codename1.gaming.platformer.TileGrid;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.Image;
+
+import java.util.HashMap;
+import java.util.Map;
+
+/// Art drawn from code: flat tiles with a lit top edge, rounded characters with
+/// eyes and stepping feet, coins, keys, doors and springs. Every image is made
+/// once and cached.
+///
+/// It makes a level playable and readable before any art exists, and it is the
+/// fallback a game keeps for whatever it has not drawn yet: extend it and
+/// override `#tile`, `#sheet` or `#entity` for the kinds you have art for. The
+/// palette is set with `#setPalette`.
+public class ProceduralArt implements PlatformArt {
+    /// Frames in a generated actor sheet: 0-1 idle, 2-5 walk, 6 jump, 7 fall,
+    /// 8 crouch, 9 climb, 10 hurt, 11 dash.
+    public static final int FRAMES = 12;
+
+    private final int tileSize;
+<span class="nc" id="L53">    private int ground = 0xff5b4b8a;</span>
+<span class="nc" id="L54">    private int groundTop = 0xff9d8be0;</span>
+<span class="nc" id="L55">    private int accent = 0xffffd34d;</span>
+<span class="nc" id="L56">    private final Map&lt;String, Image&gt; cache = new HashMap&lt;String, Image&gt;();</span>
+<span class="nc" id="L57">    private final Map&lt;String, SpriteSheet&gt; sheets = new HashMap&lt;String, SpriteSheet&gt;();</span>
+    private final ActorAnimator animator;
+
+    /// Creates the art for a tile size.
+    ///
+    /// #### Parameters
+    ///
+    /// - `tileSize`: pixels per tile
+<span class="nc" id="L65">    public ProceduralArt(int tileSize) {</span>
+<span class="nc" id="L66">        this.tileSize = tileSize;</span>
+<span class="nc" id="L67">        animator = new ActorAnimator()</span>
+<span class="nc" id="L68">                .set(MovementState.IDLE, 30, true, 0, 1)</span>
+<span class="nc" id="L69">                .set(MovementState.WALKING, 7, true, 2, 3, 4, 5)</span>
+<span class="nc" id="L70">                .set(MovementState.RUNNING, 4, true, 2, 3, 4, 5)</span>
+<span class="nc" id="L71">                .set(MovementState.JUMPING, 1, false, 6)</span>
+<span class="nc" id="L72">                .set(MovementState.FALLING, 1, false, 7)</span>
+<span class="nc" id="L73">                .set(MovementState.CROUCHING, 1, false, 8)</span>
+<span class="nc" id="L74">                .set(MovementState.CRAWLING, 8, true, 8, 0)</span>
+<span class="nc" id="L75">                .set(MovementState.CLIMBING, 8, true, 9, 9)</span>
+<span class="nc" id="L76">                .set(MovementState.HURT, 1, false, 10)</span>
+<span class="nc" id="L77">                .set(MovementState.DASHING, 1, false, 11);</span>
+<span class="nc" id="L78">    }</span>
+
+    /// Sets the colors.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ground`: solid tiles
+    /// - `groundTop`: the lit top edge of solid tiles
+    /// - `accent`: coins and highlights
+    public void setPalette(int ground, int groundTop, int accent) {
+<span class="nc" id="L88">        this.ground = ground;</span>
+<span class="nc" id="L89">        this.groundTop = groundTop;</span>
+<span class="nc" id="L90">        this.accent = accent;</span>
+<span class="nc" id="L91">        cache.clear();</span>
+<span class="nc" id="L92">    }</span>
+
+    /// The tile size.
+    ///
+    /// #### Returns
+    ///
+    /// pixels
+    protected int getTileSize() {
+<span class="nc" id="L100">        return tileSize;</span>
+    }
+
+    @Override
+    public Image tile(TileGrid grid, int col, int row) {
+<span class="nc" id="L105">        int k = grid.get(col, row);</span>
+<span class="nc bnc" id="L106" title="All 2 branches missed.">        if (k == Tile.EMPTY) {</span>
+<span class="nc" id="L107">            return null;</span>
+        }
+<span class="nc bnc" id="L109" title="All 4 branches missed.">        boolean open = k == Tile.SOLID &amp;&amp; !isGround(grid.get(col, row - 1));</span>
+<span class="nc bnc" id="L110" title="All 2 branches missed.">        String key = &quot;t&quot; + k + (open ? &quot;o&quot; : &quot;&quot;);</span>
+<span class="nc" id="L111">        Image img = cache.get(key);</span>
+<span class="nc bnc" id="L112" title="All 2 branches missed.">        if (img == null) {</span>
+<span class="nc" id="L113">            img = drawTile(k, open);</span>
+<span class="nc" id="L114">            cache.put(key, img);</span>
+        }
+<span class="nc" id="L116">        return img;</span>
+    }
+
+    private static boolean isGround(int k) {
+<span class="nc bnc" id="L120" title="All 4 branches missed.">        return k == Tile.SOLID || Tile.isSlope(k);</span>
+    }
+
+    private Image drawTile(int k, boolean open) {
+<span class="nc" id="L124">        int s = tileSize;</span>
+<span class="nc" id="L125">        Image img = Image.createImage(s, s, 0);</span>
+<span class="nc" id="L126">        Graphics g = img.getGraphics();</span>
+<span class="nc" id="L127">        g.setAntiAliased(false);</span>
+<span class="nc bnc" id="L128" title="All 2 branches missed.">        if (k == Tile.SOLID) {</span>
+<span class="nc" id="L129">            g.setColor(ground &amp; 0xffffff);</span>
+<span class="nc" id="L130">            g.fillRect(0, 0, s, s);</span>
+<span class="nc" id="L131">            g.setColor(darker(ground));</span>
+<span class="nc" id="L132">            g.fillRect(0, s - Math.max(1, s / 8), s, Math.max(1, s / 8));</span>
+<span class="nc bnc" id="L133" title="All 2 branches missed.">            if (open) {</span>
+<span class="nc" id="L134">                g.setColor(groundTop &amp; 0xffffff);</span>
+<span class="nc" id="L135">                g.fillRect(0, 0, s, Math.max(2, s / 5));</span>
+            }
+<span class="nc bnc" id="L137" title="All 2 branches missed.">        } else if (Tile.isSlope(k)) {</span>
+<span class="nc" id="L138">            int[] xs = new int[s + 3];</span>
+<span class="nc" id="L139">            int[] ys = new int[s + 3];</span>
+<span class="nc" id="L140">            int fs = s &lt;&lt; 16;</span>
+<span class="nc bnc" id="L141" title="All 2 branches missed.">            for (int x = 0; x &lt;= s; x++) {</span>
+<span class="nc" id="L142">                int lx = Math.min(x, s - 1) &lt;&lt; 16;</span>
+<span class="nc" id="L143">                xs[x] = x;</span>
+<span class="nc" id="L144">                ys[x] = Tile.slopeDepth(k, lx, fs) &gt;&gt; 16;</span>
+            }
+<span class="nc" id="L146">            xs[s + 1] = s;</span>
+<span class="nc" id="L147">            ys[s + 1] = s;</span>
+<span class="nc" id="L148">            xs[s + 2] = 0;</span>
+<span class="nc" id="L149">            ys[s + 2] = s;</span>
+<span class="nc" id="L150">            g.setColor(ground &amp; 0xffffff);</span>
+<span class="nc" id="L151">            g.fillPolygon(xs, ys, s + 3);</span>
+<span class="nc" id="L152">            g.setColor(groundTop &amp; 0xffffff);</span>
+<span class="nc bnc" id="L153" title="All 2 branches missed.">            for (int x = 0; x &lt; s; x++) {</span>
+<span class="nc" id="L154">                g.fillRect(x, ys[x], 1, Math.max(2, s / 6));</span>
+            }
+<span class="nc bnc" id="L156" title="All 2 branches missed.">        } else if (k == Tile.ONE_WAY) {</span>
+<span class="nc" id="L157">            g.setColor(0x8a6a4a);</span>
+<span class="nc" id="L158">            g.fillRect(0, 0, s, Math.max(3, s / 4));</span>
+<span class="nc" id="L159">            g.setColor(0xc9a27a);</span>
+<span class="nc" id="L160">            g.fillRect(0, 0, s, Math.max(1, s / 10));</span>
+<span class="nc bnc" id="L161" title="All 2 branches missed.">        } else if (k == Tile.LADDER) {</span>
+<span class="nc" id="L162">            g.setColor(0xb08850);</span>
+<span class="nc" id="L163">            int rail = Math.max(1, s / 8);</span>
+<span class="nc" id="L164">            g.fillRect(s / 5, 0, rail, s);</span>
+<span class="nc" id="L165">            g.fillRect(s - s / 5 - rail, 0, rail, s);</span>
+<span class="nc bnc" id="L166" title="All 2 branches missed.">            for (int y = s / 6; y &lt; s; y += s / 3) {</span>
+<span class="nc" id="L167">                g.fillRect(s / 5, y, s - 2 * (s / 5), rail);</span>
+            }
+<span class="nc bnc" id="L169" title="All 2 branches missed.">        } else if (k == Tile.HAZARD) {</span>
+<span class="nc" id="L170">            g.setColor(0xd8dde8);</span>
+<span class="nc" id="L171">            int teeth = 3;</span>
+<span class="nc" id="L172">            int w = s / teeth;</span>
+<span class="nc bnc" id="L173" title="All 2 branches missed.">            for (int i = 0; i &lt; teeth; i++) {</span>
+<span class="nc" id="L174">                g.fillTriangle(i * w, s, i * w + w / 2, s / 3, i * w + w, s);</span>
+            }
+<span class="nc bnc" id="L176" title="All 2 branches missed.">        } else if (k == Tile.WATER) {</span>
+<span class="nc" id="L177">            g.setColor(0x3d7fd9);</span>
+<span class="nc" id="L178">            g.setAlpha(120);</span>
+<span class="nc" id="L179">            g.fillRect(0, 0, s, s);</span>
+<span class="nc" id="L180">            g.setAlpha(255);</span>
+        }
+<span class="nc" id="L182">        return img;</span>
+    }
+
+    private static int darker(int argb) {
+<span class="nc" id="L186">        int r = ((argb &gt;&gt; 16) &amp; 0xff) * 3 / 4;</span>
+<span class="nc" id="L187">        int gr = ((argb &gt;&gt; 8) &amp; 0xff) * 3 / 4;</span>
+<span class="nc" id="L188">        int b = (argb &amp; 0xff) * 3 / 4;</span>
+<span class="nc" id="L189">        return (r &lt;&lt; 16) | (gr &lt;&lt; 8) | b;</span>
+    }
+
+    @Override
+    public SpriteSheet sheet(Actor actor) {
+<span class="nc" id="L194">        String kind = actor.getKind();</span>
+<span class="nc" id="L195">        int w = Math.max(4, actor.getBody().w &gt;&gt; 16);</span>
+<span class="nc" id="L196">        int h = Math.max(4, actor.getStandHeight() &gt;&gt; 16);</span>
+<span class="nc" id="L197">        String key = kind + w + &quot;x&quot; + h;</span>
+<span class="nc" id="L198">        SpriteSheet sheet = sheets.get(key);</span>
+<span class="nc bnc" id="L199" title="All 2 branches missed.">        if (sheet == null) {</span>
+<span class="nc bnc" id="L200" title="All 2 branches missed.">            sheet = drawActor(colorFor(actor), w, h, actor.getTeam() != 0);</span>
+<span class="nc" id="L201">            sheets.put(key, sheet);</span>
+        }
+<span class="nc" id="L203">        return sheet;</span>
+    }
+
+    /// The body color for an actor: the hero is the accent, others are derived
+    /// from the kind name.
+    ///
+    /// #### Parameters
+    ///
+    /// - `actor`: the actor
+    ///
+    /// #### Returns
+    ///
+    /// RGB
+    protected int colorFor(Actor actor) {
+<span class="nc bnc" id="L217" title="All 2 branches missed.">        if (actor.getTeam() == 0) {</span>
+<span class="nc" id="L218">            return 0x4fc3f7;</span>
+        }
+<span class="nc" id="L220">        int h = actor.getKind().hashCode();</span>
+<span class="nc" id="L221">        int[] hues = {0xef5350, 0x66bb6a, 0xab47bc, 0xffa726, 0x8d6e63, 0x26a69a};</span>
+<span class="nc" id="L222">        return hues[(h &amp; 0x7fffffff) % hues.length];</span>
+    }
+
+    private SpriteSheet drawActor(int color, int w, int h, boolean enemy) {
+<span class="nc" id="L226">        int fw = w + 4;</span>
+<span class="nc" id="L227">        int fh = h + 2;</span>
+<span class="nc" id="L228">        Image img = Image.createImage(fw * FRAMES, fh, 0);</span>
+<span class="nc" id="L229">        Graphics g = img.getGraphics();</span>
+<span class="nc" id="L230">        g.setAntiAliased(true);</span>
+<span class="nc bnc" id="L231" title="All 2 branches missed.">        for (int f = 0; f &lt; FRAMES; f++) {</span>
+<span class="nc" id="L232">            int ox = f * fw + 2;</span>
+<span class="nc" id="L233">            int bh = h;</span>
+<span class="nc" id="L234">            int bob = 0;</span>
+<span class="nc" id="L235">            int step = 0;</span>
+<span class="nc bnc" id="L236" title="All 2 branches missed.">            if (f == 1) {</span>
+<span class="nc" id="L237">                bob = 1;</span>
+<span class="nc bnc" id="L238" title="All 4 branches missed.">            } else if (f &gt;= 2 &amp;&amp; f &lt;= 5) {</span>
+<span class="nc bnc" id="L239" title="All 2 branches missed.">                step = (f &amp; 1) == 0 ? 2 : -2;</span>
+<span class="nc" id="L240">                bob = (f &amp; 1);</span>
+<span class="nc bnc" id="L241" title="All 2 branches missed.">            } else if (f == 8) {</span>
+<span class="nc" id="L242">                bh = h * 2 / 3;</span>
+<span class="nc bnc" id="L243" title="All 2 branches missed.">            } else if (f == 6) {</span>
+<span class="nc" id="L244">                bob = -1;</span>
+            }
+<span class="nc" id="L246">            int top = fh - bh + bob - 1;</span>
+<span class="nc" id="L247">            int footH = Math.max(2, h / 8);</span>
+<span class="nc" id="L248">            g.setColor(darker(color));</span>
+<span class="nc" id="L249">            g.fillRect(ox + w / 4 - 1 + step, fh - footH, Math.max(2, w / 4), footH);</span>
+<span class="nc" id="L250">            g.setColor(darker(color));</span>
+<span class="nc" id="L251">            g.fillRect(ox + w * 3 / 4 - Math.max(2, w / 4) + 1 - step, fh - footH, Math.max(2, w / 4), footH);</span>
+<span class="nc bnc" id="L252" title="All 2 branches missed.">            g.setColor(f == 10 ? 0xffffff : color);</span>
+<span class="nc" id="L253">            int arc = Math.max(3, w / 2);</span>
+<span class="nc" id="L254">            g.fillRoundRect(ox, top, w, bh - footH + 1, arc, arc);</span>
+<span class="nc" id="L255">            int eyeY = top + Math.max(2, bh / 4);</span>
+<span class="nc" id="L256">            int eyeW = Math.max(2, w / 5);</span>
+<span class="nc" id="L257">            g.setColor(0xffffff);</span>
+<span class="nc" id="L258">            g.fillRect(ox + w / 2, eyeY, eyeW + 1, eyeW + 1);</span>
+<span class="nc" id="L259">            g.fillRect(ox + w / 2 + eyeW + 2, eyeY, eyeW + 1, eyeW + 1);</span>
+<span class="nc bnc" id="L260" title="All 2 branches missed.">            g.setColor(enemy ? 0x400000 : 0x1a1a40);</span>
+<span class="nc" id="L261">            g.fillRect(ox + w / 2 + 1, eyeY + 1, Math.max(1, eyeW - 1), Math.max(1, eyeW - 1));</span>
+<span class="nc" id="L262">            g.fillRect(ox + w / 2 + eyeW + 3, eyeY + 1, Math.max(1, eyeW - 1), Math.max(1, eyeW - 1));</span>
+<span class="nc bnc" id="L263" title="All 2 branches missed.">            if (f == 9) {</span>
+<span class="nc" id="L264">                g.setColor(darker(color));</span>
+<span class="nc" id="L265">                g.fillRect(ox - 1, top + bh / 3, 2, bh / 4);</span>
+<span class="nc" id="L266">                g.fillRect(ox + w - 1, top + bh / 4, 2, bh / 4);</span>
+            }
+<span class="nc bnc" id="L268" title="All 2 branches missed.">            if (f == 11) {</span>
+<span class="nc" id="L269">                g.setColor(0x9fd8ff);</span>
+<span class="nc" id="L270">                g.fillRect(ox - 2, top + bh / 2, 2, 1);</span>
+            }
+        }
+<span class="nc" id="L273">        return new SpriteSheet(img, fw, fh);</span>
+    }
+
+    @Override
+    public ActorAnimator animator(Actor actor) {
+<span class="nc" id="L278">        return animator;</span>
+    }
+
+    @Override
+    public Image entity(LevelEntity e, int tick) {
+<span class="nc" id="L283">        int w = Math.max(2, e.w &gt;&gt; 16);</span>
+<span class="nc" id="L284">        int h = Math.max(2, e.h &gt;&gt; 16);</span>
+<span class="nc" id="L285">        String type = e.getType();</span>
+<span class="nc" id="L286">        int phase = e.getPhase();</span>
+<span class="nc" id="L287">        int spin = 0;</span>
+<span class="nc bnc" id="L288" title="All 2 branches missed.">        if (&quot;coin&quot;.equals(type)) {</span>
+<span class="nc" id="L289">            spin = (tick / 8) % 4;</span>
+        }
+<span class="nc" id="L291">        String key = type + phase + &quot;:&quot; + w + &quot;x&quot; + h + &quot;:&quot; + spin;</span>
+<span class="nc" id="L292">        Image img = cache.get(key);</span>
+<span class="nc bnc" id="L293" title="All 2 branches missed.">        if (img == null) {</span>
+<span class="nc" id="L294">            img = drawEntity(type, phase, w, h, spin);</span>
+<span class="nc" id="L295">            cache.put(key, img);</span>
+        }
+<span class="nc" id="L297">        return img;</span>
+    }
+
+    private Image drawEntity(String type, int phase, int w, int h, int spin) {
+<span class="nc" id="L301">        Image img = Image.createImage(w, h, 0);</span>
+<span class="nc" id="L302">        Graphics g = img.getGraphics();</span>
+<span class="nc" id="L303">        g.setAntiAliased(true);</span>
+<span class="nc bnc" id="L304" title="All 2 branches missed.">        if (&quot;coin&quot;.equals(type)) {</span>
+<span class="nc bnc" id="L305" title="All 6 branches missed.">            int cw = spin == 1 || spin == 3 ? w / 2 : spin == 2 ? Math.max(2, w / 6) : w;</span>
+<span class="nc" id="L306">            g.setColor(accent &amp; 0xffffff);</span>
+<span class="nc" id="L307">            g.fillArc((w - cw) / 2, 0, cw, h, 0, 360);</span>
+<span class="nc" id="L308">            g.setColor(0xfff3b0);</span>
+<span class="nc" id="L309">            g.fillArc((w - cw) / 2 + cw / 4, h / 4, Math.max(1, cw / 3), h / 3, 0, 360);</span>
+<span class="nc bnc" id="L310" title="All 2 branches missed.">        } else if (&quot;gem&quot;.equals(type)) {</span>
+<span class="nc" id="L311">            g.setColor(0x4dd0e1);</span>
+<span class="nc" id="L312">            g.fillPolygon(new int[] {w / 2, w, w / 2, 0}, new int[] {0, h / 2, h, h / 2}, 4);</span>
+<span class="nc bnc" id="L313" title="All 4 branches missed.">        } else if (&quot;heart&quot;.equals(type) || &quot;life&quot;.equals(type)) {</span>
+<span class="nc bnc" id="L314" title="All 2 branches missed.">            g.setColor(&quot;life&quot;.equals(type) ? 0x66bb6a : 0xef5350);</span>
+<span class="nc" id="L315">            g.fillArc(0, 0, w / 2 + 1, h / 2 + 1, 0, 360);</span>
+<span class="nc" id="L316">            g.fillArc(w / 2 - 1, 0, w / 2 + 1, h / 2 + 1, 0, 360);</span>
+<span class="nc" id="L317">            g.fillTriangle(0, h / 4 + 1, w, h / 4 + 1, w / 2, h);</span>
+<span class="nc bnc" id="L318" title="All 2 branches missed.">        } else if (&quot;key&quot;.equals(type)) {</span>
+<span class="nc" id="L319">            g.setColor(accent &amp; 0xffffff);</span>
+<span class="nc" id="L320">            g.fillArc(0, 0, h / 2, h / 2, 0, 360);</span>
+<span class="nc" id="L321">            g.fillRect(h / 4, h / 4 - 1, w - h / 4, 3);</span>
+<span class="nc" id="L322">            g.fillRect(w - 3, h / 4, 2, h / 3);</span>
+<span class="nc bnc" id="L323" title="All 2 branches missed.">        } else if (&quot;powerup&quot;.equals(type)) {</span>
+<span class="nc" id="L324">            g.setColor(0xab47bc);</span>
+<span class="nc" id="L325">            g.fillRoundRect(0, 0, w, h, w / 2, h / 2);</span>
+<span class="nc" id="L326">            g.setColor(0xffffff);</span>
+<span class="nc" id="L327">            g.fillArc(w / 4, h / 4, w / 2, h / 2, 0, 360);</span>
+<span class="nc bnc" id="L328" title="All 2 branches missed.">        } else if (&quot;spring&quot;.equals(type)) {</span>
+<span class="nc" id="L329">            g.setColor(0x9e9e9e);</span>
+<span class="nc bnc" id="L330" title="All 2 branches missed.">            int coil = phase == 1 ? h / 3 : h * 2 / 3;</span>
+<span class="nc bnc" id="L331" title="All 2 branches missed.">            for (int y = h - 2; y &gt; h - coil; y -= 3) {</span>
+<span class="nc" id="L332">                g.fillRect(w / 4, y, w / 2, 1);</span>
+            }
+<span class="nc" id="L334">            g.setColor(0xef5350);</span>
+<span class="nc" id="L335">            g.fillRect(0, h - coil - 2, w, 3);</span>
+<span class="nc" id="L336">            g.fillRect(0, h - 2, w, 2);</span>
+<span class="nc bnc" id="L337" title="All 2 branches missed.">        } else if (&quot;checkpoint&quot;.equals(type)) {</span>
+<span class="nc" id="L338">            g.setColor(0xbdbdbd);</span>
+<span class="nc" id="L339">            g.fillRect(w / 2 - 1, 0, 2, h);</span>
+<span class="nc bnc" id="L340" title="All 2 branches missed.">            g.setColor(phase == 1 ? 0x66bb6a : 0x757575);</span>
+<span class="nc" id="L341">            g.fillTriangle(w / 2 + 1, 1, w, h / 6, w / 2 + 1, h / 3);</span>
+<span class="nc bnc" id="L342" title="All 4 branches missed.">        } else if (&quot;door&quot;.equals(type) || &quot;gate&quot;.equals(type)) {</span>
+<span class="nc bnc" id="L343" title="All 2 branches missed.">            if (phase == 0) {</span>
+<span class="nc bnc" id="L344" title="All 2 branches missed.">                g.setColor(&quot;door&quot;.equals(type) ? 0x8d6e63 : 0x78909c);</span>
+<span class="nc" id="L345">                g.fillRect(0, 0, w, h);</span>
+<span class="nc" id="L346">                g.setColor(accent &amp; 0xffffff);</span>
+<span class="nc bnc" id="L347" title="All 2 branches missed.">                if (&quot;door&quot;.equals(type)) {</span>
+<span class="nc" id="L348">                    g.fillRect(w * 2 / 3, h / 2, 2, 2);</span>
+                } else {
+<span class="nc bnc" id="L350" title="All 2 branches missed.">                    for (int x = 2; x &lt; w; x += 4) {</span>
+<span class="nc" id="L351">                        g.fillRect(x, 0, 1, h);</span>
+                    }
+                }
+            } else {
+<span class="nc" id="L355">                g.setColor(0x3e2723);</span>
+<span class="nc" id="L356">                g.setAlpha(90);</span>
+<span class="nc" id="L357">                g.fillRect(0, 0, w, h);</span>
+<span class="nc" id="L358">                g.setAlpha(255);</span>
+            }
+<span class="nc bnc" id="L360" title="All 4 branches missed.">        } else if (&quot;lever&quot;.equals(type) || &quot;plate&quot;.equals(type)) {</span>
+<span class="nc" id="L361">            g.setColor(0x757575);</span>
+<span class="nc" id="L362">            g.fillRect(0, h - Math.max(2, h / 4), w, Math.max(2, h / 4));</span>
+<span class="nc bnc" id="L363" title="All 2 branches missed.">            if (&quot;lever&quot;.equals(type)) {</span>
+<span class="nc bnc" id="L364" title="All 2 branches missed.">                g.setColor(phase == 1 ? 0x66bb6a : 0xef5350);</span>
+<span class="nc bnc" id="L365" title="All 2 branches missed.">                int bx = phase == 1 ? w * 3 / 4 : w / 4;</span>
+<span class="nc" id="L366">                g.drawLine(w / 2, h - 2, bx, h / 3);</span>
+<span class="nc" id="L367">                g.fillArc(bx - 2, h / 3 - 2, 5, 5, 0, 360);</span>
+<span class="nc bnc" id="L368" title="All 2 branches missed.">            } else if (phase == 1) {</span>
+<span class="nc" id="L369">                g.setColor(0x66bb6a);</span>
+<span class="nc" id="L370">                g.fillRect(1, h - Math.max(2, h / 4), w - 2, 1);</span>
+            }
+<span class="nc bnc" id="L372" title="All 2 branches missed.">        } else if (&quot;crumble&quot;.equals(type)) {</span>
+<span class="nc bnc" id="L373" title="All 2 branches missed.">            if (phase != 3) {</span>
+<span class="nc bnc" id="L374" title="All 2 branches missed.">                g.setColor(phase == 2 ? 0x6d4c41 : 0xa1887f);</span>
+<span class="nc" id="L375">                g.fillRect(0, 0, w, h);</span>
+<span class="nc" id="L376">                g.setColor(0x4e342e);</span>
+<span class="nc bnc" id="L377" title="All 2 branches missed.">                for (int x = tileSize; x &lt; w; x += tileSize) {</span>
+<span class="nc" id="L378">                    g.fillRect(x, 0, 1, h);</span>
+                }
+<span class="nc bnc" id="L380" title="All 2 branches missed.">                if (phase &gt; 0) {</span>
+<span class="nc" id="L381">                    g.drawLine(w / 4, 0, w / 2, h);</span>
+<span class="nc" id="L382">                    g.drawLine(w * 3 / 4, 0, w / 2 + 2, h / 2);</span>
+                }
+            }
+        } else {
+<span class="nc" id="L386">            g.setColor(0xfff176);</span>
+<span class="nc" id="L387">            g.fillArc(0, 0, w, h, 0, 360);</span>
+        }
+<span class="nc" id="L389">        return img;</span>
+    }
+
+    @Override
+    public Image platform(MovingPlatform p) {
+<span class="nc" id="L394">        int w = Math.max(2, p.getWidth() &gt;&gt; 16);</span>
+<span class="nc" id="L395">        int h = Math.max(2, p.getHeight() &gt;&gt; 16);</span>
+<span class="nc" id="L396">        String key = &quot;p&quot; + w + &quot;x&quot; + h;</span>
+<span class="nc" id="L397">        Image img = cache.get(key);</span>
+<span class="nc bnc" id="L398" title="All 2 branches missed.">        if (img == null) {</span>
+<span class="nc" id="L399">            img = Image.createImage(w, h, 0);</span>
+<span class="nc" id="L400">            Graphics g = img.getGraphics();</span>
+<span class="nc" id="L401">            g.setColor(0x607d8b);</span>
+<span class="nc" id="L402">            g.fillRect(0, 0, w, h);</span>
+<span class="nc" id="L403">            g.setColor(0x90a4ae);</span>
+<span class="nc" id="L404">            g.fillRect(0, 0, w, Math.max(1, h / 4));</span>
+<span class="nc" id="L405">            cache.put(key, img);</span>
+        }
+<span class="nc" id="L407">        return img;</span>
+    }
+
+    @Override
+    public Image goal(int width, int height, int tick) {
+<span class="nc" id="L412">        int w = Math.max(2, width);</span>
+<span class="nc" id="L413">        int h = Math.max(2, height);</span>
+<span class="nc" id="L414">        String key = &quot;g&quot; + w + &quot;x&quot; + h + &quot;_&quot; + ((tick / 8) % 4);</span>
+<span class="nc" id="L415">        Image img = cache.get(key);</span>
+<span class="nc bnc" id="L416" title="All 2 branches missed.">        if (img == null) {</span>
+<span class="nc" id="L417">            img = Image.createImage(w, h, 0);</span>
+<span class="nc" id="L418">            Graphics g = img.getGraphics();</span>
+<span class="nc" id="L419">            g.setAntiAliased(true);</span>
+<span class="nc" id="L420">            g.setColor(0x4527a0);</span>
+<span class="nc" id="L421">            g.fillRoundRect(0, 0, w, h, w, w);</span>
+<span class="nc" id="L422">            g.setColor(accent &amp; 0xffffff);</span>
+<span class="nc" id="L423">            int inset = 2 + (tick / 8) % 4;</span>
+<span class="nc" id="L424">            g.drawRoundRect(inset, inset, w - inset * 2 - 1, h - inset * 2 - 1, w / 2, w / 2);</span>
+<span class="nc" id="L425">            cache.put(key, img);</span>
+        }
+<span class="nc" id="L427">        return img;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

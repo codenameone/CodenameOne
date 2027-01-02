@@ -1,0 +1,801 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PptxWriter.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.presentation</a> &gt; <span class="el_source">PptxWriter.java</span></div><h1>PptxWriter.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+import com.codename1.impl.xml.XmlOut;
+import com.codename1.io.zip.ZipArchiveOutputStream;
+import com.codename1.wordprocessing.Block;
+import com.codename1.wordprocessing.Picture;
+import com.codename1.wordprocessing.Table;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.zip.ZipEntry;
+
+/// PowerPoint 2007+ (`.pptx`, OOXML PresentationML). One slide master with one blank layout
+/// carries the theme; every slide states its geometry and run formatting itself, so the deck
+/// reads the same in any application whether or not it resolves inheritance. Charts are real
+/// chart parts with literal data caches, diagrams are written as the group of shapes they
+/// render to, and builds become a minimal main animation sequence.
+final class PptxWriter {
+    static final String NS_R = &quot;http://schemas.openxmlformats.org/officeDocument/2006/relationships&quot;;
+    static final String REL_HYPERLINK = NS_R + &quot;/hyperlink&quot;;
+    private static final String NS_A = &quot;http://schemas.openxmlformats.org/drawingml/2006/main&quot;;
+    private static final String NS_P = &quot;http://schemas.openxmlformats.org/presentationml/2006/main&quot;;
+    private static final String NAMESPACES = &quot; xmlns:a=\&quot;&quot; + NS_A + &quot;\&quot; xmlns:r=\&quot;&quot; + NS_R
+            + &quot;\&quot; xmlns:p=\&quot;&quot; + NS_P + &quot;\&quot;&quot;;
+    private static final String XML = &quot;&lt;?xml version=\&quot;1.0\&quot; encoding=\&quot;UTF-8\&quot; standalone=\&quot;yes\&quot;?&gt;&quot;;
+    private static final String CT = &quot;application/vnd.openxmlformats-officedocument.&quot;;
+    private static final String CT_PML = CT + &quot;presentationml.&quot;;
+    private static final String NOTES_W = &quot;6858000&quot;;
+    private static final String NOTES_H = &quot;9144000&quot;;
+
+    /// A relationships part being collected.
+<span class="fc" id="L58">    static final class Rels {</span>
+<span class="fc" id="L59">        private final List&lt;String[]&gt; list = new ArrayList&lt;String[]&gt;();</span>
+
+        /// Adds a relationship, or finds an equal one, and answers its id.
+        String add(String type, String target, boolean external) {
+<span class="fc bfc" id="L63" title="All 2 branches covered.">            for (String[] r : list) {</span>
+<span class="pc bpc" id="L64" title="1 of 4 branches missed.">                if (r[1].equals(type) &amp;&amp; r[2].equals(target)) {</span>
+<span class="nc" id="L65">                    return r[0];</span>
+                }
+<span class="fc" id="L67">            }</span>
+<span class="fc" id="L68">            String id = &quot;rId&quot; + (list.size() + 1);</span>
+<span class="pc bpc" id="L69" title="1 of 2 branches missed.">            list.add(new String[] {id, type, target, external ? &quot;1&quot; : null});</span>
+<span class="fc" id="L70">            return id;</span>
+        }
+
+        byte[] toBytes() throws IOException {
+<span class="fc" id="L74">            ByteArrayOutputStream b = new ByteArrayOutputStream();</span>
+<span class="fc" id="L75">            XmlOut x = new XmlOut(b);</span>
+<span class="fc" id="L76">            x.raw(XML).raw(&quot;&lt;Relationships xmlns=\&quot;http://schemas.openxmlformats.org/package/&quot;</span>
+                    + &quot;2006/relationships\&quot;&gt;&quot;);
+<span class="fc bfc" id="L78" title="All 2 branches covered.">            for (String[] r : list) {</span>
+<span class="pc bpc" id="L79" title="1 of 2 branches missed.">                x.raw(&quot;&lt;Relationship&quot;).attr(&quot;Id&quot;, r[0]).attr(&quot;Type&quot;, r[1]).attr(&quot;Target&quot;, r[2])</span>
+<span class="fc" id="L80">                        .attr(&quot;TargetMode&quot;, r[3] != null ? &quot;External&quot; : null).raw(&quot;/&gt;&quot;);</span>
+<span class="fc" id="L81">            }</span>
+<span class="fc" id="L82">            x.raw(&quot;&lt;/Relationships&gt;&quot;);</span>
+<span class="fc" id="L83">            x.flush();</span>
+<span class="fc" id="L84">            return b.toByteArray();</span>
+        }
+    }
+
+    private final Presentation pres;
+<span class="fc" id="L89">    private final List&lt;String[]&gt; overrides = new ArrayList&lt;String[]&gt;();</span>
+<span class="fc" id="L90">    private final List&lt;String&gt; extensions = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L91">    private final Map&lt;Picture, String&gt; media = new HashMap&lt;Picture, String&gt;();</span>
+    private final ZipArchiveOutputStream zip;
+    private int charts;
+
+    // per-slide state
+    private Rels rels;
+    private int nextShape;
+<span class="fc" id="L98">    private final Map&lt;String, Integer&gt; shapeIds = new HashMap&lt;String, Integer&gt;();</span>
+<span class="fc" id="L99">    private final Map&lt;String, Boolean&gt; textShapes = new HashMap&lt;String, Boolean&gt;();</span>
+
+<span class="fc" id="L101">    private PptxWriter(Presentation p, OutputStream out) {</span>
+<span class="fc" id="L102">        pres = p;</span>
+<span class="fc" id="L103">        zip = new ZipArchiveOutputStream(out);</span>
+<span class="fc" id="L104">    }</span>
+
+    static void write(Presentation p, OutputStream out) throws IOException {
+<span class="fc" id="L107">        new PptxWriter(p, out).run();</span>
+<span class="fc" id="L108">    }</span>
+
+    static String emu(float points) {
+<span class="fc" id="L111">        return String.valueOf(Math.round((double) points * 12700));</span>
+    }
+
+    static String hex(int c) {
+<span class="fc" id="L115">        String h = Integer.toHexString(c &amp; 0xffffff);</span>
+<span class="fc bfc" id="L116" title="All 2 branches covered.">        while (h.length() &lt; 6) {</span>
+<span class="fc" id="L117">            h = &quot;0&quot; + h;</span>
+        }
+<span class="fc" id="L119">        return h;</span>
+    }
+
+    private static String pct(float fraction) {
+<span class="fc" id="L123">        return String.valueOf(Math.round(fraction * 100000));</span>
+    }
+
+    private static String rel(String name) {
+<span class="fc" id="L127">        return NS_R + &quot;/&quot; + name;</span>
+    }
+
+    private void put(String name, byte[] data) throws IOException {
+<span class="fc" id="L131">        zip.putNextEntry(new ZipEntry(name));</span>
+<span class="fc" id="L132">        zip.write(data);</span>
+<span class="fc" id="L133">        zip.closeEntry();</span>
+<span class="fc" id="L134">    }</span>
+
+    private void part(String name, String contentType, ByteArrayOutputStream b, XmlOut x)
+            throws IOException {
+<span class="fc" id="L138">        x.flush();</span>
+<span class="fc" id="L139">        put(name, b.toByteArray());</span>
+<span class="fc" id="L140">        overrides.add(new String[] {&quot;/&quot; + name, contentType});</span>
+<span class="fc" id="L141">    }</span>
+
+    private static String relsName(String part) {
+<span class="fc" id="L144">        int slash = part.lastIndexOf('/');</span>
+<span class="fc" id="L145">        return part.substring(0, slash + 1) + &quot;_rels/&quot; + part.substring(slash + 1) + &quot;.rels&quot;;</span>
+    }
+
+    private void run() throws IOException {
+<span class="fc" id="L149">        Rels presRels = new Rels();</span>
+<span class="fc" id="L150">        presRels.add(rel(&quot;slideMaster&quot;), &quot;slideMasters/slideMaster1.xml&quot;, false);</span>
+<span class="fc" id="L151">        boolean anyNotes = false;</span>
+<span class="fc bfc" id="L152" title="All 2 branches covered.">        for (Slide s : pres.slides) {</span>
+<span class="pc bpc" id="L153" title="1 of 4 branches missed.">            anyNotes |= s.notes != null &amp;&amp; !s.notes.isEmpty();</span>
+<span class="fc" id="L154">        }</span>
+<span class="fc" id="L155">        List&lt;String&gt; slideRels = new ArrayList&lt;String&gt;();</span>
+<span class="fc bfc" id="L156" title="All 2 branches covered.">        for (int i = 0; i &lt; pres.slides.size(); i++) {</span>
+<span class="fc" id="L157">            Slide s = pres.slides.get(i);</span>
+<span class="fc" id="L158">            slideRels.add(presRels.add(rel(&quot;slide&quot;), &quot;slides/slide&quot; + (i + 1) + &quot;.xml&quot;, false));</span>
+<span class="fc" id="L159">            slide(s, i + 1);</span>
+        }
+<span class="fc" id="L161">        String notesMasterRel = null;</span>
+<span class="fc bfc" id="L162" title="All 2 branches covered.">        if (anyNotes) {</span>
+<span class="fc" id="L163">            notesMasterRel = presRels.add(rel(&quot;notesMaster&quot;), &quot;notesMasters/notesMaster1.xml&quot;,</span>
+                    false);
+<span class="fc" id="L165">            notesMaster();</span>
+        }
+<span class="fc" id="L167">        presRels.add(rel(&quot;presProps&quot;), &quot;presProps.xml&quot;, false);</span>
+<span class="fc" id="L168">        presRels.add(rel(&quot;viewProps&quot;), &quot;viewProps.xml&quot;, false);</span>
+<span class="fc" id="L169">        presRels.add(rel(&quot;theme&quot;), &quot;theme/theme1.xml&quot;, false);</span>
+<span class="fc" id="L170">        presRels.add(rel(&quot;tableStyles&quot;), &quot;tableStyles.xml&quot;, false);</span>
+<span class="fc" id="L171">        presentation(slideRels, notesMasterRel);</span>
+<span class="fc" id="L172">        put(&quot;ppt/_rels/presentation.xml.rels&quot;, presRels.toBytes());</span>
+<span class="fc" id="L173">        master();</span>
+<span class="fc" id="L174">        theme(&quot;ppt/theme/theme1.xml&quot;);</span>
+<span class="fc" id="L175">        simpleParts();</span>
+<span class="fc" id="L176">        contentTypes();</span>
+<span class="fc" id="L177">        zip.finish();</span>
+<span class="fc" id="L178">    }</span>
+
+    private void presentation(List&lt;String&gt; slideRels, String notesMasterRel) throws IOException {
+<span class="fc" id="L181">        ByteArrayOutputStream b = new ByteArrayOutputStream();</span>
+<span class="fc" id="L182">        XmlOut x = new XmlOut(b);</span>
+<span class="fc" id="L183">        x.raw(XML).raw(&quot;&lt;p:presentation&quot;).raw(NAMESPACES).raw(&quot; saveSubsetFonts=\&quot;1\&quot;&gt;&quot;)</span>
+<span class="fc" id="L184">                .raw(&quot;&lt;p:sldMasterIdLst&gt;&lt;p:sldMasterId id=\&quot;2147483648\&quot; r:id=\&quot;rId1\&quot;/&gt;&quot;</span>
+                        + &quot;&lt;/p:sldMasterIdLst&gt;&quot;);
+<span class="fc bfc" id="L186" title="All 2 branches covered.">        if (notesMasterRel != null) {</span>
+<span class="fc" id="L187">            x.raw(&quot;&lt;p:notesMasterIdLst&gt;&lt;p:notesMasterId&quot;).attr(&quot;r:id&quot;, notesMasterRel)</span>
+<span class="fc" id="L188">                    .raw(&quot;/&gt;&lt;/p:notesMasterIdLst&gt;&quot;);</span>
+        }
+<span class="pc bpc" id="L190" title="1 of 2 branches missed.">        if (!slideRels.isEmpty()) {</span>
+<span class="fc" id="L191">            x.raw(&quot;&lt;p:sldIdLst&gt;&quot;);</span>
+<span class="fc bfc" id="L192" title="All 2 branches covered.">            for (int i = 0; i &lt; slideRels.size(); i++) {</span>
+<span class="fc" id="L193">                x.raw(&quot;&lt;p:sldId&quot;).attr(&quot;id&quot;, 256 + i).attr(&quot;r:id&quot;, slideRels.get(i)).raw(&quot;/&gt;&quot;);</span>
+            }
+<span class="fc" id="L195">            x.raw(&quot;&lt;/p:sldIdLst&gt;&quot;);</span>
+        }
+<span class="fc" id="L197">        long cx = Math.max(914400, Math.min(51206400, Math.round((double) pres.width * 12700)));</span>
+<span class="fc" id="L198">        long cy = Math.max(914400, Math.min(51206400, Math.round((double) pres.height * 12700)));</span>
+<span class="fc" id="L199">        x.raw(&quot;&lt;p:sldSz&quot;).attr(&quot;cx&quot;, String.valueOf(cx)).attr(&quot;cy&quot;, String.valueOf(cy))</span>
+<span class="fc" id="L200">                .raw(&quot;/&gt;&lt;p:notesSz&quot;).attr(&quot;cx&quot;, NOTES_W).attr(&quot;cy&quot;, NOTES_H)</span>
+<span class="fc" id="L201">                .raw(&quot;/&gt;&lt;/p:presentation&gt;&quot;);</span>
+<span class="fc" id="L202">        part(&quot;ppt/presentation.xml&quot;, CT_PML + &quot;presentation.main+xml&quot;, b, x);</span>
+<span class="fc" id="L203">    }</span>
+
+    private static void emptyTree(XmlOut x) throws IOException {
+<span class="fc" id="L206">        x.raw(&quot;&lt;p:nvGrpSpPr&gt;&lt;p:cNvPr id=\&quot;1\&quot; name=\&quot;\&quot;/&gt;&lt;p:cNvGrpSpPr/&gt;&lt;p:nvPr/&gt;&lt;/p:nvGrpSpPr&gt;&quot;</span>
+                + &quot;&lt;p:grpSpPr&gt;&lt;a:xfrm&gt;&lt;a:off x=\&quot;0\&quot; y=\&quot;0\&quot;/&gt;&lt;a:ext cx=\&quot;0\&quot; cy=\&quot;0\&quot;/&gt;&quot;
+                + &quot;&lt;a:chOff x=\&quot;0\&quot; y=\&quot;0\&quot;/&gt;&lt;a:chExt cx=\&quot;0\&quot; cy=\&quot;0\&quot;/&gt;&lt;/a:xfrm&gt;&lt;/p:grpSpPr&gt;&quot;);
+<span class="fc" id="L209">    }</span>
+
+    private static String colorMap(String tag) {
+<span class="fc" id="L212">        return &quot;&lt;&quot; + tag + &quot; bg1=\&quot;lt1\&quot; tx1=\&quot;dk1\&quot; bg2=\&quot;lt2\&quot; tx2=\&quot;dk2\&quot; accent1=\&quot;accent1\&quot;&quot;</span>
+                + &quot; accent2=\&quot;accent2\&quot; accent3=\&quot;accent3\&quot; accent4=\&quot;accent4\&quot;&quot;
+                + &quot; accent5=\&quot;accent5\&quot; accent6=\&quot;accent6\&quot; hlink=\&quot;hlink\&quot; folHlink=\&quot;folHlink\&quot;/&gt;&quot;;
+    }
+
+    private void master() throws IOException {
+<span class="fc" id="L218">        ByteArrayOutputStream b = new ByteArrayOutputStream();</span>
+<span class="fc" id="L219">        XmlOut x = new XmlOut(b);</span>
+<span class="fc" id="L220">        x.raw(XML).raw(&quot;&lt;p:sldMaster&quot;).raw(NAMESPACES).raw(&quot;&gt;&lt;p:cSld&gt;&lt;p:bg&gt;&lt;p:bgPr&gt;&lt;a:solidFill&gt;&quot;</span>
+                + &quot;&lt;a:schemeClr val=\&quot;bg1\&quot;/&gt;&lt;/a:solidFill&gt;&lt;a:effectLst/&gt;&lt;/p:bgPr&gt;&lt;/p:bg&gt;&lt;p:spTree&gt;&quot;);
+<span class="fc" id="L222">        emptyTree(x);</span>
+<span class="fc" id="L223">        x.raw(&quot;&lt;/p:spTree&gt;&lt;/p:cSld&gt;&quot;).raw(colorMap(&quot;p:clrMap&quot;))</span>
+<span class="fc" id="L224">                .raw(&quot;&lt;p:sldLayoutIdLst&gt;&lt;p:sldLayoutId id=\&quot;2147483649\&quot; r:id=\&quot;rId1\&quot;/&gt;&quot;</span>
+                        + &quot;&lt;/p:sldLayoutIdLst&gt;&lt;p:txStyles&gt;&lt;p:titleStyle/&gt;&lt;p:bodyStyle/&gt;&quot;
+                        + &quot;&lt;p:otherStyle/&gt;&lt;/p:txStyles&gt;&lt;/p:sldMaster&gt;&quot;);
+<span class="fc" id="L227">        part(&quot;ppt/slideMasters/slideMaster1.xml&quot;, CT_PML + &quot;slideMaster+xml&quot;, b, x);</span>
+<span class="fc" id="L228">        Rels r = new Rels();</span>
+<span class="fc" id="L229">        r.add(rel(&quot;slideLayout&quot;), &quot;../slideLayouts/slideLayout1.xml&quot;, false);</span>
+<span class="fc" id="L230">        r.add(rel(&quot;theme&quot;), &quot;../theme/theme1.xml&quot;, false);</span>
+<span class="fc" id="L231">        put(&quot;ppt/slideMasters/_rels/slideMaster1.xml.rels&quot;, r.toBytes());</span>
+
+<span class="fc" id="L233">        b = new ByteArrayOutputStream();</span>
+<span class="fc" id="L234">        x = new XmlOut(b);</span>
+<span class="fc" id="L235">        x.raw(XML).raw(&quot;&lt;p:sldLayout&quot;).raw(NAMESPACES)</span>
+<span class="fc" id="L236">                .raw(&quot; type=\&quot;blank\&quot; preserve=\&quot;1\&quot;&gt;&lt;p:cSld name=\&quot;Blank\&quot;&gt;&lt;p:spTree&gt;&quot;);</span>
+<span class="fc" id="L237">        emptyTree(x);</span>
+<span class="fc" id="L238">        x.raw(&quot;&lt;/p:spTree&gt;&lt;/p:cSld&gt;&lt;p:clrMapOvr&gt;&lt;a:masterClrMapping/&gt;&lt;/p:clrMapOvr&gt;&quot;</span>
+                + &quot;&lt;/p:sldLayout&gt;&quot;);
+<span class="fc" id="L240">        part(&quot;ppt/slideLayouts/slideLayout1.xml&quot;, CT_PML + &quot;slideLayout+xml&quot;, b, x);</span>
+<span class="fc" id="L241">        r = new Rels();</span>
+<span class="fc" id="L242">        r.add(rel(&quot;slideMaster&quot;), &quot;../slideMasters/slideMaster1.xml&quot;, false);</span>
+<span class="fc" id="L243">        put(&quot;ppt/slideLayouts/_rels/slideLayout1.xml.rels&quot;, r.toBytes());</span>
+<span class="fc" id="L244">    }</span>
+
+    private void notesMaster() throws IOException {
+<span class="fc" id="L247">        ByteArrayOutputStream b = new ByteArrayOutputStream();</span>
+<span class="fc" id="L248">        XmlOut x = new XmlOut(b);</span>
+<span class="fc" id="L249">        x.raw(XML).raw(&quot;&lt;p:notesMaster&quot;).raw(NAMESPACES).raw(&quot;&gt;&lt;p:cSld&gt;&lt;p:spTree&gt;&quot;);</span>
+<span class="fc" id="L250">        emptyTree(x);</span>
+<span class="fc" id="L251">        x.raw(&quot;&lt;/p:spTree&gt;&lt;/p:cSld&gt;&quot;).raw(colorMap(&quot;p:clrMap&quot;)).raw(&quot;&lt;/p:notesMaster&gt;&quot;);</span>
+<span class="fc" id="L252">        part(&quot;ppt/notesMasters/notesMaster1.xml&quot;, CT_PML + &quot;notesMaster+xml&quot;, b, x);</span>
+<span class="fc" id="L253">        Rels r = new Rels();</span>
+<span class="fc" id="L254">        r.add(rel(&quot;theme&quot;), &quot;../theme/theme2.xml&quot;, false);</span>
+<span class="fc" id="L255">        put(&quot;ppt/notesMasters/_rels/notesMaster1.xml.rels&quot;, r.toBytes());</span>
+<span class="fc" id="L256">        theme(&quot;ppt/theme/theme2.xml&quot;);</span>
+<span class="fc" id="L257">    }</span>
+
+    private void theme(String name) throws IOException {
+<span class="fc" id="L260">        Theme t = pres.theme;</span>
+<span class="fc" id="L261">        ByteArrayOutputStream b = new ByteArrayOutputStream();</span>
+<span class="fc" id="L262">        XmlOut x = new XmlOut(b);</span>
+<span class="fc" id="L263">        x.raw(XML).raw(&quot;&lt;a:theme xmlns:a=\&quot;&quot; + NS_A + &quot;\&quot;&quot;).attr(&quot;name&quot;, t.name)</span>
+<span class="fc" id="L264">                .raw(&quot;&gt;&lt;a:themeElements&gt;&lt;a:clrScheme&quot;).attr(&quot;name&quot;, t.name).raw(&quot;&gt;&quot;);</span>
+<span class="fc bfc" id="L265" title="All 2 branches covered.">        for (int i = 0; i &lt; Theme.NAMES.length; i++) {</span>
+<span class="fc" id="L266">            x.raw(&quot;&lt;a:&quot;).raw(Theme.NAMES[i]).raw(&quot;&gt;&lt;a:srgbClr&quot;).attr(&quot;val&quot;, hex(t.color(i)))</span>
+<span class="fc" id="L267">                    .raw(&quot;/&gt;&lt;/a:&quot;).raw(Theme.NAMES[i]).raw(&quot;&gt;&quot;);</span>
+        }
+<span class="fc" id="L269">        x.raw(&quot;&lt;/a:clrScheme&gt;&lt;a:fontScheme&quot;).attr(&quot;name&quot;, t.name).raw(&quot;&gt;&quot;);</span>
+<span class="fc" id="L270">        fonts(x, &quot;a:majorFont&quot;, t.majorFont);</span>
+<span class="fc" id="L271">        fonts(x, &quot;a:minorFont&quot;, t.minorFont);</span>
+<span class="fc" id="L272">        x.raw(&quot;&lt;/a:fontScheme&gt;&lt;a:fmtScheme name=\&quot;Codename One\&quot;&gt;&lt;a:fillStyleLst&gt;&quot;);</span>
+<span class="fc" id="L273">        String solid = &quot;&lt;a:solidFill&gt;&lt;a:schemeClr val=\&quot;phClr\&quot;/&gt;&lt;/a:solidFill&gt;&quot;;</span>
+<span class="fc" id="L274">        x.raw(solid).raw(solid).raw(solid).raw(&quot;&lt;/a:fillStyleLst&gt;&lt;a:lnStyleLst&gt;&quot;);</span>
+<span class="fc bfc" id="L275" title="All 2 branches covered.">        for (int i = 1; i &lt;= 3; i++) {</span>
+<span class="fc" id="L276">            x.raw(&quot;&lt;a:ln&quot;).attr(&quot;w&quot;, 9525 * i).raw(&quot;&gt;&quot;).raw(solid).raw(&quot;&lt;/a:ln&gt;&quot;);</span>
+        }
+<span class="fc" id="L278">        x.raw(&quot;&lt;/a:lnStyleLst&gt;&lt;a:effectStyleLst&gt;&quot;);</span>
+<span class="fc bfc" id="L279" title="All 2 branches covered.">        for (int i = 0; i &lt; 3; i++) {</span>
+<span class="fc" id="L280">            x.raw(&quot;&lt;a:effectStyle&gt;&lt;a:effectLst/&gt;&lt;/a:effectStyle&gt;&quot;);</span>
+        }
+<span class="fc" id="L282">        x.raw(&quot;&lt;/a:effectStyleLst&gt;&lt;a:bgFillStyleLst&gt;&quot;).raw(solid).raw(solid).raw(solid)</span>
+<span class="fc" id="L283">                .raw(&quot;&lt;/a:bgFillStyleLst&gt;&lt;/a:fmtScheme&gt;&lt;/a:themeElements&gt;&lt;/a:theme&gt;&quot;);</span>
+<span class="fc" id="L284">        part(name, CT + &quot;theme+xml&quot;, b, x);</span>
+<span class="fc" id="L285">    }</span>
+
+    private static void fonts(XmlOut x, String tag, String face) throws IOException {
+<span class="pc bpc" id="L288" title="1 of 2 branches missed.">        x.raw(&quot;&lt;&quot;).raw(tag).raw(&quot;&gt;&lt;a:latin&quot;).attr(&quot;typeface&quot;, face == null ? &quot;Arial&quot; : face)</span>
+<span class="fc" id="L289">                .raw(&quot;/&gt;&lt;a:ea typeface=\&quot;\&quot;/&gt;&lt;a:cs typeface=\&quot;\&quot;/&gt;&lt;/&quot;).raw(tag).raw(&quot;&gt;&quot;);</span>
+<span class="fc" id="L290">    }</span>
+
+    private void simpleParts() throws IOException {
+<span class="fc" id="L293">        ByteArrayOutputStream b = new ByteArrayOutputStream();</span>
+<span class="fc" id="L294">        XmlOut x = new XmlOut(b);</span>
+<span class="fc" id="L295">        x.raw(XML).raw(&quot;&lt;p:presentationPr&quot;).raw(NAMESPACES).raw(&quot;/&gt;&quot;);</span>
+<span class="fc" id="L296">        part(&quot;ppt/presProps.xml&quot;, CT_PML + &quot;presProps+xml&quot;, b, x);</span>
+<span class="fc" id="L297">        b = new ByteArrayOutputStream();</span>
+<span class="fc" id="L298">        x = new XmlOut(b);</span>
+<span class="fc" id="L299">        x.raw(XML).raw(&quot;&lt;p:viewPr&quot;).raw(NAMESPACES).raw(&quot;/&gt;&quot;);</span>
+<span class="fc" id="L300">        part(&quot;ppt/viewProps.xml&quot;, CT_PML + &quot;viewProps+xml&quot;, b, x);</span>
+<span class="fc" id="L301">        b = new ByteArrayOutputStream();</span>
+<span class="fc" id="L302">        x = new XmlOut(b);</span>
+<span class="fc" id="L303">        x.raw(XML).raw(&quot;&lt;a:tblStyleLst xmlns:a=\&quot;&quot; + NS_A + &quot;\&quot;&quot;</span>
+                + &quot; def=\&quot;{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}\&quot;/&gt;&quot;);
+<span class="fc" id="L305">        part(&quot;ppt/tableStyles.xml&quot;, CT_PML + &quot;tableStyles+xml&quot;, b, x);</span>
+<span class="fc" id="L306">        b = new ByteArrayOutputStream();</span>
+<span class="fc" id="L307">        x = new XmlOut(b);</span>
+<span class="fc" id="L308">        x.raw(XML).raw(&quot;&lt;cp:coreProperties xmlns:cp=\&quot;http://schemas.openxmlformats.org/package/&quot;</span>
+                + &quot;2006/metadata/core-properties\&quot; xmlns:dc=\&quot;http://purl.org/dc/elements/1.1/\&quot;&gt;&quot;);
+<span class="pc bpc" id="L310" title="2 of 4 branches missed.">        if (pres.title != null &amp;&amp; pres.title.length() &gt; 0) {</span>
+<span class="fc" id="L311">            x.raw(&quot;&lt;dc:title&gt;&quot;).text(pres.title, false).raw(&quot;&lt;/dc:title&gt;&quot;);</span>
+        }
+<span class="fc" id="L313">        x.raw(&quot;&lt;/cp:coreProperties&gt;&quot;);</span>
+<span class="fc" id="L314">        part(&quot;docProps/core.xml&quot;, &quot;application/vnd.openxmlformats-package.core-properties+xml&quot;,</span>
+                b, x);
+<span class="fc" id="L316">        b = new ByteArrayOutputStream();</span>
+<span class="fc" id="L317">        x = new XmlOut(b);</span>
+<span class="fc" id="L318">        x.raw(XML).raw(&quot;&lt;Properties xmlns=\&quot;http://schemas.openxmlformats.org/officeDocument/&quot;</span>
+                + &quot;2006/extended-properties\&quot;&gt;&lt;Application&gt;Codename One&lt;/Application&gt;&lt;Slides&gt;&quot;)
+<span class="fc" id="L320">                .raw(pres.slides.size()).raw(&quot;&lt;/Slides&gt;&lt;/Properties&gt;&quot;);</span>
+<span class="fc" id="L321">        part(&quot;docProps/app.xml&quot;, CT + &quot;extended-properties+xml&quot;, b, x);</span>
+<span class="fc" id="L322">        Rels r = new Rels();</span>
+<span class="fc" id="L323">        r.add(rel(&quot;officeDocument&quot;), &quot;ppt/presentation.xml&quot;, false);</span>
+<span class="fc" id="L324">        r.add(&quot;http://schemas.openxmlformats.org/package/2006/relationships/metadata/&quot;</span>
+                + &quot;core-properties&quot;, &quot;docProps/core.xml&quot;, false);
+<span class="fc" id="L326">        r.add(rel(&quot;extended-properties&quot;), &quot;docProps/app.xml&quot;, false);</span>
+<span class="fc" id="L327">        put(&quot;_rels/.rels&quot;, r.toBytes());</span>
+<span class="fc" id="L328">    }</span>
+
+    private void contentTypes() throws IOException {
+<span class="fc" id="L331">        ByteArrayOutputStream b = new ByteArrayOutputStream();</span>
+<span class="fc" id="L332">        XmlOut x = new XmlOut(b);</span>
+<span class="fc" id="L333">        x.raw(XML).raw(&quot;&lt;Types xmlns=\&quot;http://schemas.openxmlformats.org/package/2006/&quot;</span>
+                + &quot;content-types\&quot;&gt;&lt;Default Extension=\&quot;rels\&quot; ContentType=\&quot;application/&quot;
+                + &quot;vnd.openxmlformats-package.relationships+xml\&quot;/&gt;&lt;Default Extension=\&quot;xml\&quot;&quot;
+                + &quot; ContentType=\&quot;application/xml\&quot;/&gt;&quot;);
+<span class="fc bfc" id="L337" title="All 2 branches covered.">        for (String ext : extensions) {</span>
+<span class="fc" id="L338">            x.raw(&quot;&lt;Default&quot;).attr(&quot;Extension&quot;, ext).attr(&quot;ContentType&quot;, mimeOf(ext)).raw(&quot;/&gt;&quot;);</span>
+<span class="fc" id="L339">        }</span>
+<span class="fc bfc" id="L340" title="All 2 branches covered.">        for (String[] o : overrides) {</span>
+<span class="fc" id="L341">            x.raw(&quot;&lt;Override&quot;).attr(&quot;PartName&quot;, o[0]).attr(&quot;ContentType&quot;, o[1]).raw(&quot;/&gt;&quot;);</span>
+<span class="fc" id="L342">        }</span>
+<span class="fc" id="L343">        x.raw(&quot;&lt;/Types&gt;&quot;);</span>
+<span class="fc" id="L344">        x.flush();</span>
+<span class="fc" id="L345">        put(&quot;[Content_Types].xml&quot;, b.toByteArray());</span>
+<span class="fc" id="L346">    }</span>
+
+    private static String mimeOf(String ext) {
+<span class="pc bpc" id="L349" title="1 of 2 branches missed.">        if (&quot;jpeg&quot;.equals(ext)) {</span>
+<span class="nc" id="L350">            return &quot;image/jpeg&quot;;</span>
+        }
+<span class="pc bpc" id="L352" title="1 of 2 branches missed.">        if (&quot;svg&quot;.equals(ext)) {</span>
+<span class="nc" id="L353">            return &quot;image/svg+xml&quot;;</span>
+        }
+<span class="pc bpc" id="L355" title="1 of 2 branches missed.">        return &quot;bin&quot;.equals(ext) ? &quot;application/octet-stream&quot; : &quot;image/&quot; + ext;</span>
+    }
+
+    private static String extensionOf(String mime) {
+<span class="pc bpc" id="L359" title="1 of 2 branches missed.">        if (mime == null) {</span>
+<span class="nc" id="L360">            return &quot;bin&quot;;</span>
+        }
+<span class="fc" id="L362">        String m = mime.trim();</span>
+<span class="pc bpc" id="L363" title="2 of 4 branches missed.">        if (&quot;image/jpeg&quot;.equalsIgnoreCase(m) || &quot;image/jpg&quot;.equalsIgnoreCase(m)) {</span>
+<span class="nc" id="L364">            return &quot;jpeg&quot;;</span>
+        }
+<span class="pc bpc" id="L366" title="1 of 2 branches missed.">        if (&quot;image/png&quot;.equalsIgnoreCase(m)) {</span>
+<span class="fc" id="L367">            return &quot;png&quot;;</span>
+        }
+<span class="nc bnc" id="L369" title="All 2 branches missed.">        if (&quot;image/gif&quot;.equalsIgnoreCase(m)) {</span>
+<span class="nc" id="L370">            return &quot;gif&quot;;</span>
+        }
+<span class="nc bnc" id="L372" title="All 2 branches missed.">        if (&quot;image/bmp&quot;.equalsIgnoreCase(m)) {</span>
+<span class="nc" id="L373">            return &quot;bmp&quot;;</span>
+        }
+<span class="nc bnc" id="L375" title="All 2 branches missed.">        if (&quot;image/tiff&quot;.equalsIgnoreCase(m)) {</span>
+<span class="nc" id="L376">            return &quot;tiff&quot;;</span>
+        }
+<span class="nc bnc" id="L378" title="All 2 branches missed.">        return &quot;image/svg+xml&quot;.equalsIgnoreCase(m) ? &quot;svg&quot; : &quot;bin&quot;;</span>
+    }
+
+    /// The relationship id of a picture from the current part, writing its media once.
+    private String picture(Picture p) throws IOException {
+<span class="pc bpc" id="L383" title="1 of 2 branches missed.">        if (p.isLinked()) {</span>
+<span class="nc" id="L384">            return rels.add(rel(&quot;image&quot;), p.source, true);</span>
+        }
+<span class="fc" id="L386">        String target = media.get(p);</span>
+<span class="pc bpc" id="L387" title="1 of 2 branches missed.">        if (target == null) {</span>
+<span class="fc" id="L388">            String ext = extensionOf(p.mimeType);</span>
+<span class="pc bpc" id="L389" title="1 of 2 branches missed.">            if (!extensions.contains(ext)) {</span>
+<span class="fc" id="L390">                extensions.add(ext);</span>
+            }
+<span class="fc" id="L392">            target = &quot;media/image&quot; + (media.size() + 1) + &quot;.&quot; + ext;</span>
+<span class="fc" id="L393">            media.put(p, target);</span>
+<span class="fc" id="L394">            put(&quot;ppt/&quot; + target, p.data());</span>
+        }
+<span class="fc" id="L396">        return rels.add(rel(&quot;image&quot;), &quot;../&quot; + target, false);</span>
+    }
+
+    // ------------------------------------------------------------------ slides
+
+    private void slide(Slide s, int n) throws IOException {
+<span class="fc" id="L402">        rels = new Rels();</span>
+<span class="fc" id="L403">        nextShape = 2;</span>
+<span class="fc" id="L404">        shapeIds.clear();</span>
+<span class="fc" id="L405">        textShapes.clear();</span>
+<span class="fc" id="L406">        rels.add(rel(&quot;slideLayout&quot;), &quot;../slideLayouts/slideLayout1.xml&quot;, false);</span>
+<span class="fc" id="L407">        ByteArrayOutputStream b = new ByteArrayOutputStream();</span>
+<span class="fc" id="L408">        XmlOut x = new XmlOut(b);</span>
+<span class="fc bfc" id="L409" title="All 2 branches covered.">        x.raw(XML).raw(&quot;&lt;p:sld&quot;).raw(NAMESPACES).attr(&quot;show&quot;, s.hidden ? &quot;0&quot; : null)</span>
+<span class="fc" id="L410">                .raw(&quot;&gt;&lt;p:cSld&gt;&quot;);</span>
+<span class="pc bpc" id="L411" title="1 of 4 branches missed.">        if (s.background != null &amp;&amp; s.background.kind != Fill.NONE) {</span>
+<span class="fc" id="L412">            x.raw(&quot;&lt;p:bg&gt;&lt;p:bgPr&gt;&quot;);</span>
+<span class="fc" id="L413">            fill(x, s.background);</span>
+<span class="fc" id="L414">            x.raw(&quot;&lt;a:effectLst/&gt;&lt;/p:bgPr&gt;&lt;/p:bg&gt;&quot;);</span>
+        }
+<span class="fc" id="L416">        x.raw(&quot;&lt;p:spTree&gt;&quot;);</span>
+<span class="fc" id="L417">        emptyTree(x);</span>
+<span class="fc bfc" id="L418" title="All 2 branches covered.">        for (SlideElement e : s.elements) {</span>
+<span class="fc" id="L419">            element(x, e);</span>
+<span class="fc" id="L420">        }</span>
+<span class="fc" id="L421">        x.raw(&quot;&lt;/p:spTree&gt;&lt;/p:cSld&gt;&lt;p:clrMapOvr&gt;&lt;a:masterClrMapping/&gt;&lt;/p:clrMapOvr&gt;&quot;);</span>
+<span class="fc" id="L422">        transition(x, s.transition);</span>
+<span class="fc" id="L423">        PptxTiming.write(x, s.builds, shapeIds, textShapes);</span>
+<span class="fc" id="L424">        x.raw(&quot;&lt;/p:sld&gt;&quot;);</span>
+<span class="fc" id="L425">        String name = &quot;ppt/slides/slide&quot; + n + &quot;.xml&quot;;</span>
+<span class="pc bpc" id="L426" title="1 of 4 branches missed.">        if (s.notes != null &amp;&amp; !s.notes.isEmpty()) {</span>
+<span class="fc" id="L427">            rels.add(rel(&quot;notesSlide&quot;), &quot;../notesSlides/notesSlide&quot; + n + &quot;.xml&quot;, false);</span>
+        }
+<span class="fc" id="L429">        part(name, CT_PML + &quot;slide+xml&quot;, b, x);</span>
+<span class="fc" id="L430">        put(relsName(name), rels.toBytes());</span>
+<span class="pc bpc" id="L431" title="1 of 4 branches missed.">        if (s.notes != null &amp;&amp; !s.notes.isEmpty()) {</span>
+<span class="fc" id="L432">            notes(s.notes, n);</span>
+        }
+<span class="fc" id="L434">    }</span>
+
+    private void notes(List&lt;Block&gt; notes, int n) throws IOException {
+<span class="fc" id="L437">        rels = new Rels();</span>
+<span class="fc" id="L438">        rels.add(rel(&quot;notesMaster&quot;), &quot;../notesMasters/notesMaster1.xml&quot;, false);</span>
+<span class="fc" id="L439">        rels.add(rel(&quot;slide&quot;), &quot;../slides/slide&quot; + n + &quot;.xml&quot;, false);</span>
+<span class="fc" id="L440">        ByteArrayOutputStream b = new ByteArrayOutputStream();</span>
+<span class="fc" id="L441">        XmlOut x = new XmlOut(b);</span>
+<span class="fc" id="L442">        x.raw(XML).raw(&quot;&lt;p:notes&quot;).raw(NAMESPACES).raw(&quot;&gt;&lt;p:cSld&gt;&lt;p:spTree&gt;&quot;);</span>
+<span class="fc" id="L443">        emptyTree(x);</span>
+<span class="fc" id="L444">        x.raw(&quot;&lt;p:sp&gt;&lt;p:nvSpPr&gt;&lt;p:cNvPr id=\&quot;2\&quot; name=\&quot;Slide Image\&quot;/&gt;&lt;p:cNvSpPr&gt;&lt;a:spLocks&quot;</span>
+                + &quot; noGrp=\&quot;1\&quot; noRot=\&quot;1\&quot; noChangeAspect=\&quot;1\&quot;/&gt;&lt;/p:cNvSpPr&gt;&lt;p:nvPr&gt;&quot;
+                + &quot;&lt;p:ph type=\&quot;sldImg\&quot;/&gt;&lt;/p:nvPr&gt;&lt;/p:nvSpPr&gt;&lt;p:spPr&gt;&lt;a:xfrm&gt;&quot;
+                + &quot;&lt;a:off x=\&quot;1143000\&quot; y=\&quot;685800\&quot;/&gt;&lt;a:ext cx=\&quot;4572000\&quot; cy=\&quot;3429000\&quot;/&gt;&quot;
+                + &quot;&lt;/a:xfrm&gt;&lt;a:prstGeom prst=\&quot;rect\&quot;&gt;&lt;a:avLst/&gt;&lt;/a:prstGeom&gt;&lt;/p:spPr&gt;&lt;/p:sp&gt;&quot;);
+<span class="fc" id="L449">        x.raw(&quot;&lt;p:sp&gt;&lt;p:nvSpPr&gt;&lt;p:cNvPr id=\&quot;3\&quot; name=\&quot;Notes\&quot;/&gt;&lt;p:cNvSpPr&gt;&lt;a:spLocks&quot;</span>
+                + &quot; noGrp=\&quot;1\&quot;/&gt;&lt;/p:cNvSpPr&gt;&lt;p:nvPr&gt;&lt;p:ph type=\&quot;body\&quot; idx=\&quot;1\&quot;/&gt;&lt;/p:nvPr&gt;&quot;
+                + &quot;&lt;/p:nvSpPr&gt;&lt;p:spPr&gt;&lt;a:xfrm&gt;&lt;a:off x=\&quot;685800\&quot; y=\&quot;4343400\&quot;/&gt;&quot;
+                + &quot;&lt;a:ext cx=\&quot;5486400\&quot; cy=\&quot;4114800\&quot;/&gt;&lt;/a:xfrm&gt;&lt;a:prstGeom prst=\&quot;rect\&quot;&gt;&quot;
+                + &quot;&lt;a:avLst/&gt;&lt;/a:prstGeom&gt;&lt;/p:spPr&gt;&lt;p:txBody&gt;&lt;a:bodyPr/&gt;&lt;a:lstStyle/&gt;&quot;);
+<span class="fc" id="L454">        PptxText.paragraphs(x, notes, rels);</span>
+<span class="fc" id="L455">        x.raw(&quot;&lt;/p:txBody&gt;&lt;/p:sp&gt;&lt;/p:spTree&gt;&lt;/p:cSld&gt;&lt;p:clrMapOvr&gt;&lt;a:masterClrMapping/&gt;&quot;</span>
+                + &quot;&lt;/p:clrMapOvr&gt;&lt;/p:notes&gt;&quot;);
+<span class="fc" id="L457">        String name = &quot;ppt/notesSlides/notesSlide&quot; + n + &quot;.xml&quot;;</span>
+<span class="fc" id="L458">        part(name, CT_PML + &quot;notesSlide+xml&quot;, b, x);</span>
+<span class="fc" id="L459">        put(relsName(name), rels.toBytes());</span>
+<span class="fc" id="L460">    }</span>
+
+    private static void transition(XmlOut x, Transition t) throws IOException {
+<span class="pc bpc" id="L463" title="1 of 4 branches missed.">        if (t == null || Transition.DEFAULT.equals(t)) {</span>
+<span class="fc" id="L464">            return;</span>
+        }
+<span class="pc bpc" id="L466" title="1 of 4 branches missed.">        String spd = t.duration &lt;= 500 ? &quot;fast&quot; : t.duration &lt;= 750 ? &quot;med&quot; : &quot;slow&quot;;</span>
+<span class="pc bpc" id="L467" title="2 of 4 branches missed.">        x.raw(&quot;&lt;p:transition&quot;).attr(&quot;spd&quot;, spd).attr(&quot;advClick&quot;, t.advanceOnClick ? null : &quot;0&quot;)</span>
+<span class="pc" id="L468">                .attr(&quot;advTm&quot;, t.advanceAfter &gt;= 0 ? String.valueOf(t.advanceAfter) : null)</span>
+<span class="fc" id="L469">                .raw(&quot;&gt;&quot;);</span>
+<span class="fc" id="L470">        String dir = direction(t.direction);</span>
+<span class="fc bfc" id="L471" title="All 2 branches covered.">        if (Transition.FADE.equals(t.type)) {</span>
+<span class="fc" id="L472">            x.raw(&quot;&lt;p:fade/&gt;&quot;);</span>
+<span class="pc bpc" id="L473" title="1 of 2 branches missed.">        } else if (Transition.PUSH.equals(t.type)) {</span>
+<span class="fc" id="L474">            x.raw(&quot;&lt;p:push&quot;).attr(&quot;dir&quot;, dir).raw(&quot;/&gt;&quot;);</span>
+<span class="nc bnc" id="L475" title="All 2 branches missed.">        } else if (Transition.COVER.equals(t.type)) {</span>
+<span class="nc" id="L476">            x.raw(&quot;&lt;p:cover&quot;).attr(&quot;dir&quot;, dir).raw(&quot;/&gt;&quot;);</span>
+<span class="nc bnc" id="L477" title="All 2 branches missed.">        } else if (Transition.UNCOVER.equals(t.type)) {</span>
+<span class="nc" id="L478">            x.raw(&quot;&lt;p:pull&quot;).attr(&quot;dir&quot;, dir).raw(&quot;/&gt;&quot;);</span>
+<span class="nc bnc" id="L479" title="All 2 branches missed.">        } else if (Transition.WIPE.equals(t.type)) {</span>
+<span class="nc" id="L480">            x.raw(&quot;&lt;p:wipe&quot;).attr(&quot;dir&quot;, dir).raw(&quot;/&gt;&quot;);</span>
+<span class="nc bnc" id="L481" title="All 2 branches missed.">        } else if (Transition.ZOOM.equals(t.type)) {</span>
+<span class="nc" id="L482">            x.raw(&quot;&lt;p:zoom/&gt;&quot;);</span>
+        }
+<span class="fc" id="L484">        x.raw(&quot;&lt;/p:transition&gt;&quot;);</span>
+<span class="fc" id="L485">    }</span>
+
+    /// The way the incoming slide moves, from the side it enters from.
+    private static String direction(String from) {
+<span class="pc bpc" id="L489" title="1 of 2 branches missed.">        if (Transition.FROM_LEFT.equals(from)) {</span>
+<span class="nc" id="L490">            return &quot;r&quot;;</span>
+        }
+<span class="pc bpc" id="L492" title="1 of 2 branches missed.">        if (Transition.FROM_TOP.equals(from)) {</span>
+<span class="nc" id="L493">            return &quot;d&quot;;</span>
+        }
+<span class="pc bpc" id="L495" title="1 of 2 branches missed.">        return Transition.FROM_BOTTOM.equals(from) ? &quot;u&quot; : &quot;l&quot;;</span>
+    }
+
+    private int register(SlideElement e, boolean text) {
+<span class="fc" id="L499">        int id = nextShape++;</span>
+<span class="pc bpc" id="L500" title="1 of 2 branches missed.">        if (e.id != null) {</span>
+<span class="fc" id="L501">            shapeIds.put(e.id, Integer.valueOf(id));</span>
+<span class="fc bfc" id="L502" title="All 2 branches covered.">            if (text) {</span>
+<span class="fc" id="L503">                textShapes.put(e.id, Boolean.TRUE);</span>
+            }
+        }
+<span class="fc" id="L506">        return id;</span>
+    }
+
+    /// The adjust guides of the presets whose names do not follow the adj / adj1..adjN
+    /// pattern, in the order of ECMA-376's presetShapeDefinitions.xml. PowerPoint matches a
+    /// guide by name, so a wrong name is silently ignored and the shape takes its default.
+<span class="fc" id="L512">    private static final String[][] GUIDE_NAMES = {</span>
+        {&quot;star5&quot;, &quot;adj&quot;, &quot;hf&quot;, &quot;vf&quot;},
+        {&quot;star6&quot;, &quot;adj&quot;, &quot;hf&quot;},
+        {&quot;hexagon&quot;, &quot;adj&quot;, &quot;vf&quot;},
+        {&quot;pentagon&quot;, &quot;hf&quot;, &quot;vf&quot;},
+        {&quot;bentConnector3&quot;, &quot;adj1&quot;},
+        {&quot;curvedConnector3&quot;, &quot;adj1&quot;},
+    };
+
+    static String guideName(String geometry, int i, int count) {
+<span class="fc bfc" id="L522" title="All 2 branches covered.">        for (String[] g : GUIDE_NAMES) {</span>
+<span class="fc bfc" id="L523" title="All 2 branches covered.">            if (g[0].equals(geometry)) {</span>
+<span class="pc bpc" id="L524" title="1 of 2 branches missed.">                return i + 1 &lt; g.length ? g[i + 1] : &quot;adj&quot; + (i + 1);</span>
+            }
+        }
+<span class="fc bfc" id="L527" title="All 2 branches covered.">        return count == 1 ? &quot;adj&quot; : &quot;adj&quot; + (i + 1);</span>
+    }
+
+    private static void nv(XmlOut x, int id, SlideElement e, String kind) throws IOException {
+<span class="pc bpc" id="L531" title="1 of 4 branches missed.">        String name = e.name != null &amp;&amp; e.name.length() &gt; 0 ? e.name</span>
+                : kind + &quot; &quot; + (id - 1);
+        // a picture's description is its alt text
+<span class="fc bfc" id="L534" title="All 2 branches covered.">        String descr = e instanceof PictureElement ? ((PictureElement) e).picture.description</span>
+                : null;
+<span class="fc" id="L536">        x.raw(&quot;&lt;p:cNvPr&quot;).attr(&quot;id&quot;, id).attr(&quot;name&quot;, name).attr(&quot;descr&quot;, descr).raw(&quot;/&gt;&quot;);</span>
+<span class="fc" id="L537">    }</span>
+
+    private static void xfrm(XmlOut x, String tag, SlideElement e, boolean group)
+            throws IOException {
+<span class="fc" id="L541">        x.raw(&quot;&lt;&quot;).raw(tag);</span>
+<span class="fc bfc" id="L542" title="All 2 branches covered.">        if (e.rotation != 0) {</span>
+<span class="fc" id="L543">            x.attr(&quot;rot&quot;, String.valueOf(Math.round((double) e.rotation * 60000)));</span>
+        }
+<span class="pc bpc" id="L545" title="2 of 4 branches missed.">        x.attr(&quot;flipH&quot;, e.flipH ? &quot;1&quot; : null).attr(&quot;flipV&quot;, e.flipV ? &quot;1&quot; : null)</span>
+<span class="fc" id="L546">                .raw(&quot;&gt;&lt;a:off&quot;).attr(&quot;x&quot;, emu(e.x)).attr(&quot;y&quot;, emu(e.y)).raw(&quot;/&gt;&lt;a:ext&quot;)</span>
+<span class="fc" id="L547">                .attr(&quot;cx&quot;, emu(Math.max(0, e.width))).attr(&quot;cy&quot;, emu(Math.max(0, e.height)))</span>
+<span class="fc" id="L548">                .raw(&quot;/&gt;&quot;);</span>
+<span class="fc bfc" id="L549" title="All 2 branches covered.">        if (group) {</span>
+<span class="fc" id="L550">            x.raw(&quot;&lt;a:chOff&quot;).attr(&quot;x&quot;, emu(e.x)).attr(&quot;y&quot;, emu(e.y)).raw(&quot;/&gt;&lt;a:chExt&quot;)</span>
+<span class="fc" id="L551">                    .attr(&quot;cx&quot;, emu(Math.max(0, e.width))).attr(&quot;cy&quot;, emu(Math.max(0, e.height)))</span>
+<span class="fc" id="L552">                    .raw(&quot;/&gt;&quot;);</span>
+        }
+<span class="fc" id="L554">        x.raw(&quot;&lt;/&quot;).raw(tag).raw(&quot;&gt;&quot;);</span>
+<span class="fc" id="L555">    }</span>
+
+    private void element(XmlOut x, SlideElement e) throws IOException {
+<span class="fc bfc" id="L558" title="All 2 branches covered.">        if (e instanceof ShapeElement) {</span>
+<span class="fc" id="L559">            shape(x, (ShapeElement) e);</span>
+<span class="fc bfc" id="L560" title="All 2 branches covered.">        } else if (e instanceof PictureElement) {</span>
+<span class="fc" id="L561">            pictureElement(x, (PictureElement) e);</span>
+<span class="fc bfc" id="L562" title="All 2 branches covered.">        } else if (e instanceof TableElement) {</span>
+<span class="fc" id="L563">            table(x, (TableElement) e);</span>
+<span class="fc bfc" id="L564" title="All 2 branches covered.">        } else if (e instanceof ChartElement) {</span>
+<span class="fc" id="L565">            chart(x, (ChartElement) e);</span>
+<span class="fc bfc" id="L566" title="All 2 branches covered.">        } else if (e instanceof DiagramElement) {</span>
+<span class="fc" id="L567">            group(x, ((DiagramElement) e).toGroup(), e);</span>
+<span class="pc bpc" id="L568" title="1 of 2 branches missed.">        } else if (e instanceof GroupElement) {</span>
+<span class="fc" id="L569">            group(x, (GroupElement) e, e);</span>
+        }
+<span class="fc" id="L571">    }</span>
+
+    private void group(XmlOut x, GroupElement g, SlideElement original) throws IOException {
+<span class="fc" id="L574">        int id = register(original, false);</span>
+<span class="fc" id="L575">        x.raw(&quot;&lt;p:grpSp&gt;&lt;p:nvGrpSpPr&gt;&quot;);</span>
+<span class="fc" id="L576">        nv(x, id, original, &quot;Group&quot;);</span>
+<span class="fc" id="L577">        x.raw(&quot;&lt;p:cNvGrpSpPr/&gt;&lt;p:nvPr/&gt;&lt;/p:nvGrpSpPr&gt;&lt;p:grpSpPr&gt;&quot;);</span>
+<span class="fc" id="L578">        xfrm(x, &quot;a:xfrm&quot;, g, true);</span>
+<span class="fc" id="L579">        x.raw(&quot;&lt;/p:grpSpPr&gt;&quot;);</span>
+<span class="fc bfc" id="L580" title="All 2 branches covered.">        for (SlideElement c : g.children) {</span>
+<span class="fc" id="L581">            element(x, c);</span>
+<span class="fc" id="L582">        }</span>
+<span class="fc" id="L583">        x.raw(&quot;&lt;/p:grpSp&gt;&quot;);</span>
+<span class="fc" id="L584">    }</span>
+
+    private void shape(XmlOut x, ShapeElement s) throws IOException {
+<span class="fc bfc" id="L587" title="All 2 branches covered.">        int id = register(s, s.text != null);</span>
+<span class="fc" id="L588">        x.raw(&quot;&lt;p:sp&gt;&lt;p:nvSpPr&gt;&quot;);</span>
+<span class="fc bfc" id="L589" title="All 2 branches covered.">        nv(x, id, s, s.placeholder != null ? &quot;Placeholder&quot; : &quot;Shape&quot;);</span>
+<span class="fc" id="L590">        x.raw(&quot;&lt;p:cNvSpPr/&gt;&lt;p:nvPr&gt;&quot;);</span>
+<span class="pc bpc" id="L591" title="1 of 4 branches missed.">        if (s.placeholder != null &amp;&amp; s.placeholder.length() &gt; 0) {</span>
+<span class="fc" id="L592">            x.raw(&quot;&lt;p:ph&quot;).attr(&quot;type&quot;, s.placeholder)</span>
+<span class="pc bpc" id="L593" title="1 of 2 branches missed.">                    .attr(&quot;idx&quot;, ShapeElement.TITLE.equals(s.placeholder) ? null : &quot;1&quot;).raw(&quot;/&gt;&quot;);</span>
+        }
+<span class="fc" id="L595">        x.raw(&quot;&lt;/p:nvPr&gt;&lt;/p:nvSpPr&gt;&lt;p:spPr&gt;&quot;);</span>
+<span class="fc" id="L596">        xfrm(x, &quot;a:xfrm&quot;, s, false);</span>
+<span class="pc bpc" id="L597" title="2 of 4 branches missed.">        String geometry = s.geometry == null || s.geometry.length() == 0 ? &quot;rect&quot; : s.geometry;</span>
+<span class="fc" id="L598">        x.raw(&quot;&lt;a:prstGeom&quot;).attr(&quot;prst&quot;, geometry).raw(&quot;&gt;&lt;a:avLst&gt;&quot;);</span>
+<span class="fc" id="L599">        int n = s.adjustCount();</span>
+<span class="pc bpc" id="L600" title="1 of 2 branches missed.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="nc" id="L601">            x.raw(&quot;&lt;a:gd&quot;).attr(&quot;name&quot;, guideName(geometry, i, n))</span>
+<span class="nc" id="L602">                    .attr(&quot;fmla&quot;, &quot;val &quot; + pct(s.adjust(i, 0))).raw(&quot;/&gt;&quot;);</span>
+        }
+<span class="fc" id="L604">        x.raw(&quot;&lt;/a:avLst&gt;&lt;/a:prstGeom&gt;&quot;);</span>
+<span class="fc bfc" id="L605" title="All 2 branches covered.">        if (s.isLine()) {</span>
+<span class="fc" id="L606">            x.raw(&quot;&lt;a:noFill/&gt;&quot;);</span>
+        } else {
+<span class="fc" id="L608">            fill(x, s.fill);</span>
+        }
+<span class="fc" id="L610">        line(x, s.line);</span>
+<span class="fc" id="L611">        x.raw(&quot;&lt;/p:spPr&gt;&quot;);</span>
+<span class="fc bfc" id="L612" title="All 2 branches covered.">        if (s.text != null) {</span>
+<span class="fc" id="L613">            PptxText.body(x, &quot;p:txBody&quot;, s.text, rels);</span>
+        }
+<span class="fc" id="L615">        x.raw(&quot;&lt;/p:sp&gt;&quot;);</span>
+<span class="fc" id="L616">    }</span>
+
+    private void pictureElement(XmlOut x, PictureElement p) throws IOException {
+<span class="fc" id="L619">        int id = register(p, false);</span>
+<span class="fc" id="L620">        x.raw(&quot;&lt;p:pic&gt;&lt;p:nvPicPr&gt;&quot;);</span>
+<span class="fc" id="L621">        nv(x, id, p, &quot;Picture&quot;);</span>
+<span class="fc" id="L622">        x.raw(&quot;&lt;p:cNvPicPr&gt;&lt;a:picLocks noChangeAspect=\&quot;1\&quot;/&gt;&lt;/p:cNvPicPr&gt;&lt;p:nvPr/&gt;&lt;/p:nvPicPr&gt;&quot;</span>
+                + &quot;&lt;p:blipFill&gt;&quot;);
+<span class="fc" id="L624">        blip(x, p.picture);</span>
+<span class="pc bpc" id="L625" title="1 of 2 branches missed.">        if (p.isCropped()) {</span>
+<span class="fc" id="L626">            x.raw(&quot;&lt;a:srcRect&quot;).attr(&quot;l&quot;, pct(p.cropLeft)).attr(&quot;t&quot;, pct(p.cropTop))</span>
+<span class="fc" id="L627">                    .attr(&quot;r&quot;, pct(p.cropRight)).attr(&quot;b&quot;, pct(p.cropBottom)).raw(&quot;/&gt;&quot;);</span>
+        }
+<span class="fc" id="L629">        x.raw(&quot;&lt;a:stretch&gt;&lt;a:fillRect/&gt;&lt;/a:stretch&gt;&lt;/p:blipFill&gt;&lt;p:spPr&gt;&quot;);</span>
+<span class="fc" id="L630">        xfrm(x, &quot;a:xfrm&quot;, p, false);</span>
+<span class="fc" id="L631">        x.raw(&quot;&lt;a:prstGeom prst=\&quot;rect\&quot;&gt;&lt;a:avLst/&gt;&lt;/a:prstGeom&gt;&quot;);</span>
+<span class="fc" id="L632">        line(x, p.line);</span>
+<span class="fc" id="L633">        x.raw(&quot;&lt;/p:spPr&gt;&lt;/p:pic&gt;&quot;);</span>
+<span class="fc" id="L634">    }</span>
+
+    private void blip(XmlOut x, Picture p) throws IOException {
+<span class="pc bpc" id="L637" title="1 of 2 branches missed.">        if (p == null) {</span>
+<span class="nc" id="L638">            x.raw(&quot;&lt;a:blip/&gt;&quot;);</span>
+<span class="nc" id="L639">            return;</span>
+        }
+<span class="fc" id="L641">        String r = picture(p);</span>
+<span class="pc bpc" id="L642" title="1 of 2 branches missed.">        x.raw(&quot;&lt;a:blip&quot;).attr(p.isLinked() ? &quot;r:link&quot; : &quot;r:embed&quot;, r).raw(&quot;/&gt;&quot;);</span>
+<span class="fc" id="L643">    }</span>
+
+    private static void color(XmlOut x, int rgb, float alpha) throws IOException {
+<span class="fc" id="L646">        x.raw(&quot;&lt;a:srgbClr&quot;).attr(&quot;val&quot;, hex(rgb));</span>
+<span class="pc bpc" id="L647" title="1 of 2 branches missed.">        if (alpha &lt; 1) {</span>
+<span class="nc" id="L648">            x.raw(&quot;&gt;&lt;a:alpha&quot;).attr(&quot;val&quot;, pct(Math.max(0, alpha))).raw(&quot;/&gt;&lt;/a:srgbClr&gt;&quot;);</span>
+        } else {
+<span class="fc" id="L650">            x.raw(&quot;/&gt;&quot;);</span>
+        }
+<span class="fc" id="L652">    }</span>
+
+    private void fill(XmlOut x, Fill f) throws IOException {
+<span class="pc bpc" id="L655" title="1 of 4 branches missed.">        if (f == null || f.kind == Fill.NONE) {</span>
+<span class="fc" id="L656">            x.raw(&quot;&lt;a:noFill/&gt;&quot;);</span>
+<span class="fc bfc" id="L657" title="All 2 branches covered.">        } else if (f.kind == Fill.SOLID) {</span>
+<span class="fc" id="L658">            x.raw(&quot;&lt;a:solidFill&gt;&quot;);</span>
+<span class="fc" id="L659">            color(x, f.color, f.alpha);</span>
+<span class="fc" id="L660">            x.raw(&quot;&lt;/a:solidFill&gt;&quot;);</span>
+<span class="pc bpc" id="L661" title="1 of 2 branches missed.">        } else if (f.kind == Fill.GRADIENT) {</span>
+<span class="fc" id="L662">            x.raw(&quot;&lt;a:gradFill rotWithShape=\&quot;1\&quot;&gt;&lt;a:gsLst&gt;&lt;a:gs pos=\&quot;0\&quot;&gt;&quot;);</span>
+<span class="fc" id="L663">            color(x, f.color, f.alpha);</span>
+<span class="fc" id="L664">            x.raw(&quot;&lt;/a:gs&gt;&lt;a:gs pos=\&quot;100000\&quot;&gt;&quot;);</span>
+<span class="fc" id="L665">            color(x, f.color2, f.alpha);</span>
+<span class="fc" id="L666">            float a = f.angle % 360;</span>
+<span class="pc bpc" id="L667" title="1 of 2 branches missed.">            if (a &lt; 0) {</span>
+<span class="nc" id="L668">                a += 360;</span>
+            }
+<span class="fc" id="L670">            x.raw(&quot;&lt;/a:gs&gt;&lt;/a:gsLst&gt;&lt;a:lin&quot;)</span>
+<span class="fc" id="L671">                    .attr(&quot;ang&quot;, String.valueOf(Math.round((double) a * 60000)))</span>
+<span class="fc" id="L672">                    .attr(&quot;scaled&quot;, &quot;0&quot;).raw(&quot;/&gt;&lt;/a:gradFill&gt;&quot;);</span>
+<span class="fc" id="L673">        } else {</span>
+<span class="nc" id="L674">            x.raw(&quot;&lt;a:blipFill rotWithShape=\&quot;1\&quot;&gt;&quot;);</span>
+<span class="nc" id="L675">            blip(x, f.picture);</span>
+<span class="nc" id="L676">            x.raw(&quot;&lt;a:stretch&gt;&lt;a:fillRect/&gt;&lt;/a:stretch&gt;&lt;/a:blipFill&gt;&quot;);</span>
+        }
+<span class="fc" id="L678">    }</span>
+
+    private static String arrow(String a) {
+<span class="pc bpc" id="L681" title="1 of 4 branches missed.">        if (LineStyle.ARROW_TRIANGLE.equals(a) || LineStyle.ARROW_OPEN.equals(a)</span>
+<span class="pc bpc" id="L682" title="1 of 2 branches missed.">                || LineStyle.ARROW_OVAL.equals(a)) {</span>
+<span class="fc" id="L683">            return a;</span>
+        }
+<span class="fc" id="L685">        return null;</span>
+    }
+
+    private static void line(XmlOut x, LineStyle l) throws IOException {
+<span class="pc bpc" id="L689" title="1 of 4 branches missed.">        if (l == null || !l.isVisible()) {</span>
+<span class="fc" id="L690">            x.raw(&quot;&lt;a:ln&gt;&lt;a:noFill/&gt;&lt;/a:ln&gt;&quot;);</span>
+<span class="fc" id="L691">            return;</span>
+        }
+<span class="fc" id="L693">        x.raw(&quot;&lt;a:ln&quot;).attr(&quot;w&quot;, emu(l.width)).raw(&quot;&gt;&lt;a:solidFill&gt;&quot;);</span>
+<span class="fc" id="L694">        color(x, l.color, l.alpha);</span>
+<span class="fc" id="L695">        x.raw(&quot;&lt;/a:solidFill&gt;&quot;);</span>
+<span class="fc bfc" id="L696" title="All 2 branches covered.">        if (LineStyle.DASH.equals(l.dash)) {</span>
+<span class="fc" id="L697">            x.raw(&quot;&lt;a:prstDash val=\&quot;dash\&quot;/&gt;&quot;);</span>
+<span class="pc bpc" id="L698" title="1 of 2 branches missed.">        } else if (LineStyle.DOT.equals(l.dash)) {</span>
+<span class="nc" id="L699">            x.raw(&quot;&lt;a:prstDash val=\&quot;sysDot\&quot;/&gt;&quot;);</span>
+        } else {
+<span class="fc" id="L701">            x.raw(&quot;&lt;a:prstDash val=\&quot;solid\&quot;/&gt;&quot;);</span>
+        }
+<span class="fc" id="L703">        String head = arrow(l.head);</span>
+<span class="fc" id="L704">        String tail = arrow(l.tail);</span>
+<span class="pc bpc" id="L705" title="1 of 2 branches missed.">        if (head != null) {</span>
+<span class="nc" id="L706">            x.raw(&quot;&lt;a:headEnd&quot;).attr(&quot;type&quot;, head).raw(&quot;/&gt;&quot;);</span>
+        }
+<span class="fc bfc" id="L708" title="All 2 branches covered.">        if (tail != null) {</span>
+<span class="fc" id="L709">            x.raw(&quot;&lt;a:tailEnd&quot;).attr(&quot;type&quot;, tail).raw(&quot;/&gt;&quot;);</span>
+        }
+<span class="fc" id="L711">        x.raw(&quot;&lt;/a:ln&gt;&quot;);</span>
+<span class="fc" id="L712">    }</span>
+
+    private void frameStart(XmlOut x, SlideElement e, String kind, String uri)
+            throws IOException {
+<span class="fc" id="L716">        int id = register(e, false);</span>
+<span class="fc" id="L717">        x.raw(&quot;&lt;p:graphicFrame&gt;&lt;p:nvGraphicFramePr&gt;&quot;);</span>
+<span class="fc" id="L718">        nv(x, id, e, kind);</span>
+<span class="fc" id="L719">        x.raw(&quot;&lt;p:cNvGraphicFramePr&gt;&lt;a:graphicFrameLocks noGrp=\&quot;1\&quot;/&gt;&lt;/p:cNvGraphicFramePr&gt;&quot;</span>
+                + &quot;&lt;p:nvPr/&gt;&lt;/p:nvGraphicFramePr&gt;&quot;);
+<span class="fc" id="L721">        xfrm(x, &quot;p:xfrm&quot;, e, false);</span>
+<span class="fc" id="L722">        x.raw(&quot;&lt;a:graphic&gt;&lt;a:graphicData&quot;).attr(&quot;uri&quot;, uri).raw(&quot;&gt;&quot;);</span>
+<span class="fc" id="L723">    }</span>
+
+    private void chart(XmlOut x, ChartElement c) throws IOException {
+<span class="fc" id="L726">        charts++;</span>
+<span class="fc" id="L727">        String name = &quot;charts/chart&quot; + charts + &quot;.xml&quot;;</span>
+<span class="fc" id="L728">        String r = rels.add(rel(&quot;chart&quot;), &quot;../&quot; + name, false);</span>
+<span class="fc" id="L729">        frameStart(x, c, &quot;Chart&quot;, &quot;http://schemas.openxmlformats.org/drawingml/2006/chart&quot;);</span>
+<span class="fc" id="L730">        x.raw(&quot;&lt;c:chart xmlns:c=\&quot;http://schemas.openxmlformats.org/drawingml/2006/chart\&quot;&quot;)</span>
+<span class="fc" id="L731">                .attr(&quot;r:id&quot;, r).raw(&quot;/&gt;&lt;/a:graphicData&gt;&lt;/a:graphic&gt;&lt;/p:graphicFrame&gt;&quot;);</span>
+<span class="fc" id="L732">        ByteArrayOutputStream b = new ByteArrayOutputStream();</span>
+<span class="fc" id="L733">        XmlOut cx = new XmlOut(b);</span>
+<span class="fc" id="L734">        PptxChart.write(cx, c);</span>
+<span class="fc" id="L735">        part(&quot;ppt/&quot; + name, CT + &quot;drawingml.chart+xml&quot;, b, cx);</span>
+<span class="fc" id="L736">    }</span>
+
+    private void table(XmlOut x, TableElement te) throws IOException {
+<span class="fc" id="L739">        Table t = te.table;</span>
+<span class="fc" id="L740">        int rows = Math.max(1, t.rows());</span>
+<span class="fc" id="L741">        int cols = Math.max(1, t.columns());</span>
+<span class="fc" id="L742">        frameStart(x, te, &quot;Table&quot;, &quot;http://schemas.openxmlformats.org/drawingml/2006/table&quot;);</span>
+<span class="pc bpc" id="L743" title="1 of 2 branches missed.">        x.raw(&quot;&lt;a:tbl&gt;&lt;a:tblPr&quot;).attr(&quot;firstRow&quot;, t.headerRows &gt; 0 ? &quot;1&quot; : null)</span>
+<span class="fc" id="L744">                .raw(&quot;/&gt;&lt;a:tblGrid&gt;&quot;);</span>
+<span class="fc" id="L745">        List&lt;Float&gt; widths = t.columnWidths();</span>
+<span class="fc" id="L746">        float total = 0;</span>
+<span class="pc bpc" id="L747" title="1 of 2 branches missed.">        if (widths.size() == cols) {</span>
+<span class="nc bnc" id="L748" title="All 2 branches missed.">            for (Float w : widths) {</span>
+<span class="nc" id="L749">                total += w.floatValue();</span>
+<span class="nc" id="L750">            }</span>
+        }
+<span class="fc bfc" id="L752" title="All 2 branches covered.">        for (int c = 0; c &lt; cols; c++) {</span>
+<span class="pc bpc" id="L753" title="1 of 2 branches missed.">            float w = total &gt; 0 ? te.width * widths.get(c).floatValue() / total : te.width / cols;</span>
+<span class="fc" id="L754">            x.raw(&quot;&lt;a:gridCol&quot;).attr(&quot;w&quot;, emu(w)).raw(&quot;/&gt;&quot;);</span>
+        }
+<span class="fc" id="L756">        x.raw(&quot;&lt;/a:tblGrid&gt;&quot;);</span>
+<span class="fc" id="L757">        String rowH = emu(te.height / rows);</span>
+<span class="fc bfc" id="L758" title="All 2 branches covered.">        for (int r = 0; r &lt; rows; r++) {</span>
+<span class="fc" id="L759">            x.raw(&quot;&lt;a:tr&quot;).attr(&quot;h&quot;, rowH).raw(&quot;&gt;&quot;);</span>
+<span class="fc bfc" id="L760" title="All 2 branches covered.">            for (int c = 0; c &lt; cols; c++) {</span>
+<span class="fc" id="L761">                cell(x, t, r, c);</span>
+            }
+<span class="fc" id="L763">            x.raw(&quot;&lt;/a:tr&gt;&quot;);</span>
+        }
+<span class="fc" id="L765">        x.raw(&quot;&lt;/a:tbl&gt;&lt;/a:graphicData&gt;&lt;/a:graphic&gt;&lt;/p:graphicFrame&gt;&quot;);</span>
+<span class="fc" id="L766">    }</span>
+
+    private void cell(XmlOut x, Table t, int r, int c) throws IOException {
+<span class="fc" id="L769">        x.raw(&quot;&lt;a:tc&quot;);</span>
+<span class="pc bpc" id="L770" title="3 of 6 branches missed.">        boolean covered = r &lt; t.rows() &amp;&amp; c &lt; t.columns() &amp;&amp; t.covered(r, c);</span>
+<span class="pc bpc" id="L771" title="1 of 2 branches missed.">        if (covered) {</span>
+<span class="nc bnc" id="L772" title="All 2 branches missed.">            for (Table.Merge m : t.merges) {</span>
+<span class="nc bnc" id="L773" title="All 2 branches missed.">                if (m.contains(r, c)) {</span>
+<span class="nc bnc" id="L774" title="All 4 branches missed.">                    x.attr(&quot;hMerge&quot;, c &gt; m.column ? &quot;1&quot; : null)</span>
+<span class="nc" id="L775">                            .attr(&quot;vMerge&quot;, r &gt; m.row ? &quot;1&quot; : null);</span>
+<span class="nc" id="L776">                    break;</span>
+                }
+<span class="nc" id="L778">            }</span>
+<span class="pc bpc" id="L779" title="2 of 4 branches missed.">        } else if (r &lt; t.rows() &amp;&amp; c &lt; t.columns()) {</span>
+<span class="fc" id="L780">            Table.Merge m = t.span(r, c);</span>
+<span class="pc bpc" id="L781" title="1 of 2 branches missed.">            if (m != null) {</span>
+<span class="nc bnc" id="L782" title="All 4 branches missed.">                x.attr(&quot;gridSpan&quot;, m.columns &gt; 1 ? String.valueOf(m.columns) : null)</span>
+<span class="nc" id="L783">                        .attr(&quot;rowSpan&quot;, m.rows &gt; 1 ? String.valueOf(m.rows) : null);</span>
+            }
+        }
+<span class="fc" id="L786">        x.raw(&quot;&gt;&lt;a:txBody&gt;&lt;a:bodyPr/&gt;&lt;a:lstStyle/&gt;&quot;);</span>
+<span class="pc bpc" id="L787" title="2 of 4 branches missed.">        List&lt;Block&gt; blocks = r &lt; t.rows() &amp;&amp; c &lt; t.columns() ? t.cell(r, c) : null;</span>
+<span class="pc bpc" id="L788" title="1 of 2 branches missed.">        PptxText.paragraphs(x, covered ? null : blocks, rels);</span>
+<span class="fc" id="L789">        x.raw(&quot;&lt;/a:txBody&gt;&lt;a:tcPr&gt;&quot;);</span>
+<span class="fc" id="L790">        String border = &quot;&lt;a:solidFill&gt;&lt;a:srgbClr val=\&quot;808080\&quot;/&gt;&lt;/a:solidFill&gt;&quot;;</span>
+<span class="fc" id="L791">        String[] sides = {&quot;a:lnL&quot;, &quot;a:lnR&quot;, &quot;a:lnT&quot;, &quot;a:lnB&quot;};</span>
+<span class="fc bfc" id="L792" title="All 2 branches covered.">        for (String side : sides) {</span>
+<span class="fc" id="L793">            x.raw(&quot;&lt;&quot;).raw(side).raw(&quot; w=\&quot;12700\&quot;&gt;&quot;).raw(border).raw(&quot;&lt;/&quot;).raw(side).raw(&quot;&gt;&quot;);</span>
+        }
+<span class="pc bpc" id="L795" title="1 of 2 branches missed.">        if (r &lt; t.headerRows) {</span>
+<span class="nc" id="L796">            x.raw(&quot;&lt;a:solidFill&gt;&lt;a:srgbClr val=\&quot;E7ECF2\&quot;/&gt;&lt;/a:solidFill&gt;&quot;);</span>
+        }
+<span class="fc" id="L798">        x.raw(&quot;&lt;/a:tcPr&gt;&lt;/a:tc&gt;&quot;);</span>
+<span class="fc" id="L799">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Sha3.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.security</a> &gt; <span class="el_source">Sha3.java</span></div><h1>Sha3.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.security;
+
+/// SHA-3 hashes and SHAKE extendable-output functions (FIPS 202), in pure Java.
+///
+/// - [#hash256(byte\[\])] and [#hash512(byte\[\])] -- fixed length digests
+/// - [#shake128(byte\[\], int)] and [#shake256(byte\[\], int)] -- any output length
+///
+/// An instance is an incremental sponge: [#absorb(byte\[\], int, int)] any
+/// number of times, then [#squeeze(byte\[\], int, int)] as much output as
+/// needed. ML-KEM ([MlKem768]) samples its matrix from such a stream.
+///
+/// The sponge shares Keccak-f[1600] with [Hash#SHA3_256] and [Hash#KECCAK256].
+/// Nothing in it branches on the data, so it runs in constant time.
+public final class Sha3 {
+<span class="fc" id="L37">    private final long[] state = new long[25];</span>
+    private final byte[] buffer;
+    private final int rate;
+    private final byte domain;
+    private int pos;
+    private boolean squeezing;
+
+<span class="fc" id="L44">    private Sha3(int rate, byte domain) {</span>
+<span class="fc" id="L45">        this.rate = rate;</span>
+<span class="fc" id="L46">        this.domain = domain;</span>
+<span class="fc" id="L47">        this.buffer = new byte[rate];</span>
+<span class="fc" id="L48">    }</span>
+
+    /// A new SHAKE128 sponge, ready to absorb.
+    public static Sha3 newShake128() {
+<span class="fc" id="L52">        return new Sha3(168, (byte) 0x1f);</span>
+    }
+
+    /// A new SHAKE256 sponge, ready to absorb.
+    public static Sha3 newShake256() {
+<span class="fc" id="L57">        return new Sha3(136, (byte) 0x1f);</span>
+    }
+
+    /// One-shot SHA3-256 (32 byte digest).
+    public static byte[] hash256(byte[] data) {
+<span class="fc" id="L62">        return run(new Sha3(136, (byte) 0x06), data, 32);</span>
+    }
+
+    /// One-shot SHA3-512 (64 byte digest).
+    public static byte[] hash512(byte[] data) {
+<span class="fc" id="L67">        return run(new Sha3(72, (byte) 0x06), data, 64);</span>
+    }
+
+    /// One-shot SHAKE128 with `outLen` bytes of output.
+    public static byte[] shake128(byte[] data, int outLen) {
+<span class="fc" id="L72">        return run(newShake128(), data, outLen);</span>
+    }
+
+    /// One-shot SHAKE256 with `outLen` bytes of output.
+    public static byte[] shake256(byte[] data, int outLen) {
+<span class="fc" id="L77">        return run(newShake256(), data, outLen);</span>
+    }
+
+    private static byte[] run(Sha3 s, byte[] data, int outLen) {
+<span class="fc" id="L81">        s.absorb(data, 0, data.length);</span>
+<span class="fc" id="L82">        byte[] out = new byte[outLen];</span>
+<span class="fc" id="L83">        s.squeeze(out, 0, outLen);</span>
+<span class="fc" id="L84">        return out;</span>
+    }
+
+    /// Feeds `length` bytes of `data` from `offset` into the sponge.
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalStateException`: once squeezing has started
+    public void absorb(byte[] data, int offset, int length) {
+<span class="pc bpc" id="L93" title="1 of 2 branches missed.">        if (squeezing) {</span>
+<span class="nc" id="L94">            throw new IllegalStateException(&quot;SHA-3 sponge is already squeezing&quot;);</span>
+        }
+<span class="fc bfc" id="L96" title="All 2 branches covered.">        for (int i = 0; i &lt; length; i++) {</span>
+<span class="fc" id="L97">            buffer[pos++] = data[offset + i];</span>
+<span class="fc bfc" id="L98" title="All 2 branches covered.">            if (pos == rate) {</span>
+<span class="fc" id="L99">                xorBlock();</span>
+<span class="fc" id="L100">                MessageDigestImpl.Keccak.keccakF(state);</span>
+<span class="fc" id="L101">                pos = 0;</span>
+            }
+        }
+<span class="fc" id="L104">    }</span>
+
+    /// Writes the next `length` bytes of output into `out` at `offset`. The
+    /// first call pads and finishes absorbing.
+    public void squeeze(byte[] out, int offset, int length) {
+<span class="fc bfc" id="L109" title="All 2 branches covered.">        if (!squeezing) {</span>
+<span class="fc bfc" id="L110" title="All 2 branches covered.">            for (int i = pos; i &lt; rate; i++) {</span>
+<span class="fc" id="L111">                buffer[i] = 0;</span>
+            }
+<span class="fc" id="L113">            buffer[pos] ^= domain;</span>
+<span class="fc" id="L114">            buffer[rate - 1] ^= (byte) 0x80;</span>
+<span class="fc" id="L115">            xorBlock();</span>
+<span class="fc" id="L116">            MessageDigestImpl.Keccak.keccakF(state);</span>
+<span class="fc" id="L117">            squeezing = true;</span>
+<span class="fc" id="L118">            pos = 0;</span>
+        }
+<span class="fc bfc" id="L120" title="All 2 branches covered.">        for (int i = 0; i &lt; length; i++) {</span>
+<span class="fc bfc" id="L121" title="All 2 branches covered.">            if (pos == rate) {</span>
+<span class="fc" id="L122">                MessageDigestImpl.Keccak.keccakF(state);</span>
+<span class="fc" id="L123">                pos = 0;</span>
+            }
+<span class="fc" id="L125">            out[offset + i] = (byte) (state[pos &gt;&gt; 3] &gt;&gt;&gt; ((pos &amp; 7) &lt;&lt; 3));</span>
+<span class="fc" id="L126">            pos++;</span>
+        }
+<span class="fc" id="L128">    }</span>
+
+    private void xorBlock() {
+<span class="fc bfc" id="L131" title="All 2 branches covered.">        for (int i = 0; i &lt; rate; i++) {</span>
+<span class="fc" id="L132">            state[i &gt;&gt; 3] ^= (buffer[i] &amp; 0xffL) &lt;&lt; ((i &amp; 7) &lt;&lt; 3);</span>
+        }
+<span class="fc" id="L134">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

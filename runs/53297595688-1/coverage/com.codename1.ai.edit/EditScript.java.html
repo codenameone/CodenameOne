@@ -1,0 +1,300 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>EditScript.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ai.edit</a> &gt; <span class="el_source">EditScript.java</span></div><h1>EditScript.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ai.edit;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/// An edit script: one operation per line, the operation's name followed by `name=value`
+/// arguments. It is how a model that cannot call tools (`LlmClient.system()`,
+/// `LlmClient.local(...)`) edits, and a compact way to record or replay edits.
+///
+/// ```
+/// adjust brightness=0.15 contrast=0.1
+/// crop x=40 y=0 width=1200 height=900
+/// add_text text=&quot;Summer 2026&quot; x=60 y=820 size=64 color=#ffffff
+/// ```
+///
+/// A value with spaces is quoted, and `\&quot;` escapes a quote inside it. A value that starts
+/// with `{` or `[` is JSON and runs to its matching bracket. Blank lines, lines starting with
+/// `#` or `//`, and Markdown code fences are ignored, so a model's reply can be parsed as it
+/// is. A line whose first word is not a known operation is skipped and reported.
+public final class EditScript {
+
+    /// One parsed line.
+    public static final class Command {
+        private final String name;
+        private final Map&lt;String, Object&gt; args;
+        private final int line;
+
+<span class="fc" id="L52">        Command(String name, Map&lt;String, Object&gt; args, int line) {</span>
+<span class="fc" id="L53">            this.name = name;</span>
+<span class="fc" id="L54">            this.args = args;</span>
+<span class="fc" id="L55">            this.line = line;</span>
+<span class="fc" id="L56">        }</span>
+
+        /// The operation's name.
+        public String getName() {
+<span class="fc" id="L60">            return name;</span>
+        }
+
+        /// The arguments.
+        public EditArguments getArguments() {
+<span class="fc" id="L65">            return new EditArguments(args);</span>
+        }
+
+        /// The line it came from, counting from 1.
+        public int getLine() {
+<span class="nc" id="L70">            return line;</span>
+        }
+    }
+
+    private EditScript() {
+    }
+
+    /// Parses a script.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the script, or a model's reply holding one
+    ///
+    /// #### Returns
+    ///
+    /// the commands in order
+    public static List&lt;Command&gt; parse(String text) {
+<span class="fc" id="L87">        List&lt;Command&gt; out = new ArrayList&lt;Command&gt;();</span>
+<span class="pc bpc" id="L88" title="1 of 2 branches missed.">        if (text == null) {</span>
+<span class="nc" id="L89">            return out;</span>
+        }
+<span class="fc" id="L91">        String[] lines = splitLines(text);</span>
+<span class="fc bfc" id="L92" title="All 2 branches covered.">        for (int i = 0; i &lt; lines.length; i++) {</span>
+<span class="fc" id="L93">            String l = lines[i].trim();</span>
+<span class="pc bpc" id="L94" title="2 of 8 branches missed.">            if (l.length() == 0 || l.startsWith(&quot;#&quot;) || l.startsWith(&quot;//&quot;) || l.startsWith(&quot;```&quot;)) {</span>
+<span class="fc" id="L95">                continue;</span>
+            }
+<span class="pc bpc" id="L97" title="2 of 4 branches missed.">            if (l.startsWith(&quot;- &quot;) || l.startsWith(&quot;* &quot;)) {</span>
+<span class="nc" id="L98">                l = l.substring(2).trim();</span>
+            }
+<span class="fc" id="L100">            Command c = parseLine(l, i + 1);</span>
+<span class="pc bpc" id="L101" title="1 of 2 branches missed.">            if (c != null) {</span>
+<span class="fc" id="L102">                out.add(c);</span>
+            }
+        }
+<span class="fc" id="L105">        return out;</span>
+    }
+
+    /// Writes one command as a script line; the inverse of `parse`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the operation
+    /// - `args`: its arguments
+    private static boolean needsQuotes(String v) {
+<span class="pc bpc" id="L115" title="1 of 2 branches missed.">        if (v.length() == 0) {</span>
+<span class="nc" id="L116">            return true;</span>
+        }
+<span class="fc" id="L118">        char lead = v.charAt(0);</span>
+<span class="fc bfc" id="L119" title="All 6 branches covered.">        if (lead == '\'' || lead == '{' || lead == '[') {</span>
+            // parse reads these as a single-quoted string or as JSON
+<span class="fc" id="L121">            return true;</span>
+        }
+<span class="fc bfc" id="L123" title="All 2 branches covered.">        for (int i = 0; i &lt; v.length(); i++) {</span>
+<span class="fc" id="L124">            char c = v.charAt(i);</span>
+<span class="pc bpc" id="L125" title="1 of 6 branches missed.">            if (c &lt;= ' ' || c == '&quot;' || c == '=') {</span>
+<span class="fc" id="L126">                return true;</span>
+            }
+        }
+<span class="fc" id="L129">        return false;</span>
+    }
+
+    public static String format(String name, Map&lt;String, Object&gt; args) {
+<span class="fc" id="L133">        StringBuilder b = new StringBuilder(name);</span>
+<span class="pc bpc" id="L134" title="1 of 2 branches missed.">        if (args != null) {</span>
+<span class="fc bfc" id="L135" title="All 2 branches covered.">            for (Map.Entry&lt;String, Object&gt; e : args.entrySet()) {</span>
+<span class="pc bpc" id="L136" title="1 of 2 branches missed.">                if (e.getValue() == null) {</span>
+<span class="nc" id="L137">                    continue;</span>
+                }
+<span class="fc" id="L139">                b.append(' ').append(e.getKey()).append('=');</span>
+<span class="fc" id="L140">                String v = String.valueOf(e.getValue());</span>
+<span class="fc bfc" id="L141" title="All 2 branches covered.">                if (needsQuotes(v)) {</span>
+<span class="fc" id="L142">                    b.append('&quot;');</span>
+<span class="fc bfc" id="L143" title="All 2 branches covered.">                    for (int i = 0; i &lt; v.length(); i++) {</span>
+<span class="fc" id="L144">                        char c = v.charAt(i);</span>
+<span class="fc bfc" id="L145" title="All 2 branches covered.">                        if (c == '\n') {</span>
+<span class="fc" id="L146">                            b.append(&quot;\\n&quot;);</span>
+<span class="fc" id="L147">                            continue;</span>
+                        }
+<span class="fc bfc" id="L149" title="All 2 branches covered.">                        if (c == '\t') {</span>
+<span class="fc" id="L150">                            b.append(&quot;\\t&quot;);</span>
+<span class="fc" id="L151">                            continue;</span>
+                        }
+<span class="pc bpc" id="L153" title="1 of 2 branches missed.">                        if (c == '\r') {</span>
+<span class="nc" id="L154">                            b.append(&quot;\\r&quot;);</span>
+<span class="nc" id="L155">                            continue;</span>
+                        }
+<span class="pc bpc" id="L157" title="1 of 4 branches missed.">                        if (c == '&quot;' || c == '\\') {</span>
+<span class="fc" id="L158">                            b.append('\\');</span>
+                        }
+<span class="fc" id="L160">                        b.append(c);</span>
+                    }
+<span class="fc" id="L162">                    b.append('&quot;');</span>
+                } else {
+<span class="fc" id="L164">                    b.append(v);</span>
+                }
+<span class="fc" id="L166">            }</span>
+        }
+<span class="fc" id="L168">        return b.toString();</span>
+    }
+
+    private static String[] splitLines(String text) {
+<span class="fc" id="L172">        List&lt;String&gt; l = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L173">        int start = 0;</span>
+<span class="fc bfc" id="L174" title="All 2 branches covered.">        for (int i = 0; i &lt; text.length(); i++) {</span>
+<span class="fc" id="L175">            char c = text.charAt(i);</span>
+<span class="pc bpc" id="L176" title="1 of 4 branches missed.">            if (c == '\n' || c == '\r') {</span>
+<span class="fc" id="L177">                l.add(text.substring(start, i));</span>
+<span class="fc" id="L178">                start = i + 1;</span>
+            }
+        }
+<span class="fc" id="L181">        l.add(text.substring(start));</span>
+<span class="fc" id="L182">        return l.toArray(new String[l.size()]);</span>
+    }
+
+    private static boolean isNameChar(char c) {
+<span class="pc bpc" id="L186" title="4 of 16 branches missed.">        return c &gt;= 'a' &amp;&amp; c &lt;= 'z' || c &gt;= 'A' &amp;&amp; c &lt;= 'Z' || c &gt;= '0' &amp;&amp; c &lt;= '9' || c == '_' || c == '-';</span>
+    }
+
+    private static Command parseLine(String l, int line) {
+<span class="fc" id="L190">        int i = 0;</span>
+<span class="fc" id="L191">        int n = l.length();</span>
+<span class="fc bfc" id="L192" title="All 4 branches covered.">        while (i &lt; n &amp;&amp; isNameChar(l.charAt(i))) {</span>
+<span class="fc" id="L193">            i++;</span>
+        }
+<span class="pc bpc" id="L195" title="1 of 2 branches missed.">        if (i == 0) {</span>
+<span class="nc" id="L196">            return null;</span>
+        }
+<span class="fc" id="L198">        String name = l.substring(0, i);</span>
+<span class="fc" id="L199">        Map&lt;String, Object&gt; args = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="fc bfc" id="L200" title="All 2 branches covered.">        while (i &lt; n) {</span>
+<span class="pc bpc" id="L201" title="3 of 8 branches missed.">            while (i &lt; n &amp;&amp; (l.charAt(i) == ' ' || l.charAt(i) == '\t' || l.charAt(i) == ',')) {</span>
+<span class="fc" id="L202">                i++;</span>
+            }
+<span class="fc" id="L204">            int ks = i;</span>
+<span class="fc bfc" id="L205" title="All 4 branches covered.">            while (i &lt; n &amp;&amp; isNameChar(l.charAt(i))) {</span>
+<span class="fc" id="L206">                i++;</span>
+            }
+<span class="pc bpc" id="L208" title="1 of 2 branches missed.">            if (ks == i) {</span>
+<span class="nc" id="L209">                break;</span>
+            }
+<span class="fc" id="L211">            String key = l.substring(ks, i);</span>
+<span class="pc bpc" id="L212" title="3 of 6 branches missed.">            if (i &gt;= n || l.charAt(i) != '=' &amp;&amp; l.charAt(i) != ':') {</span>
+<span class="fc" id="L213">                args.put(key, Boolean.TRUE);</span>
+<span class="fc" id="L214">                continue;</span>
+            }
+<span class="fc" id="L216">            i++;</span>
+<span class="pc bpc" id="L217" title="1 of 2 branches missed.">            if (i &gt;= n) {</span>
+<span class="nc" id="L218">                args.put(key, &quot;&quot;);</span>
+<span class="nc" id="L219">                break;</span>
+            }
+<span class="fc" id="L221">            char c = l.charAt(i);</span>
+<span class="pc bpc" id="L222" title="1 of 4 branches missed.">            if (c == '&quot;' || c == '\'') {</span>
+<span class="fc" id="L223">                StringBuilder v = new StringBuilder();</span>
+<span class="fc" id="L224">                i++;</span>
+<span class="pc bpc" id="L225" title="1 of 4 branches missed.">                while (i &lt; n &amp;&amp; l.charAt(i) != c) {</span>
+<span class="fc" id="L226">                    char ch = l.charAt(i);</span>
+<span class="pc bpc" id="L227" title="1 of 4 branches missed.">                    if (ch == '\\' &amp;&amp; i + 1 &lt; n) {</span>
+<span class="fc" id="L228">                        i++;</span>
+<span class="fc" id="L229">                        ch = l.charAt(i);</span>
+<span class="fc bfc" id="L230" title="All 2 branches covered.">                        if (ch == 'n') {</span>
+<span class="fc" id="L231">                            ch = '\n';</span>
+<span class="fc bfc" id="L232" title="All 2 branches covered.">                        } else if (ch == 't') {</span>
+<span class="fc" id="L233">                            ch = '\t';</span>
+<span class="pc bpc" id="L234" title="1 of 2 branches missed.">                        } else if (ch == 'r') {</span>
+<span class="nc" id="L235">                            ch = '\r';</span>
+                        }
+                    }
+<span class="fc" id="L238">                    v.append(ch);</span>
+<span class="fc" id="L239">                    i++;</span>
+<span class="fc" id="L240">                }</span>
+<span class="fc" id="L241">                i++;</span>
+<span class="fc" id="L242">                args.put(key, v.toString());</span>
+<span class="pc bpc" id="L243" title="1 of 4 branches missed.">            } else if (c == '{' || c == '[') {</span>
+<span class="fc" id="L244">                int end = matching(l, i);</span>
+<span class="fc" id="L245">                String json = l.substring(i, end);</span>
+<span class="fc" id="L246">                i = end;</span>
+<span class="fc" id="L247">                args.put(key, parseJsonValue(json));</span>
+<span class="fc" id="L248">            } else {</span>
+<span class="fc" id="L249">                int vs = i;</span>
+<span class="pc bpc" id="L250" title="1 of 6 branches missed.">                while (i &lt; n &amp;&amp; l.charAt(i) != ' ' &amp;&amp; l.charAt(i) != '\t') {</span>
+<span class="fc" id="L251">                    i++;</span>
+                }
+<span class="fc" id="L253">                args.put(key, literal(l.substring(vs, i)));</span>
+            }
+<span class="fc" id="L255">        }</span>
+<span class="fc" id="L256">        return new Command(name, args, line);</span>
+    }
+
+    private static int matching(String l, int start) {
+<span class="fc" id="L260">        int depth = 0;</span>
+<span class="fc" id="L261">        boolean inString = false;</span>
+<span class="pc bpc" id="L262" title="1 of 2 branches missed.">        for (int i = start; i &lt; l.length(); i++) {</span>
+<span class="fc" id="L263">            char c = l.charAt(i);</span>
+<span class="fc bfc" id="L264" title="All 2 branches covered.">            if (inString) {</span>
+<span class="pc bpc" id="L265" title="1 of 2 branches missed.">                if (c == '\\') {</span>
+<span class="nc" id="L266">                    i++;</span>
+<span class="fc bfc" id="L267" title="All 2 branches covered.">                } else if (c == '&quot;') {</span>
+<span class="fc" id="L268">                    inString = false;</span>
+                }
+<span class="fc bfc" id="L270" title="All 2 branches covered.">            } else if (c == '&quot;') {</span>
+<span class="fc" id="L271">                inString = true;</span>
+<span class="pc bpc" id="L272" title="1 of 4 branches missed.">            } else if (c == '{' || c == '[') {</span>
+<span class="fc" id="L273">                depth++;</span>
+<span class="pc bpc" id="L274" title="1 of 4 branches missed.">            } else if (c == '}' || c == ']') {</span>
+<span class="fc" id="L275">                depth--;</span>
+<span class="pc bpc" id="L276" title="1 of 2 branches missed.">                if (depth == 0) {</span>
+<span class="fc" id="L277">                    return i + 1;</span>
+                }
+            }
+        }
+<span class="nc" id="L281">        return l.length();</span>
+    }
+
+    private static Object parseJsonValue(String json) {
+<span class="fc" id="L285">        Map&lt;String, Object&gt; m = EditJson.parseObject(&quot;{\&quot;v\&quot;:&quot; + json + &quot;}&quot;);</span>
+<span class="fc" id="L286">        Object v = m.get(&quot;v&quot;);</span>
+<span class="pc bpc" id="L287" title="1 of 2 branches missed.">        return v == null ? json : v;</span>
+    }
+
+    private static Object literal(String v) {
+<span class="fc bfc" id="L291" title="All 2 branches covered.">        if (&quot;true&quot;.equals(v)) {</span>
+<span class="fc" id="L292">            return Boolean.TRUE;</span>
+        }
+<span class="fc bfc" id="L294" title="All 2 branches covered.">        if (&quot;false&quot;.equals(v)) {</span>
+<span class="fc" id="L295">            return Boolean.FALSE;</span>
+        }
+<span class="fc" id="L297">        return v;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

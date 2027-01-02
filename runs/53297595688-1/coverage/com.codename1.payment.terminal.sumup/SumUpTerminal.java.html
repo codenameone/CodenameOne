@@ -1,0 +1,920 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SumUpTerminal.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.payment.terminal.sumup</a> &gt; <span class="el_source">SumUpTerminal.java</span></div><h1>SumUpTerminal.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.payment.terminal.sumup;
+
+import com.codename1.io.JSONParser;
+import com.codename1.io.Util;
+import com.codename1.payment.terminal.CardReceipt;
+import com.codename1.payment.terminal.HttpTerminalTransport;
+import com.codename1.payment.terminal.PaymentTerminal;
+import com.codename1.payment.terminal.TerminalFactory;
+import com.codename1.payment.terminal.TerminalOperation;
+import com.codename1.payment.terminal.TerminalOutcomeUnknownException;
+import com.codename1.payment.terminal.TerminalPaymentRequest;
+import com.codename1.payment.terminal.TerminalRefundRequest;
+import com.codename1.payment.terminal.TerminalRegistry;
+import com.codename1.payment.terminal.TerminalResult;
+import com.codename1.payment.terminal.TerminalSettings;
+import com.codename1.payment.terminal.TerminalTransport;
+import com.codename1.ui.CN;
+import com.codename1.util.AsyncResource;
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
+import com.codename1.io.JSONWriter;
+import static com.codename1.payment.terminal.ProviderSupport.string;
+import static com.codename1.payment.terminal.ProviderSupport.map;
+import static com.codename1.payment.terminal.ProviderSupport.asciiUpper;
+
+/// A SumUp Solo reader, driven through SumUp's Cloud API.
+///
+/// Each sale creates a reader checkout on the paired Solo and polls it
+/// until the customer has paid, the payment failed or it was terminated.
+/// It is plain HTTPS and JSON, so it works on every platform with no
+/// native SDK.
+///
+/// #### Credentials
+///
+/// SumUp's API takes an API key, which must not ship in an app a customer
+/// can install. Point [#setApiBase(String)] at your own server, which adds
+/// the key and forwards the same paths to SumUp, and pass a null key.
+///
+/// ```java
+/// String apiKey = null; // null: your server adds the key
+/// SumUpTerminal terminal = new SumUpTerminal(&quot;MH4H92C7&quot;, &quot;rdr_3MSAFM23CK82VSTT4BN6RWSQ65&quot;, apiKey);
+/// terminal.collect(new TerminalPaymentRequest(1250, &quot;EUR&quot;).setReference(&quot;order-7&quot;))
+///         .ready(result -&gt; System.out.println(result));
+/// ```
+///
+/// #### What it does
+///
+/// - Sales, with the reader offering three tip rates when the request asks
+///   for a tip ([#setTipRates(double, double, double)]).
+/// - [#cancel()] terminates the checkout while the reader still waits for
+///   the card.
+/// - [#refund(TerminalRefundRequest)] refunds a transaction by its ID.
+/// - [#lookup(String)] reads a transaction by its ID.
+/// - [#getReaderStatus()] reads the reader's last known status.
+///
+/// SumUp also posts the outcome (`solo.transaction.updated`) to a
+/// `return_url`. When your server receives it, hand the body to
+/// [#onTransactionUpdated(String)] to settle the sale without waiting for
+/// the next poll.
+///
+/// SumUp documents no idempotency key for creating a checkout or a refund,
+/// so neither is ever repeated: a lost answer is reported as an unknown
+/// outcome rather than risking a second charge.
+public class SumUpTerminal extends PaymentTerminal {
+    private static final String API = &quot;https://api.sumup.com&quot;;
+    /// Retries of a read whose answer was lost.
+    private static final int RETRIES = 3;
+
+    private final String merchantCode;
+    private final String readerId;
+    private final String apiKey;
+<span class="fc" id="L95">    private String apiBase = API;</span>
+    private String returnUrl;
+    private String affiliateAppId;
+    private String affiliateKey;
+<span class="fc" id="L99">    private double[] tipRates = {0.05, 0.10, 0.15};</span>
+<span class="fc" id="L100">    private TerminalTransport transport = new HttpTerminalTransport();</span>
+<span class="fc" id="L101">    private int pollInterval = 1500;</span>
+<span class="fc" id="L102">    private long maxWait = 5 * 60 * 1000L;</span>
+    private Checkout current;
+
+    /// #### Parameters
+    ///
+    /// - `merchantCode`: the SumUp merchant code
+    ///
+    /// - `readerId`: the paired reader's ID
+    ///
+    /// - `apiKey`: sent as a bearer token; may be null when your own server
+    ///   adds it
+<span class="fc" id="L113">    public SumUpTerminal(String merchantCode, String readerId, String apiKey) {</span>
+<span class="pc bpc" id="L114" title="2 of 4 branches missed.">        if (merchantCode == null || merchantCode.length() == 0) {</span>
+<span class="nc" id="L115">            throw new IllegalArgumentException(&quot;merchantCode&quot;);</span>
+        }
+<span class="pc bpc" id="L117" title="2 of 4 branches missed.">        if (readerId == null || readerId.length() == 0) {</span>
+<span class="nc" id="L118">            throw new IllegalArgumentException(&quot;readerId&quot;);</span>
+        }
+<span class="fc" id="L120">        this.merchantCode = merchantCode;</span>
+<span class="fc" id="L121">        this.readerId = readerId;</span>
+<span class="fc" id="L122">        this.apiKey = apiKey;</span>
+<span class="fc" id="L123">    }</span>
+
+    /// Sends requests to another base URL, such as a server of yours that
+    /// adds the API key.
+    ///
+    /// #### Parameters
+    ///
+    /// - `apiBase`: the base URL, with no trailing slash
+    public void setApiBase(String apiBase) {
+<span class="fc" id="L132">        this.apiBase = apiBase;</span>
+<span class="fc" id="L133">    }</span>
+
+    /// The public HTTPS URL SumUp posts each checkout's outcome to, or null
+    /// (the default) to rely on polling alone.
+    ///
+    /// #### Parameters
+    ///
+    /// - `returnUrl`: the webhook URL
+    public void setReturnUrl(String returnUrl) {
+<span class="fc" id="L142">        this.returnUrl = returnUrl;</span>
+<span class="fc" id="L143">    }</span>
+
+    /// Your affiliate application ID and key, sent with every checkout.
+    ///
+    /// #### Parameters
+    ///
+    /// - `appId`: the application ID from SumUp's Affiliate Keys page
+    ///
+    /// - `key`: the affiliate key
+    public void setAffiliate(String appId, String key) {
+<span class="fc" id="L153">        this.affiliateAppId = appId;</span>
+<span class="fc" id="L154">        this.affiliateKey = key;</span>
+<span class="fc" id="L155">    }</span>
+
+    /// The three tip rates the reader offers when a request asks for a tip,
+    /// as fractions between 0.01 and 1. Defaults to 5, 10 and 15 percent.
+    ///
+    /// #### Parameters
+    ///
+    /// - `low`: the first rate
+    ///
+    /// - `middle`: the second rate
+    ///
+    /// - `high`: the third rate
+    public void setTipRates(double low, double middle, double high) {
+<span class="nc" id="L168">        this.tipRates = new double[] {low, middle, high};</span>
+<span class="nc" id="L169">    }</span>
+
+    /// Replaces the HTTP transport.
+    ///
+    /// #### Parameters
+    ///
+    /// - `transport`: the transport
+    public void setTransport(TerminalTransport transport) {
+<span class="fc" id="L177">        this.transport = transport;</span>
+<span class="fc" id="L178">    }</span>
+
+    /// How often the checkout is polled, in milliseconds.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pollInterval`: the interval in milliseconds
+    public void setPollInterval(int pollInterval) {
+<span class="nc" id="L186">        this.pollInterval = pollInterval;</span>
+<span class="nc" id="L187">    }</span>
+
+    /// How long to keep polling a checkout before its outcome is reported
+    /// unknown. Defaults to five minutes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `maxWait`: the limit in milliseconds
+    public void setMaxWait(long maxWait) {
+<span class="fc" id="L196">        this.maxWait = maxWait;</span>
+<span class="fc" id="L197">    }</span>
+
+    @Override
+    public boolean supports(TerminalOperation operation) {
+<span class="fc bfc" id="L201" title="All 2 branches covered.">        switch (operation) {</span>
+            case SALE:
+            case REFUND:
+            case LOOKUP:
+            case TIPPING:
+            case RECEIPT_DATA:
+<span class="fc" id="L207">                return true;</span>
+            default:
+<span class="fc" id="L209">                return false;</span>
+        }
+    }
+
+    private String merchantPath() {
+<span class="fc" id="L214">        return &quot;/merchants/&quot; + Util.encodeUrl(merchantCode);</span>
+    }
+
+    private String readerPath() {
+<span class="fc" id="L218">        return &quot;/v0.1&quot; + merchantPath() + &quot;/readers/&quot; + Util.encodeUrl(readerId);</span>
+    }
+
+    private String transactionByClientId(String clientId) {
+<span class="fc" id="L222">        return &quot;/v2.1&quot; + merchantPath() + &quot;/transactions?client_transaction_id=&quot; + Util.encodeUrl(clientId);</span>
+    }
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; collect(TerminalPaymentRequest request) {
+<span class="fc" id="L227">        TerminalOperation missing = missingCapability(request);</span>
+<span class="fc bfc" id="L228" title="All 2 branches covered.">        if (missing != null) {</span>
+<span class="fc" id="L229">            return unsupported(missing);</span>
+        }
+<span class="fc" id="L231">        AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="fc bfc" id="L232" title="All 2 branches covered.">        if (current != null) {</span>
+<span class="fc" id="L233">            out.error(new IllegalStateException(&quot;A payment is already in progress on &quot; + readerId));</span>
+<span class="fc" id="L234">            return out;</span>
+        }
+<span class="fc" id="L236">        Checkout c = new Checkout(out, request.getReference(), request.getAmount(),</span>
+<span class="fc" id="L237">                asciiUpper(request.getCurrency()));</span>
+<span class="fc" id="L238">        c.giveUpAt = System.currentTimeMillis() + maxWait;</span>
+<span class="fc" id="L239">        current = c;</span>
+<span class="fc" id="L240">        StringBuilder body = new StringBuilder();</span>
+<span class="fc" id="L241">        body.append(&quot;{\&quot;total_amount\&quot;:{\&quot;currency\&quot;:&quot;).append(JSONWriter.toJson(c.currency))</span>
+<span class="fc" id="L242">                .append(&quot;,\&quot;value\&quot;:&quot;).append(request.getAmount()).append('}');</span>
+<span class="fc bfc" id="L243" title="All 2 branches covered.">        if (request.getReference() != null) {</span>
+<span class="fc" id="L244">            body.append(&quot;,\&quot;description\&quot;:&quot;).append(JSONWriter.toJson(request.getReference()));</span>
+        }
+<span class="pc bpc" id="L246" title="1 of 2 branches missed.">        if (returnUrl != null) {</span>
+<span class="nc" id="L247">            body.append(&quot;,\&quot;return_url\&quot;:&quot;).append(JSONWriter.toJson(returnUrl));</span>
+        }
+<span class="fc bfc" id="L249" title="All 2 branches covered.">        if (request.isAskForTip()) {</span>
+<span class="fc" id="L250">            body.append(&quot;,\&quot;tip_rates\&quot;:[&quot;).append(tipRates[0]).append(',').append(tipRates[1]).append(',')</span>
+<span class="fc" id="L251">                    .append(tipRates[2]).append(']');</span>
+        }
+<span class="pc bpc" id="L253" title="3 of 4 branches missed.">        if (affiliateAppId != null &amp;&amp; affiliateKey != null) {</span>
+<span class="nc" id="L254">            body.append(&quot;,\&quot;affiliate\&quot;:{\&quot;app_id\&quot;:&quot;).append(JSONWriter.toJson(affiliateAppId))</span>
+<span class="nc" id="L255">                    .append(&quot;,\&quot;key\&quot;:&quot;).append(JSONWriter.toJson(affiliateKey));</span>
+<span class="nc bnc" id="L256" title="All 2 branches missed.">            if (request.getReference() != null) {</span>
+<span class="nc" id="L257">                body.append(&quot;,\&quot;foreign_transaction_id\&quot;:&quot;).append(JSONWriter.toJson(request.getReference()));</span>
+            }
+<span class="nc" id="L259">            body.append('}');</span>
+        }
+<span class="fc" id="L261">        body.append('}');</span>
+<span class="fc" id="L262">        send(&quot;POST&quot;, readerPath() + &quot;/checkout&quot;, body.toString(), 0, new CreateAnswer(this, c));</span>
+<span class="fc" id="L263">        return out;</span>
+    }
+
+    void created(Checkout c, Map&lt;String, Object&gt; json) {
+<span class="fc" id="L267">        Map&lt;String, Object&gt; data = map(json.get(&quot;data&quot;));</span>
+<span class="pc bpc" id="L268" title="1 of 2 branches missed.">        String clientId = data == null ? null : string(data.get(&quot;client_transaction_id&quot;));</span>
+<span class="pc bpc" id="L269" title="1 of 2 branches missed.">        if (clientId == null) {</span>
+            // Accepted but unidentifiable: the reader may be showing it.
+<span class="nc" id="L271">            fail(c, new TerminalOutcomeUnknownException(&quot;SumUp accepted the checkout without an ID; check the&quot;</span>
+                    + &quot; reader before charging again&quot;, null));
+<span class="nc" id="L273">            return;</span>
+        }
+<span class="fc" id="L275">        c.clientTransactionId = clientId;</span>
+<span class="fc" id="L276">        c.checkoutId = string(data.get(&quot;checkout_id&quot;));</span>
+<span class="pc bpc" id="L277" title="1 of 2 branches missed.">        if (c.cancelRequested) {</span>
+<span class="nc" id="L278">            sendTerminate();</span>
+        }
+<span class="fc" id="L280">        schedulePoll(c);</span>
+<span class="fc" id="L281">    }</span>
+
+    @Override
+    public void cancel() {
+<span class="fc" id="L285">        Checkout c = current;</span>
+<span class="pc bpc" id="L286" title="2 of 4 branches missed.">        if (c == null || c.cancelRequested) {</span>
+<span class="nc" id="L287">            return;</span>
+        }
+<span class="fc" id="L289">        c.cancelRequested = true;</span>
+<span class="pc bpc" id="L290" title="1 of 2 branches missed.">        if (c.clientTransactionId != null) {</span>
+<span class="fc" id="L291">            sendTerminate();</span>
+        }
+<span class="fc" id="L293">    }</span>
+
+    private void sendTerminate() {
+        // SumUp confirms nothing; the next poll reads the outcome.
+<span class="fc" id="L297">        transport.send(&quot;POST&quot;, apiBase + readerPath() + &quot;/terminate&quot;, headers(), &quot;application/json&quot;, &quot;{}&quot;,</span>
+                TerminalTransport.IGNORE);
+<span class="fc" id="L299">    }</span>
+
+    /// Reads the reader's last known status, as SumUp answers it (the
+    /// object under `data`).
+    ///
+    /// #### Returns
+    ///
+    /// the status object
+    public AsyncResource&lt;Map&lt;String, Object&gt;&gt; getReaderStatus() {
+<span class="fc" id="L308">        AsyncResource&lt;Map&lt;String, Object&gt;&gt; out = new AsyncResource&lt;Map&lt;String, Object&gt;&gt;();</span>
+<span class="fc" id="L309">        send(&quot;GET&quot;, readerPath() + &quot;/status&quot;, null, RETRIES, new StatusAnswer(out));</span>
+<span class="fc" id="L310">        return out;</span>
+    }
+
+    /// Delivers a `solo.transaction.updated` webhook body that your server
+    /// received at the return URL. It settles the checkout in progress when
+    /// the client transaction ID matches, and is ignored otherwise.
+    ///
+    /// #### Parameters
+    ///
+    /// - `json`: the webhook's JSON body
+    public void onTransactionUpdated(String json) {
+<span class="fc" id="L321">        Checkout c = current;</span>
+<span class="pc bpc" id="L322" title="4 of 8 branches missed.">        if (c == null || c.done || c.clientTransactionId == null || json == null) {</span>
+<span class="nc" id="L323">            return;</span>
+        }
+        Map&lt;String, Object&gt; event;
+        try {
+<span class="fc" id="L327">            event = JSONParser.parseJSON(json);</span>
+<span class="nc" id="L328">        } catch (IOException e) {</span>
+<span class="nc" id="L329">            return;</span>
+<span class="fc" id="L330">        }</span>
+<span class="fc" id="L331">        Map&lt;String, Object&gt; payload = map(event.get(&quot;payload&quot;));</span>
+<span class="pc bpc" id="L332" title="1 of 4 branches missed.">        if (payload == null || !c.clientTransactionId.equals(string(payload.get(&quot;client_transaction_id&quot;)))) {</span>
+<span class="fc" id="L333">            return;</span>
+        }
+<span class="fc" id="L335">        evaluate(c, string(payload.get(&quot;status&quot;)), string(payload.get(&quot;failure_reason&quot;)));</span>
+<span class="fc" id="L336">    }</span>
+
+    void schedulePoll(Checkout c) {
+<span class="fc" id="L339">        schedule(pollInterval, new PollTask(this, c));</span>
+<span class="fc" id="L340">    }</span>
+
+    void poll(Checkout c) {
+<span class="pc bpc" id="L343" title="1 of 2 branches missed.">        if (c.done) {</span>
+<span class="nc" id="L344">            return;</span>
+        }
+<span class="fc bfc" id="L346" title="All 2 branches covered.">        if (System.currentTimeMillis() &gt; c.giveUpAt) {</span>
+<span class="fc" id="L347">            fail(c, new TerminalOutcomeUnknownException(&quot;SumUp stopped answering about transaction &quot;</span>
+                    + c.clientTransactionId + &quot;; check it before charging again&quot;, c.clientTransactionId));
+<span class="fc" id="L349">            return;</span>
+        }
+<span class="pc bpc" id="L351" title="1 of 2 branches missed.">        String path = c.checkoutId != null</span>
+<span class="pc" id="L352">                ? readerPath() + &quot;/checkout/&quot; + Util.encodeUrl(c.checkoutId)</span>
+<span class="pc" id="L353">                : transactionByClientId(c.clientTransactionId);</span>
+<span class="fc" id="L354">        transport.send(&quot;GET&quot;, apiBase + path, headers(), null, null, new PollCallback(this, c));</span>
+<span class="fc" id="L355">    }</span>
+
+    void polled(Checkout c, int status, String body) {
+<span class="pc bpc" id="L358" title="1 of 2 branches missed.">        if (c.done) {</span>
+<span class="nc" id="L359">            return;</span>
+        }
+<span class="fc" id="L361">        Map&lt;String, Object&gt; json = null;</span>
+<span class="pc bpc" id="L362" title="2 of 4 branches missed.">        if (status &gt;= 200 &amp;&amp; status &lt; 300) {</span>
+            try {
+<span class="pc bpc" id="L364" title="1 of 2 branches missed.">                json = JSONParser.parseJSON(body == null ? &quot;{}&quot; : body);</span>
+<span class="nc" id="L365">            } catch (IOException e) {</span>
+<span class="nc" id="L366">                json = null;</span>
+<span class="fc" id="L367">            }</span>
+        }
+<span class="fc" id="L369">        boolean decided = false;</span>
+<span class="pc bpc" id="L370" title="1 of 2 branches missed.">        if (json != null) {</span>
+<span class="fc" id="L371">            Map&lt;String, Object&gt; data = map(json.get(&quot;data&quot;));</span>
+<span class="pc bpc" id="L372" title="1 of 2 branches missed.">            if (data != null) {</span>
+<span class="fc" id="L373">                decided = evaluate(c, string(data.get(&quot;status&quot;)), string(data.get(&quot;payment_failure_reason&quot;)));</span>
+            } else {
+<span class="nc" id="L375">                decided = evaluate(c, string(json.get(&quot;status&quot;)), null);</span>
+            }
+        }
+<span class="pc bpc" id="L378" title="1 of 4 branches missed.">        if (!decided &amp;&amp; !c.done) {</span>
+            // Keep polling through errors and pending answers.
+<span class="fc" id="L380">            schedulePoll(c);</span>
+        }
+<span class="fc" id="L382">    }</span>
+
+    /// Applies a checkout, transaction or webhook status; true when it is
+    /// final. Package-private for the tests.
+    boolean evaluate(Checkout c, String status, String reason) {
+<span class="pc bpc" id="L387" title="2 of 4 branches missed.">        if (status == null || c.done) {</span>
+<span class="nc" id="L388">            return c.done;</span>
+        }
+<span class="fc bfc" id="L390" title="All 2 branches covered.">        if (&quot;successful&quot;.equalsIgnoreCase(status)) {</span>
+<span class="fc" id="L391">            completed(c);</span>
+<span class="fc" id="L392">            return true;</span>
+        }
+<span class="fc bfc" id="L394" title="All 2 branches covered.">        if (&quot;failed&quot;.equalsIgnoreCase(status)) {</span>
+            // A terminated checkout also reports failed. Either way SumUp
+            // says no money moved.
+<span class="fc bfc" id="L397" title="All 2 branches covered.">            TerminalResult.Status s = c.cancelRequested ? TerminalResult.Status.CANCELED</span>
+                    : TerminalResult.Status.DECLINED;
+<span class="fc" id="L399">            finish(c, new TerminalResult.Builder(s).transactionId(c.clientTransactionId).message(reason)</span>
+<span class="fc" id="L400">                    .reference(c.reference).build());</span>
+<span class="fc" id="L401">            return true;</span>
+        }
+<span class="pc bpc" id="L403" title="2 of 4 branches missed.">        if (&quot;cancelled&quot;.equalsIgnoreCase(status) || &quot;canceled&quot;.equalsIgnoreCase(status)) {</span>
+<span class="nc" id="L404">            finish(c, new TerminalResult.Builder(TerminalResult.Status.CANCELED)</span>
+<span class="nc" id="L405">                    .transactionId(c.clientTransactionId).message(reason).reference(c.reference).build());</span>
+<span class="nc" id="L406">            return true;</span>
+        }
+<span class="fc" id="L408">        return false;</span>
+    }
+
+    /// The payment went through: reads the transaction for its card and
+    /// tip. The money has moved, so a failure to read it still approves.
+    private void completed(Checkout c) {
+<span class="fc" id="L414">        c.done = true;</span>
+<span class="fc" id="L415">        transport.send(&quot;GET&quot;, apiBase + transactionByClientId(c.clientTransactionId), headers(), null, null,</span>
+                new CompletedCallback(this, c));
+<span class="fc" id="L417">    }</span>
+
+    void settle(Checkout c, TerminalResult read) {
+<span class="pc bpc" id="L420" title="1 of 2 branches missed.">        if (current == c) { //NOPMD CompareObjectsWithEquals - identity: is this still the checkout in flight</span>
+<span class="fc" id="L421">            current = null;</span>
+        }
+<span class="pc bpc" id="L423" title="2 of 4 branches missed.">        if (read != null &amp;&amp; read.isApproved()) {</span>
+<span class="fc" id="L424">            c.out.complete(new TerminalResult.Builder(TerminalResult.Status.APPROVED)</span>
+<span class="fc" id="L425">                    .transactionId(read.getTransactionId()).amount(c.amount + read.getTipAmount(), c.currency)</span>
+<span class="fc" id="L426">                    .tip(read.getTipAmount()).reference(c.reference).receipt(read.getReceipt()).build());</span>
+        } else {
+<span class="nc" id="L428">            c.out.complete(new TerminalResult.Builder(TerminalResult.Status.APPROVED)</span>
+<span class="nc" id="L429">                    .transactionId(c.clientTransactionId).amount(c.amount, c.currency).reference(c.reference)</span>
+<span class="nc" id="L430">                    .build());</span>
+        }
+<span class="fc" id="L432">    }</span>
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; refund(TerminalRefundRequest request) {
+<span class="fc bfc" id="L436" title="All 2 branches covered.">        if (request.isUnlinked()) {</span>
+<span class="fc" id="L437">            return unsupported(TerminalOperation.UNLINKED_REFUND);</span>
+        }
+<span class="fc" id="L439">        AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="fc" id="L440">        String txn = request.getOriginalTransactionId();</span>
+<span class="fc" id="L441">        send(&quot;POST&quot;, &quot;/v1.0&quot; + merchantPath() + &quot;/payments/&quot; + Util.encodeUrl(txn) + &quot;/refunds&quot;,</span>
+<span class="fc" id="L442">                &quot;{\&quot;amount\&quot;:&quot; + request.getAmount() + &quot;}&quot;, 0,</span>
+<span class="fc" id="L443">                new RefundAnswer(out, txn, request.getAmount(), asciiUpper(request.getCurrency())));</span>
+<span class="fc" id="L444">        return out;</span>
+    }
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; lookup(String reference) {
+<span class="fc" id="L449">        AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="pc bpc" id="L450" title="2 of 4 branches missed.">        if (reference == null || reference.length() == 0) {</span>
+<span class="nc" id="L451">            out.error(new IllegalArgumentException(&quot;reference&quot;));</span>
+<span class="nc" id="L452">            return out;</span>
+        }
+<span class="fc" id="L454">        send(&quot;GET&quot;, &quot;/v2.1&quot; + merchantPath() + &quot;/transactions?id=&quot; + Util.encodeUrl(reference), null, RETRIES,</span>
+                new LookupAnswer(out));
+<span class="fc" id="L456">        return out;</span>
+    }
+
+    /// Sends one request. Only reads are repeated while their answer is
+    /// lost; SumUp documents no idempotency key for its writes.
+    void send(String method, String path, String body, int retries, Answer answer) {
+<span class="fc bfc" id="L462" title="All 2 branches covered.">        int r = &quot;GET&quot;.equals(method) ? retries : 0;</span>
+<span class="fc bfc" id="L463" title="All 2 branches covered.">        transport.send(method, apiBase + path, headers(), body == null ? null : &quot;application/json&quot;, body,</span>
+                new SendCallback(this, method, path, body, r, answer));
+<span class="fc" id="L465">    }</span>
+
+    /// Runs `task` on the EDT after `delay` milliseconds. Overridable so a
+    /// subclass can drive the polling from its own clock.
+    ///
+    /// #### Parameters
+    ///
+    /// - `delay`: the delay in milliseconds
+    ///
+    /// - `task`: what to run
+    protected void schedule(int delay, Runnable task) {
+<span class="nc" id="L476">        CN.setTimeout(delay, task);</span>
+<span class="nc" id="L477">    }</span>
+
+    /// Maps a SumUp transaction; null while it is still pending.
+    /// Package-private for the tests.
+    static TerminalResult transactionResult(Map&lt;String, Object&gt; t) {
+<span class="pc bpc" id="L482" title="1 of 2 branches missed.">        if (t == null) {</span>
+<span class="nc" id="L483">            return null;</span>
+        }
+<span class="fc" id="L485">        String status = string(t.get(&quot;status&quot;));</span>
+        TerminalResult.Status s;
+<span class="pc bpc" id="L487" title="1 of 2 branches missed.">        if (&quot;SUCCESSFUL&quot;.equals(status)) {</span>
+<span class="fc" id="L488">            s = TerminalResult.Status.APPROVED;</span>
+<span class="nc bnc" id="L489" title="All 2 branches missed.">        } else if (&quot;CANCELLED&quot;.equals(status)) {</span>
+<span class="nc" id="L490">            s = TerminalResult.Status.CANCELED;</span>
+<span class="nc bnc" id="L491" title="All 2 branches missed.">        } else if (&quot;FAILED&quot;.equals(status)) {</span>
+<span class="nc" id="L492">            s = TerminalResult.Status.DECLINED;</span>
+<span class="nc bnc" id="L493" title="All 2 branches missed.">        } else if (&quot;REFUNDED&quot;.equals(status)) {</span>
+            // The card was charged and later refunded.
+<span class="nc" id="L495">            s = TerminalResult.Status.APPROVED;</span>
+        } else {
+<span class="nc" id="L497">            return null;</span>
+        }
+<span class="fc" id="L499">        String currency = string(t.get(&quot;currency&quot;));</span>
+<span class="fc" id="L500">        TerminalResult.Builder b = new TerminalResult.Builder(s).transactionId(string(t.get(&quot;id&quot;)))</span>
+<span class="fc" id="L501">                .message(status);</span>
+<span class="pc bpc" id="L502" title="1 of 2 branches missed.">        if (t.get(&quot;amount&quot;) instanceof Number) {</span>
+<span class="fc" id="L503">            b.amount(minor(((Number) t.get(&quot;amount&quot;)).doubleValue(), currency), currency);</span>
+        }
+<span class="pc bpc" id="L505" title="1 of 2 branches missed.">        if (t.get(&quot;tip_amount&quot;) instanceof Number) {</span>
+<span class="fc" id="L506">            b.tip(minor(((Number) t.get(&quot;tip_amount&quot;)).doubleValue(), currency));</span>
+        }
+<span class="fc" id="L508">        b.receipt(receipt(t));</span>
+<span class="fc" id="L509">        return b.build();</span>
+    }
+
+    /// SumUp reports transaction amounts in major units. Its API reference
+    /// names CLP, COP and HUF as the zero-decimal currencies; every other
+    /// one is taken to have two.
+    private static long minor(double major, String currency) {
+<span class="pc bpc" id="L516" title="3 of 6 branches missed.">        boolean zero = &quot;CLP&quot;.equals(currency) || &quot;COP&quot;.equals(currency) || &quot;HUF&quot;.equals(currency);</span>
+<span class="pc bpc" id="L517" title="1 of 2 branches missed.">        return Math.round(zero ? major : major * 100);</span>
+    }
+
+    private static CardReceipt receipt(Map&lt;String, Object&gt; t) {
+<span class="fc" id="L521">        CardReceipt r = new CardReceipt();</span>
+<span class="fc" id="L522">        Map&lt;String, Object&gt; card = map(t.get(&quot;card&quot;));</span>
+<span class="pc bpc" id="L523" title="1 of 2 branches missed.">        if (card != null) {</span>
+<span class="fc" id="L524">            r.setBrand(string(card.get(&quot;type&quot;)));</span>
+<span class="fc" id="L525">            String last4 = string(card.get(&quot;last_4_digits&quot;));</span>
+<span class="pc bpc" id="L526" title="1 of 2 branches missed.">            if (last4 != null) {</span>
+<span class="fc" id="L527">                r.setMaskedPan(&quot;**** **** **** &quot; + last4);</span>
+            }
+        }
+<span class="fc" id="L530">        String entry = string(t.get(&quot;entry_mode&quot;));</span>
+<span class="pc bpc" id="L531" title="1 of 2 branches missed.">        if (&quot;contactless&quot;.equalsIgnoreCase(entry)) {</span>
+<span class="fc" id="L532">            r.setEntryMode(CardReceipt.EntryMode.CONTACTLESS);</span>
+<span class="nc bnc" id="L533" title="All 2 branches missed.">        } else if (&quot;chip&quot;.equalsIgnoreCase(entry)) {</span>
+<span class="nc" id="L534">            r.setEntryMode(CardReceipt.EntryMode.CHIP);</span>
+<span class="nc bnc" id="L535" title="All 2 branches missed.">        } else if (&quot;magstripe&quot;.equalsIgnoreCase(entry)) {</span>
+<span class="nc" id="L536">            r.setEntryMode(CardReceipt.EntryMode.MAGSTRIPE);</span>
+<span class="nc bnc" id="L537" title="All 2 branches missed.">        } else if (&quot;manual entry&quot;.equalsIgnoreCase(entry)) {</span>
+<span class="nc" id="L538">            r.setEntryMode(CardReceipt.EntryMode.MANUAL);</span>
+        }
+<span class="fc" id="L540">        String cvm = string(t.get(&quot;verification_method&quot;));</span>
+<span class="pc bpc" id="L541" title="1 of 2 branches missed.">        if (cvm != null) {</span>
+<span class="pc bpc" id="L542" title="1 of 2 branches missed.">            if (cvm.indexOf(&quot;PIN&quot;) &gt;= 0) {</span>
+<span class="fc" id="L543">                r.setVerification(CardReceipt.Verification.PIN);</span>
+<span class="nc bnc" id="L544" title="All 2 branches missed.">            } else if (&quot;signature&quot;.equalsIgnoreCase(cvm)) {</span>
+<span class="nc" id="L545">                r.setVerification(CardReceipt.Verification.SIGNATURE);</span>
+<span class="nc bnc" id="L546" title="All 2 branches missed.">            } else if (&quot;none&quot;.equalsIgnoreCase(cvm)) {</span>
+<span class="nc" id="L547">                r.setVerification(CardReceipt.Verification.NONE);</span>
+            }
+        }
+<span class="fc" id="L550">        r.setAuthorizationCode(string(t.get(&quot;auth_code&quot;)));</span>
+<span class="fc" id="L551">        return r;</span>
+    }
+
+    void finish(Checkout c, TerminalResult r) {
+<span class="pc bpc" id="L555" title="1 of 2 branches missed.">        if (c.done) {</span>
+<span class="nc" id="L556">            return;</span>
+        }
+<span class="fc" id="L558">        c.done = true;</span>
+<span class="pc bpc" id="L559" title="1 of 2 branches missed.">        if (current == c) { //NOPMD CompareObjectsWithEquals - identity: is this still the checkout in flight</span>
+<span class="fc" id="L560">            current = null;</span>
+        }
+<span class="fc" id="L562">        c.out.complete(r);</span>
+<span class="fc" id="L563">    }</span>
+
+    void fail(Checkout c, Throwable t) {
+<span class="pc bpc" id="L566" title="1 of 2 branches missed.">        if (c.done) {</span>
+<span class="nc" id="L567">            return;</span>
+        }
+<span class="fc" id="L569">        c.done = true;</span>
+<span class="pc bpc" id="L570" title="1 of 2 branches missed.">        if (current == c) { //NOPMD CompareObjectsWithEquals - identity: is this still the checkout in flight</span>
+<span class="fc" id="L571">            current = null;</span>
+        }
+<span class="fc" id="L573">        c.out.error(t);</span>
+<span class="fc" id="L574">    }</span>
+
+    private Map&lt;String, String&gt; headers() {
+<span class="fc" id="L577">        Map&lt;String, String&gt; h = new HashMap&lt;String, String&gt;();</span>
+<span class="fc bfc" id="L578" title="All 2 branches covered.">        if (apiKey != null) {</span>
+<span class="fc" id="L579">            h.put(&quot;Authorization&quot;, &quot;Bearer &quot; + apiKey);</span>
+        }
+<span class="fc" id="L581">        return h;</span>
+    }
+
+    static String errorMessage(Map&lt;String, Object&gt; json, int status) {
+<span class="fc" id="L585">        Map&lt;String, Object&gt; errors = map(json.get(&quot;errors&quot;));</span>
+<span class="pc bpc" id="L586" title="2 of 4 branches missed.">        if (errors != null &amp;&amp; string(errors.get(&quot;detail&quot;)) != null) {</span>
+<span class="fc" id="L587">            return string(errors.get(&quot;detail&quot;));</span>
+        }
+<span class="nc bnc" id="L589" title="All 2 branches missed.">        if (string(json.get(&quot;detail&quot;)) != null) {</span>
+<span class="nc" id="L590">            return string(json.get(&quot;detail&quot;));</span>
+        }
+<span class="nc bnc" id="L592" title="All 2 branches missed.">        if (string(json.get(&quot;title&quot;)) != null) {</span>
+<span class="nc" id="L593">            return string(json.get(&quot;title&quot;));</span>
+        }
+<span class="nc" id="L595">        return &quot;SumUp answered HTTP &quot; + status;</span>
+    }
+
+
+
+
+
+    /// One checkout's state. Package-private for the tests.
+    static final class Checkout {
+        final AsyncResource&lt;TerminalResult&gt; out;
+        final String reference;
+        final long amount;
+        final String currency;
+        String clientTransactionId;
+        String checkoutId;
+        long giveUpAt;
+        boolean cancelRequested;
+        boolean done;
+
+<span class="fc" id="L614">        Checkout(AsyncResource&lt;TerminalResult&gt; out, String reference, long amount, String currency) {</span>
+<span class="fc" id="L615">            this.out = out;</span>
+<span class="fc" id="L616">            this.reference = reference;</span>
+<span class="fc" id="L617">            this.amount = amount;</span>
+<span class="fc" id="L618">            this.currency = currency;</span>
+<span class="fc" id="L619">        }</span>
+    }
+
+    /// What a request's final answer is: a 2xx JSON body, a 4xx refusal, or
+    /// nothing usable.
+<span class="fc" id="L624">    abstract static class Answer {</span>
+        abstract void ok(Map&lt;String, Object&gt; json);
+
+        abstract void error(int status, String message);
+
+        abstract void lost(Throwable why);
+    }
+
+    private static final class CreateAnswer extends Answer {
+        private final SumUpTerminal t;
+        private final Checkout c;
+
+<span class="fc" id="L636">        CreateAnswer(SumUpTerminal t, Checkout c) {</span>
+<span class="fc" id="L637">            this.t = t;</span>
+<span class="fc" id="L638">            this.c = c;</span>
+<span class="fc" id="L639">        }</span>
+
+        @Override
+        void ok(Map&lt;String, Object&gt; json) {
+<span class="fc" id="L643">            t.created(c, json);</span>
+<span class="fc" id="L644">        }</span>
+
+        @Override
+        void error(int status, String message) {
+<span class="fc" id="L648">            t.fail(c, new IOException(message));</span>
+<span class="fc" id="L649">        }</span>
+
+        @Override
+        void lost(Throwable why) {
+            // The checkout may be on the reader: the customer can pay it.
+<span class="fc" id="L654">            TerminalOutcomeUnknownException e = new TerminalOutcomeUnknownException(&quot;SumUp's answer was lost;&quot;</span>
+                    + &quot; the checkout may be on the reader. Check it in SumUp before charging again&quot;, null);
+<span class="fc" id="L656">            e.initCause(why);</span>
+<span class="fc" id="L657">            t.fail(c, e);</span>
+<span class="fc" id="L658">        }</span>
+    }
+
+    private static final class StatusAnswer extends Answer {
+        private final AsyncResource&lt;Map&lt;String, Object&gt;&gt; out;
+
+<span class="fc" id="L664">        StatusAnswer(AsyncResource&lt;Map&lt;String, Object&gt;&gt; out) {</span>
+<span class="fc" id="L665">            this.out = out;</span>
+<span class="fc" id="L666">        }</span>
+
+        @Override
+        void ok(Map&lt;String, Object&gt; json) {
+<span class="fc" id="L670">            Map&lt;String, Object&gt; data = map(json.get(&quot;data&quot;));</span>
+<span class="pc bpc" id="L671" title="1 of 2 branches missed.">            out.complete(data != null ? data : json);</span>
+<span class="fc" id="L672">        }</span>
+
+        @Override
+        void error(int status, String message) {
+<span class="nc" id="L676">            out.error(new IOException(message));</span>
+<span class="nc" id="L677">        }</span>
+
+        @Override
+        void lost(Throwable why) {
+<span class="nc" id="L681">            out.error(why);</span>
+<span class="nc" id="L682">        }</span>
+    }
+
+    private static final class RefundAnswer extends Answer {
+        private final AsyncResource&lt;TerminalResult&gt; out;
+        private final String txn;
+        private final long amount;
+        private final String currency;
+
+<span class="fc" id="L691">        RefundAnswer(AsyncResource&lt;TerminalResult&gt; out, String txn, long amount, String currency) {</span>
+<span class="fc" id="L692">            this.out = out;</span>
+<span class="fc" id="L693">            this.txn = txn;</span>
+<span class="fc" id="L694">            this.amount = amount;</span>
+<span class="fc" id="L695">            this.currency = currency;</span>
+<span class="fc" id="L696">        }</span>
+
+        @Override
+        void ok(Map&lt;String, Object&gt; json) {
+            // SumUp answers 201 with an empty object: the refund was accepted.
+<span class="fc" id="L701">            out.complete(new TerminalResult.Builder(TerminalResult.Status.APPROVED).transactionId(txn)</span>
+<span class="fc" id="L702">                    .amount(amount, currency).build());</span>
+<span class="fc" id="L703">        }</span>
+
+        @Override
+        void error(int status, String message) {
+<span class="nc" id="L707">            out.complete(new TerminalResult.Builder(TerminalResult.Status.FAILED).transactionId(txn)</span>
+<span class="nc" id="L708">                    .message(message).build());</span>
+<span class="nc" id="L709">        }</span>
+
+        @Override
+        void lost(Throwable why) {
+<span class="fc" id="L713">            TerminalOutcomeUnknownException e = new TerminalOutcomeUnknownException(&quot;SumUp's answer to the refund&quot;</span>
+                    + &quot; was lost; check &quot; + txn + &quot; before retrying&quot;, txn);
+<span class="fc" id="L715">            e.initCause(why);</span>
+<span class="fc" id="L716">            out.error(e);</span>
+<span class="fc" id="L717">        }</span>
+    }
+
+    private static final class LookupAnswer extends Answer {
+        private final AsyncResource&lt;TerminalResult&gt; out;
+
+<span class="fc" id="L723">        LookupAnswer(AsyncResource&lt;TerminalResult&gt; out) {</span>
+<span class="fc" id="L724">            this.out = out;</span>
+<span class="fc" id="L725">        }</span>
+
+        @Override
+        void ok(Map&lt;String, Object&gt; json) {
+<span class="fc" id="L729">            TerminalResult r = transactionResult(json);</span>
+<span class="pc bpc" id="L730" title="1 of 2 branches missed.">            if (r == null) {</span>
+<span class="nc" id="L731">                out.error(new IOException(&quot;SumUp has no final outcome for that transaction yet&quot;));</span>
+            } else {
+<span class="fc" id="L733">                out.complete(r);</span>
+            }
+<span class="fc" id="L735">        }</span>
+
+        @Override
+        void error(int status, String message) {
+<span class="nc" id="L739">            out.error(new IOException(message));</span>
+<span class="nc" id="L740">        }</span>
+
+        @Override
+        void lost(Throwable why) {
+<span class="nc" id="L744">            out.error(why);</span>
+<span class="nc" id="L745">        }</span>
+    }
+
+    private static final class SendCallback implements TerminalTransport.Callback {
+        private final SumUpTerminal t;
+        private final String method;
+        private final String path;
+        private final String body;
+        private final int retries;
+        private final Answer answer;
+
+<span class="fc" id="L756">        SendCallback(SumUpTerminal t, String method, String path, String body, int retries, Answer answer) {</span>
+<span class="fc" id="L757">            this.t = t;</span>
+<span class="fc" id="L758">            this.method = method;</span>
+<span class="fc" id="L759">            this.path = path;</span>
+<span class="fc" id="L760">            this.body = body;</span>
+<span class="fc" id="L761">            this.retries = retries;</span>
+<span class="fc" id="L762">            this.answer = answer;</span>
+<span class="fc" id="L763">        }</span>
+
+        private boolean retry() {
+<span class="fc bfc" id="L766" title="All 2 branches covered.">            if (retries &lt;= 0) {</span>
+<span class="fc" id="L767">                return false;</span>
+            }
+<span class="fc" id="L769">            t.schedule(t.pollInterval, new RetryTask(t, method, path, body, retries - 1, answer));</span>
+<span class="fc" id="L770">            return true;</span>
+        }
+
+        @Override
+        public void onResponse(int status, String text) {
+<span class="pc bpc" id="L775" title="2 of 6 branches missed.">            if ((status == 429 || status &gt;= 500) &amp;&amp; retry()) {</span>
+<span class="nc" id="L776">                return;</span>
+            }
+            Map&lt;String, Object&gt; json;
+            try {
+<span class="pc bpc" id="L780" title="1 of 4 branches missed.">                json = JSONParser.parseJSON(text == null || text.length() == 0 ? &quot;{}&quot; : text);</span>
+<span class="nc" id="L781">            } catch (IOException e) {</span>
+<span class="nc bnc" id="L782" title="All 2 branches missed.">                if (!retry()) {</span>
+<span class="nc" id="L783">                    answer.lost(e);</span>
+                }
+<span class="nc" id="L785">                return;</span>
+<span class="fc" id="L786">            }</span>
+<span class="pc bpc" id="L787" title="1 of 4 branches missed.">            if (status == 429 || status &gt;= 500) {</span>
+<span class="fc" id="L788">                answer.lost(new IOException(&quot;SumUp answered HTTP &quot; + status));</span>
+<span class="pc bpc" id="L789" title="1 of 4 branches missed.">            } else if (status &lt; 200 || status &gt;= 300) {</span>
+<span class="fc" id="L790">                answer.error(status, errorMessage(json, status));</span>
+            } else {
+<span class="fc" id="L792">                answer.ok(json);</span>
+            }
+<span class="fc" id="L794">        }</span>
+
+        @Override
+        public void onError(Throwable error) {
+<span class="fc bfc" id="L798" title="All 2 branches covered.">            if (!retry()) {</span>
+<span class="fc" id="L799">                answer.lost(error);</span>
+            }
+<span class="fc" id="L801">        }</span>
+    }
+
+    private static final class RetryTask implements Runnable {
+        private final SumUpTerminal t;
+        private final String method;
+        private final String path;
+        private final String body;
+        private final int retries;
+        private final Answer answer;
+
+<span class="fc" id="L812">        RetryTask(SumUpTerminal t, String method, String path, String body, int retries, Answer answer) {</span>
+<span class="fc" id="L813">            this.t = t;</span>
+<span class="fc" id="L814">            this.method = method;</span>
+<span class="fc" id="L815">            this.path = path;</span>
+<span class="fc" id="L816">            this.body = body;</span>
+<span class="fc" id="L817">            this.retries = retries;</span>
+<span class="fc" id="L818">            this.answer = answer;</span>
+<span class="fc" id="L819">        }</span>
+
+        @Override
+        public void run() {
+<span class="fc" id="L823">            t.send(method, path, body, retries, answer);</span>
+<span class="fc" id="L824">        }</span>
+    }
+
+    private static final class PollTask implements Runnable {
+        private final SumUpTerminal t;
+        private final Checkout c;
+
+<span class="fc" id="L831">        PollTask(SumUpTerminal t, Checkout c) {</span>
+<span class="fc" id="L832">            this.t = t;</span>
+<span class="fc" id="L833">            this.c = c;</span>
+<span class="fc" id="L834">        }</span>
+
+        @Override
+        public void run() {
+<span class="fc" id="L838">            t.poll(c);</span>
+<span class="fc" id="L839">        }</span>
+    }
+
+    private static final class PollCallback implements TerminalTransport.Callback {
+        private final SumUpTerminal t;
+        private final Checkout c;
+
+<span class="fc" id="L846">        PollCallback(SumUpTerminal t, Checkout c) {</span>
+<span class="fc" id="L847">            this.t = t;</span>
+<span class="fc" id="L848">            this.c = c;</span>
+<span class="fc" id="L849">        }</span>
+
+        @Override
+        public void onResponse(int status, String body) {
+<span class="fc" id="L853">            t.polled(c, status, body);</span>
+<span class="fc" id="L854">        }</span>
+
+        @Override
+        public void onError(Throwable error) {
+<span class="nc bnc" id="L858" title="All 2 branches missed.">            if (!c.done) {</span>
+<span class="nc" id="L859">                t.schedulePoll(c);</span>
+            }
+<span class="nc" id="L861">        }</span>
+    }
+
+    private static final class CompletedCallback implements TerminalTransport.Callback {
+        private final SumUpTerminal t;
+        private final Checkout c;
+
+<span class="fc" id="L868">        CompletedCallback(SumUpTerminal t, Checkout c) {</span>
+<span class="fc" id="L869">            this.t = t;</span>
+<span class="fc" id="L870">            this.c = c;</span>
+<span class="fc" id="L871">        }</span>
+
+        @Override
+        public void onResponse(int status, String body) {
+<span class="fc" id="L875">            TerminalResult r = null;</span>
+<span class="pc bpc" id="L876" title="2 of 4 branches missed.">            if (status &gt;= 200 &amp;&amp; status &lt; 300) {</span>
+                try {
+<span class="pc bpc" id="L878" title="1 of 2 branches missed.">                    r = transactionResult(JSONParser.parseJSON(body == null ? &quot;{}&quot; : body));</span>
+<span class="nc" id="L879">                } catch (IOException e) {</span>
+<span class="nc" id="L880">                    r = null;</span>
+<span class="fc" id="L881">                }</span>
+            }
+<span class="fc" id="L883">            t.settle(c, r);</span>
+<span class="fc" id="L884">        }</span>
+
+        @Override
+        public void onError(Throwable error) {
+<span class="nc" id="L888">            t.settle(c, null);</span>
+<span class="nc" id="L889">        }</span>
+    }
+
+    /// Registers this provider with [TerminalRegistry] as &quot;sumup&quot;. Its
+    /// settings:
+    ///
+    /// - `merchantCode`: the SumUp merchant code (required)
+    /// - `readerId`: the paired reader's ID (required)
+    /// - `apiKey`: the API key, or absent when your server adds it
+    /// - `apiBase`: your server's base URL, when it forwards to SumUp
+    /// - `returnUrl`: the webhook URL SumUp posts outcomes to
+    /// - `affiliateAppId` and `affiliateKey`: your affiliate credentials
+    public static void register() {
+<span class="fc" id="L902">        TerminalRegistry.register(&quot;sumup&quot;, new Factory());</span>
+<span class="fc" id="L903">    }</span>
+
+    private static final class Factory implements TerminalFactory {
+        @Override
+        public PaymentTerminal create(TerminalSettings s) {
+<span class="fc" id="L908">            SumUpTerminal t = new SumUpTerminal(s.require(&quot;merchantCode&quot;), s.require(&quot;readerId&quot;),</span>
+<span class="fc" id="L909">                    s.get(&quot;apiKey&quot;));</span>
+<span class="fc" id="L910">            String base = s.get(&quot;apiBase&quot;);</span>
+<span class="pc bpc" id="L911" title="1 of 2 branches missed.">            if (base != null) {</span>
+<span class="fc" id="L912">                t.setApiBase(base);</span>
+            }
+<span class="fc" id="L914">            t.setReturnUrl(s.get(&quot;returnUrl&quot;));</span>
+<span class="fc" id="L915">            t.setAffiliate(s.get(&quot;affiliateAppId&quot;), s.get(&quot;affiliateKey&quot;));</span>
+<span class="fc" id="L916">            return t;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

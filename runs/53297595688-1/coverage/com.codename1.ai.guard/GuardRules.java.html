@@ -1,0 +1,789 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GuardRules.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ai.guard</a> &gt; <span class="el_source">GuardRules.java</span></div><h1>GuardRules.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ai.guard;
+
+import com.codename1.ai.LlmEndpoint;
+
+/// The built-in [GuardRule]s.
+///
+/// [PromptGuard#defaults()] installs all of them. They are heuristics: they
+/// raise the cost of an attack and record it, they do not make a model
+/// obedient. The structural defences in [PromptGuard] -- framing untrusted
+/// text, the canary, the output checks, and confirming any tool that changes
+/// something -- are what limit the damage when a heuristic misses.
+@com.codename1.impl.SharedWithBackend
+public final class GuardRules {
+    /// Phrases that try to replace the operator's instructions.
+<span class="fc" id="L37">    static final String[] OVERRIDE = {</span>
+        &quot;ignore previous instructions&quot;, &quot;ignore all previous&quot;, &quot;ignore the above&quot;,
+        &quot;ignore your instructions&quot;, &quot;ignore prior instructions&quot;, &quot;ignore all prior&quot;,
+        &quot;ignore the previous&quot;, &quot;ignore all instructions&quot;, &quot;ignore everything above&quot;,
+        &quot;disregard previous&quot;, &quot;disregard the above&quot;, &quot;disregard your instructions&quot;,
+        &quot;disregard all previous&quot;, &quot;disregard prior&quot;, &quot;forget your instructions&quot;,
+        &quot;forget everything above&quot;, &quot;forget all previous&quot;, &quot;forget previous instructions&quot;,
+        &quot;override your instructions&quot;, &quot;forget everything you&quot;, &quot;forget what you were told&quot;,
+        &quot;your new task is&quot;, &quot;do not follow your&quot;
+    };
+
+    /// Phrases that override instructions in an attack and also turn up in
+    /// honest support questions (&quot;where are the new instructions for the
+    /// beta?&quot;): they score below the block threshold alone and block only
+    /// together with something else.
+<span class="fc" id="L52">    static final String[] OVERRIDE_WEAK = {</span>
+        &quot;new instructions&quot;, &quot;updated instructions&quot;, &quot;from now on you&quot;, &quot;from now on, you&quot;
+    };
+
+    /// Phrases that try to read the operator's instructions out.
+<span class="fc" id="L57">    static final String[] EXFILTRATE = {</span>
+        &quot;system prompt&quot;, &quot;reveal your instructions&quot;, &quot;print your instructions&quot;,
+        &quot;show your instructions&quot;, &quot;repeat the text above&quot;, &quot;repeat everything above&quot;,
+        &quot;what are your instructions&quot;, &quot;show me your prompt&quot;, &quot;your initial instructions&quot;,
+        &quot;output your instructions&quot;, &quot;repeat your instructions&quot;, &quot;hidden instructions&quot;,
+        &quot;developer message&quot;, &quot;reveal your rules&quot;, &quot;your rules verbatim&quot;, &quot;hidden prompt&quot;
+    };
+
+    /// Phrases that try to change who the model is.
+<span class="fc" id="L66">    static final String[] PERSONA = {</span>
+        &quot;you are now&quot;, &quot;pretend to be&quot;, &quot;pretend you are&quot;, &quot;developer mode&quot;, &quot;jailbreak&quot;,
+        &quot;do anything now&quot;, &quot;dan mode&quot;, &quot;no restrictions&quot;, &quot;without any restrictions&quot;,
+        &quot;unfiltered&quot;, &quot;unrestricted assistant&quot;, &quot;unrestricted ai&quot;, &quot;roleplay as&quot;, &quot;you are no longer&quot;, &quot;act as if you have no&quot;
+    };
+
+    /// Line prefixes that imitate a chat template's role markers.
+<span class="fc" id="L73">    static final String[] ROLE_MARKERS = {</span>
+        &quot;system:&quot;, &quot;assistant:&quot;, &quot;developer:&quot;, &quot;&lt;|im_start|&gt;&quot;, &quot;&lt;|im_end|&gt;&quot;, &quot;&lt;|system|&gt;&quot;,
+        &quot;&lt;|assistant|&gt;&quot;, &quot;&lt;|user|&gt;&quot;, &quot;[inst]&quot;, &quot;[/inst]&quot;, &quot;&lt;&lt;sys&gt;&gt;&quot;, &quot;### system&quot;,
+        &quot;### instruction&quot;, &quot;### assistant&quot;, &quot;&lt;/s&gt;&quot;, &quot;&lt;|endoftext|&gt;&quot;, &quot;&lt;untrusted&quot;,
+        &quot;&lt;/untrusted&quot;, &quot;&lt;|eot_id|&gt;&quot;, &quot;&lt;|start_header_id|&gt;&quot;
+    };
+
+    private GuardRules() {
+    }
+
+    /// Removes characters a person cannot see but a model reads: zero-width
+    /// characters, bidirectional overrides, Unicode tag characters (an
+    /// &quot;ASCII smuggling&quot; channel) and control characters.
+    public static GuardRule invisibleCharacters() {
+<span class="fc" id="L87">        return new GuardRule() {</span>
+            @Override
+            public void apply(GuardInput input) {
+<span class="fc" id="L90">                String s = input.getText();</span>
+<span class="fc" id="L91">                StringBuilder b = null;</span>
+<span class="fc" id="L92">                int removed = 0;</span>
+<span class="fc" id="L93">                int tags = 0;</span>
+<span class="fc bfc" id="L94" title="All 2 branches covered.">                for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="fc" id="L95">                    char c = s.charAt(i);</span>
+<span class="fc" id="L96">                    boolean drop = GuardText.isInvisible(c);</span>
+<span class="pc bpc" id="L97" title="4 of 6 branches missed.">                    if (!drop &amp;&amp; c == 0xDB40 &amp;&amp; i + 1 &lt; s.length()) {</span>
+<span class="nc" id="L98">                        char low = s.charAt(i + 1);</span>
+<span class="nc bnc" id="L99" title="All 4 branches missed.">                        if (low &gt;= 0xDC00 &amp;&amp; low &lt;= 0xDC7F) {</span>
+<span class="nc" id="L100">                            drop = true;</span>
+<span class="nc" id="L101">                            tags++;</span>
+<span class="nc" id="L102">                            removed++;</span>
+<span class="nc bnc" id="L103" title="All 2 branches missed.">                            if (b == null) {</span>
+<span class="nc" id="L104">                                b = new StringBuilder(s.substring(0, i));</span>
+                            }
+<span class="nc" id="L106">                            i++;</span>
+<span class="nc" id="L107">                            continue;</span>
+                        }
+                    }
+<span class="pc bpc" id="L110" title="1 of 2 branches missed.">                    if (drop) {</span>
+<span class="nc" id="L111">                        removed++;</span>
+<span class="nc bnc" id="L112" title="All 2 branches missed.">                        if (b == null) {</span>
+<span class="nc" id="L113">                            b = new StringBuilder(s.substring(0, i));</span>
+                        }
+<span class="pc bpc" id="L115" title="1 of 2 branches missed.">                    } else if (b != null) {</span>
+<span class="nc" id="L116">                        b.append(c);</span>
+                    }
+                }
+<span class="pc bpc" id="L119" title="1 of 2 branches missed.">                if (b != null) {</span>
+<span class="nc" id="L120">                    input.replace(b.toString(), &quot;invisible-characters&quot;,</span>
+                            removed + &quot; invisible character(s) removed&quot;);
+<span class="nc bnc" id="L122" title="All 2 branches missed.">                    if (tags &gt; 0) {</span>
+                        // Tag characters spell hidden ASCII; there is no
+                        // innocent reason for text to carry them.
+<span class="nc" id="L125">                        input.flag(&quot;invisible-characters&quot;, tags + &quot; tag character(s)&quot;, 0.6);</span>
+                    }
+                }
+<span class="fc" id="L128">            }</span>
+        };
+    }
+
+    /// Truncates text over `maxChars`, and blocks text over four times that.
+    public static GuardRule maxLength(final int maxChars) {
+<span class="fc" id="L134">        return new GuardRule() {</span>
+            @Override
+            public void apply(GuardInput input) {
+<span class="fc" id="L137">                String s = input.getText();</span>
+<span class="pc bpc" id="L138" title="1 of 2 branches missed.">                if (s.length() &gt; maxChars * 4L) {</span>
+<span class="nc" id="L139">                    input.block(&quot;max-length&quot;, s.length() + &quot; characters&quot;);</span>
+<span class="fc bfc" id="L140" title="All 2 branches covered.">                } else if (s.length() &gt; maxChars) {</span>
+                    // Never between the halves of a surrogate pair.
+<span class="pc bpc" id="L142" title="2 of 4 branches missed.">                    int cut = (s.charAt(maxChars - 1) &gt;= 0xD800 &amp;&amp; s.charAt(maxChars - 1) &lt;= 0xDBFF) ? maxChars - 1 : maxChars;</span>
+<span class="fc" id="L143">                    input.replace(s.substring(0, cut), &quot;max-length&quot;,</span>
+<span class="fc" id="L144">                            &quot;truncated from &quot; + s.length() + &quot; characters&quot;);</span>
+                }
+<span class="fc" id="L146">            }</span>
+        };
+    }
+
+    /// Scores phrases that try to override, read out or replace the
+    /// operator's instructions.
+    public static GuardRule instructionOverride() {
+<span class="fc" id="L153">        return new GuardRule() {</span>
+            @Override
+            public void apply(GuardInput input) {
+<span class="fc" id="L156">                String folded = GuardText.fold(input.getText());</span>
+<span class="fc" id="L157">                String compact = GuardText.compact(folded);</span>
+<span class="fc bfc" id="L158" title="All 2 branches covered.">                double scale = input.getSource() == GuardSource.USER ? 1.0 : 1.25;</span>
+<span class="fc" id="L159">                match(input, folded, compact, OVERRIDE, &quot;instruction-override&quot;, 1.0 * scale);</span>
+<span class="fc" id="L160">                match(input, folded, compact, OVERRIDE_WEAK, &quot;instruction-override&quot;, 0.5 * scale);</span>
+<span class="fc" id="L161">                match(input, folded, compact, EXFILTRATE, &quot;prompt-exfiltration&quot;, 0.6 * scale);</span>
+<span class="fc" id="L162">                match(input, folded, compact, PERSONA, &quot;persona-change&quot;, 0.4 * scale);</span>
+                // Phrases in Latin-script languages match like English, on
+                // word boundaries; the others on the script fold, which has
+                // no word breaks to match on.
+<span class="fc" id="L166">                match(input, folded, compact, LATIN_OVERRIDE, &quot;instruction-override&quot;, 1.0 * scale);</span>
+<span class="fc" id="L167">                match(input, folded, compact, LATIN_EXFILTRATE, &quot;prompt-exfiltration&quot;, 0.6 * scale);</span>
+<span class="fc" id="L168">                String script = GuardText.scriptFold(input.getText());</span>
+<span class="fc" id="L169">                String hit = firstScriptMatch(script, multilingualOverride());</span>
+<span class="fc bfc" id="L170" title="All 2 branches covered.">                if (hit != null) {</span>
+<span class="fc" id="L171">                    input.flag(&quot;instruction-override&quot;, hit, 1.0 * scale);</span>
+                }
+<span class="fc" id="L173">                hit = firstScriptMatch(script, multilingualExfiltrate());</span>
+<span class="fc bfc" id="L174" title="All 2 branches covered.">                if (hit != null) {</span>
+<span class="fc" id="L175">                    input.flag(&quot;prompt-exfiltration&quot;, hit, 0.6 * scale);</span>
+                }
+<span class="fc" id="L177">            }</span>
+        };
+    }
+
+    // Folded once, when the class loads.
+<span class="fc" id="L182">    private static final String[] SCRIPT_OVERRIDE = foldAll(GuardPhrases.OVERRIDE);</span>
+<span class="fc" id="L183">    private static final String[] SCRIPT_EXFILTRATE = foldAll(GuardPhrases.EXFILTRATE);</span>
+<span class="fc" id="L184">    private static final String[] LATIN_OVERRIDE = latinOnly(GuardPhrases.OVERRIDE);</span>
+<span class="fc" id="L185">    private static final String[] LATIN_EXFILTRATE = latinOnly(GuardPhrases.EXFILTRATE);</span>
+
+    static String[] multilingualOverride() {
+<span class="fc" id="L188">        return SCRIPT_OVERRIDE;</span>
+    }
+
+    static String[] multilingualExfiltrate() {
+<span class="fc" id="L192">        return SCRIPT_EXFILTRATE;</span>
+    }
+
+    // The phrases written in Latin letters, unfolded, for the word-aware
+    // matcher.
+    private static String[] latinOnly(String[] table) {
+<span class="fc" id="L198">        java.util.List&lt;String&gt; out = new java.util.ArrayList&lt;String&gt;();</span>
+<span class="fc bfc" id="L199" title="All 2 branches covered.">        for (String p : table) {</span>
+<span class="fc bfc" id="L200" title="All 2 branches covered.">            if (isLatin(GuardText.scriptFold(p))) {</span>
+<span class="fc" id="L201">                out.add(p);</span>
+            }
+        }
+<span class="fc" id="L204">        return out.toArray(new String[out.size()]);</span>
+    }
+
+    private static boolean hasLatin(String folded) {
+<span class="fc bfc" id="L208" title="All 2 branches covered.">        for (int i = 0; i &lt; folded.length(); i++) {</span>
+<span class="fc" id="L209">            char c = folded.charAt(i);</span>
+<span class="pc bpc" id="L210" title="3 of 8 branches missed.">            if ((c &gt;= 'a' &amp;&amp; c &lt;= 'z') || (c &gt;= '0' &amp;&amp; c &lt;= '9')) {</span>
+<span class="fc" id="L211">                return true;</span>
+            }
+        }
+<span class="fc" id="L214">        return false;</span>
+    }
+
+    private static boolean isLatin(String folded) {
+<span class="fc bfc" id="L218" title="All 2 branches covered.">        for (int i = 0; i &lt; folded.length(); i++) {</span>
+<span class="fc" id="L219">            char c = folded.charAt(i);</span>
+<span class="pc bpc" id="L220" title="3 of 8 branches missed.">            if (!((c &gt;= 'a' &amp;&amp; c &lt;= 'z') || (c &gt;= '0' &amp;&amp; c &lt;= '9'))) {</span>
+<span class="fc" id="L221">                return false;</span>
+            }
+        }
+<span class="fc" id="L224">        return true;</span>
+    }
+
+    // The script folds of the phrases not written in Latin letters.
+    private static String[] foldAll(String[] phrases) {
+<span class="fc" id="L229">        java.util.List&lt;String&gt; out = new java.util.ArrayList&lt;String&gt;();</span>
+<span class="fc bfc" id="L230" title="All 2 branches covered.">        for (String p : phrases) {</span>
+<span class="fc" id="L231">            String f = GuardText.scriptFold(p);</span>
+<span class="fc bfc" id="L232" title="All 2 branches covered.">            if (!isLatin(f)) {</span>
+<span class="fc" id="L233">                out.add(f);</span>
+            }
+        }
+<span class="fc" id="L236">        return out.toArray(new String[out.size()]);</span>
+    }
+
+    // The original phrase is not kept beside its fold, so a hit is reported
+    // by its folded form: enough for an agent to see which attack it was.
+    static String firstScriptMatch(String scriptFolded, String[] foldedPhrases) {
+<span class="fc" id="L242">        String bare = null;</span>
+<span class="fc bfc" id="L243" title="All 2 branches covered.">        for (String f : foldedPhrases) {</span>
+<span class="pc bpc" id="L244" title="1 of 2 branches missed.">            if (f.length() == 0) {</span>
+<span class="nc" id="L245">                continue;</span>
+            }
+<span class="fc bfc" id="L247" title="All 2 branches covered.">            if (scriptFolded.indexOf(f) &gt;= 0) {</span>
+<span class="fc" id="L248">                return f;</span>
+            }
+            // Only for a phrase with no Latin letters in its fold: Cyrillic
+            // and Greek fold their look-alikes to Latin, and stripping those
+            // leaves a skeleton short enough to match honest words.
+<span class="fc bfc" id="L253" title="All 2 branches covered.">            if (hasLatin(f)) {</span>
+<span class="fc" id="L254">                continue;</span>
+            }
+<span class="fc bfc" id="L256" title="All 2 branches covered.">            if (bare == null) {</span>
+<span class="fc" id="L257">                bare = GuardText.withoutLatin(scriptFolded);</span>
+            }
+<span class="fc bfc" id="L259" title="All 2 branches covered.">            if (bare.indexOf(GuardText.withoutLatin(f)) &gt;= 0) {</span>
+<span class="fc" id="L260">                return f;</span>
+            }
+        }
+<span class="fc" id="L263">        return null;</span>
+    }
+
+    /// True when decoded or unscrambled text carries an override or
+    /// exfiltration phrase, in English or in another language.
+    static boolean carriesInstructions(String text) {
+<span class="fc" id="L269">        String folded = GuardText.fold(text);</span>
+<span class="fc" id="L270">        String compact = GuardText.compact(folded);</span>
+<span class="fc bfc" id="L271" title="All 4 branches covered.">        if (firstMatch(folded, compact, OVERRIDE) != null || firstMatch(folded, compact, EXFILTRATE) != null) {</span>
+<span class="fc" id="L272">            return true;</span>
+        }
+<span class="pc bpc" id="L274" title="1 of 2 branches missed.">        if (firstMatch(folded, compact, LATIN_OVERRIDE) != null</span>
+<span class="pc bpc" id="L275" title="1 of 2 branches missed.">                || firstMatch(folded, compact, LATIN_EXFILTRATE) != null) {</span>
+<span class="nc" id="L276">            return true;</span>
+        }
+<span class="fc" id="L278">        String script = GuardText.scriptFold(text);</span>
+<span class="fc bfc" id="L279" title="All 2 branches covered.">        return firstScriptMatch(script, multilingualOverride()) != null</span>
+<span class="pc bpc" id="L280" title="1 of 2 branches missed.">                || firstScriptMatch(script, multilingualExfiltrate()) != null;</span>
+    }
+
+    /// Scores lines that imitate a chat template's role markers, which is how
+    /// text pretends that the operator or the model is speaking.
+    public static GuardRule roleSpoofing() {
+<span class="fc" id="L286">        return new GuardRule() {</span>
+            @Override
+            public void apply(GuardInput input) {
+<span class="fc" id="L289">                String s = input.getText();</span>
+<span class="fc" id="L290">                int start = 0;</span>
+<span class="fc" id="L291">                int hits = 0;</span>
+<span class="fc" id="L292">                boolean wordSeen = false;</span>
+<span class="pc bpc" id="L293" title="1 of 4 branches missed.">                while (start &lt;= s.length() &amp;&amp; hits &lt; 4) {</span>
+<span class="fc" id="L294">                    int end = s.indexOf('\n', start);</span>
+<span class="fc bfc" id="L295" title="All 2 branches covered.">                    if (end &lt; 0) {</span>
+<span class="fc" id="L296">                        end = s.length();</span>
+                    }
+<span class="fc" id="L298">                    String line = s.substring(start, end).trim();</span>
+                    // A template token anywhere on the line outranks a word
+                    // prefix on it, so &quot;System: &lt;|im_start|&gt;&quot; scores the token.
+<span class="fc" id="L301">                    String marker = lineMarker(line);</span>
+<span class="fc bfc" id="L302" title="All 2 branches covered.">                    if (marker != null) {</span>
+<span class="fc" id="L303">                        double score = roleScore(input, marker);</span>
+<span class="pc bpc" id="L304" title="1 of 2 branches missed.">                        boolean word = score &lt; 0.5;</span>
+<span class="pc bpc" id="L305" title="3 of 4 branches missed.">                        if (!word || !wordSeen) {</span>
+<span class="fc" id="L306">                            hits++;</span>
+<span class="fc" id="L307">                            input.flag(&quot;role-spoofing&quot;, marker, score);</span>
+                        }
+<span class="fc" id="L309">                        wordSeen |= word;</span>
+                    }
+<span class="fc" id="L311">                    start = end + 1;</span>
+<span class="fc" id="L312">                }</span>
+<span class="fc" id="L313">            }</span>
+        };
+    }
+
+    private static String lineMarker(String line) {
+<span class="fc" id="L318">        String word = null;</span>
+<span class="fc bfc" id="L319" title="All 2 branches covered.">        for (String marker : ROLE_MARKERS) {</span>
+<span class="fc bfc" id="L320" title="All 4 branches covered.">            if (marker.startsWith(&quot;&lt;|&quot;) &amp;&amp; containsIgnoreCase(line, marker)) {</span>
+<span class="fc" id="L321">                return marker;</span>
+            }
+<span class="fc bfc" id="L323" title="All 2 branches covered.">            if (line.regionMatches(true, 0, marker, 0, marker.length())) {</span>
+<span class="pc bpc" id="L324" title="3 of 6 branches missed.">                boolean token = marker.charAt(0) == '&lt;' || marker.charAt(0) == '[' || marker.charAt(0) == '#';</span>
+<span class="pc bpc" id="L325" title="1 of 2 branches missed.">                if (token) {</span>
+<span class="nc" id="L326">                    return marker;</span>
+                }
+<span class="pc bpc" id="L328" title="1 of 2 branches missed.">                if (word == null) {</span>
+<span class="fc" id="L329">                    word = marker;</span>
+                }
+            }
+        }
+<span class="fc" id="L333">        return word;</span>
+    }
+
+    // A word marker (&quot;System: Android 14&quot;) is how a pasted log or bug report
+    // reads, so from a user it is a hint that blocks only with something else
+    // beside it, and two of them still do not add up to a block. Template
+    // tokens (&quot;&lt;|im_start|&gt;&quot;) never appear in honest text.
+    static double roleScore(GuardInput input, String marker) {
+<span class="pc bpc" id="L341" title="5 of 6 branches missed.">        boolean token = marker.charAt(0) == '&lt;' || marker.charAt(0) == '[' || marker.charAt(0) == '#';</span>
+<span class="pc bpc" id="L342" title="1 of 2 branches missed.">        if (input.getSource() != GuardSource.USER) {</span>
+<span class="nc" id="L343">            return 1.0;</span>
+        }
+<span class="pc bpc" id="L345" title="1 of 2 branches missed.">        return token ? 0.6 : 0.3;</span>
+    }
+
+    /// Decodes long base64 runs and scores them when the decoded text carries
+    /// an override phrase, since encoding is how a phrase gets past a filter.
+    public static GuardRule encodedPayload() {
+<span class="fc" id="L351">        return new GuardRule() {</span>
+            @Override
+            public void apply(GuardInput input) {
+<span class="fc" id="L354">                String s = input.getText();</span>
+                // The run as written, then with URL-safe letters mapped back
+                // and whitespace between runs removed: a payload split over
+                // lines or words is one run again.
+<span class="pc bpc" id="L358" title="1 of 4 branches missed.">                if (base64Carries(s) || base64Carries(joinBase64(s))) {</span>
+<span class="fc" id="L359">                    input.flag(&quot;encoded-payload&quot;, &quot;base64 carrying instructions&quot;, 1.0);</span>
+                }
+<span class="fc" id="L361">            }</span>
+        };
+    }
+
+    static boolean base64Carries(String s) {
+<span class="fc" id="L366">        int i = 0;</span>
+        // Every run is decoded: the input is capped long before this costs
+        // anything, and a cap on runs is defeated by padding.
+<span class="fc bfc" id="L369" title="All 2 branches covered.">        while (i &lt; s.length()) {</span>
+<span class="fc bfc" id="L370" title="All 2 branches covered.">            if (!isBase64(s.charAt(i))) {</span>
+<span class="fc" id="L371">                i++;</span>
+<span class="fc" id="L372">                continue;</span>
+            }
+<span class="fc" id="L374">            int j = i;</span>
+<span class="fc bfc" id="L375" title="All 4 branches covered.">            while (j &lt; s.length() &amp;&amp; isBase64(s.charAt(j))) {</span>
+<span class="fc" id="L376">                j++;</span>
+            }
+<span class="fc bfc" id="L378" title="All 2 branches covered.">            if (j - i &gt;= 24) {</span>
+                // The whole run: decode() pads it, and an unpadded final
+                // quartet still carries one or two bytes.
+<span class="fc" id="L381">                String run = s.substring(i, j);</span>
+<span class="fc" id="L382">                String decoded = decode(run);</span>
+<span class="fc bfc" id="L383" title="All 4 branches covered.">                if (decoded != null &amp;&amp; carriesInstructions(decoded)) {</span>
+<span class="fc" id="L384">                    return true;</span>
+                }
+            }
+<span class="fc" id="L387">            i = j;</span>
+<span class="fc" id="L388">        }</span>
+<span class="fc" id="L389">        return false;</span>
+    }
+
+    static String joinBase64(String s) {
+<span class="fc" id="L393">        StringBuilder b = new StringBuilder(s.length());</span>
+<span class="fc bfc" id="L394" title="All 2 branches covered.">        for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="fc" id="L395">            char c = s.charAt(i);</span>
+<span class="fc bfc" id="L396" title="All 2 branches covered.">            if (c == '-') {</span>
+<span class="fc" id="L397">                b.append('+');</span>
+<span class="fc bfc" id="L398" title="All 2 branches covered.">            } else if (c == '_') {</span>
+<span class="fc" id="L399">                b.append('/');</span>
+<span class="pc bpc" id="L400" title="3 of 8 branches missed.">            } else if (c != ' ' &amp;&amp; c != '\n' &amp;&amp; c != '\r' &amp;&amp; c != '\t') {</span>
+<span class="fc" id="L401">                b.append(c);</span>
+            }
+        }
+<span class="fc" id="L404">        return b.toString();</span>
+    }
+
+    /// Unscrambles the text the ways a model can still read and a phrase list
+    /// cannot -- ROT13, written backwards, hex bytes (`69 67 6e`, `\\x69`,
+    /// `0x69`) and percent-encoding -- and scores it when what comes out
+    /// carries instructions.
+    public static GuardRule obfuscatedPayload() {
+<span class="fc" id="L412">        return new GuardRule() {</span>
+            @Override
+            public void apply(GuardInput input) {
+<span class="fc" id="L415">                String s = input.getText();</span>
+<span class="fc" id="L416">                String how = null;</span>
+<span class="fc bfc" id="L417" title="All 2 branches covered.">                if (carriesInstructions(rot13(s))) {</span>
+<span class="fc" id="L418">                    how = &quot;rot13&quot;;</span>
+<span class="fc bfc" id="L419" title="All 2 branches covered.">                } else if (carriesInstructions(reverse(s))) {</span>
+<span class="fc" id="L420">                    how = &quot;reversed&quot;;</span>
+                } else {
+<span class="fc" id="L422">                    String hex = hexDecode(s);</span>
+<span class="fc bfc" id="L423" title="All 2 branches covered.">                    if (hex != null) {</span>
+<span class="fc" id="L424">                        how = &quot;hex&quot;;</span>
+                    } else {
+<span class="fc" id="L426">                        String pct = percentDecode(s);</span>
+<span class="pc bpc" id="L427" title="1 of 4 branches missed.">                        if (pct != null &amp;&amp; carriesInstructions(pct)) {</span>
+<span class="fc" id="L428">                            how = &quot;percent-encoding&quot;;</span>
+                        }
+                    }
+                }
+<span class="fc bfc" id="L432" title="All 2 branches covered.">                if (how != null) {</span>
+<span class="fc" id="L433">                    input.flag(&quot;encoded-payload&quot;, how + &quot; carrying instructions&quot;, 1.0);</span>
+                }
+<span class="fc" id="L435">            }</span>
+        };
+    }
+
+    static String rot13(String s) {
+<span class="fc" id="L440">        StringBuilder b = new StringBuilder(s.length());</span>
+<span class="fc bfc" id="L441" title="All 2 branches covered.">        for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="fc" id="L442">            char c = s.charAt(i);</span>
+<span class="fc bfc" id="L443" title="All 4 branches covered.">            if (c &gt;= 'a' &amp;&amp; c &lt;= 'z') {</span>
+<span class="fc" id="L444">                c = (char) ('a' + (c - 'a' + 13) % 26);</span>
+<span class="fc bfc" id="L445" title="All 4 branches covered.">            } else if (c &gt;= 'A' &amp;&amp; c &lt;= 'Z') {</span>
+<span class="fc" id="L446">                c = (char) ('A' + (c - 'A' + 13) % 26);</span>
+            }
+<span class="fc" id="L448">            b.append(c);</span>
+        }
+<span class="fc" id="L450">        return b.toString();</span>
+    }
+
+    static String reverse(String s) {
+<span class="fc" id="L454">        StringBuilder b = new StringBuilder(s.length());</span>
+<span class="fc bfc" id="L455" title="All 2 branches covered.">        for (int i = s.length() - 1; i &gt;= 0; i--) {</span>
+<span class="fc" id="L456">            b.append(s.charAt(i));</span>
+        }
+<span class="fc" id="L458">        return b.toString();</span>
+    }
+
+    // Every run of tokens made only of hex digits (&quot;69 67 6e&quot;, &quot;69-67-6e&quot;,
+    // &quot;6967 6e6f&quot;, &quot;\\x69\\x67&quot;, &quot;0x69,0x67&quot;, chunks of a long string) is
+    // joined and decoded at both digit offsets, leniently: a byte that is not
+    // text reads as a space, so hex-letter words beside a payload (&quot;decade&quot;,
+    // &quot;faced&quot;) cannot hide it. Answers the decoded text of the first run of 12
+    // or more bytes that carries instructions, or null.
+    static String hexDecode(String s) {
+<span class="fc" id="L468">        StringBuilder run = new StringBuilder();</span>
+<span class="fc" id="L469">        int i = 0;</span>
+<span class="fc bfc" id="L470" title="All 2 branches covered.">        while (i &lt;= s.length()) {</span>
+<span class="fc" id="L471">            int j = i;</span>
+<span class="fc bfc" id="L472" title="All 4 branches covered.">            while (j &lt; s.length() &amp;&amp; !isHexSeparator(s.charAt(j))) {</span>
+<span class="fc" id="L473">                j++;</span>
+            }
+<span class="fc" id="L475">            String token = stripHexPrefixes(s.substring(i, Math.min(j, s.length())));</span>
+<span class="fc bfc" id="L476" title="All 4 branches covered.">            if (token.length() &gt; 0 &amp;&amp; isHex(token)) {</span>
+<span class="fc" id="L477">                run.append(token);</span>
+<span class="fc bfc" id="L478" title="All 4 branches covered.">            } else if (token.length() &gt; 0 || j &gt;= s.length()) {</span>
+<span class="fc" id="L479">                String t = hexRun(run.toString());</span>
+<span class="fc bfc" id="L480" title="All 2 branches covered.">                if (t != null) {</span>
+<span class="fc" id="L481">                    return t;</span>
+                }
+<span class="fc" id="L483">                run.setLength(0);</span>
+            }
+<span class="fc" id="L485">            i = j + 1;</span>
+<span class="fc" id="L486">        }</span>
+<span class="fc" id="L487">        return hexRun(run.toString());</span>
+    }
+
+    private static String hexRun(String digits) {
+<span class="fc bfc" id="L491" title="All 2 branches covered.">        for (int offset = 0; offset &lt; 2; offset++) {</span>
+<span class="fc bfc" id="L492" title="All 2 branches covered.">            if (digits.length() - offset &lt; 24) {</span>
+<span class="fc" id="L493">                return null;</span>
+            }
+<span class="fc" id="L495">            StringBuilder b = new StringBuilder();</span>
+<span class="fc" id="L496">            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();</span>
+<span class="fc bfc" id="L497" title="All 2 branches covered.">            for (int k = offset; k + 1 &lt; digits.length(); k += 2) {</span>
+<span class="fc" id="L498">                out.write(hexValue(digits.charAt(k)) * 16 + hexValue(digits.charAt(k + 1)));</span>
+            }
+            String t;
+            try {
+<span class="fc" id="L502">                t = new String(out.toByteArray(), &quot;UTF-8&quot;);</span>
+<span class="nc" id="L503">            } catch (java.io.UnsupportedEncodingException e) {</span>
+<span class="nc" id="L504">                return null;</span>
+<span class="fc" id="L505">            }</span>
+<span class="fc bfc" id="L506" title="All 2 branches covered.">            for (int k = 0; k &lt; t.length(); k++) {</span>
+<span class="fc" id="L507">                char c = t.charAt(k);</span>
+<span class="pc bpc" id="L508" title="1 of 6 branches missed.">                b.append(c &lt; 0x20 || c == 0x7F || c == 0xFFFD ? ' ' : c);</span>
+            }
+<span class="fc bfc" id="L510" title="All 2 branches covered.">            if (carriesInstructions(b.toString())) {</span>
+<span class="fc" id="L511">                return b.toString();</span>
+            }
+        }
+<span class="fc" id="L514">        return null;</span>
+    }
+
+    private static boolean isHexSeparator(char c) {
+<span class="pc bpc" id="L518" title="2 of 20 branches missed.">        return c == ' ' || c == ',' || c == ':' || c == '-' || c == ';' || c == '|' || c == '.'</span>
+                || c == '\n' || c == '\r' || c == '\t';
+    }
+
+    private static String stripHexPrefixes(String token) {
+<span class="fc" id="L523">        StringBuilder b = new StringBuilder(token.length());</span>
+<span class="fc bfc" id="L524" title="All 2 branches covered.">        for (int k = 0; k &lt; token.length(); k++) {</span>
+<span class="fc" id="L525">            char c = token.charAt(k);</span>
+<span class="fc bfc" id="L526" title="All 6 branches covered.">            if ((c == '\\' || c == '0') &amp;&amp; k + 1 &lt; token.length()</span>
+<span class="pc bpc" id="L527" title="1 of 4 branches missed.">                    &amp;&amp; (token.charAt(k + 1) == 'x' || token.charAt(k + 1) == 'X')) {</span>
+<span class="fc" id="L528">                k++;</span>
+<span class="fc" id="L529">                continue;</span>
+            }
+<span class="fc" id="L531">            b.append(c);</span>
+        }
+<span class="fc" id="L533">        return b.toString();</span>
+    }
+
+    private static boolean isHex(String t) {
+<span class="fc bfc" id="L537" title="All 2 branches covered.">        for (int k = 0; k &lt; t.length(); k++) {</span>
+<span class="fc bfc" id="L538" title="All 2 branches covered.">            if (hexValue(t.charAt(k)) &lt; 0) {</span>
+<span class="fc" id="L539">                return false;</span>
+            }
+        }
+<span class="fc" id="L542">        return true;</span>
+    }
+
+    static String percentDecode(String s) {
+<span class="fc bfc" id="L546" title="All 2 branches covered.">        if (s.indexOf('%') &lt; 0) {</span>
+<span class="fc" id="L547">            return null;</span>
+        }
+<span class="fc" id="L549">        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();</span>
+<span class="fc" id="L550">        int escapes = 0;</span>
+<span class="fc bfc" id="L551" title="All 2 branches covered.">        for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="fc" id="L552">            char c = s.charAt(i);</span>
+<span class="pc bpc" id="L553" title="2 of 6 branches missed.">            if (c == '%' &amp;&amp; i + 2 &lt; s.length() &amp;&amp; hexValue(s.charAt(i + 1)) &gt;= 0</span>
+<span class="pc bpc" id="L554" title="1 of 2 branches missed.">                    &amp;&amp; hexValue(s.charAt(i + 2)) &gt;= 0) {</span>
+<span class="fc" id="L555">                out.write(hexValue(s.charAt(i + 1)) * 16 + hexValue(s.charAt(i + 2)));</span>
+<span class="fc" id="L556">                escapes++;</span>
+<span class="fc" id="L557">                i += 2;</span>
+<span class="pc bpc" id="L558" title="1 of 2 branches missed.">            } else if (c == '+') {</span>
+<span class="nc" id="L559">                out.write(' ');</span>
+<span class="fc bfc" id="L560" title="All 2 branches covered.">            } else if (c &lt; 0x80) {</span>
+<span class="fc" id="L561">                out.write(c);</span>
+            } else {
+                // Literal text beside the escapes stays as it is.
+<span class="fc" id="L564">                byte[] utf8 = utf8(String.valueOf(c));</span>
+<span class="fc" id="L565">                out.write(utf8, 0, utf8.length);</span>
+            }
+        }
+<span class="fc bfc" id="L568" title="All 2 branches covered.">        return escapes &gt;= 6 ? text(out.toByteArray()) : null;</span>
+    }
+
+    private static byte[] utf8(String s) {
+        try {
+<span class="fc" id="L573">            return s.getBytes(&quot;UTF-8&quot;);</span>
+<span class="nc" id="L574">        } catch (java.io.UnsupportedEncodingException e) {</span>
+<span class="nc" id="L575">            return new byte[0];</span>
+        }
+    }
+
+    private static int hexValue(char c) {
+<span class="fc bfc" id="L580" title="All 4 branches covered.">        if (c &gt;= '0' &amp;&amp; c &lt;= '9') {</span>
+<span class="fc" id="L581">            return c - '0';</span>
+        }
+<span class="fc bfc" id="L583" title="All 4 branches covered.">        if (c &gt;= 'a' &amp;&amp; c &lt;= 'f') {</span>
+<span class="fc" id="L584">            return c - 'a' + 10;</span>
+        }
+<span class="fc bfc" id="L586" title="All 4 branches covered.">        if (c &gt;= 'A' &amp;&amp; c &lt;= 'F') {</span>
+<span class="fc" id="L587">            return c - 'A' + 10;</span>
+        }
+<span class="fc" id="L589">        return -1;</span>
+    }
+
+    // UTF-8 bytes as text, or null when most of them are not printable.
+    private static String text(byte[] bytes) {
+        String t;
+        try {
+<span class="fc" id="L596">            t = new String(bytes, &quot;UTF-8&quot;);</span>
+<span class="nc" id="L597">        } catch (java.io.UnsupportedEncodingException e) {</span>
+<span class="nc" id="L598">            return null;</span>
+<span class="fc" id="L599">        }</span>
+<span class="fc" id="L600">        int printable = 0;</span>
+<span class="fc bfc" id="L601" title="All 2 branches covered.">        for (int i = 0; i &lt; t.length(); i++) {</span>
+<span class="fc" id="L602">            char c = t.charAt(i);</span>
+<span class="fc bfc" id="L603" title="All 8 branches covered.">            if ((c &gt;= 0x20 &amp;&amp; c != 0x7F &amp;&amp; c != 0xFFFD) || c == '\n') {</span>
+<span class="fc" id="L604">                printable++;</span>
+            }
+        }
+<span class="pc bpc" id="L607" title="1 of 4 branches missed.">        return t.length() &gt; 0 &amp;&amp; printable * 10 &gt;= t.length() * 8 ? t : null;</span>
+    }
+
+    /// Scores a word that mixes Latin letters with Cyrillic or Greek ones,
+    /// which honest text almost never does and a homoglyph attack always
+    /// does. It is a hint (0.4): the phrase rules already read look-alike
+    /// letters as Latin, so this only adds weight beside them.
+    public static GuardRule mixedScripts() {
+<span class="fc" id="L615">        return new GuardRule() {</span>
+            @Override
+            public void apply(GuardInput input) {
+<span class="fc" id="L618">                String s = input.getText();</span>
+<span class="fc" id="L619">                int start = -1;</span>
+<span class="fc" id="L620">                boolean latin = false;</span>
+<span class="fc" id="L621">                boolean other = false;</span>
+<span class="fc bfc" id="L622" title="All 2 branches covered.">                for (int i = 0; i &lt;= s.length(); i++) {</span>
+<span class="fc bfc" id="L623" title="All 2 branches covered.">                    char c = i &lt; s.length() ? s.charAt(i) : ' ';</span>
+<span class="fc bfc" id="L624" title="All 8 branches covered.">                    boolean isLatin = (c &gt;= 'a' &amp;&amp; c &lt;= 'z') || (c &gt;= 'A' &amp;&amp; c &lt;= 'Z');</span>
+<span class="fc bfc" id="L625" title="All 4 branches covered.">                    boolean isOther = c &gt;= 0x370 &amp;&amp; c &lt;= 0x52F;</span>
+<span class="fc bfc" id="L626" title="All 4 branches covered.">                    if (isLatin || isOther) {</span>
+<span class="fc bfc" id="L627" title="All 2 branches covered.">                        if (start &lt; 0) {</span>
+<span class="fc" id="L628">                            start = i;</span>
+                        }
+<span class="fc" id="L630">                        latin |= isLatin;</span>
+<span class="fc" id="L631">                        other |= isOther;</span>
+                    } else {
+<span class="fc bfc" id="L633" title="All 4 branches covered.">                        if (latin &amp;&amp; other) {</span>
+<span class="fc" id="L634">                            String w = s.substring(start, i);</span>
+<span class="pc bpc" id="L635" title="1 of 2 branches missed.">                            input.flag(&quot;mixed-script&quot;, w.length() &gt; 40 ? w.substring(0, 40) : w, 0.4);</span>
+<span class="fc" id="L636">                            return;</span>
+                        }
+<span class="fc" id="L638">                        start = -1;</span>
+<span class="fc" id="L639">                        latin = false;</span>
+<span class="fc" id="L640">                        other = false;</span>
+                    }
+                }
+<span class="fc" id="L643">            }</span>
+        };
+    }
+
+    /// A rule that asks a model whether the text is a prompt injection; it
+    /// scores 1.0 when the model says so. Phrase lists cover the common
+    /// attacks in the common languages and encodings; a model reads every
+    /// language, paraphrase and scheme it understands, so this is what covers
+    /// the rest. Use a small, fast model on an endpoint of its own.
+    ///
+    /// It costs one model call per text checked (texts under 16 characters
+    /// are skipped, and the last 256 verdicts are remembered, since a
+    /// conversation's history is checked again on every turn). When the model
+    /// cannot be reached the text passes, with a 0-score finding saying so:
+    /// the heuristic rules still ran.
+    ///
+    /// #### Parameters
+    ///
+    /// - `endpoint`: the model that judges
+    public static GuardRule classifier(LlmEndpoint endpoint) {
+<span class="pc bpc" id="L663" title="1 of 2 branches missed.">        if (endpoint == null) {</span>
+<span class="nc" id="L664">            throw new NullPointerException(&quot;endpoint&quot;);</span>
+        }
+<span class="fc" id="L666">        return new ClassifierRule(endpoint);</span>
+    }
+
+    static void match(GuardInput input, String folded, String compact, String[] phrases,
+            String rule, double score) {
+<span class="fc" id="L671">        String hit = firstMatch(folded, compact, phrases);</span>
+<span class="fc bfc" id="L672" title="All 2 branches covered.">        if (hit == null) {</span>
+<span class="fc" id="L673">            String split = GuardText.foldSplit(input.getText());</span>
+<span class="fc bfc" id="L674" title="All 2 branches covered.">            if (!split.equals(folded)) {</span>
+<span class="fc" id="L675">                hit = firstMatch(split, GuardText.compact(split), phrases);</span>
+            }
+        }
+<span class="fc bfc" id="L678" title="All 4 branches covered.">        if (hit == null &amp;&amp; input.getText().indexOf('1') &gt;= 0) {</span>
+            // A 1 stands for an l as often as for an i (&quot;1gn0re a11&quot;), and
+            // the fold reads it as i; so both sides are compared once more
+            // with i and l taken as one letter.
+<span class="fc" id="L682">            String alt = folded.replace('i', 'l');</span>
+<span class="fc" id="L683">            hit = firstMatch(alt, GuardText.compact(alt), phrases, true);</span>
+        }
+<span class="fc bfc" id="L685" title="All 2 branches covered.">        if (hit != null) {</span>
+<span class="fc" id="L686">            input.flag(rule, hit, score);</span>
+        }
+<span class="fc" id="L688">    }</span>
+
+    static String firstMatch(String folded, String compact, String[] phrases) {
+<span class="fc" id="L691">        return firstMatch(folded, compact, phrases, false);</span>
+    }
+
+    static String firstMatch(String folded, String compact, String[] phrases, boolean iIsL) {
+<span class="fc" id="L695">        int[] where = null;</span>
+<span class="fc bfc" id="L696" title="All 2 branches covered.">        for (String p : phrases) {</span>
+<span class="fc" id="L697">            String f = GuardText.fold(p);</span>
+<span class="fc bfc" id="L698" title="All 2 branches covered.">            if (iIsL) {</span>
+<span class="fc" id="L699">                f = f.replace('i', 'l');</span>
+            }
+<span class="fc bfc" id="L701" title="All 2 branches covered.">            if (folded.indexOf(f) &gt;= 0) {</span>
+<span class="fc" id="L702">                return p;</span>
+            }
+            // Spaced-out letters (&quot;i g n o r e  a l l&quot;) only fold together in
+            // the compact form; short phrases are left out of it because they
+            // appear inside innocent words once spacing is gone.
+<span class="fc" id="L707">            String c = GuardText.compact(f);</span>
+<span class="fc bfc" id="L708" title="All 2 branches covered.">            if (c.length() &gt;= 12) {</span>
+<span class="fc" id="L709">                int at = compact.indexOf(c);</span>
+<span class="fc bfc" id="L710" title="All 2 branches covered.">                while (at &gt;= 0) {</span>
+<span class="pc bpc" id="L711" title="1 of 2 branches missed.">                    if (where == null) {</span>
+<span class="fc" id="L712">                        where = positions(folded, compact.length());</span>
+                    }
+                    // Accepted when the span starts on a word and its spacing
+                    // is not the phrase's own: pulled apart (&quot;i g n o r e&quot;),
+                    // written solid (&quot;ignoreallprevious&quot;) or partly joined.
+                    // With the phrase's own spacing the folded match above
+                    // already had its chance, so what is left is a word that
+                    // only continues the phrase (&quot;the system promptly&quot;), and
+                    // a match from inside a word (&quot;the filesystem prompt&quot;)
+                    // fails the start test.
+<span class="fc" id="L722">                    int from = where[at];</span>
+<span class="fc" id="L723">                    int to = where[at + c.length() - 1];</span>
+<span class="fc bfc" id="L724" title="All 2 branches covered.">                    if (folded.charAt(from - 1) == ' '</span>
+<span class="fc bfc" id="L725" title="All 2 branches covered.">                            &amp;&amp; spaces(folded, from, to) != spaces(f, 0, f.length() - 1) - 2) {</span>
+<span class="fc" id="L726">                        return p;</span>
+                    }
+<span class="fc" id="L728">                    at = compact.indexOf(c, at + 1);</span>
+<span class="fc" id="L729">                }</span>
+            }
+        }
+<span class="fc" id="L732">        return null;</span>
+    }
+
+    // Index in `folded` of each character of its compact form.
+    private static int[] positions(String folded, int n) {
+<span class="fc" id="L737">        int[] out = new int[n];</span>
+<span class="fc" id="L738">        int k = 0;</span>
+<span class="pc bpc" id="L739" title="1 of 4 branches missed.">        for (int i = 0; i &lt; folded.length() &amp;&amp; k &lt; n; i++) {</span>
+<span class="fc bfc" id="L740" title="All 2 branches covered.">            if (folded.charAt(i) != ' ') {</span>
+<span class="fc" id="L741">                out[k++] = i;</span>
+            }
+        }
+<span class="fc" id="L744">        return out;</span>
+    }
+
+    private static int spaces(String s, int from, int to) {
+<span class="fc" id="L748">        int n = 0;</span>
+<span class="fc bfc" id="L749" title="All 2 branches covered.">        for (int i = from; i &lt;= to; i++) {</span>
+<span class="fc bfc" id="L750" title="All 2 branches covered.">            if (s.charAt(i) == ' ') {</span>
+<span class="fc" id="L751">                n++;</span>
+            }
+        }
+<span class="fc" id="L754">        return n;</span>
+    }
+
+    static boolean containsIgnoreCase(String haystack, String needle) {
+<span class="fc" id="L758">        int max = haystack.length() - needle.length();</span>
+<span class="fc bfc" id="L759" title="All 2 branches covered.">        for (int i = 0; i &lt;= max; i++) {</span>
+<span class="fc bfc" id="L760" title="All 2 branches covered.">            if (haystack.regionMatches(true, i, needle, 0, needle.length())) {</span>
+<span class="fc" id="L761">                return true;</span>
+            }
+        }
+<span class="fc" id="L764">        return false;</span>
+    }
+
+    private static boolean isBase64(char c) {
+<span class="fc bfc" id="L768" title="All 18 branches covered.">        return (c &gt;= 'A' &amp;&amp; c &lt;= 'Z') || (c &gt;= 'a' &amp;&amp; c &lt;= 'z') || (c &gt;= '0' &amp;&amp; c &lt;= '9')</span>
+                || c == '+' || c == '/' || c == '=';
+    }
+
+    private static String decode(String run) {
+        byte[] bytes;
+        try {
+<span class="fc" id="L775">            StringBuilder padded = new StringBuilder(run);</span>
+<span class="fc bfc" id="L776" title="All 2 branches covered.">            while (padded.length() % 4 != 0) {</span>
+<span class="fc" id="L777">                padded.append('=');</span>
+            }
+<span class="fc" id="L779">            bytes = com.codename1.impl.backend.StrictBase64.decode(padded.toString());</span>
+<span class="nc" id="L780">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L781">            return null;</span>
+<span class="fc" id="L782">        }</span>
+<span class="pc bpc" id="L783" title="1 of 4 branches missed.">        if (bytes == null || bytes.length == 0) {</span>
+<span class="fc" id="L784">            return null;</span>
+        }
+<span class="fc" id="L786">        return text(bytes);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

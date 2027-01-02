@@ -1,0 +1,667 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PushClient.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.push</a> &gt; <span class="el_source">PushClient.java</span></div><h1>PushClient.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ *
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.push;
+
+import com.codename1.impl.CodenameOneImplementation;
+import com.codename1.impl.PushDispatcher;
+import com.codename1.io.Log;
+import com.codename1.io.ConnectionRequest;
+import com.codename1.io.NetworkManager;
+import com.codename1.io.JSONParser;
+import com.codename1.io.Preferences;
+import com.codename1.io.Util;
+import com.codename1.ui.Display;
+import com.codename1.surfaces.Surfaces;
+import com.codename1.surfaces.LiveActivity;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
+
+///
+/// Owns push registration and delivers typed push events to an application.
+///
+/// Create exactly one client from the application's {@code init()} method,
+/// keep it in a field on the main application class, and call {@link #register()}
+/// from {@code start()}. Registration is idempotent, so it is safe for
+/// {@code start()} to call it again when Codename One resumes the application.
+/// Do not call {@link #unregister()} from {@code stop()}; unregistering removes
+/// the device subscription and is intended for an explicit user opt-out.
+///
+/// The listener is mandatory and is installed before native registration
+/// starts. Messages that reach the runtime before {@code register()} are kept in
+/// a bounded process-local queue and replayed when the client becomes active.
+/// Native cold-start implementations also persist messages until the Codename
+/// One runtime starts. All listener and registration-sink callbacks run on the
+/// Codename One EDT.
+///
+/// Codename One does not discover a listener with reflection or
+/// {@code Class.forName()}. Calling {@code build()} without a listener fails
+/// immediately, but the application is responsible for retaining the client and
+/// calling {@code register()}. Only one client can be active in a process.
+///
+/// @see PushListener
+/// @see PushTransport
+/// @see PushRegistrationSink
+public final class PushClient {
+    private static final int MAX_PENDING_MESSAGES = 100;
+<span class="fc" id="L72">    private static final List&lt;Pending&gt; pendingMessages = new ArrayList&lt;Pending&gt;();</span>
+<span class="fc" id="L73">    private static final AtomicReference&lt;PushClient&gt; active =</span>
+            new AtomicReference&lt;PushClient&gt;();
+
+    private final String appId;
+    private final PushListener listener;
+    private final PushRegistrationSink registrationSink;
+    private final PushTransport transport;
+    private PushSubscription subscription;
+    private boolean registrationRequested;
+<span class="fc" id="L82">    private final PushCallback compatibilityCallback = new CompatibilityCallback();</span>
+
+<span class="fc" id="L84">    private PushClient(Builder builder) {</span>
+<span class="fc" id="L85">        appId = builder.appId;</span>
+<span class="fc" id="L86">        listener = builder.listener;</span>
+<span class="fc" id="L87">        registrationSink = builder.registrationSink;</span>
+<span class="fc" id="L88">        transport = builder.transport;</span>
+<span class="fc" id="L89">    }</span>
+
+    ///
+    /// Starts a client builder for a managed BuildCloud push application.
+    ///
+    /// The application key is displayed in the Push section of the Codename
+    /// One Console. It identifies the application during client registration; it
+    /// is not a server API key. Install a {@link PushTransport} on the returned
+    /// builder to bypass BuildCloud and use an application-owned push server.
+    ///
+    /// @param appId the non-empty Push application key, or an application-owned
+    ///              identifier when using a custom transport
+    /// @return a new builder
+    /// @throws IllegalArgumentException if {@code appId} is null or empty
+    public static Builder builder(String appId) {
+<span class="fc" id="L104">        return new Builder(appId);</span>
+    }
+
+    ///
+    /// Activates this client and requests native push registration.
+    ///
+    /// This method is idempotent. Calling it from each invocation of the
+    /// application's {@code start()} method requests registration only once.
+    /// A native token persisted before this client becomes active is replayed
+    /// immediately, then the platform is asked to refresh it. Registration
+    /// otherwise completes asynchronously through
+    /// {@link PushListener#onRegistration(PushSubscription)} or
+    /// {@link PushListener#onError(PushError)}. Messages queued before activation
+    /// are replayed before this method requests a new native token.
+    ///
+    /// If another {@code PushClient} is already active, this client reports an
+    /// {@code active_client} error and remains inactive.
+    public void register() {
+<span class="fc" id="L122">        synchronized (this) {</span>
+<span class="fc bfc" id="L123" title="All 2 branches covered.">            if (registrationRequested) {</span>
+<span class="fc" id="L124">                return;</span>
+            }
+<span class="fc" id="L126">            registrationRequested = true;</span>
+<span class="fc" id="L127">        }</span>
+<span class="fc bfc" id="L128" title="All 4 branches covered.">        if (transport != null &amp;&amp; !transport.isSupported()) {</span>
+<span class="fc" id="L129">            registrationFailed();</span>
+<span class="fc" id="L130">            fireError(new PushError(&quot;unsupported_transport&quot;,</span>
+<span class="fc" id="L131">                    transport.getId() + &quot; is unavailable&quot;, false));</span>
+<span class="fc" id="L132">            return;</span>
+        }
+        List&lt;Pending&gt; replay;
+<span class="fc" id="L135">        synchronized (pendingMessages) {</span>
+<span class="fc" id="L136">            PushClient current = active.get();</span>
+<span class="pc bpc" id="L137" title="1 of 4 branches missed.">            if (current != null &amp;&amp; !current.equals(this)) {</span>
+<span class="fc" id="L138">                registrationFailed();</span>
+<span class="fc" id="L139">                fireError(new PushError(&quot;active_client&quot;,</span>
+                        &quot;Another PushClient is already active&quot;, false));
+<span class="fc" id="L141">                return;</span>
+            }
+<span class="pc bpc" id="L143" title="2 of 4 branches missed.">            if (current == null &amp;&amp; !active.compareAndSet(null, this)) {</span>
+<span class="nc" id="L144">                registrationFailed();</span>
+<span class="nc" id="L145">                fireError(new PushError(&quot;active_client&quot;,</span>
+                        &quot;Another PushClient became active during registration&quot;, false));
+<span class="nc" id="L147">                return;</span>
+            }
+<span class="fc" id="L149">            CodenameOneImplementation.setPushCallback(compatibilityCallback);</span>
+<span class="fc" id="L150">            replay = new ArrayList&lt;Pending&gt;(pendingMessages);</span>
+<span class="fc" id="L151">            pendingMessages.clear();</span>
+<span class="fc" id="L152">        }</span>
+<span class="fc bfc" id="L153" title="All 2 branches covered.">        for (Pending message : replay) {</span>
+<span class="fc" id="L154">            replay(message);</span>
+<span class="fc" id="L155">        }</span>
+<span class="fc bfc" id="L156" title="All 2 branches covered.">        if (transport == null) {</span>
+<span class="fc" id="L157">            String persistedDeviceId = Preferences.get(&quot;push_key&quot;, null);</span>
+<span class="pc bpc" id="L158" title="1 of 4 branches missed.">            if (persistedDeviceId != null &amp;&amp; persistedDeviceId.trim().length() &gt; 0) {</span>
+<span class="fc" id="L159">                compatibilityCallback.registeredForPush(persistedDeviceId);</span>
+            }
+<span class="fc" id="L161">            Display.getInstance().registerPush();</span>
+<span class="fc" id="L162">        } else {</span>
+<span class="fc" id="L163">            transport.register(new TransportCallback());</span>
+        }
+<span class="fc" id="L165">    }</span>
+
+    ///
+    /// Removes this device's subscription.
+    ///
+    /// Use this for an explicit notification opt-out or account-removal
+    /// workflow, not as part of the normal {@code stop()} lifecycle. A later call
+    /// to {@link #register()} may subscribe again after unregistration completes.
+    /// Custom transports report completion through
+    /// {@link PushTransport.Callback#unregistered()}.
+    public void unregister() {
+<span class="fc bfc" id="L176" title="All 2 branches covered.">        if (transport == null) {</span>
+<span class="fc" id="L177">            Display.getInstance().deregisterPush();</span>
+<span class="fc" id="L178">            notifyUnregistered();</span>
+        } else {
+<span class="fc" id="L180">            transport.unregister(new TransportCallback());</span>
+        }
+<span class="fc" id="L182">    }</span>
+
+    ///
+    /// Returns the application key supplied to {@link #builder(String)}.
+    ///
+    /// @return the application key
+    public String getAppId() {
+<span class="nc" id="L189">        return appId;</span>
+    }
+
+    ///
+    /// Returns the latest native subscription reported by the transport.
+    ///
+    /// @return the current subscription, or {@code null} before registration or
+    ///         after unregistration
+    public PushSubscription getSubscription() {
+<span class="fc" id="L198">        return subscription;</span>
+    }
+
+    ///
+    /// Returns the compatibility callback used by generated native bootstraps.
+    ///
+    /// Application code should use {@link PushListener}; this method exists
+    /// for generated platform code and native transport integrations.
+    ///
+    /// @return the active native callback, or {@code null} before a client is
+    ///         registered
+    public static PushCallback getActiveCallback() {
+<span class="fc" id="L210">        PushClient client = active.get();</span>
+<span class="fc bfc" id="L211" title="All 2 branches covered.">        return client == null ? null : client.compatibilityCallback;</span>
+    }
+
+    ///
+    /// Indicates whether an active client can receive a native message now.
+    ///
+    /// @return {@code true} after {@link #register()} activates a client and
+    ///         before unregistration completes
+    public static boolean hasActiveClient() {
+<span class="nc bnc" id="L220" title="All 2 branches missed.">        return active.get() != null;</span>
+    }
+
+    ///
+    /// Delivers an encoded schema-3 envelope from generated native code.
+    ///
+    /// If no client is active yet, the message is queued and replayed on the
+    /// next successful {@link #register()}. Application code normally does not
+    /// call this method; a custom {@link PushTransport} should use its callback's
+    /// {@link PushTransport.Callback#message(String)} method.
+    ///
+    /// @param envelopeJson the complete schema-3 JSON envelope
+    public static void dispatch(String envelopeJson) {
+<span class="fc" id="L233">        PushClient client = active.get();</span>
+<span class="fc bfc" id="L234" title="All 2 branches covered.">        if (client == null) {</span>
+<span class="fc" id="L235">            synchronized (pendingMessages) {</span>
+<span class="fc" id="L236">                client = active.get();</span>
+<span class="pc bpc" id="L237" title="1 of 2 branches missed.">                if (client == null) {</span>
+<span class="pc bpc" id="L238" title="1 of 2 branches missed.">                    if (pendingMessages.size() == MAX_PENDING_MESSAGES) {</span>
+<span class="nc" id="L239">                        pendingMessages.remove(0);</span>
+                    }
+<span class="fc" id="L241">                    pendingMessages.add(new Pending(envelopeJson,</span>
+<span class="pc bpc" id="L242" title="1 of 2 branches missed.">                            Display.isInitialized() ? PushContent.get() : null));</span>
+<span class="fc" id="L243">                    return;</span>
+                }
+<span class="nc" id="L245">            }</span>
+        }
+<span class="fc" id="L247">        client.receive(envelopeJson);</span>
+<span class="fc" id="L248">    }</span>
+
+    private void registered(final PushSubscription value) {
+<span class="pc bpc" id="L251" title="1 of 2 branches missed.">        if (!Display.getInstance().isEdt()) {</span>
+<span class="nc" id="L252">            Display.getInstance().callSerially(new Runnable() {</span>
+                @Override
+                public void run() {
+<span class="nc" id="L255">                    registered(value);</span>
+<span class="nc" id="L256">                }</span>
+            });
+<span class="nc" id="L258">            return;</span>
+        }
+<span class="fc" id="L260">        subscription = value;</span>
+<span class="fc bfc" id="L261" title="All 2 branches covered.">        if (registrationSink != null) {</span>
+<span class="fc" id="L262">            registrationSink.registered(value);</span>
+        }
+<span class="fc bfc" id="L264" title="All 2 branches covered.">        if (transport == null) {</span>
+<span class="fc" id="L265">            registerManaged(value);</span>
+        }
+<span class="pc bpc" id="L267" title="1 of 2 branches missed.">        if (listener != null) {</span>
+<span class="fc" id="L268">            listener.onRegistration(value);</span>
+        }
+<span class="fc" id="L270">    }</span>
+
+    private void receive(final String json) {
+<span class="pc bpc" id="L273" title="1 of 2 branches missed.">        if (!Display.getInstance().isEdt()) {</span>
+<span class="nc" id="L274">            Display.getInstance().callSerially(new Runnable() {</span>
+                @Override
+                public void run() {
+<span class="nc" id="L277">                    receive(json);</span>
+<span class="nc" id="L278">                }</span>
+            });
+<span class="nc" id="L280">            return;</span>
+        }
+        try {
+<span class="fc" id="L283">            PushMessage message = PushMessage.parse(json);</span>
+<span class="fc" id="L284">            applySurface(message);</span>
+<span class="pc bpc" id="L285" title="1 of 2 branches missed.">            if (listener != null) {</span>
+<span class="fc" id="L286">                listener.onMessage(message);</span>
+            }
+<span class="nc" id="L288">        } catch (IOException ex) {</span>
+<span class="nc" id="L289">            Log.e(ex);</span>
+<span class="nc" id="L290">            fireError(new PushError(&quot;invalid_envelope&quot;, ex.getMessage(), false));</span>
+<span class="fc" id="L291">        }</span>
+<span class="fc" id="L292">    }</span>
+
+    private void replay(final Pending message) {
+<span class="pc bpc" id="L295" title="1 of 2 branches missed.">        if (!Display.getInstance().isEdt()) {</span>
+<span class="nc" id="L296">            Display.getInstance().callSerially(new Runnable() {</span>
+                @Override
+                public void run() {
+<span class="nc" id="L299">                    replay(message);</span>
+<span class="nc" id="L300">                }</span>
+            });
+<span class="nc" id="L302">            return;</span>
+        }
+<span class="fc" id="L304">        PushContent waiting = PushContent.get();</span>
+<span class="fc" id="L305">        PushDispatcher.restoreContent(message.content);</span>
+        try {
+<span class="fc" id="L307">            receive(message.envelope);</span>
+        } finally {
+            // A listener that did not ask for the content leaves it behind, and the next
+            // message would be taken for a tapped one.
+<span class="fc" id="L311">            PushDispatcher.restoreContent(waiting);</span>
+        }
+<span class="fc" id="L313">    }</span>
+
+    private static void applySurface(PushMessage message) {
+<span class="fc" id="L316">        Map&lt;String, Object&gt; surface = message.getSurface();</span>
+<span class="fc bfc" id="L317" title="All 2 branches covered.">        if (surface.isEmpty()) {</span>
+<span class="fc" id="L318">            return;</span>
+        }
+<span class="fc" id="L320">        String operation = value(surface.get(&quot;operation&quot;));</span>
+<span class="pc bpc" id="L321" title="1 of 2 branches missed.">        if (&quot;widget&quot;.equals(operation)) {</span>
+<span class="fc" id="L322">            Surfaces.publishRemote(value(surface.get(&quot;kind&quot;)), value(surface.get(&quot;timeline&quot;)));</span>
+<span class="nc bnc" id="L323" title="All 2 branches missed.">        } else if (&quot;live-update&quot;.equals(operation)) {</span>
+<span class="nc" id="L324">            LiveActivity.updateRemote(value(surface.get(&quot;id&quot;)), value(surface.get(&quot;state&quot;)));</span>
+<span class="nc bnc" id="L325" title="All 2 branches missed.">        } else if (&quot;live-end&quot;.equals(operation)) {</span>
+<span class="nc" id="L326">            LiveActivity.endRemote(value(surface.get(&quot;id&quot;)), value(surface.get(&quot;state&quot;)),</span>
+<span class="nc" id="L327">                    Boolean.TRUE.equals(surface.get(&quot;dismissImmediately&quot;)));</span>
+        }
+<span class="fc" id="L329">    }</span>
+
+    private static String value(Object value) {
+<span class="pc bpc" id="L332" title="1 of 2 branches missed.">        return value == null ? null : String.valueOf(value);</span>
+    }
+
+    private void notifyUnregistered() {
+<span class="pc bpc" id="L336" title="1 of 2 branches missed.">        if (!Display.getInstance().isEdt()) {</span>
+<span class="nc" id="L337">            Display.getInstance().callSerially(new Runnable() {</span>
+                @Override
+                public void run() {
+<span class="nc" id="L340">                    notifyUnregistered();</span>
+<span class="nc" id="L341">                }</span>
+            });
+<span class="nc" id="L343">            return;</span>
+        }
+<span class="fc bfc" id="L345" title="All 4 branches covered.">        if (subscription != null &amp;&amp; registrationSink != null) {</span>
+<span class="fc" id="L346">            registrationSink.unregistered(subscription);</span>
+        }
+<span class="fc bfc" id="L348" title="All 2 branches covered.">        if (transport == null) {</span>
+<span class="fc" id="L349">            unregisterManaged();</span>
+        }
+<span class="fc" id="L351">        subscription = null;</span>
+<span class="fc" id="L352">        synchronized (this) {</span>
+<span class="fc" id="L353">            registrationRequested = false;</span>
+<span class="fc" id="L354">        }</span>
+<span class="fc bfc" id="L355" title="All 2 branches covered.">        if (active.compareAndSet(this, null)) {</span>
+<span class="fc" id="L356">            CodenameOneImplementation.setPushCallback(null);</span>
+        }
+<span class="fc" id="L358">    }</span>
+
+    private synchronized void registrationFailed() {
+<span class="fc" id="L361">        registrationRequested = false;</span>
+<span class="fc" id="L362">    }</span>
+
+    private void registerManaged(PushSubscription value) {
+<span class="fc" id="L365">        final Map&lt;String, Object&gt; body = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="fc" id="L366">        body.put(&quot;provider&quot;, value.getTransportId());</span>
+<span class="fc" id="L367">        body.put(&quot;token&quot;, value.getToken());</span>
+<span class="fc" id="L368">        String subscriptionInstallationId = value.getInstallationId();</span>
+<span class="pc bpc" id="L369" title="1 of 2 branches missed.">        body.put(&quot;installationId&quot;, subscriptionInstallationId == null</span>
+<span class="pc bpc" id="L370" title="1 of 2 branches missed.">                || subscriptionInstallationId.length() == 0</span>
+<span class="pc" id="L371">                ? installationId() : subscriptionInstallationId);</span>
+<span class="fc" id="L372">        ConnectionRequest request = new ConnectionRequest() {</span>
+            @Override
+            protected void postResponse() {
+                try {
+<span class="pc" id="L376">                    Preferences.set(&quot;push_v3_subscription&quot;,</span>
+<span class="nc" id="L377">                            managedRegistrationId(getResponseData()));</span>
+<span class="fc" id="L378">                } catch (IOException ex) {</span>
+<span class="fc" id="L379">                    fireError(new PushError(&quot;registration_response&quot;, ex.getMessage(), false));</span>
+<span class="nc" id="L380">                }</span>
+<span class="fc" id="L381">            }</span>
+
+            @Override
+            protected void handleErrorResponseCode(int code, String message) {
+<span class="nc bnc" id="L385" title="All 6 branches missed.">                fireError(new PushError(code == 402 ? &quot;upgrade_required&quot; : &quot;managed_registration&quot;,</span>
+                        message == null ? &quot;BuildCloud registration failed&quot; : message, code &gt;= 500));
+<span class="nc" id="L387">            }</span>
+        };
+<span class="fc" id="L389">        request.setUrl(endpoint(&quot;/subscriptions&quot;));</span>
+<span class="fc" id="L390">        request.setPost(true);</span>
+<span class="fc" id="L391">        request.setContentType(&quot;application/json&quot;);</span>
+<span class="fc" id="L392">        request.addRequestHeader(&quot;X-CN1-Push-App&quot;, appId);</span>
+<span class="fc" id="L393">        request.setRequestBody(JSONParser.mapToJson(body));</span>
+<span class="fc" id="L394">        NetworkManager.getInstance().addToQueue(request);</span>
+<span class="fc" id="L395">    }</span>
+
+    static String managedRegistrationId(byte[] responseData) throws IOException {
+<span class="fc bfc" id="L398" title="All 4 branches covered.">        if (responseData == null || responseData.length == 0) {</span>
+<span class="fc" id="L399">            throw new IOException(&quot;BuildCloud registration returned an empty response&quot;);</span>
+        }
+<span class="fc" id="L401">        Map&lt;String, Object&gt; response = JSONParser.parseJSON(responseData);</span>
+<span class="pc bpc" id="L402" title="1 of 2 branches missed.">        if (response == null) {</span>
+<span class="nc" id="L403">            throw new IOException(&quot;BuildCloud registration returned an empty response&quot;);</span>
+        }
+<span class="fc" id="L405">        Object id = response.get(&quot;id&quot;);</span>
+<span class="pc bpc" id="L406" title="1 of 4 branches missed.">        if (id == null || String.valueOf(id).trim().length() == 0) {</span>
+<span class="fc" id="L407">            throw new IOException(&quot;BuildCloud registration response is missing an id&quot;);</span>
+        }
+<span class="fc" id="L409">        return String.valueOf(id);</span>
+    }
+
+    private void unregisterManaged() {
+<span class="fc" id="L413">        String id = Preferences.get(&quot;push_v3_subscription&quot;, null);</span>
+<span class="fc bfc" id="L414" title="All 2 branches covered.">        if (id == null) {</span>
+<span class="fc" id="L415">            return;</span>
+        }
+<span class="fc" id="L417">        NetworkManager.getInstance().addToQueue(new ManagedUnregisterRequest(appId, id));</span>
+<span class="fc" id="L418">    }</span>
+
+    private static String endpoint(String suffix) {
+<span class="fc" id="L421">        return Display.getInstance().getProperty(&quot;push.v3.serverUrl&quot;,</span>
+                &quot;https://cloud.codenameone.com/api/v3/push/client&quot;) + suffix;
+    }
+
+    private static String installationId() {
+<span class="fc" id="L426">        String value = Preferences.get(&quot;push_v3_installation&quot;, null);</span>
+<span class="fc bfc" id="L427" title="All 2 branches covered.">        if (value == null) {</span>
+<span class="fc" id="L428">            value = Util.getUUID();</span>
+<span class="fc" id="L429">            Preferences.set(&quot;push_v3_installation&quot;, value);</span>
+        }
+<span class="fc" id="L431">        return value;</span>
+    }
+
+    private void fireError(final PushError error) {
+<span class="pc bpc" id="L435" title="1 of 2 branches missed.">        if (!Display.getInstance().isEdt()) {</span>
+<span class="nc" id="L436">            Display.getInstance().callSerially(new Runnable() {</span>
+                @Override
+                public void run() {
+<span class="nc" id="L439">                    fireError(error);</span>
+<span class="nc" id="L440">                }</span>
+            });
+<span class="nc" id="L442">            return;</span>
+        }
+<span class="pc bpc" id="L444" title="1 of 2 branches missed.">        if (listener != null) {</span>
+<span class="fc" id="L445">            listener.onError(error);</span>
+        }
+<span class="fc" id="L447">    }</span>
+
+    /// A message that came before a client did, with the content it came with: whether the user
+    /// opened it is known then and not at the replay.
+    private static final class Pending {
+        private final String envelope;
+        private final PushContent content;
+
+<span class="fc" id="L455">        Pending(String envelope, PushContent content) {</span>
+<span class="fc" id="L456">            this.envelope = envelope;</span>
+<span class="fc" id="L457">            this.content = content;</span>
+<span class="fc" id="L458">        }</span>
+    }
+
+    private static final class ManagedUnregisterRequest extends ConnectionRequest {
+<span class="fc" id="L462">        ManagedUnregisterRequest(String appId, String subscriptionId) {</span>
+<span class="fc" id="L463">            setUrl(endpoint(&quot;/subscriptions/&quot;) + subscriptionId);</span>
+<span class="fc" id="L464">            setHttpMethod(&quot;DELETE&quot;);</span>
+<span class="fc" id="L465">            addRequestHeader(&quot;X-CN1-Push-App&quot;, appId);</span>
+<span class="fc" id="L466">            setFailSilently(true);</span>
+<span class="fc" id="L467">        }</span>
+
+        private void removePersistedId() {
+<span class="fc" id="L470">            String persistedId = Preferences.get(&quot;push_v3_subscription&quot;, null);</span>
+<span class="pc bpc" id="L471" title="1 of 2 branches missed.">            if (persistedId != null</span>
+<span class="nc bnc" id="L472" title="All 2 branches missed.">                    &amp;&amp; getUrl().endsWith(&quot;/subscriptions/&quot; + persistedId)) {</span>
+<span class="nc" id="L473">                Preferences.delete(&quot;push_v3_subscription&quot;);</span>
+            }
+<span class="fc" id="L475">        }</span>
+
+        @Override
+        protected void postResponse() {
+<span class="fc" id="L479">            removePersistedId();</span>
+<span class="fc" id="L480">        }</span>
+
+        @Override
+        protected void handleErrorResponseCode(int code, String message) {
+<span class="nc bnc" id="L484" title="All 2 branches missed.">            if (code == 404) {</span>
+<span class="nc" id="L485">                removePersistedId();</span>
+            }
+<span class="nc" id="L487">        }</span>
+    }
+
+<span class="fc" id="L490">    private final class CompatibilityCallback implements PushCallback {</span>
+        @Override
+        public void push(String value) {
+<span class="nc" id="L493">            receive(value);</span>
+<span class="nc" id="L494">        }</span>
+
+        @Override
+        public void registeredForPush(String deviceId) {
+<span class="fc" id="L498">            String transportId = transportId(deviceId);</span>
+<span class="fc" id="L499">            registered(new PushSubscription(transportId, nativeToken(deviceId),</span>
+<span class="fc" id="L500">                    Display.getInstance().getPlatformName(),</span>
+<span class="fc" id="L501">                    installationId(), 0, Collections.&lt;String&gt;emptyList()));</span>
+<span class="fc" id="L502">        }</span>
+
+        @Override
+        public void pushRegistrationError(String error, int errorCode) {
+<span class="nc" id="L506">            registrationFailed();</span>
+<span class="nc bnc" id="L507" title="All 2 branches missed.">            String code = errorCode == 1 ? &quot;registration_server&quot; : &quot;registration_native&quot;;</span>
+<span class="nc bnc" id="L508" title="All 2 branches missed.">            fireError(new PushError(code, error, errorCode == 1));</span>
+<span class="nc" id="L509">        }</span>
+    }
+
+    private static String transportId(String deviceId) {
+<span class="pc bpc" id="L513" title="2 of 4 branches missed.">        if (deviceId != null &amp;&amp; deviceId.startsWith(&quot;cn1-&quot;)) {</span>
+<span class="fc" id="L514">            int end = deviceId.indexOf('-', 4);</span>
+<span class="pc bpc" id="L515" title="1 of 2 branches missed.">            String value = deviceId.substring(4, end &lt; 0 ? deviceId.length() : end);</span>
+<span class="pc bpc" id="L516" title="1 of 2 branches missed.">            return &quot;hms&quot;.equals(value) ? &quot;huawei&quot; : value;</span>
+        }
+<span class="nc" id="L518">        String platform = Display.getInstance().getPlatformName();</span>
+        // APNs is decided by the port's own push prefix, not by the platform
+        // name. The native macOS port registers through UNUserNotificationCenter
+        // exactly as iOS does and has to route there -- falling through sent
+        // provider &quot;native&quot; to the server and no APNs subscription was ever
+        // created -- but it cannot be recognised by its name: a skinless JavaSE
+        // desktop build on a Mac reports &quot;mac&quot; as well and has no APNs
+        // registration at all, so keying on the name would send it down this
+        // branch and ask the server for a subscription that can never be
+        // delivered. The prefix is answered by the Apple ParparVM ports and the
+        // macOS one inherits it, which is exactly the set that registers.
+        // Mac Catalyst is unaffected either way -- it reports &quot;ios&quot;.
+        // isApnsPushDevice(), not getProperty(&quot;cn1_push_prefix&quot;): that key is one
+        // an application may legitimately set -- Push.getPushKey() reads exactly
+        // that override -- and letting it answer here sent provider &quot;native&quot; for
+        // a device that registers with APNs, so no deliverable subscription was
+        // ever created. The port's own answer is the capability; the
+        // application's is not a vote on it.
+<span class="nc bnc" id="L536" title="All 2 branches missed.">        if (Display.getInstance().isApnsPushDevice()) {</span>
+<span class="nc" id="L537">            return &quot;apns&quot;;</span>
+        }
+<span class="nc bnc" id="L539" title="All 2 branches missed.">        if (&quot;win&quot;.equals(platform)) {</span>
+<span class="nc" id="L540">            return &quot;wns&quot;;</span>
+        }
+<span class="nc bnc" id="L542" title="All 2 branches missed.">        if (&quot;and&quot;.equals(platform)) {</span>
+<span class="nc" id="L543">            return &quot;fcm&quot;;</span>
+        }
+<span class="nc bnc" id="L545" title="All 2 branches missed.">        if (&quot;js&quot;.equals(platform)) {</span>
+<span class="nc" id="L546">            return &quot;web&quot;;</span>
+        }
+<span class="nc" id="L548">        return &quot;native&quot;;</span>
+    }
+
+    private static String nativeToken(String deviceId) {
+<span class="pc bpc" id="L552" title="1 of 4 branches missed.">        if (deviceId != null &amp;&amp; deviceId.startsWith(&quot;cn1-web-&quot;)) {</span>
+            try {
+<span class="fc" id="L554">                return new String(com.codename1.util.Base64.decodeUrlSafe(deviceId.substring(8)),</span>
+                        &quot;UTF-8&quot;);
+<span class="nc" id="L556">            } catch (Exception error) {</span>
+<span class="nc" id="L557">                return deviceId;</span>
+            }
+        }
+<span class="pc bpc" id="L560" title="2 of 4 branches missed.">        if (deviceId != null &amp;&amp; deviceId.startsWith(&quot;cn1-&quot;)) {</span>
+<span class="fc" id="L561">            int separator = deviceId.indexOf('-', 4);</span>
+<span class="pc bpc" id="L562" title="2 of 4 branches missed.">            if (separator &gt;= 0 &amp;&amp; separator + 1 &lt; deviceId.length()) {</span>
+<span class="fc" id="L563">                return deviceId.substring(separator + 1);</span>
+            }
+        }
+<span class="nc" id="L566">        return deviceId;</span>
+    }
+
+<span class="fc" id="L569">    private final class TransportCallback implements PushTransport.Callback {</span>
+        @Override
+        public void registered(PushSubscription value) {
+<span class="fc" id="L572">            PushClient.this.registered(value);</span>
+<span class="fc" id="L573">        }</span>
+
+        @Override
+        public void unregistered() {
+<span class="fc" id="L577">            notifyUnregistered();</span>
+<span class="fc" id="L578">        }</span>
+
+        @Override
+        public void message(String envelopeJson) {
+<span class="nc" id="L582">            receive(envelopeJson);</span>
+<span class="nc" id="L583">        }</span>
+
+        @Override
+        public void failed(PushError error) {
+<span class="nc" id="L587">            registrationFailed();</span>
+<span class="nc" id="L588">            fireError(error);</span>
+<span class="nc" id="L589">        }</span>
+    }
+
+    ///
+    /// Configures a {@link PushClient}.
+    ///
+    /// A {@link PushListener} is required. Without a custom
+    /// {@link PushTransport}, the client uses the platform transport and
+    /// BuildCloud registration. Supplying a custom transport bypasses BuildCloud
+    /// and also requires a {@link PushRegistrationSink} so the application can
+    /// maintain its own server-side subscription.
+    public static final class Builder {
+        private final String appId;
+        private PushListener listener;
+        private PushRegistrationSink registrationSink;
+        private PushTransport transport;
+
+<span class="fc" id="L606">        private Builder(String appId) {</span>
+<span class="pc bpc" id="L607" title="2 of 4 branches missed.">            if (appId == null || appId.length() == 0) {</span>
+<span class="nc" id="L608">                throw new IllegalArgumentException(&quot;appId is required&quot;);</span>
+            }
+<span class="fc" id="L610">            this.appId = appId;</span>
+<span class="fc" id="L611">        }</span>
+        ///
+        /// Sets the application listener.
+        ///
+        /// @param value the non-null listener retained for the life of the client
+        /// @return this builder
+        public Builder listener(PushListener value) {
+<span class="fc" id="L618">            listener = value;</span>
+<span class="fc" id="L619">            return this;</span>
+        }
+
+        ///
+        /// Mirrors subscription changes to application-owned code.
+        ///
+        /// For managed push this is optional and runs in addition to
+        /// BuildCloud registration. For a custom transport it is required.
+        ///
+        /// @param value the registration sink, or {@code null} for managed push
+        /// @return this builder
+        public Builder registrationSink(PushRegistrationSink value) {
+<span class="fc" id="L631">            registrationSink = value;</span>
+<span class="fc" id="L632">            return this;</span>
+        }
+
+        ///
+        /// Replaces the managed native transport.
+        ///
+        /// Setting this option prevents {@code PushClient} from contacting
+        /// BuildCloud. The transport must emit schema-3 envelopes and the builder
+        /// must also receive a {@link #registrationSink(PushRegistrationSink)}.
+        ///
+        /// @param value a custom native transport, or {@code null} to use managed
+        ///              platform push
+        /// @return this builder
+        public Builder transport(PushTransport value) {
+<span class="fc" id="L646">            transport = value;</span>
+<span class="fc" id="L647">            return this;</span>
+        }
+        ///
+        /// Creates the client.
+        ///
+        /// @return a client that must be retained and registered by the
+        ///         application
+        /// @throws IllegalStateException if no listener is configured, or if a
+        ///         custom transport has no registration sink
+        public PushClient build() {
+<span class="pc bpc" id="L657" title="1 of 2 branches missed.">            if (listener == null) {</span>
+<span class="nc" id="L658">                throw new IllegalStateException(&quot;listener is required&quot;);</span>
+            }
+<span class="fc bfc" id="L660" title="All 4 branches covered.">            if (transport != null &amp;&amp; registrationSink == null) {</span>
+<span class="fc" id="L661">                throw new IllegalStateException(&quot;custom transports require a registrationSink&quot;);</span>
+            }
+<span class="fc" id="L663">            return new PushClient(this);</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

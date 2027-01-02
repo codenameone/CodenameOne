@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>WireframeGeometry.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">WireframeGeometry.java</span></div><h1>WireframeGeometry.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import com.codename1.gpu.PrimitiveType;
+
+/// Every edge of a geometry's triangles, once each, as line segments: three.js
+/// `WireframeGeometry`. Draw it with `LineSegments`.
+public class WireframeGeometry extends BufferGeometry {
+    /// Builds the edges of a geometry.
+    ///
+    /// #### Parameters
+    ///
+    /// - `source`: a triangle geometry
+<span class="fc" id="L35">    public WireframeGeometry(BufferGeometry source) {</span>
+<span class="fc" id="L36">        float[] p = source.getPositions();</span>
+<span class="fc" id="L37">        int[] idx = source.getIndex();</span>
+<span class="pc bpc" id="L38" title="1 of 2 branches missed.">        int tris = (idx != null ? idx.length : source.getVertexCount()) / 3;</span>
+<span class="fc" id="L39">        EdgeSet edges = new EdgeSet(tris * 3);</span>
+<span class="fc bfc" id="L40" title="All 2 branches covered.">        for (int t = 0; t &lt; tris; t++) {</span>
+<span class="fc bfc" id="L41" title="All 2 branches covered.">            for (int e = 0; e &lt; 3; e++) {</span>
+<span class="fc" id="L42">                int a = vertex(idx, t * 3 + e);</span>
+<span class="fc" id="L43">                int b = vertex(idx, t * 3 + (e + 1) % 3);</span>
+<span class="fc" id="L44">                edges.add(Math.min(a, b), Math.max(a, b));</span>
+            }
+        }
+<span class="fc" id="L47">        setPositions(edges.positions(p));</span>
+<span class="fc" id="L48">        setPrimitiveType(PrimitiveType.LINES);</span>
+<span class="fc" id="L49">    }</span>
+
+    static int vertex(int[] idx, int i) {
+<span class="pc bpc" id="L52" title="1 of 2 branches missed.">        return idx != null ? idx[i] : i;</span>
+    }
+
+    /// Unique vertex index pairs, in the order first seen.
+    static final class EdgeSet {
+        private int[] pairs;
+        private int count;
+        private int[] table;
+
+<span class="fc" id="L61">        EdgeSet(int expected) {</span>
+<span class="fc" id="L62">            pairs = new int[Math.max(2, expected * 2)];</span>
+<span class="fc" id="L63">            int size = 16;</span>
+<span class="fc bfc" id="L64" title="All 2 branches covered.">            while (size &lt; expected * 2) {</span>
+<span class="fc" id="L65">                size &lt;&lt;= 1;</span>
+            }
+<span class="fc" id="L67">            table = new int[size];</span>
+<span class="fc bfc" id="L68" title="All 2 branches covered.">            for (int i = 0; i &lt; size; i++) {</span>
+<span class="fc" id="L69">                table[i] = -1;</span>
+            }
+<span class="fc" id="L71">        }</span>
+
+        boolean add(int a, int b) {
+<span class="fc" id="L74">            int mask = table.length - 1;</span>
+<span class="fc" id="L75">            int h = (a * 73856093 ^ b * 19349663) &amp; mask;</span>
+<span class="fc bfc" id="L76" title="All 2 branches covered.">            while (table[h] &gt;= 0) {</span>
+<span class="fc" id="L77">                int e = table[h];</span>
+<span class="pc bpc" id="L78" title="1 of 4 branches missed.">                if (pairs[e * 2] == a &amp;&amp; pairs[e * 2 + 1] == b) {</span>
+<span class="fc" id="L79">                    return false;</span>
+                }
+<span class="fc" id="L81">                h = (h + 1) &amp; mask;</span>
+<span class="fc" id="L82">            }</span>
+<span class="pc bpc" id="L83" title="1 of 2 branches missed.">            if (count * 2 + 2 &gt; pairs.length) {</span>
+<span class="nc" id="L84">                int[] n = new int[pairs.length * 2];</span>
+<span class="nc" id="L85">                System.arraycopy(pairs, 0, n, 0, count * 2);</span>
+<span class="nc" id="L86">                pairs = n;</span>
+            }
+<span class="fc" id="L88">            table[h] = count;</span>
+<span class="fc" id="L89">            pairs[count * 2] = a;</span>
+<span class="fc" id="L90">            pairs[count * 2 + 1] = b;</span>
+<span class="fc" id="L91">            count++;</span>
+<span class="pc bpc" id="L92" title="1 of 2 branches missed.">            if (count * 2 &gt; table.length) {</span>
+<span class="nc" id="L93">                rehash();</span>
+            }
+<span class="fc" id="L95">            return true;</span>
+        }
+
+        private void rehash() {
+<span class="nc" id="L99">            int[] t = new int[table.length * 2];</span>
+<span class="nc bnc" id="L100" title="All 2 branches missed.">            for (int i = 0; i &lt; t.length; i++) {</span>
+<span class="nc" id="L101">                t[i] = -1;</span>
+            }
+<span class="nc" id="L103">            int mask = t.length - 1;</span>
+<span class="nc bnc" id="L104" title="All 2 branches missed.">            for (int e = 0; e &lt; count; e++) {</span>
+<span class="nc" id="L105">                int h = (pairs[e * 2] * 73856093 ^ pairs[e * 2 + 1] * 19349663) &amp; mask;</span>
+<span class="nc bnc" id="L106" title="All 2 branches missed.">                while (t[h] &gt;= 0) {</span>
+<span class="nc" id="L107">                    h = (h + 1) &amp; mask;</span>
+                }
+<span class="nc" id="L109">                t[h] = e;</span>
+            }
+<span class="nc" id="L111">            table = t;</span>
+<span class="nc" id="L112">        }</span>
+
+        float[] positions(float[] p) {
+<span class="fc" id="L115">            float[] out = new float[count * 6];</span>
+<span class="fc bfc" id="L116" title="All 2 branches covered.">            for (int e = 0; e &lt; count; e++) {</span>
+<span class="fc" id="L117">                System.arraycopy(p, pairs[e * 2] * 3, out, e * 6, 3);</span>
+<span class="fc" id="L118">                System.arraycopy(p, pairs[e * 2 + 1] * 3, out, e * 6 + 3, 3);</span>
+            }
+<span class="fc" id="L120">            return out;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

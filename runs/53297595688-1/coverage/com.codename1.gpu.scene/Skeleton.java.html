@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Skeleton.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">Skeleton.java</span></div><h1>Skeleton.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import com.codename1.gpu.Matrix4;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// The bones of a skinned model and the inverse of each one's rest
+/// transform, as three.js `Skeleton`. `getBoneMatrices` gives the per-bone
+/// skinning matrices -- current world transform times inverse rest -- that a
+/// skinned draw needs.
+public class Skeleton {
+    /// The bones, in joint order.
+<span class="fc" id="L36">    public final List&lt;Bone&gt; bones = new ArrayList&lt;Bone&gt;();</span>
+    /// The inverse of each bone's world transform at rest, 16 floats each.
+<span class="fc" id="L38">    public final List&lt;float[]&gt; boneInverses = new ArrayList&lt;float[]&gt;();</span>
+<span class="fc" id="L39">    private float[] boneMatrices = new float[0];</span>
+<span class="fc" id="L40">    private final float[] scratch = new float[16];</span>
+
+    /// Creates a skeleton and takes the bones' current pose as the rest pose.
+    ///
+    /// #### Parameters
+    ///
+    /// - `bones`: the bones, in joint order
+<span class="fc" id="L47">    public Skeleton(List&lt;Bone&gt; bones) {</span>
+<span class="fc" id="L48">        this.bones.addAll(bones);</span>
+<span class="fc" id="L49">        calculateInverses();</span>
+<span class="fc" id="L50">    }</span>
+
+    /// Creates a skeleton with known rest transforms.
+    ///
+    /// #### Parameters
+    ///
+    /// - `bones`: the bones, in joint order
+    ///
+    /// - `boneInverses`: each bone's inverse rest world matrix
+<span class="fc" id="L59">    public Skeleton(List&lt;Bone&gt; bones, List&lt;float[]&gt; boneInverses) {</span>
+<span class="fc" id="L60">        this.bones.addAll(bones);</span>
+<span class="fc" id="L61">        this.boneInverses.addAll(boneInverses);</span>
+<span class="fc" id="L62">    }</span>
+
+    /// Takes the bones' current world transforms as the rest pose.
+    public void calculateInverses() {
+<span class="fc" id="L66">        boneInverses.clear();</span>
+<span class="fc bfc" id="L67" title="All 2 branches covered.">        for (int i = 0; i &lt; bones.size(); i++) { // NOPMD ForLoopCanBeForeach - also indexes boneInverses</span>
+<span class="fc" id="L68">            Bone b = bones.get(i);</span>
+<span class="fc" id="L69">            b.updateMatrixWorld();</span>
+<span class="fc" id="L70">            float[] inv = new float[16];</span>
+<span class="pc bpc" id="L71" title="1 of 2 branches missed.">            if (!Matrix4.invert(b.getMatrixWorld(), inv)) {</span>
+<span class="nc" id="L72">                Matrix4.setIdentity(inv);</span>
+            }
+<span class="fc" id="L74">            boneInverses.add(inv);</span>
+        }
+<span class="fc" id="L76">    }</span>
+
+    /// Returns the bone with a name.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the name
+    ///
+    /// #### Returns
+    ///
+    /// the bone, or null
+    public Bone getBoneByName(String name) {
+<span class="pc bpc" id="L88" title="1 of 2 branches missed.">        for (int i = 0; i &lt; bones.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate</span>
+<span class="fc bfc" id="L89" title="All 2 branches covered.">            if (name.equals(bones.get(i).name)) {</span>
+<span class="fc" id="L90">                return bones.get(i);</span>
+            }
+        }
+<span class="nc" id="L93">        return null;</span>
+    }
+
+    /// Returns each bone's skinning matrix, current world times inverse rest,
+    /// 16 floats per bone in joint order. The array is reused.
+    ///
+    /// #### Returns
+    ///
+    /// the matrices
+    public float[] getBoneMatrices() {
+<span class="fc" id="L103">        int n = bones.size();</span>
+<span class="fc bfc" id="L104" title="All 2 branches covered.">        if (boneMatrices.length != n * 16) {</span>
+<span class="fc" id="L105">            boneMatrices = new float[n * 16];</span>
+        }
+<span class="fc" id="L107">        float[] tmp = scratch;</span>
+<span class="fc bfc" id="L108" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L109">            Matrix4.multiply(bones.get(i).getMatrixWorld(), boneInverses.get(i), tmp);</span>
+<span class="fc" id="L110">            System.arraycopy(tmp, 0, boneMatrices, i * 16, 16);</span>
+        }
+<span class="fc" id="L112">        return boneMatrices;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

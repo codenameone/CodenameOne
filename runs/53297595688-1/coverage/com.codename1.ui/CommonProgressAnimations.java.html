@@ -1,0 +1,441 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CommonProgressAnimations.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui</a> &gt; <span class="el_source">CommonProgressAnimations.java</span></div><h1>CommonProgressAnimations.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui;
+
+import com.codename1.io.Log;
+import com.codename1.ui.animations.Transition;
+import com.codename1.ui.geom.Dimension;
+import com.codename1.ui.plaf.Style;
+
+/// A collection of useful progress animations and utility methods.
+///
+/// For skeleton screens, shimmer placeholders and other &quot;content is on its way&quot;
+/// outlines, prefer [com.codename1.components.Skeleton]: it is a
+/// `ProgressAnimation` too, so `markComponentLoading` and `markComponentReady`
+/// work with it, and `Skeleton#show` / `Skeleton#hide` are shorthands for them.
+<span class="fc" id="L36">public class CommonProgressAnimations {</span>
+
+    /// Base class for ProgressAnimations
+    ///
+<span class="fc" id="L40">    public static abstract class ProgressAnimation extends Component {</span>
+        private static final String PROGRESS_KEY = &quot;$$ProgressAnimation&quot;;
+        protected Component cmp;
+
+        /// Marks a component as &quot;loading&quot;, replacing it in its parent conatiner with
+        /// a progress animation.  When the component's content is &quot;ready&quot; or finished loading
+        /// you should call `#markComponentReady(com.codename1.ui.Component)` to swap
+        /// the component back into its parent, and removing the progress animation.
+        ///
+        /// If the component has already been marked as &quot;loading&quot;, this will simply return
+        /// the progress animation that was previously assigned to it.
+        ///
+        /// #### Parameters
+        ///
+        /// - `cmp`: The component to be replaced by a progress animation.
+        ///
+        /// - `type`: The type of progress animation to use.
+        ///
+        /// #### Returns
+        ///
+        /// The ProgressAnimation that is currently occuppying the component's space.
+        public static ProgressAnimation markComponentLoading(Component cmp, Class&lt;? extends ProgressAnimation&gt; type) {
+<span class="pc bpc" id="L62" title="1 of 2 branches missed.">            if (type == null) {</span>
+<span class="nc" id="L63">                type = CircleProgress.class;</span>
+            }
+<span class="fc bfc" id="L65" title="All 2 branches covered.">            if (getProgressAnimation(cmp) != null) {</span>
+<span class="fc" id="L66">                return getProgressAnimation(cmp);</span>
+            }
+            try {
+<span class="fc" id="L69">                ProgressAnimation prg = (ProgressAnimation) type.newInstance();</span>
+<span class="fc" id="L70">                prg.setPreferredH(cmp.getPreferredH());</span>
+<span class="fc" id="L71">                prg.setPreferredW(cmp.getPreferredW());</span>
+<span class="fc" id="L72">                replaceUntilReady(cmp, prg);</span>
+<span class="fc" id="L73">                return prg;</span>
+<span class="fc" id="L74">            } catch (Throwable t) {</span>
+<span class="fc" id="L75">                Log.e(t);</span>
+<span class="fc" id="L76">                throw new RuntimeException(&quot;Failed to create progress component: &quot; + t.getMessage(), t);</span>
+            }
+        }
+
+        /// Marks a component as &quot;loading&quot; with a progress animation you already
+        /// created, such as a configured [com.codename1.components.Skeleton].
+        /// Behaves like `#markComponentLoading(Component, Class)` otherwise: if
+        /// the component is already loading, the animation that occupies its
+        /// place is returned and `progress` is not used.
+        ///
+        /// #### Parameters
+        ///
+        /// - `cmp`: The component to be replaced by the progress animation.
+        ///
+        /// - `progress`: The animation to show in its place.
+        ///
+        /// #### Returns
+        ///
+        /// The ProgressAnimation that is currently occupying the component's space.
+        public static ProgressAnimation markComponentLoading(Component cmp, ProgressAnimation progress) {
+<span class="fc" id="L96">            ProgressAnimation existing = getProgressAnimation(cmp);</span>
+<span class="fc bfc" id="L97" title="All 2 branches covered.">            if (existing != null) {</span>
+<span class="fc" id="L98">                return existing;</span>
+            }
+<span class="fc" id="L100">            progress.setPreferredH(cmp.getPreferredH());</span>
+<span class="fc" id="L101">            progress.setPreferredW(cmp.getPreferredW());</span>
+<span class="fc" id="L102">            replaceUntilReady(cmp, progress);</span>
+<span class="fc" id="L103">            return progress;</span>
+        }
+
+        private static void replaceUntilReady(Component cmp, ProgressAnimation progress) {
+<span class="pc bpc" id="L107" title="1 of 2 branches missed.">            if (cmp.getClientProperty(PROGRESS_KEY) instanceof ProgressAnimation) {</span>
+<span class="nc" id="L108">                throw new IllegalStateException(&quot;Component already has ProgressAnimation assigned to it&quot;);</span>
+            }
+<span class="fc bfc" id="L110" title="All 2 branches covered.">            if (cmp.getParent() == null) {</span>
+<span class="fc" id="L111">                throw new IllegalStateException(&quot;Component has no parent so cannot be replaced by progress&quot;);</span>
+            }
+<span class="fc" id="L113">            cmp.putClientProperty(PROGRESS_KEY, progress);</span>
+<span class="fc" id="L114">            cmp.getParent().replace(cmp, progress, null);</span>
+<span class="fc" id="L115">            progress.cmp = cmp;</span>
+
+<span class="fc" id="L117">        }</span>
+
+        /// Marks a component as &quot;ready&quot;, if it had previously been marked as &quot;loading&quot;.  If the component
+        /// had been replaced in its parent container by a progress animation, then this will swap it back.
+        ///
+        /// #### Parameters
+        ///
+        /// - `cmp`: The component to mark as &quot;ready&quot;.
+        ///
+        /// - `t`: The transition to use for replacing the progress animation with the component.  Null for immediate replacement.
+        public static void markComponentReady(Component cmp, Transition t) {
+<span class="fc" id="L128">            ProgressAnimation progress = (ProgressAnimation) cmp.getClientProperty(PROGRESS_KEY);</span>
+<span class="fc bfc" id="L129" title="All 2 branches covered.">            if (progress == null) {</span>
+<span class="fc" id="L130">                return;</span>
+            }
+<span class="fc" id="L132">            cmp.putClientProperty(PROGRESS_KEY, null);</span>
+<span class="fc" id="L133">            Container parent = progress.getParent();</span>
+<span class="pc bpc" id="L134" title="1 of 2 branches missed.">            if (parent != null) {</span>
+<span class="fc" id="L135">                parent.replace(progress, cmp, t);</span>
+<span class="fc bfc" id="L136" title="All 2 branches covered.">                if (t == null) {</span>
+<span class="fc" id="L137">                    parent.revalidateLater();</span>
+                }
+            }
+<span class="fc" id="L140">        }</span>
+
+        /// Marks a component as &quot;ready&quot;, if it had previously been marked as &quot;loading&quot;.  If the component
+        /// had been replaced in its parent container by a progress animation, then this will swap it back.
+        ///
+        /// #### Parameters
+        ///
+        /// - `cmp`: The component to mark as &quot;ready&quot;.
+        public static void markComponentReady(Component cmp) {
+<span class="fc" id="L149">            markComponentReady(cmp, null);</span>
+<span class="fc" id="L150">        }</span>
+
+        /// Gets the progress animation that is currently showing for a component.  The progress
+        /// animation would be &quot;assigned&quot; by `java.lang.Class)`,
+        /// and can be &quot;deassigned&quot; by by `#markComponentReady(com.codename1.ui.Component)`.
+        ///
+        /// This may return null, if the component isn't currently marked as loading.
+        ///
+        /// #### Parameters
+        ///
+        /// - `cmp`: The Component whose progress animation we're seeking.
+        ///
+        /// #### Returns
+        ///
+        /// The ProgressAnimation, or null if the component isn't &quot;loading&quot;.
+        public static ProgressAnimation getProgressAnimation(Component cmp) {
+<span class="fc" id="L166">            return (ProgressAnimation) cmp.getClientProperty(PROGRESS_KEY);</span>
+        }
+
+        @Override
+        protected void initComponent() {
+<span class="fc" id="L171">            super.initComponent();</span>
+            // The top level rather than the form: getComponentForm() is null
+            // by design inside a Window, so this both threw and left the
+            // animation unregistered there.
+<span class="fc" id="L175">            TopLevelContainer topLevel = getTopLevelContainer();</span>
+<span class="pc bpc" id="L176" title="1 of 2 branches missed.">            if (topLevel != null) {</span>
+<span class="fc" id="L177">                topLevel.registerAnimated(this);</span>
+            }
+<span class="fc" id="L179">        }</span>
+
+        @Override
+        protected void deinitialize() {
+            // The top level rather than the form: getComponentForm() is null
+            // by design inside a Window, so this both threw and left the
+            // animation unregistered there.
+<span class="fc" id="L186">            TopLevelContainer topLevel = getTopLevelContainer();</span>
+<span class="pc bpc" id="L187" title="1 of 2 branches missed.">            if (topLevel != null) {</span>
+<span class="fc" id="L188">                topLevel.deregisterAnimated(this);</span>
+            }
+<span class="fc" id="L190">            super.deinitialize();</span>
+<span class="fc" id="L191">        }</span>
+    }
+
+    /// A progress animation that shows an animated circle.
+    ///
+<span class="fc" id="L196">    public static class CircleProgress extends ProgressAnimation {</span>
+<span class="fc" id="L197">        int stepSize = (int) Math.round(360.0 / Display.getInstance().getFrameRate() / 1.5);</span>
+<span class="fc" id="L198">        int step = 0;</span>
+
+        /// Replaces the given component with a CircleProgress until its content is ready.
+        /// When the component's content is ready, then make sure to call {@link ProgressAnimation#markComponentReady(com.codename1.ui.Component)}
+        /// to swap the component back into its parent.
+        ///
+        /// #### Parameters
+        ///
+        /// - `cmp`
+        public static CircleProgress markComponentLoading(Component cmp) {
+<span class="fc" id="L208">            return (CircleProgress) markComponentLoading(cmp, CircleProgress.class);</span>
+        }
+
+        @Override
+        public boolean animate() {
+<span class="fc" id="L213">            step += stepSize;</span>
+<span class="fc" id="L214">            step = step % 720;</span>
+<span class="fc" id="L215">            return true;</span>
+        }
+
+        @Override
+        protected void paintBackground(Graphics g) {
+<span class="fc" id="L220">            g.setColor(getStyle().getFgColor());</span>
+<span class="fc" id="L221">            int alpha = g.concatenateAlpha(getStyle().getFgAlpha());</span>
+<span class="fc" id="L222">            boolean anti = g.isAntiAliased();</span>
+<span class="fc" id="L223">            g.setAntiAliased(true);</span>
+<span class="fc" id="L224">            int d = Math.min(getWidth(), getHeight());</span>
+<span class="fc" id="L225">            int x = getX() + (getWidth() - d) / 2;</span>
+<span class="fc" id="L226">            int y = getY() + (getHeight() - d) / 2;</span>
+<span class="fc" id="L227">            int w = d;</span>
+<span class="fc" id="L228">            int h = d;</span>
+<span class="pc bpc" id="L229" title="1 of 2 branches missed.">            if (step &lt;= 360) {</span>
+<span class="fc" id="L230">                g.fillArc(x, y, w, h, 0, -step);</span>
+            } else {
+<span class="nc" id="L232">                g.fillArc(x, y, w, h, 0, (720 - step));</span>
+            }
+<span class="fc" id="L234">            g.setAntiAliased(anti);</span>
+<span class="fc" id="L235">            g.setAlpha(alpha);</span>
+<span class="fc" id="L236">        }</span>
+
+        @Override
+        protected Dimension calcPreferredSize() {
+<span class="fc" id="L240">            return new Dimension(CN.convertToPixels(8f), CN.convertToPixels(8f));</span>
+        }
+
+
+    }
+
+    /// An empty progress animation.
+    ///
+<span class="fc" id="L248">    public static class EmptyAnimation extends ProgressAnimation {</span>
+        /// Replaces the given component with an EmptyAnimation until its content is ready.
+        /// When the component's content is ready, then make sure to call {@link ProgressAnimation#markComponentReady(com.codename1.ui.Component)}
+        /// to swap the component back into its parent.
+        ///
+        /// #### Parameters
+        ///
+        /// - `cmp`
+        public static EmptyAnimation markComponentLoading(Component cmp) {
+<span class="fc" id="L257">            return (EmptyAnimation) markComponentLoading(cmp, EmptyAnimation.class);</span>
+        }
+
+        @Override
+        protected Dimension calcPreferredSize() {
+<span class="fc" id="L262">            return new Dimension(CN.convertToPixels(8f), CN.convertToPixels(8f));</span>
+        }
+    }
+
+    /// A progress animation that shows a block of text being typed.  Except words
+    /// are rendered as filled rectangles instead of actual glyphs.  This is appropriate
+    /// where a paragraph of text is scheduled to appear, but is not ready to show yet.
+    ///
+    public static class LoadingTextAnimation extends ProgressAnimation {
+
+        private static final String loremIpsum = &quot;Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.&quot;;
+        private static final int lettersPerChunk = 3;
+        private static final int cyclesPerChunk = 3; // Number of cycles required to type a letter.
+<span class="fc" id="L275">        private final int pauseLength = Display.getInstance().getFrameRate();</span>
+<span class="fc" id="L276">        private int pauseCounter = 0;</span>
+<span class="fc" id="L277">        private int rows = 3;</span>
+<span class="fc" id="L278">        private int cols = 40;</span>
+        private int cycleCount;
+<span class="fc" id="L280">        private int strlen = loremIpsum.length();</span>
+<span class="fc" id="L281">        private int strpos = 0;</span>
+
+
+<span class="fc" id="L284">        public LoadingTextAnimation() {</span>
+<span class="fc" id="L285">            Style s = getUnselectedStyle();</span>
+<span class="fc" id="L286">            s.setFgColor(0x666666);</span>
+<span class="fc" id="L287">            s.setOpacity(0x66);</span>
+<span class="fc" id="L288">            s.setPadding(2, 2, 2, 2);</span>
+<span class="fc" id="L289">            s.setPaddingUnit(Style.UNIT_TYPE_DIPS);</span>
+<span class="fc" id="L290">        }</span>
+
+        /// Replaces the given component with a LoadingTextAnimation until its content is ready.
+        /// When the component's content is ready, then make sure to call {@link ProgressAnimation#markComponentReady(com.codename1.ui.Component)}
+        /// to swap the component back into its parent.
+        ///
+        /// #### Parameters
+        ///
+        /// - `cmp`
+        public static LoadingTextAnimation markComponentLoading(Component cmp) {
+<span class="fc" id="L300">            return (LoadingTextAnimation) markComponentLoading(cmp, LoadingTextAnimation.class);</span>
+        }
+
+        @Override
+        public boolean animate() {
+<span class="fc bfc" id="L305" title="All 2 branches covered.">            if (pauseCounter &gt; 0) {</span>
+<span class="fc" id="L306">                pauseCounter--;</span>
+<span class="pc bpc" id="L307" title="1 of 2 branches missed.">                if (pauseCounter == 0) {</span>
+<span class="nc" id="L308">                    strpos = 0;</span>
+                }
+<span class="fc" id="L310">                return true;</span>
+            }
+<span class="fc" id="L312">            cycleCount = (cycleCount + 1) % cyclesPerChunk;</span>
+<span class="fc bfc" id="L313" title="All 2 branches covered.">            if (cycleCount == 1) {</span>
+<span class="fc" id="L314">                strpos = (strpos + lettersPerChunk);</span>
+<span class="fc bfc" id="L315" title="All 2 branches covered.">                if (strpos &gt;= strlen) {</span>
+<span class="fc" id="L316">                    pauseCounter = pauseLength;</span>
+
+                } else {
+<span class="fc" id="L319">                    strpos = strpos % strlen;</span>
+                }
+            }
+<span class="fc" id="L322">            return true;</span>
+        }
+
+        @Override
+        protected void paintBackground(Graphics g) {
+<span class="fc" id="L327">            strlen = loremIpsum.length();</span>
+<span class="fc" id="L328">            g.setColor(getStyle().getFgColor());</span>
+
+<span class="fc" id="L330">            int alpha = g.getAlpha();</span>
+<span class="fc" id="L331">            float pauseRatio = 1f;</span>
+<span class="pc bpc" id="L332" title="1 of 2 branches missed.">            if (pauseCounter &gt; 0) {</span>
+<span class="nc" id="L333">                pauseRatio = pauseCounter / (float) pauseLength;</span>
+            }
+<span class="fc" id="L335">            g.setAlpha((int) (getStyle().getOpacity() / 255f * alpha * pauseRatio));</span>
+<span class="fc" id="L336">            g.concatenateAlpha(getStyle().getFgAlpha());</span>
+<span class="fc bfc" id="L337" title="All 2 branches covered.">            Font f = cmp == null ? getStyle().getFont() : cmp.getStyle().getFont();</span>
+<span class="pc bpc" id="L338" title="1 of 2 branches missed.">            if (f == null) {</span>
+<span class="nc" id="L339">                f = Font.getDefaultFont();</span>
+            }
+<span class="fc" id="L341">            int h = f.getHeight();</span>
+<span class="fc" id="L342">            int w = f.charWidth('M');</span>
+<span class="fc bfc" id="L343" title="All 2 branches covered.">            Style s = cmp == null ? getStyle() : cmp.getStyle();</span>
+
+<span class="fc" id="L345">            int paddingLeft = s.getPaddingLeftNoRTL();</span>
+<span class="fc" id="L346">            int paddingRight = s.getPaddingRightNoRTL();</span>
+<span class="fc" id="L347">            int paddingBottom = s.getPaddingBottom();</span>
+<span class="fc" id="L348">            int leftBounds = getX() + paddingLeft;</span>
+<span class="fc" id="L349">            int rightBounds = getX() + getWidth() - paddingRight;</span>
+<span class="fc" id="L350">            int bottomBounds = getY() + getHeight() - paddingBottom;</span>
+<span class="fc" id="L351">            int topBounds = getY() + paddingBottom;</span>
+<span class="fc" id="L352">            int x = leftBounds;</span>
+<span class="fc" id="L353">            int y = topBounds;</span>
+<span class="fc" id="L354">            int wordStartX = x;</span>
+<span class="fc" id="L355">            int wordStartPos = 0;</span>
+<span class="fc" id="L356">            int leading = h / 2;</span>
+<span class="fc" id="L357">            int row = 0;</span>
+<span class="fc bfc" id="L358" title="All 2 branches covered.">            for (int i = 0; i &lt; strpos; i++) {</span>
+<span class="fc" id="L359">                char c = loremIpsum.charAt(i);</span>
+
+<span class="fc bfc" id="L361" title="All 2 branches covered.">                if (c == ' ') {</span>
+<span class="pc bpc" id="L362" title="1 of 2 branches missed.">                    if (wordStartX &lt; x) {</span>
+<span class="fc" id="L363">                        g.fillRect(wordStartX, y, x - wordStartX, h);</span>
+                    }
+<span class="fc" id="L365">                    x += w;</span>
+<span class="fc" id="L366">                    wordStartX = x;</span>
+<span class="fc" id="L367">                    wordStartPos = i + 1;</span>
+                } else {
+<span class="fc" id="L369">                    x += w;</span>
+                }
+<span class="pc bpc" id="L371" title="1 of 2 branches missed.">                if (x &gt; rightBounds) {</span>
+<span class="nc" id="L372">                    row++;</span>
+<span class="nc" id="L373">                    x = leftBounds;</span>
+<span class="nc" id="L374">                    i = wordStartPos - 1;</span>
+<span class="nc" id="L375">                    wordStartX = x;</span>
+<span class="nc" id="L376">                    y += h + leading;</span>
+                }
+<span class="pc bpc" id="L378" title="2 of 4 branches missed.">                if (y + h &gt; bottomBounds || row &gt; rows - 1) {</span>
+<span class="nc" id="L379">                    strlen = i + 1;</span>
+<span class="nc" id="L380">                    break;</span>
+                }
+
+            }
+<span class="fc" id="L384">            g.setAlpha(alpha);</span>
+
+<span class="fc" id="L386">        }</span>
+
+        @Override
+        protected Dimension calcPreferredSize() {
+<span class="fc" id="L390">            Font f = getStyle().getFont();</span>
+<span class="pc bpc" id="L391" title="1 of 2 branches missed.">            if (f == null) {</span>
+<span class="nc" id="L392">                f = Font.getDefaultFont();</span>
+            }
+<span class="fc" id="L394">            int charWidth = f.charWidth('M');</span>
+<span class="fc" id="L395">            int charHeight = f.getHeight();</span>
+<span class="fc" id="L396">            int leading = charHeight / 2;</span>
+
+<span class="fc" id="L398">            return new Dimension(charWidth * cols + getStyle().getHorizontalPadding(),</span>
+<span class="fc" id="L399">                    rows * (charHeight + leading) - leading + getStyle().getVerticalPadding());</span>
+        }
+
+        /// Returns the number of rows of text to render.
+        public int rows() {
+<span class="fc" id="L404">            return rows;</span>
+        }
+
+        /// Returns the number of columns to render.
+        public int cols() {
+<span class="fc" id="L409">            return cols;</span>
+        }
+
+        /// Sets the number of rows to render.
+        ///
+        /// #### Parameters
+        ///
+        /// - `rows`: The number of rows to render.
+        ///
+        /// #### Returns
+        ///
+        /// Self for chaining.
+        public LoadingTextAnimation rows(int rows) {
+<span class="fc" id="L422">            this.rows = rows;</span>
+<span class="fc" id="L423">            return this;</span>
+        }
+
+        /// Returns the number of columns to render.
+        ///
+        /// #### Parameters
+        ///
+        /// - `cols`: The number of columns to render.
+        ///
+        /// #### Returns
+        ///
+        /// Self for chaining.
+        public LoadingTextAnimation cols(int cols) {
+<span class="fc" id="L436">            this.cols = cols;</span>
+<span class="fc" id="L437">            return this;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

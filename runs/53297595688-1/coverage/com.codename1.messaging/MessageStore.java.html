@@ -1,0 +1,638 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MessageStore.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.messaging</a> &gt; <span class="el_source">MessageStore.java</span></div><h1>MessageStore.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.messaging;
+
+import com.codename1.impl.orm.Attribute;
+import com.codename1.impl.orm.SessionImpl;
+import com.codename1.impl.orm.SqlAccess;
+import com.codename1.io.Log;
+import com.codename1.io.outbox.Outbox;
+import com.codename1.io.outbox.OutboxMessage;
+import com.codename1.orm.session.PersistenceException;
+import com.codename1.orm.session.Session;
+import com.codename1.util.AsyncResource;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+/// A local copy of an account's messages, and the queue of what it has yet to
+/// send. A client shows history from here at once, and with no network.
+///
+/// [#save(ConversationMessage)] records what the service reports;
+/// [#load(String, String, int)] pages a conversation back from the newest;
+/// [#search(String, int)] finds text. [#queue(Conversation, Participant, Draft)]
+/// stores a message as pending and puts it in an [Outbox], and
+/// [#flush(MessagingAccount)] sends the queue, in order, when the link is up.
+///
+/// A queued message has a client id ([ConversationMessage#getClientId()]),
+/// which providers send with it. When the service's copy comes back, saving it
+/// replaces the pending row rather than adding a second one.
+///
+/// Attachments are queued with their bytes and are not cached for history: a
+/// stored message lists none, and a client fetches them from the account.
+/// A queued draft over 8 MB is refused.
+///
+/// ```java
+/// void sendOffline(Session session, MessagingAccount account, Conversation chat, Participant me) {
+///     MessageStore store = MessageStore.open(session, account.getName());
+///     store.queue(chat, me, new Draft(&quot;On my way&quot;));
+///     new Thread(() -&gt; store.flush(account)).start();
+/// }
+/// ```
+public final class MessageStore {
+    private static final String TABLE = &quot;cn1_messages&quot;;
+    private static final int MAX_PAYLOAD = 8 * 1024 * 1024;
+    private static final int FORMAT = 1;
+    private static final String COLUMNS = &quot;key_id, remote_id, client_id, conversation, sender_id, &quot;
+            + &quot;sender_name, sender_self, direction, body, html, subject, ts, status, reply_to, &quot;
+            + &quot;thread, unread, flagged&quot;;
+<span class="nc" id="L75">    private static final int[] ROW_KINDS = {Attribute.BIGINT, Attribute.TEXT, Attribute.TEXT,</span>
+        Attribute.TEXT, Attribute.TEXT, Attribute.TEXT, Attribute.INTEGER, Attribute.INTEGER,
+        Attribute.TEXT, Attribute.TEXT, Attribute.TEXT, Attribute.BIGINT, Attribute.INTEGER,
+        Attribute.TEXT, Attribute.TEXT, Attribute.INTEGER, Attribute.INTEGER};
+<span class="nc" id="L79">    private static final int[] KEY_KINDS = {Attribute.BIGINT};</span>
+
+    private final SqlAccess sql;
+    private final String account;
+    private final String table;
+    private final Outbox outbox;
+<span class="nc" id="L85">    private final Random random = new Random();</span>
+
+<span class="nc" id="L87">    private MessageStore(Session session, SqlAccess sql, String account) {</span>
+<span class="nc" id="L88">        this.sql = sql;</span>
+<span class="nc" id="L89">        this.account = account;</span>
+<span class="nc" id="L90">        this.table = sql.quote(TABLE);</span>
+<span class="nc" id="L91">        this.outbox = Outbox.open(session, &quot;messaging:&quot; + account);</span>
+<span class="nc" id="L92">    }</span>
+
+    /// Opens the store of `account`, creating its table on first use. Stores of
+    /// different accounts share the table and never see each other's rows.
+    ///
+    /// #### Parameters
+    ///
+    /// - `session`: a session from `EntityManager.openSession()`
+    ///
+    /// - `account`: the account's name, [MessagingAccount#getName()]
+    ///
+    /// #### Returns
+    ///
+    /// the store
+    ///
+    /// #### Throws
+    ///
+    /// - `PersistenceException`: if the table cannot be created
+    public static MessageStore open(Session session, String account) {
+<span class="nc bnc" id="L111" title="All 2 branches missed.">        if (!(session instanceof SessionImpl)) {</span>
+<span class="nc" id="L112">            throw new IllegalArgumentException(</span>
+                    &quot;A message store needs a session from EntityManager.openSession()&quot;);
+        }
+<span class="nc bnc" id="L115" title="All 4 branches missed.">        if (account == null || account.length() == 0) {</span>
+<span class="nc" id="L116">            throw new IllegalArgumentException(&quot;A message store needs an account name&quot;);</span>
+        }
+<span class="nc" id="L118">        MessageStore s = new MessageStore(session, ((SessionImpl) session).sqlAccess(), account);</span>
+<span class="nc" id="L119">        s.createTable();</span>
+<span class="nc" id="L120">        return s;</span>
+    }
+
+    private String q(String column) {
+<span class="nc" id="L124">        return sql.quote(column);</span>
+    }
+
+    private String columns() {
+<span class="nc" id="L128">        StringBuilder sb = new StringBuilder();</span>
+<span class="nc" id="L129">        String[] names = split(COLUMNS);</span>
+<span class="nc bnc" id="L130" title="All 2 branches missed.">        for (int i = 0; i &lt; names.length; i++) {</span>
+<span class="nc bnc" id="L131" title="All 2 branches missed.">            if (i &gt; 0) {</span>
+<span class="nc" id="L132">                sb.append(&quot;, &quot;);</span>
+            }
+<span class="nc" id="L134">            sb.append(q(names[i]));</span>
+        }
+<span class="nc" id="L136">        return sb.toString();</span>
+    }
+
+    private static String[] split(String list) {
+<span class="nc" id="L140">        List&lt;String&gt; out = new ArrayList&lt;String&gt;();</span>
+<span class="nc" id="L141">        int start = 0;</span>
+<span class="nc bnc" id="L142" title="All 2 branches missed.">        for (int i = 0; i &lt;= list.length(); i++) {</span>
+<span class="nc bnc" id="L143" title="All 4 branches missed.">            if (i == list.length() || list.charAt(i) == ',') {</span>
+<span class="nc" id="L144">                out.add(list.substring(start, i).trim());</span>
+<span class="nc" id="L145">                start = i + 1;</span>
+            }
+        }
+<span class="nc" id="L148">        return out.toArray(new String[out.size()]);</span>
+    }
+
+    private void createTable() {
+        try {
+<span class="nc bnc" id="L153" title="All 2 branches missed.">            if (!sql.describe(TABLE).isEmpty()) {</span>
+<span class="nc" id="L154">                return;</span>
+            }
+<span class="nc" id="L156">            String text = sql.columnType(Attribute.TEXT);</span>
+<span class="nc" id="L157">            String integer = sql.columnType(Attribute.INTEGER);</span>
+<span class="nc" id="L158">            String bigint = sql.columnType(Attribute.BIGINT);</span>
+<span class="nc" id="L159">            sql.execute(&quot;CREATE TABLE &quot; + table + &quot; (&quot;</span>
+<span class="nc" id="L160">                    + q(&quot;key_id&quot;) + &quot; &quot; + sql.generatedKeyColumn(Attribute.BIGINT, q(&quot;key_id&quot;)) + &quot;, &quot;</span>
+<span class="nc" id="L161">                    + q(&quot;account&quot;) + &quot; &quot; + text + &quot; NOT NULL, &quot;</span>
+<span class="nc" id="L162">                    + q(&quot;remote_id&quot;) + &quot; &quot; + text + &quot;, &quot;</span>
+<span class="nc" id="L163">                    + q(&quot;client_id&quot;) + &quot; &quot; + text + &quot;, &quot;</span>
+<span class="nc" id="L164">                    + q(&quot;conversation&quot;) + &quot; &quot; + text + &quot; NOT NULL, &quot;</span>
+<span class="nc" id="L165">                    + q(&quot;sender_id&quot;) + &quot; &quot; + text + &quot;, &quot;</span>
+<span class="nc" id="L166">                    + q(&quot;sender_name&quot;) + &quot; &quot; + text + &quot;, &quot;</span>
+<span class="nc" id="L167">                    + q(&quot;sender_self&quot;) + &quot; &quot; + integer + &quot; NOT NULL, &quot;</span>
+<span class="nc" id="L168">                    + q(&quot;direction&quot;) + &quot; &quot; + integer + &quot; NOT NULL, &quot;</span>
+<span class="nc" id="L169">                    + q(&quot;body&quot;) + &quot; &quot; + text + &quot;, &quot;</span>
+<span class="nc" id="L170">                    + q(&quot;html&quot;) + &quot; &quot; + text + &quot;, &quot;</span>
+<span class="nc" id="L171">                    + q(&quot;subject&quot;) + &quot; &quot; + text + &quot;, &quot;</span>
+<span class="nc" id="L172">                    + q(&quot;ts&quot;) + &quot; &quot; + bigint + &quot; NOT NULL, &quot;</span>
+<span class="nc" id="L173">                    + q(&quot;status&quot;) + &quot; &quot; + integer + &quot; NOT NULL, &quot;</span>
+<span class="nc" id="L174">                    + q(&quot;reply_to&quot;) + &quot; &quot; + text + &quot;, &quot;</span>
+<span class="nc" id="L175">                    + q(&quot;thread&quot;) + &quot; &quot; + text + &quot;, &quot;</span>
+<span class="nc" id="L176">                    + q(&quot;unread&quot;) + &quot; &quot; + integer + &quot; NOT NULL, &quot;</span>
+<span class="nc" id="L177">                    + q(&quot;flagged&quot;) + &quot; &quot; + integer + &quot; NOT NULL)&quot;, new Object[0]);</span>
+<span class="nc" id="L178">        } catch (IOException e) {</span>
+            try {
+<span class="nc bnc" id="L180" title="All 2 branches missed.">                if (!sql.describe(TABLE).isEmpty()) {</span>
+<span class="nc" id="L181">                    return;</span>
+                }
+<span class="nc" id="L183">            } catch (IOException ignored) {</span>
+                // Reported below with the first error.
+<span class="nc" id="L185">            }</span>
+<span class="nc" id="L186">            throw new PersistenceException(&quot;Cannot create the message table: &quot; + e.getMessage(), e);</span>
+<span class="nc" id="L187">        }</span>
+<span class="nc" id="L188">    }</span>
+
+    /// Records a message the service reported, or updates the row already
+    /// holding it: the one with its id, or else the pending one with its
+    /// client id.
+    ///
+    /// #### Parameters
+    ///
+    /// - `m`: the message; one with neither id nor client id is not stored
+    public void save(ConversationMessage m) {
+        try {
+<span class="nc bnc" id="L199" title="All 4 branches missed.">            if (m.getId() == null &amp;&amp; m.getClientId() == null) {</span>
+<span class="nc" id="L200">                return;</span>
+            }
+<span class="nc" id="L202">            Long byRemote = find(&quot;remote_id&quot;, m.getId());</span>
+<span class="nc" id="L203">            Long byClient = find(&quot;client_id&quot;, m.getClientId());</span>
+<span class="nc bnc" id="L204" title="All 2 branches missed.">            Long key = byClient != null ? byClient : byRemote;</span>
+<span class="nc bnc" id="L205" title="All 6 branches missed.">            if (byClient != null &amp;&amp; byRemote != null &amp;&amp; !byClient.equals(byRemote)) {</span>
+                // The service echoed the message before its send returned, so
+                // the echo got a row of its own. The queued row is the message;
+                // the echo's row goes, or history shows it twice.
+<span class="nc" id="L209">                sql.execute(&quot;DELETE FROM &quot; + table + &quot; WHERE &quot; + q(&quot;key_id&quot;) + &quot; = ?&quot;,</span>
+                        new Object[] {byRemote});
+            }
+<span class="nc" id="L212">            Object[] values = values(m);</span>
+<span class="nc bnc" id="L213" title="All 2 branches missed.">            if (key == null) {</span>
+<span class="nc" id="L214">                Object[] p = new Object[values.length + 1];</span>
+<span class="nc" id="L215">                p[0] = account;</span>
+<span class="nc" id="L216">                System.arraycopy(values, 0, p, 1, values.length);</span>
+<span class="nc" id="L217">                sql.insert(&quot;INSERT INTO &quot; + table + &quot; (&quot; + q(&quot;account&quot;) + &quot;, &quot;</span>
+<span class="nc" id="L218">                        + columns().substring(columns().indexOf(',') + 2) + &quot;) VALUES (&quot;</span>
+<span class="nc" id="L219">                        + placeholders(p.length) + &quot;)&quot;, p, q(&quot;key_id&quot;));</span>
+<span class="nc" id="L220">            } else {</span>
+<span class="nc" id="L221">                String[] names = split(COLUMNS);</span>
+<span class="nc" id="L222">                StringBuilder set = new StringBuilder();</span>
+<span class="nc bnc" id="L223" title="All 2 branches missed.">                for (int i = 1; i &lt; names.length; i++) {</span>
+<span class="nc bnc" id="L224" title="All 2 branches missed.">                    if (i &gt; 1) {</span>
+<span class="nc" id="L225">                        set.append(&quot;, &quot;);</span>
+                    }
+<span class="nc" id="L227">                    set.append(q(names[i])).append(&quot; = ?&quot;);</span>
+                }
+<span class="nc" id="L229">                Object[] p = new Object[values.length + 1];</span>
+<span class="nc" id="L230">                System.arraycopy(values, 0, p, 0, values.length);</span>
+<span class="nc" id="L231">                p[values.length] = key;</span>
+<span class="nc" id="L232">                sql.execute(&quot;UPDATE &quot; + table + &quot; SET &quot; + set + &quot; WHERE &quot; + q(&quot;key_id&quot;) + &quot; = ?&quot;, p);</span>
+            }
+<span class="nc" id="L234">        } catch (IOException e) {</span>
+<span class="nc" id="L235">            throw new PersistenceException(&quot;Cannot store a message: &quot; + e.getMessage(), e);</span>
+<span class="nc" id="L236">        }</span>
+<span class="nc" id="L237">    }</span>
+
+    private static String placeholders(int n) {
+<span class="nc" id="L240">        StringBuilder sb = new StringBuilder();</span>
+<span class="nc bnc" id="L241" title="All 2 branches missed.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="nc bnc" id="L242" title="All 2 branches missed.">            sb.append(i == 0 ? &quot;?&quot; : &quot;, ?&quot;);</span>
+        }
+<span class="nc" id="L244">        return sb.toString();</span>
+    }
+
+    private Long find(String column, String value) throws IOException {
+<span class="nc bnc" id="L248" title="All 2 branches missed.">        if (value == null) {</span>
+<span class="nc" id="L249">            return null;</span>
+        }
+<span class="nc" id="L251">        List&lt;Object[]&gt; rows = sql.query(&quot;SELECT &quot; + q(&quot;key_id&quot;) + &quot; FROM &quot; + table + &quot; WHERE &quot;</span>
+<span class="nc" id="L252">                + q(&quot;account&quot;) + &quot; = ? AND &quot; + q(column) + &quot; = ?&quot;,</span>
+                new Object[] {account, value}, KEY_KINDS);
+<span class="nc bnc" id="L254" title="All 2 branches missed.">        return rows.isEmpty() ? null : (Long) rows.get(0)[0];</span>
+    }
+
+    /// The values of every column after key_id, in COLUMNS order.
+    private static Object[] values(ConversationMessage m) {
+<span class="nc" id="L259">        Participant s = m.getSender();</span>
+<span class="nc" id="L260">        return new Object[] {m.getId(), m.getClientId(),</span>
+<span class="nc bnc" id="L261" title="All 4 branches missed.">            m.getConversationId() == null ? &quot;&quot; : m.getConversationId(),</span>
+<span class="nc bnc" id="L262" title="All 4 branches missed.">            s == null ? null : s.getId(), s == null ? null : s.getDisplayName(),</span>
+<span class="nc bnc" id="L263" title="All 2 branches missed.">            Integer.valueOf(s != null &amp;&amp; s.isSelf() ? 1 : 0),</span>
+<span class="nc" id="L264">            Integer.valueOf(m.getDirection().ordinal()), m.getText(), m.getHtml(), m.getSubject(),</span>
+<span class="nc" id="L265">            Long.valueOf(m.getTimestamp()), Integer.valueOf(m.getStatus().ordinal()),</span>
+<span class="nc bnc" id="L266" title="All 2 branches missed.">            m.getReplyToId(), m.getThreadId(), Integer.valueOf(m.isUnread() ? 1 : 0),</span>
+<span class="nc bnc" id="L267" title="All 2 branches missed.">            Integer.valueOf(m.isFlagged() ? 1 : 0)};</span>
+    }
+
+    private static ConversationMessage message(Object[] r) {
+<span class="nc" id="L271">        Participant sender = null;</span>
+<span class="nc bnc" id="L272" title="All 2 branches missed.">        if (r[4] != null) {</span>
+<span class="nc" id="L273">            sender = new Participant((String) r[4], (String) r[5]);</span>
+<span class="nc bnc" id="L274" title="All 2 branches missed.">            sender.setSelf(intValue(r[6]) == 1);</span>
+        }
+<span class="nc" id="L276">        ConversationMessage m = new ConversationMessage((String) r[1], (String) r[3], sender,</span>
+<span class="nc" id="L277">                Direction.values()[intValue(r[7])], (String) r[8]);</span>
+<span class="nc" id="L278">        m.setClientId((String) r[2]);</span>
+<span class="nc" id="L279">        m.setHtml((String) r[9]);</span>
+<span class="nc" id="L280">        m.setSubject((String) r[10]);</span>
+<span class="nc" id="L281">        m.setTimestamp(((Long) r[11]).longValue());</span>
+<span class="nc" id="L282">        m.setStatus(DeliveryStatus.values()[intValue(r[12])]);</span>
+<span class="nc" id="L283">        m.setReplyToId((String) r[13]);</span>
+<span class="nc" id="L284">        m.setThreadId((String) r[14]);</span>
+<span class="nc bnc" id="L285" title="All 2 branches missed.">        m.setUnread(intValue(r[15]) == 1);</span>
+<span class="nc bnc" id="L286" title="All 2 branches missed.">        m.setFlagged(intValue(r[16]) == 1);</span>
+<span class="nc" id="L287">        return m;</span>
+    }
+
+    private static int intValue(Object o) {
+<span class="nc bnc" id="L291" title="All 2 branches missed.">        return o instanceof Number ? ((Number) o).intValue() : 0;</span>
+    }
+
+    /// A page of a conversation, oldest first, ending just before `cursor`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `conversationId`: the conversation
+    ///
+    /// - `cursor`: [MessagePage#getOlderCursor()] of the page after it, or null
+    ///   for the newest page
+    ///
+    /// - `limit`: the most messages to return
+    ///
+    /// #### Returns
+    ///
+    /// the page; its cursor is null when nothing older is stored
+    public MessagePage load(String conversationId, String cursor, int limit) {
+        try {
+<span class="nc" id="L310">            List&lt;Object&gt; params = new ArrayList&lt;Object&gt;();</span>
+<span class="nc" id="L311">            params.add(account);</span>
+<span class="nc" id="L312">            params.add(conversationId);</span>
+<span class="nc" id="L313">            String where = q(&quot;account&quot;) + &quot; = ? AND &quot; + q(&quot;conversation&quot;) + &quot; = ?&quot;;</span>
+<span class="nc bnc" id="L314" title="All 2 branches missed.">            if (cursor != null) {</span>
+<span class="nc" id="L315">                int colon = cursor.indexOf(':');</span>
+                Long ts;
+                Long key;
+                try {
+<span class="nc" id="L319">                    ts = Long.valueOf(Long.parseLong(cursor.substring(0, colon)));</span>
+<span class="nc" id="L320">                    key = Long.valueOf(Long.parseLong(cursor.substring(colon + 1)));</span>
+<span class="nc" id="L321">                } catch (RuntimeException bad) { // NOPMD PreserveStackTrace - a parse error says nothing the message does not</span>
+<span class="nc" id="L322">                    throw new IllegalArgumentException(&quot;Not a cursor this store returned: &quot; + cursor); // NOPMD PreserveStackTrace - see above</span>
+<span class="nc" id="L323">                }</span>
+                // (ts, key) &lt; cursor: a key tiebreak, so equal times page exactly.
+<span class="nc" id="L325">                where += &quot; AND (&quot; + q(&quot;ts&quot;) + &quot; &lt; ? OR (&quot; + q(&quot;ts&quot;) + &quot; = ? AND &quot; + q(&quot;key_id&quot;)</span>
+                        + &quot; &lt; ?))&quot;;
+<span class="nc" id="L327">                params.add(ts);</span>
+<span class="nc" id="L328">                params.add(ts);</span>
+<span class="nc" id="L329">                params.add(key);</span>
+            }
+<span class="nc" id="L331">            List&lt;Object[]&gt; rows = sql.query(&quot;SELECT &quot; + columns() + &quot; FROM &quot; + table + &quot; WHERE &quot;</span>
+<span class="nc" id="L332">                    + where + &quot; ORDER BY &quot; + q(&quot;ts&quot;) + &quot; DESC, &quot; + q(&quot;key_id&quot;) + &quot; DESC&quot;</span>
+<span class="nc" id="L333">                    + sql.limit(limit + 1, 0), params.toArray(), ROW_KINDS);</span>
+<span class="nc bnc" id="L334" title="All 2 branches missed.">            boolean older = rows.size() &gt; limit;</span>
+<span class="nc" id="L335">            int n = Math.min(limit, rows.size());</span>
+<span class="nc" id="L336">            List&lt;ConversationMessage&gt; out = new ArrayList&lt;ConversationMessage&gt;(n);</span>
+<span class="nc bnc" id="L337" title="All 2 branches missed.">            for (int i = n - 1; i &gt;= 0; i--) {</span>
+<span class="nc" id="L338">                out.add(message(rows.get(i)));</span>
+            }
+<span class="nc" id="L340">            String next = null;</span>
+<span class="nc bnc" id="L341" title="All 4 branches missed.">            if (older &amp;&amp; n &gt; 0) {</span>
+<span class="nc" id="L342">                Object[] oldest = rows.get(n - 1);</span>
+<span class="nc" id="L343">                next = oldest[11] + &quot;:&quot; + oldest[0];</span>
+            }
+<span class="nc" id="L345">            return new MessagePage(out, next);</span>
+<span class="nc" id="L346">        } catch (IOException e) {</span>
+<span class="nc" id="L347">            throw new PersistenceException(&quot;Cannot read messages: &quot; + e.getMessage(), e);</span>
+        }
+    }
+
+    /// Messages whose text or subject contains `text`, newest first.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: what to find; the device's SQLite compares case-sensitively
+    ///
+    /// - `limit`: the most messages to return
+    ///
+    /// #### Returns
+    ///
+    /// the messages
+    public List&lt;ConversationMessage&gt; search(String text, int limit) {
+<span class="nc bnc" id="L363" title="All 2 branches missed.">        if (text == null) {</span>
+<span class="nc" id="L364">            throw new IllegalArgumentException(&quot;text is required&quot;);</span>
+        }
+        try {
+            // A LIKE pattern with ! escaping, which the dialect rewrites to what
+            // it runs (GLOB on the device's SQLite).
+<span class="nc" id="L369">            String pattern = sql.likePattern(&quot;%&quot; + text.replace(&quot;!&quot;, &quot;!!&quot;).replace(&quot;%&quot;, &quot;!%&quot;)</span>
+<span class="nc" id="L370">                    .replace(&quot;_&quot;, &quot;!_&quot;) + &quot;%&quot;, &quot;!&quot;);</span>
+<span class="nc" id="L371">            String like = sql.likeOperator(true);</span>
+<span class="nc" id="L372">            List&lt;Object[]&gt; rows = sql.query(&quot;SELECT &quot; + columns() + &quot; FROM &quot; + table + &quot; WHERE &quot;</span>
+<span class="nc" id="L373">                    + q(&quot;account&quot;) + &quot; = ? AND (&quot; + q(&quot;body&quot;) + like + &quot; OR &quot; + q(&quot;subject&quot;) + like</span>
+<span class="nc" id="L374">                    + &quot;) ORDER BY &quot; + q(&quot;ts&quot;) + &quot; DESC, &quot; + q(&quot;key_id&quot;) + &quot; DESC&quot;</span>
+<span class="nc" id="L375">                    + sql.limit(limit, 0), new Object[] {account, pattern, pattern}, ROW_KINDS);</span>
+<span class="nc" id="L376">            List&lt;ConversationMessage&gt; out = new ArrayList&lt;ConversationMessage&gt;(rows.size());</span>
+<span class="nc bnc" id="L377" title="All 2 branches missed.">            for (Object[] r : rows) {</span>
+<span class="nc" id="L378">                out.add(message(r));</span>
+<span class="nc" id="L379">            }</span>
+<span class="nc" id="L380">            return out;</span>
+<span class="nc" id="L381">        } catch (IOException e) {</span>
+<span class="nc" id="L382">            throw new PersistenceException(&quot;Cannot search messages: &quot; + e.getMessage(), e);</span>
+        }
+    }
+
+    /// Stores `draft` as a pending message from `self` and queues it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `conversation`: where it goes; null for mail that starts a thread
+    ///
+    /// - `self`: the account's own participant, shown as the sender
+    ///
+    /// - `draft`: what to send; it is given a client id when it has none
+    ///
+    /// #### Returns
+    ///
+    /// the pending message, to show at once
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalArgumentException`: if the draft is over 8 MB with its attachments
+    public ConversationMessage queue(Conversation conversation, Participant self, Draft draft) {
+<span class="nc bnc" id="L404" title="All 2 branches missed.">        if (draft.getClientId() == null) {</span>
+<span class="nc" id="L405">            draft.setClientId(Long.toString(System.currentTimeMillis(), 36) + &quot;-&quot;</span>
+<span class="nc" id="L406">                    + Long.toString(random.nextLong() &amp; Long.MAX_VALUE, 36));</span>
+        }
+<span class="nc" id="L408">        byte[] payload = encode(conversation, draft);</span>
+<span class="nc bnc" id="L409" title="All 2 branches missed.">        if (payload.length &gt; MAX_PAYLOAD) {</span>
+<span class="nc" id="L410">            throw new IllegalArgumentException(&quot;A queued message is limited to 8 MB with its &quot;</span>
+                    + &quot;attachments&quot;);
+        }
+<span class="nc bnc" id="L413" title="All 2 branches missed.">        String conversationId = conversation == null ? &quot;&quot; : conversation.getId();</span>
+<span class="nc" id="L414">        ConversationMessage m = new ConversationMessage(null, conversationId, self,</span>
+<span class="nc" id="L415">                Direction.OUTGOING, draft.getText());</span>
+<span class="nc" id="L416">        m.setClientId(draft.getClientId());</span>
+<span class="nc" id="L417">        m.setHtml(draft.getHtml());</span>
+<span class="nc" id="L418">        m.setSubject(draft.getSubject());</span>
+<span class="nc" id="L419">        m.setReplyToId(draft.getReplyToId());</span>
+<span class="nc" id="L420">        m.setThreadId(draft.getThreadId());</span>
+<span class="nc" id="L421">        m.setTimestamp(System.currentTimeMillis());</span>
+<span class="nc" id="L422">        m.setStatus(DeliveryStatus.PENDING);</span>
+<span class="nc" id="L423">        save(m);</span>
+<span class="nc" id="L424">        outbox.enqueue(conversationId, payload);</span>
+<span class="nc" id="L425">        return m;</span>
+    }
+
+    /// How many queued messages are waiting.
+    ///
+    /// #### Returns
+    ///
+    /// the count
+    public int pendingCount() {
+<span class="nc" id="L434">        return outbox.size();</span>
+    }
+
+    /// Sends the queue through `account`, oldest first, until it is empty or a
+    /// send has to wait. A sent message's row takes the service's id and
+    /// status. A send the service refuses for good (an
+    /// `UnsupportedOperationException`, `IllegalArgumentException` or other
+    /// runtime error) leaves the queue and marks its row
+    /// [DeliveryStatus#FAILED]. An `IOException` is retried with backoff.
+    ///
+    /// It blocks on the network: call it off the EDT and off the account's
+    /// own worker thread (so not from a provider's `do` methods), when the
+    /// account connects and whenever a client wants to retry.
+    ///
+    /// #### Parameters
+    ///
+    /// - `account`: the connected account
+    ///
+    /// #### Returns
+    ///
+    /// how many messages were sent
+    public int flush(final MessagingAccount account) {
+<span class="nc" id="L456">        return outbox.flush(new Outbox.Transport() {</span>
+            @Override
+            public int deliver(OutboxMessage message) throws IOException {
+<span class="nc" id="L459">                return deliverQueued(account, message.getPayload());</span>
+            }
+        });
+    }
+
+    int deliverQueued(MessagingAccount account, byte[] payload) throws IOException {
+<span class="nc bnc" id="L465" title="All 2 branches missed.">        if (account.isWorkerThread()) {</span>
+            // send() queues on this very thread and get() would wait for it forever.
+<span class="nc" id="L467">            throw new IllegalStateException(&quot;flush blocks on the account's worker thread; &quot;</span>
+                    + &quot;call it from another thread&quot;);
+        }
+        Object[] decoded;
+        try {
+<span class="nc" id="L472">            decoded = decode(payload);</span>
+<span class="nc" id="L473">        } catch (IOException bad) {</span>
+            // A payload that cannot be read never will be: retrying it would
+            // hold back everything queued after it.
+<span class="nc" id="L476">            Log.e(bad);</span>
+<span class="nc" id="L477">            return Outbox.REJECTED;</span>
+<span class="nc" id="L478">        }</span>
+<span class="nc" id="L479">        Conversation conversation = (Conversation) decoded[0];</span>
+<span class="nc" id="L480">        Draft draft = (Draft) decoded[1];</span>
+<span class="nc" id="L481">        AsyncResource&lt;ConversationMessage&gt; r = account.send(conversation, draft);</span>
+        ConversationMessage sent;
+        try {
+<span class="nc" id="L484">            sent = r.get();</span>
+<span class="nc" id="L485">        } catch (AsyncResource.AsyncExecutionException e) {</span>
+<span class="nc" id="L486">            Throwable cause = e.getCause();</span>
+<span class="nc bnc" id="L487" title="All 2 branches missed.">            if (cause instanceof IOException) {</span>
+<span class="nc" id="L488">                throw (IOException) cause;</span>
+            }
+<span class="nc" id="L490">            markFailed(draft.getClientId());</span>
+<span class="nc" id="L491">            return Outbox.REJECTED;</span>
+<span class="nc" id="L492">        }</span>
+<span class="nc bnc" id="L493" title="All 2 branches missed.">        if (sent != null) {</span>
+<span class="nc" id="L494">            sent.setClientId(draft.getClientId());</span>
+<span class="nc bnc" id="L495" title="All 2 branches missed.">            if (sent.getStatus() == DeliveryStatus.PENDING) {</span>
+<span class="nc" id="L496">                sent.setStatus(DeliveryStatus.SENT);</span>
+            }
+<span class="nc" id="L498">            save(sent);</span>
+        }
+<span class="nc" id="L500">        return Outbox.DELIVERED;</span>
+    }
+
+    private void markFailed(String clientId) throws IOException {
+<span class="nc" id="L504">        sql.execute(&quot;UPDATE &quot; + table + &quot; SET &quot; + q(&quot;status&quot;) + &quot; = ? WHERE &quot; + q(&quot;account&quot;)</span>
+<span class="nc" id="L505">                + &quot; = ? AND &quot; + q(&quot;client_id&quot;) + &quot; = ?&quot;, new Object[] {</span>
+<span class="nc" id="L506">                    Integer.valueOf(DeliveryStatus.FAILED.ordinal()), account, clientId});</span>
+<span class="nc" id="L507">    }</span>
+
+    static byte[] encode(Conversation c, Draft d) {
+        try {
+<span class="nc" id="L511">            ByteArrayOutputStream bytes = new ByteArrayOutputStream();</span>
+<span class="nc" id="L512">            DataOutputStream out = new DataOutputStream(bytes);</span>
+<span class="nc" id="L513">            out.writeInt(FORMAT);</span>
+<span class="nc bnc" id="L514" title="All 2 branches missed.">            out.writeBoolean(c != null);</span>
+<span class="nc bnc" id="L515" title="All 2 branches missed.">            if (c != null) {</span>
+<span class="nc" id="L516">                out.writeUTF(c.getId());</span>
+<span class="nc" id="L517">                out.writeInt(c.getKind().ordinal());</span>
+<span class="nc" id="L518">                writeString(out, c.getTitle());</span>
+            }
+<span class="nc" id="L520">            writeString(out, d.getClientId());</span>
+<span class="nc" id="L521">            writeString(out, d.getText());</span>
+<span class="nc" id="L522">            writeString(out, d.getHtml());</span>
+<span class="nc" id="L523">            writeString(out, d.getSubject());</span>
+<span class="nc" id="L524">            writeString(out, d.getReplyToId());</span>
+<span class="nc" id="L525">            writeString(out, d.getThreadId());</span>
+<span class="nc" id="L526">            writeParticipants(out, d.getTo());</span>
+<span class="nc" id="L527">            writeParticipants(out, d.getCc());</span>
+<span class="nc" id="L528">            writeParticipants(out, d.getBcc());</span>
+<span class="nc" id="L529">            out.writeInt(d.getAttachments().size());</span>
+<span class="nc bnc" id="L530" title="All 2 branches missed.">            for (Attachment a : d.getAttachments()) {</span>
+<span class="nc" id="L531">                writeString(out, a.getName());</span>
+<span class="nc" id="L532">                writeString(out, a.getMimeType());</span>
+<span class="nc" id="L533">                writeString(out, a.getContentId());</span>
+<span class="nc" id="L534">                byte[] data = a.getData();</span>
+<span class="nc bnc" id="L535" title="All 2 branches missed.">                out.writeBoolean(data != null);</span>
+<span class="nc bnc" id="L536" title="All 2 branches missed.">                if (data != null) {</span>
+<span class="nc" id="L537">                    out.writeInt(data.length);</span>
+<span class="nc" id="L538">                    out.write(data);</span>
+                } else {
+<span class="nc" id="L540">                    out.writeLong(a.getSize());</span>
+<span class="nc" id="L541">                    out.writeUTF(a.getUrl());</span>
+                }
+<span class="nc" id="L543">            }</span>
+<span class="nc" id="L544">            out.flush();</span>
+<span class="nc" id="L545">            return bytes.toByteArray();</span>
+<span class="nc" id="L546">        } catch (IOException e) {</span>
+<span class="nc" id="L547">            throw new IllegalStateException(&quot;Cannot encode a draft: &quot; + e.getMessage(), e);</span>
+        }
+    }
+
+    static Object[] decode(byte[] payload) throws IOException {
+<span class="nc" id="L552">        DataInputStream in = new DataInputStream(new ByteArrayInputStream(payload));</span>
+<span class="nc" id="L553">        int format = in.readInt();</span>
+<span class="nc bnc" id="L554" title="All 2 branches missed.">        if (format != FORMAT) {</span>
+<span class="nc" id="L555">            throw new IOException(&quot;Queued message in an unknown format &quot; + format);</span>
+        }
+<span class="nc" id="L557">        Conversation c = null;</span>
+<span class="nc bnc" id="L558" title="All 2 branches missed.">        if (in.readBoolean()) {</span>
+<span class="nc" id="L559">            String id = in.readUTF();</span>
+<span class="nc" id="L560">            ConversationKind kind = ConversationKind.values()[in.readInt()];</span>
+<span class="nc" id="L561">            c = new Conversation(id, kind, readString(in));</span>
+        }
+<span class="nc" id="L563">        Draft d = new Draft();</span>
+<span class="nc" id="L564">        d.setClientId(readString(in));</span>
+<span class="nc" id="L565">        d.setText(readString(in));</span>
+<span class="nc" id="L566">        d.setHtml(readString(in));</span>
+<span class="nc" id="L567">        d.setSubject(readString(in));</span>
+<span class="nc" id="L568">        d.setReplyToId(readString(in));</span>
+<span class="nc" id="L569">        d.setThreadId(readString(in));</span>
+<span class="nc bnc" id="L570" title="All 2 branches missed.">        for (Participant p : readParticipants(in)) {</span>
+<span class="nc" id="L571">            d.addTo(p);</span>
+<span class="nc" id="L572">        }</span>
+<span class="nc bnc" id="L573" title="All 2 branches missed.">        for (Participant p : readParticipants(in)) {</span>
+<span class="nc" id="L574">            d.addCc(p);</span>
+<span class="nc" id="L575">        }</span>
+<span class="nc bnc" id="L576" title="All 2 branches missed.">        for (Participant p : readParticipants(in)) {</span>
+<span class="nc" id="L577">            d.addBcc(p);</span>
+<span class="nc" id="L578">        }</span>
+<span class="nc" id="L579">        int n = in.readInt();</span>
+<span class="nc bnc" id="L580" title="All 2 branches missed.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="nc" id="L581">            String name = readString(in);</span>
+<span class="nc" id="L582">            String type = readString(in);</span>
+<span class="nc" id="L583">            String cid = readString(in);</span>
+            Attachment a;
+<span class="nc bnc" id="L585" title="All 2 branches missed.">            if (in.readBoolean()) {</span>
+<span class="nc" id="L586">                byte[] data = new byte[in.readInt()];</span>
+<span class="nc" id="L587">                in.readFully(data);</span>
+<span class="nc" id="L588">                a = new Attachment(name, type, data);</span>
+<span class="nc" id="L589">            } else {</span>
+<span class="nc" id="L590">                long size = in.readLong();</span>
+<span class="nc" id="L591">                a = new Attachment(name, type, size, in.readUTF());</span>
+            }
+<span class="nc" id="L593">            a.setContentId(cid);</span>
+<span class="nc" id="L594">            d.addAttachment(a);</span>
+        }
+<span class="nc" id="L596">        return new Object[] {c, d};</span>
+    }
+
+    /// A string as UTF-8 bytes with a length, so text past writeUTF's 64 KB fits.
+    private static void writeString(DataOutputStream out, String s) throws IOException {
+<span class="nc bnc" id="L601" title="All 2 branches missed.">        if (s == null) {</span>
+<span class="nc" id="L602">            out.writeInt(-1);</span>
+<span class="nc" id="L603">            return;</span>
+        }
+<span class="nc" id="L605">        byte[] b = s.getBytes(&quot;UTF-8&quot;);</span>
+<span class="nc" id="L606">        out.writeInt(b.length);</span>
+<span class="nc" id="L607">        out.write(b);</span>
+<span class="nc" id="L608">    }</span>
+
+    private static String readString(DataInputStream in) throws IOException {
+<span class="nc" id="L611">        int n = in.readInt();</span>
+<span class="nc bnc" id="L612" title="All 2 branches missed.">        if (n &lt; 0) {</span>
+<span class="nc" id="L613">            return null;</span>
+        }
+<span class="nc" id="L615">        byte[] b = new byte[n];</span>
+<span class="nc" id="L616">        in.readFully(b);</span>
+<span class="nc" id="L617">        return new String(b, &quot;UTF-8&quot;);</span>
+    }
+
+    private static void writeParticipants(DataOutputStream out, List&lt;Participant&gt; list)
+            throws IOException {
+<span class="nc" id="L622">        out.writeInt(list.size());</span>
+<span class="nc bnc" id="L623" title="All 2 branches missed.">        for (Participant p : list) {</span>
+<span class="nc" id="L624">            writeString(out, p.getId());</span>
+<span class="nc" id="L625">            writeString(out, p.getDisplayName());</span>
+<span class="nc" id="L626">        }</span>
+<span class="nc" id="L627">    }</span>
+
+    private static List&lt;Participant&gt; readParticipants(DataInputStream in) throws IOException {
+<span class="nc" id="L630">        int n = in.readInt();</span>
+<span class="nc" id="L631">        List&lt;Participant&gt; out = new ArrayList&lt;Participant&gt;(n);</span>
+<span class="nc bnc" id="L632" title="All 2 branches missed.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="nc" id="L633">            out.add(new Participant(readString(in), readString(in)));</span>
+        }
+<span class="nc" id="L635">        return out;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

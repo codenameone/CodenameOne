@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SearchHit.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.search</a> &gt; <span class="el_source">SearchHit.java</span></div><h1>SearchHit.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.search;
+
+/// One result of [SearchIndex#search(String, int)]: the document, the passage that matched
+/// best, and a snippet of it with the matched words marked.
+public final class SearchHit {
+    private final String documentId;
+    private final String title;
+    private final String location;
+    private final String field;
+    private final String text;
+    private final String snippet;
+    private final int[] highlights;
+    private final double score;
+    private final boolean confidential;
+
+    SearchHit(String documentId, String title, String location, String field, String text,
+<span class="fc" id="L39">              String snippet, int[] highlights, double score, boolean confidential) {</span>
+<span class="fc" id="L40">        this.documentId = documentId;</span>
+<span class="fc" id="L41">        this.title = title;</span>
+<span class="fc" id="L42">        this.location = location;</span>
+<span class="fc" id="L43">        this.field = field;</span>
+<span class="fc" id="L44">        this.text = text;</span>
+<span class="fc" id="L45">        this.snippet = snippet;</span>
+<span class="fc" id="L46">        this.highlights = highlights;</span>
+<span class="fc" id="L47">        this.score = score;</span>
+<span class="fc" id="L48">        this.confidential = confidential;</span>
+<span class="fc" id="L49">    }</span>
+
+    /// The document id.
+    ///
+    /// #### Returns
+    ///
+    /// the id the document was indexed under
+    public String getDocumentId() {
+<span class="fc" id="L57">        return documentId;</span>
+    }
+
+    /// The document title.
+    ///
+    /// #### Returns
+    ///
+    /// the title
+    public String getTitle() {
+<span class="nc" id="L66">        return title;</span>
+    }
+
+    /// Where the best passage is.
+    ///
+    /// #### Returns
+    ///
+    /// the passage location
+    public String getLocation() {
+<span class="nc" id="L75">        return location;</span>
+    }
+
+    /// The field of the best passage.
+    ///
+    /// #### Returns
+    ///
+    /// the field
+    public String getField() {
+<span class="nc" id="L84">        return field;</span>
+    }
+
+    /// The whole text of the best passage.
+    ///
+    /// #### Returns
+    ///
+    /// the passage text
+    public String getText() {
+<span class="nc" id="L93">        return text;</span>
+    }
+
+    /// A short extract of the passage around the first match.
+    ///
+    /// #### Returns
+    ///
+    /// the snippet
+    public String getSnippet() {
+<span class="nc" id="L102">        return snippet;</span>
+    }
+
+    /// The matched ranges of the snippet, as start and end offset pairs.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the ranges
+    public int[] getHighlights() {
+<span class="nc" id="L111">        int[] out = new int[highlights.length];</span>
+<span class="nc" id="L112">        System.arraycopy(highlights, 0, out, 0, out.length);</span>
+<span class="nc" id="L113">        return out;</span>
+    }
+
+    /// The snippet with every match wrapped in the given marks.
+    ///
+    /// #### Parameters
+    ///
+    /// - `open`: text placed before a match
+    /// - `close`: text placed after it
+    ///
+    /// #### Returns
+    ///
+    /// the marked snippet
+    public String getMarkedSnippet(String open, String close) {
+<span class="fc" id="L127">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc" id="L128">        int at = 0;</span>
+<span class="fc bfc" id="L129" title="All 2 branches covered.">        for (int i = 0; i + 1 &lt; highlights.length; i += 2) {</span>
+<span class="fc" id="L130">            sb.append(snippet.substring(at, highlights[i])).append(open)</span>
+<span class="fc" id="L131">                    .append(snippet.substring(highlights[i], highlights[i + 1])).append(close);</span>
+<span class="fc" id="L132">            at = highlights[i + 1];</span>
+        }
+<span class="fc" id="L134">        sb.append(snippet.substring(at));</span>
+<span class="fc" id="L135">        return sb.toString();</span>
+    }
+
+    /// The relevance; only comparable within one search.
+    ///
+    /// #### Returns
+    ///
+    /// the score
+    public double getScore() {
+<span class="fc" id="L144">        return score;</span>
+    }
+
+    /// Whether the document was marked as never leaving the device.
+    ///
+    /// #### Returns
+    ///
+    /// the flag of [SearchDocument#setConfidential(boolean)]
+    public boolean isConfidential() {
+<span class="fc" id="L153">        return confidential;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

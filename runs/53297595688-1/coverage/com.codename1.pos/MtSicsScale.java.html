@@ -1,0 +1,272 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MtSicsScale.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.pos</a> &gt; <span class="el_source">MtSicsScale.java</span></div><h1>MtSicsScale.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.pos;
+
+import com.codename1.io.link.ByteLink;
+import com.codename1.ui.CN;
+import com.codename1.util.AsyncResource;
+import java.io.IOException;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/// A scale that speaks MT-SICS, the command set of Mettler Toledo balances
+/// and many compatible scales, over a serial, USB serial or network link.
+///
+/// ```java
+/// MtSicsScale scale = new MtSicsScale(new com.codename1.io.link.SerialLink(&quot;COM4&quot;, 9600));
+/// scale.readStable().ready(w -&gt; System.out.println(w.getGrams() + &quot; g&quot;));
+/// ```
+///
+/// Commands: `S` for a stable weight, `SI` for the current one, `Z` to zero.
+/// Weights in g, kg, mg, lb and oz are converted to milligrams.
+public class MtSicsScale implements Scale {
+    private final ByteLink link;
+<span class="fc" id="L43">    private final AtomicBoolean busy = new AtomicBoolean();</span>
+<span class="fc" id="L44">    private int timeout = 5000;</span>
+
+    /// Creates a scale.
+    ///
+    /// #### Parameters
+    ///
+    /// - `link`: the connection; opened on first use
+<span class="fc" id="L51">    public MtSicsScale(ByteLink link) {</span>
+<span class="fc" id="L52">        this.link = link;</span>
+<span class="fc" id="L53">    }</span>
+
+    /// Sets how long to wait for an answer, in milliseconds; a stable
+    /// reading waits until the scale settles.
+    ///
+    /// #### Parameters
+    ///
+    /// - `timeout`: the timeout; 5000 by default
+    public void setTimeout(int timeout) {
+<span class="nc" id="L62">        this.timeout = timeout;</span>
+<span class="nc" id="L63">    }</span>
+
+    @Override
+    public AsyncResource&lt;Weight&gt; readStable() {
+<span class="fc" id="L67">        return weigh(&quot;S&quot;);</span>
+    }
+
+    @Override
+    public AsyncResource&lt;Weight&gt; read() {
+<span class="nc" id="L72">        return weigh(&quot;SI&quot;);</span>
+    }
+
+    @Override
+    public AsyncResource&lt;Boolean&gt; zero() {
+<span class="nc" id="L77">        final AsyncResource&lt;Boolean&gt; out = new AsyncResource&lt;Boolean&gt;();</span>
+<span class="nc" id="L78">        run(new Command(&quot;Z&quot;) {</span>
+            @Override
+            void answer(String line) throws IOException {
+<span class="nc bnc" id="L81" title="All 2 branches missed.">                if (line.startsWith(&quot;Z A&quot;)) {</span>
+<span class="nc" id="L82">                    deliver(out, Boolean.TRUE, null);</span>
+                } else {
+<span class="nc" id="L84">                    deliver(out, null, new IOException(&quot;The scale did not zero: &quot; + line));</span>
+                }
+<span class="nc" id="L86">            }</span>
+
+            @Override
+            void fail(Throwable t) {
+<span class="nc" id="L90">                deliver(out, null, t);</span>
+<span class="nc" id="L91">            }</span>
+        });
+<span class="nc" id="L93">        return out;</span>
+    }
+
+    private AsyncResource&lt;Weight&gt; weigh(String cmd) {
+<span class="fc" id="L97">        final AsyncResource&lt;Weight&gt; out = new AsyncResource&lt;Weight&gt;();</span>
+<span class="fc" id="L98">        run(new Command(cmd) {</span>
+            @Override
+            void answer(String line) throws IOException {
+<span class="fc" id="L101">                deliver(out, parse(line), null);</span>
+<span class="fc" id="L102">            }</span>
+
+            @Override
+            void fail(Throwable t) {
+<span class="nc" id="L106">                deliver(out, null, t);</span>
+<span class="nc" id="L107">            }</span>
+        });
+<span class="fc" id="L109">        return out;</span>
+    }
+
+    /// Parses a weight answer such as `S S      100.00 g`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `line`: the answer, without the line end
+    ///
+    /// #### Returns
+    ///
+    /// the weight
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: for an error answer: overload, underload, busy
+    public static Weight parse(String line) throws IOException {
+<span class="fc" id="L126">        String t = line.trim();</span>
+<span class="pc bpc" id="L127" title="2 of 4 branches missed.">        if (t.length() &lt; 3 || t.charAt(0) != 'S') {</span>
+<span class="nc" id="L128">            throw new IOException(&quot;Not a weight: &quot; + line);</span>
+        }
+<span class="fc" id="L130">        char status = t.charAt(2);</span>
+<span class="fc bfc" id="L131" title="All 2 branches covered.">        if (status == '+') {</span>
+<span class="fc" id="L132">            throw new IOException(&quot;Scale overload&quot;);</span>
+        }
+<span class="pc bpc" id="L134" title="1 of 2 branches missed.">        if (status == '-') {</span>
+<span class="nc" id="L135">            throw new IOException(&quot;Scale underload&quot;);</span>
+        }
+<span class="fc bfc" id="L137" title="All 2 branches covered.">        if (status == 'I') {</span>
+<span class="fc" id="L138">            throw new IOException(&quot;The scale could not weigh now&quot;);</span>
+        }
+<span class="pc bpc" id="L140" title="1 of 4 branches missed.">        if (status != 'S' &amp;&amp; status != 'D') {</span>
+<span class="nc" id="L141">            throw new IOException(&quot;Unexpected answer: &quot; + line);</span>
+        }
+<span class="fc" id="L143">        String rest = t.substring(3).trim();</span>
+<span class="fc" id="L144">        int sp = rest.lastIndexOf(' ');</span>
+<span class="pc bpc" id="L145" title="1 of 2 branches missed.">        if (sp &lt; 0) {</span>
+<span class="nc" id="L146">            throw new IOException(&quot;No unit: &quot; + line);</span>
+        }
+<span class="fc" id="L148">        String unit = rest.substring(sp + 1);</span>
+<span class="fc" id="L149">        String value = rest.substring(0, sp).trim();</span>
+        double v;
+        try {
+<span class="fc" id="L152">            v = Double.parseDouble(value);</span>
+<span class="nc" id="L153">        } catch (NumberFormatException e) {</span>
+<span class="nc" id="L154">            IOException bad = new IOException(&quot;Bad weight: &quot; + line);</span>
+<span class="nc" id="L155">            bad.initCause(e);</span>
+<span class="nc" id="L156">            throw bad;</span>
+<span class="fc" id="L157">        }</span>
+        double mg;
+<span class="fc bfc" id="L159" title="All 2 branches covered.">        if (&quot;g&quot;.equals(unit)) {</span>
+<span class="fc" id="L160">            mg = v * 1000;</span>
+<span class="pc bpc" id="L161" title="1 of 2 branches missed.">        } else if (&quot;kg&quot;.equals(unit)) {</span>
+<span class="fc" id="L162">            mg = v * 1000000;</span>
+<span class="nc bnc" id="L163" title="All 2 branches missed.">        } else if (&quot;mg&quot;.equals(unit)) {</span>
+<span class="nc" id="L164">            mg = v;</span>
+<span class="nc bnc" id="L165" title="All 2 branches missed.">        } else if (&quot;lb&quot;.equals(unit)) {</span>
+<span class="nc" id="L166">            mg = v * 453592.37;</span>
+<span class="nc bnc" id="L167" title="All 2 branches missed.">        } else if (&quot;oz&quot;.equals(unit)) {</span>
+<span class="nc" id="L168">            mg = v * 28349.523125;</span>
+        } else {
+<span class="nc" id="L170">            throw new IOException(&quot;Unknown unit &quot; + unit);</span>
+        }
+<span class="fc bfc" id="L172" title="All 2 branches covered.">        return new Weight(Math.round(mg), status == 'S');</span>
+    }
+
+    private abstract class Command implements Runnable {
+        private final String cmd;
+
+<span class="fc" id="L178">        Command(String cmd) {</span>
+<span class="fc" id="L179">            this.cmd = cmd;</span>
+<span class="fc" id="L180">        }</span>
+
+        abstract void answer(String line) throws IOException;
+
+        abstract void fail(Throwable t);
+
+        @Override
+        public void run() {
+            try {
+<span class="fc" id="L189">                link.open();</span>
+<span class="fc" id="L190">                link.write((cmd + &quot;\r\n&quot;).getBytes(&quot;ISO-8859-1&quot;));</span>
+<span class="fc" id="L191">                answer(readLine());</span>
+<span class="nc" id="L192">            } catch (IOException e) {</span>
+<span class="nc" id="L193">                fail(e);</span>
+            } finally {
+<span class="fc" id="L195">                busy.set(false);</span>
+            }
+<span class="fc" id="L197">        }</span>
+    }
+
+    private void run(Command c) {
+<span class="pc bpc" id="L201" title="1 of 2 branches missed.">        if (!busy.compareAndSet(false, true)) {</span>
+<span class="nc" id="L202">            c.fail(new IllegalStateException(&quot;The scale is busy&quot;));</span>
+<span class="nc" id="L203">            return;</span>
+        }
+<span class="fc" id="L205">        start(c);</span>
+<span class="fc" id="L206">    }</span>
+
+    private String readLine() throws IOException {
+<span class="fc" id="L209">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc" id="L210">        long end = System.currentTimeMillis() + timeout;</span>
+        while (true) {
+<span class="fc" id="L212">            long left = end - System.currentTimeMillis();</span>
+<span class="pc bpc" id="L213" title="1 of 2 branches missed.">            if (left &lt;= 0) {</span>
+<span class="nc" id="L214">                throw new IOException(&quot;The scale did not answer&quot;);</span>
+            }
+<span class="fc" id="L216">            int b = link.readByte((int) left);</span>
+<span class="pc bpc" id="L217" title="1 of 2 branches missed.">            if (b &lt; 0) {</span>
+<span class="nc" id="L218">                continue;</span>
+            }
+<span class="fc bfc" id="L220" title="All 2 branches covered.">            if (b == '\n') {</span>
+<span class="fc" id="L221">                return sb.toString();</span>
+            }
+<span class="fc bfc" id="L223" title="All 2 branches covered.">            if (b != '\r') {</span>
+<span class="fc" id="L224">                sb.append((char) b);</span>
+            }
+<span class="fc" id="L226">        }</span>
+    }
+
+    /// Runs a command off the EDT; tests override it to run inline.
+    ///
+    /// #### Parameters
+    ///
+    /// - `work`: the command
+    protected void start(Runnable work) {
+<span class="nc" id="L235">        new Thread(work, &quot;Scale&quot;).start();</span>
+<span class="nc" id="L236">    }</span>
+
+    /// Delivers a result; on the EDT by default.
+    ///
+    /// #### Parameters
+    ///
+    /// - `r`: the delivery
+    protected void deliver(Runnable r) {
+<span class="nc" id="L244">        CN.callSerially(r);</span>
+<span class="nc" id="L245">    }</span>
+
+    &lt;T&gt; void deliver(AsyncResource&lt;T&gt; out, T value, Throwable err) {
+<span class="fc" id="L248">        deliver(new Result&lt;T&gt;(out, value, err));</span>
+<span class="fc" id="L249">    }</span>
+
+    private static final class Result&lt;T&gt; implements Runnable {
+        private final AsyncResource&lt;T&gt; out;
+        private final T value;
+        private final Throwable err;
+
+<span class="fc" id="L256">        Result(AsyncResource&lt;T&gt; out, T value, Throwable err) {</span>
+<span class="fc" id="L257">            this.out = out;</span>
+<span class="fc" id="L258">            this.value = value;</span>
+<span class="fc" id="L259">            this.err = err;</span>
+<span class="fc" id="L260">        }</span>
+
+        @Override
+        public void run() {
+<span class="pc bpc" id="L264" title="1 of 2 branches missed.">            if (err != null) {</span>
+<span class="nc" id="L265">                out.error(err);</span>
+            } else {
+<span class="fc" id="L267">                out.complete(value);</span>
+            }
+<span class="fc" id="L269">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

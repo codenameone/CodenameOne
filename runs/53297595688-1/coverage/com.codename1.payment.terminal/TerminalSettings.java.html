@@ -1,0 +1,180 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TerminalSettings.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.payment.terminal</a> &gt; <span class="el_source">TerminalSettings.java</span></div><h1>TerminalSettings.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.payment.terminal;
+
+import java.util.HashMap;
+import java.util.Map;
+
+/// The settings that configure a terminal: string keys and values, such as
+/// a device ID, an address or an API key. They usually come from the app's
+/// own configuration screen or from the merchant's back office.
+///
+/// ```java
+/// TerminalSettings s = new TerminalSettings()
+///         .set(&quot;deviceId&quot;, &quot;device-id-from-pairing&quot;)
+///         .set(&quot;live&quot;, &quot;true&quot;);
+/// PaymentTerminal t = TerminalRegistry.create(&quot;square&quot;, s);
+/// ```
+public final class TerminalSettings {
+<span class="pc" id="L39">    private final Map&lt;String, String&gt; values = new HashMap&lt;String, String&gt;();</span>
+
+    /// Creates empty settings.
+<span class="fc" id="L42">    public TerminalSettings() {</span>
+<span class="fc" id="L43">    }</span>
+
+    /// Creates settings holding a copy of a map.
+    ///
+    /// #### Parameters
+    ///
+    /// - `values`: the initial settings
+<span class="nc" id="L50">    public TerminalSettings(Map&lt;String, String&gt; values) {</span>
+<span class="nc bnc" id="L51" title="All 2 branches missed.">        if (values != null) {</span>
+<span class="nc" id="L52">            this.values.putAll(values);</span>
+        }
+<span class="nc" id="L54">    }</span>
+
+    /// Sets a value.
+    ///
+    /// #### Parameters
+    ///
+    /// - `key`: the setting
+    /// - `value`: its value, or null to remove it
+    ///
+    /// #### Returns
+    ///
+    /// this, for chaining
+    public TerminalSettings set(String key, String value) {
+<span class="pc bpc" id="L67" title="1 of 2 branches missed.">        if (value == null) {</span>
+<span class="nc" id="L68">            values.remove(key);</span>
+        } else {
+<span class="fc" id="L70">            values.put(key, value);</span>
+        }
+<span class="fc" id="L72">        return this;</span>
+    }
+
+    /// Returns a value.
+    ///
+    /// #### Parameters
+    ///
+    /// - `key`: the setting
+    ///
+    /// #### Returns
+    ///
+    /// the value, or null when it is not set
+    public String get(String key) {
+<span class="fc" id="L85">        return values.get(key);</span>
+    }
+
+    /// Returns a value or a default.
+    ///
+    /// #### Parameters
+    ///
+    /// - `key`: the setting
+    /// - `def`: returned when the setting is absent
+    ///
+    /// #### Returns
+    ///
+    /// the value or `def`
+    public String get(String key, String def) {
+<span class="fc" id="L99">        String v = values.get(key);</span>
+<span class="fc bfc" id="L100" title="All 2 branches covered.">        return v == null ? def : v;</span>
+    }
+
+    /// Returns a value that must be present.
+    ///
+    /// #### Parameters
+    ///
+    /// - `key`: the setting
+    ///
+    /// #### Returns
+    ///
+    /// the value
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalArgumentException`: when the setting is absent or empty
+    public String require(String key) {
+<span class="fc" id="L117">        String v = values.get(key);</span>
+<span class="pc bpc" id="L118" title="1 of 4 branches missed.">        if (v == null || v.length() == 0) {</span>
+<span class="fc" id="L119">            throw new IllegalArgumentException(&quot;Missing terminal setting: &quot; + key);</span>
+        }
+<span class="fc" id="L121">        return v;</span>
+    }
+
+    /// Returns an integer value or a default.
+    ///
+    /// #### Parameters
+    ///
+    /// - `key`: the setting
+    /// - `def`: returned when the setting is absent
+    ///
+    /// #### Returns
+    ///
+    /// the value or `def`
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalArgumentException`: when the value is not a number
+    public int getInt(String key, int def) {
+<span class="fc" id="L139">        String v = values.get(key);</span>
+<span class="pc bpc" id="L140" title="1 of 4 branches missed.">        if (v == null || v.length() == 0) {</span>
+<span class="fc" id="L141">            return def;</span>
+        }
+        try {
+<span class="fc" id="L144">            return Integer.parseInt(v.trim());</span>
+<span class="fc" id="L145">        } catch (NumberFormatException e) {</span>
+<span class="fc" id="L146">            IllegalArgumentException bad = new IllegalArgumentException(</span>
+                    &quot;Terminal setting &quot; + key + &quot; is not a number: &quot; + v);
+<span class="fc" id="L148">            bad.initCause(e);</span>
+<span class="fc" id="L149">            throw bad;</span>
+        }
+    }
+
+    /// Returns a boolean value or a default; &quot;true&quot;, &quot;yes&quot; and &quot;1&quot; are true.
+    ///
+    /// #### Parameters
+    ///
+    /// - `key`: the setting
+    /// - `def`: returned when the setting is absent
+    ///
+    /// #### Returns
+    ///
+    /// the value or `def`
+    public boolean getBoolean(String key, boolean def) {
+<span class="fc" id="L164">        String v = values.get(key);</span>
+<span class="pc bpc" id="L165" title="1 of 4 branches missed.">        if (v == null || v.length() == 0) {</span>
+<span class="fc" id="L166">            return def;</span>
+        }
+<span class="pc bpc" id="L168" title="3 of 6 branches missed.">        return &quot;true&quot;.equalsIgnoreCase(v) || &quot;yes&quot;.equalsIgnoreCase(v) || &quot;1&quot;.equals(v);</span>
+    }
+
+    /// Returns a copy of every setting.
+    ///
+    /// #### Returns
+    ///
+    /// the settings as a map
+    public Map&lt;String, String&gt; toMap() {
+<span class="nc" id="L177">        return new HashMap&lt;String, String&gt;(values);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

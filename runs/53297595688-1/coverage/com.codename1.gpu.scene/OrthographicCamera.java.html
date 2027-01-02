@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OrthographicCamera.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">OrthographicCamera.java</span></div><h1>OrthographicCamera.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import com.codename1.gpu.Camera;
+
+/// A camera without perspective, as three.js `OrthographicCamera`. The engine
+/// camera is centred, so the frustum is given by its height; `left`,
+/// `right`, `top` and `bottom` follow the three.js constructor and their
+/// vertical extent (`top - bottom`) is used, with the width following the
+/// view's aspect.
+public class OrthographicCamera extends SceneCamera {
+    /// Left plane.
+<span class="nc" id="L34">    public float left = -1f;</span>
+    /// Right plane.
+<span class="nc" id="L36">    public float right = 1f;</span>
+    /// Top plane.
+<span class="nc" id="L38">    public float top = 1f;</span>
+    /// Bottom plane.
+<span class="nc" id="L40">    public float bottom = -1f;</span>
+    /// Zoom factor; divides the visible height.
+<span class="nc" id="L42">    public float zoom = 1f;</span>
+
+    /// Creates a camera showing 2 units vertically.
+<span class="nc" id="L45">    public OrthographicCamera() {</span>
+<span class="nc" id="L46">    }</span>
+
+    /// Creates a camera.
+    ///
+    /// #### Parameters
+    ///
+    /// - `left`: left plane
+    ///
+    /// - `right`: right plane
+    ///
+    /// - `top`: top plane
+    ///
+    /// - `bottom`: bottom plane
+    ///
+    /// - `near`: near clipping distance
+    ///
+    /// - `far`: far clipping distance
+<span class="nc" id="L63">    public OrthographicCamera(float left, float right, float top, float bottom, float near, float far) {</span>
+<span class="nc" id="L64">        this.left = left;</span>
+<span class="nc" id="L65">        this.right = right;</span>
+<span class="nc" id="L66">        this.top = top;</span>
+<span class="nc" id="L67">        this.bottom = bottom;</span>
+<span class="nc" id="L68">        this.near = near;</span>
+<span class="nc" id="L69">        this.far = far;</span>
+<span class="nc" id="L70">    }</span>
+
+    /// Kept so ported resize code compiles.
+    public void updateProjectionMatrix() {
+<span class="nc" id="L74">    }</span>
+
+    @Override
+    protected void applyProjection(Camera camera, float viewAspect) {
+<span class="nc" id="L78">        camera.setOrthographic(Math.abs(top - bottom) / Math.max(0.0001f, zoom), near, far);</span>
+<span class="nc" id="L79">        camera.setAspect(viewAspect);</span>
+<span class="nc" id="L80">    }</span>
+
+    @Override
+    float zoomFactor() {
+<span class="nc" id="L84">        return zoom;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

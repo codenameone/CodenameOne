@@ -1,0 +1,258 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Paginator.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.components</a> &gt; <span class="el_source">Paginator.java</span></div><h1>Paginator.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.ui.Button;
+import com.codename1.ui.Container;
+import com.codename1.ui.FontImage;
+import com.codename1.ui.Label;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.layouts.FlowLayout;
+import com.codename1.ui.util.EventDispatcher;
+
+/// A row of page numbers with previous and next arrows, for moving through
+/// results a page at a time.
+///
+/// ```java
+/// Paginator pages = new Paginator(20);
+/// pages.addActionListener(e -&gt; Log.p(&quot;Page &quot; + (pages.getPage() + 1)));
+/// ```
+///
+/// Pages are counted from 0 in the API and shown from 1. The first and the
+/// last page are always shown, with the pages next to the current one; the
+/// gaps become an ellipsis. `setCompact(true)` shows &quot;3 / 20&quot; between the
+/// arrows instead, for narrow screens. The numbers use the UIIDs
+/// `PaginatorItem` and `PaginatorSelected`, the ellipsis `PaginatorEllipsis`
+/// and the arrows `PaginatorArrow`.
+public class Paginator extends Container {
+    private int pageCount;
+    private int page;
+    private boolean compact;
+<span class="fc" id="L52">    private int siblings = 1;</span>
+<span class="fc" id="L53">    private final EventDispatcher listeners = new EventDispatcher();</span>
+
+    /// A paginator of a single page.
+    public Paginator() {
+<span class="nc" id="L57">        this(1);</span>
+<span class="nc" id="L58">    }</span>
+
+    /// A paginator of the given number of pages.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pageCount`: how many pages there are
+    public Paginator(int pageCount) {
+<span class="fc" id="L66">        super(new FlowLayout(CENTER));</span>
+<span class="fc" id="L67">        setUIID(Palette.uiid(this, &quot;Paginator&quot;, &quot;Container&quot;));</span>
+<span class="fc" id="L68">        this.pageCount = Math.max(1, pageCount);</span>
+<span class="fc" id="L69">        rebuild();</span>
+<span class="fc" id="L70">    }</span>
+
+    /// The number of pages.
+    public int getPageCount() {
+<span class="nc" id="L74">        return pageCount;</span>
+    }
+
+    /// Sets the number of pages; the current page moves back when it is past
+    /// the last one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pageCount`: how many pages there are
+    public void setPageCount(int pageCount) {
+<span class="fc" id="L84">        this.pageCount = Math.max(1, pageCount);</span>
+<span class="pc bpc" id="L85" title="1 of 2 branches missed.">        if (page &gt;= this.pageCount) {</span>
+<span class="fc" id="L86">            page = this.pageCount - 1;</span>
+        }
+<span class="fc" id="L88">        rebuild();</span>
+<span class="fc" id="L89">    }</span>
+
+    /// The current page, counted from 0.
+    public int getPage() {
+<span class="fc" id="L93">        return page;</span>
+    }
+
+    /// Moves to a page without firing the listeners.
+    ///
+    /// #### Parameters
+    ///
+    /// - `page`: the page, from 0
+    public void setPage(int page) {
+<span class="nc" id="L102">        this.page = Math.max(0, Math.min(pageCount - 1, page));</span>
+<span class="nc" id="L103">        rebuild();</span>
+<span class="nc" id="L104">    }</span>
+
+    /// True when the paginator shows only arrows and &quot;page / pages&quot;.
+    public boolean isCompact() {
+<span class="nc" id="L108">        return compact;</span>
+    }
+
+    /// Shows only the arrows and &quot;page / pages&quot; instead of page numbers.
+    ///
+    /// #### Parameters
+    ///
+    /// - `compact`: true for the short form
+    public void setCompact(boolean compact) {
+<span class="fc" id="L117">        this.compact = compact;</span>
+<span class="fc" id="L118">        rebuild();</span>
+<span class="fc" id="L119">    }</span>
+
+    /// Sets how many pages on each side of the current one are shown as
+    /// numbers; 1 by default.
+    ///
+    /// #### Parameters
+    ///
+    /// - `count`: the pages on each side
+    public void setSiblingCount(int count) {
+<span class="nc" id="L128">        siblings = Math.max(0, count);</span>
+<span class="nc" id="L129">        rebuild();</span>
+<span class="nc" id="L130">    }</span>
+
+    /// Adds a listener told when the user moves to another page.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addActionListener(ActionListener l) {
+<span class="fc" id="L138">        listeners.addListener(l);</span>
+<span class="fc" id="L139">    }</span>
+
+    /// Removes a listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeActionListener(ActionListener l) {
+<span class="nc" id="L147">        listeners.removeListener(l);</span>
+<span class="nc" id="L148">    }</span>
+
+    /// Moves to a page as if the user picked it, firing the listeners when
+    /// the page changes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `p`: the page, from 0
+    public void selectPage(int p) {
+<span class="fc" id="L157">        int clamped = Math.max(0, Math.min(pageCount - 1, p));</span>
+<span class="fc bfc" id="L158" title="All 2 branches covered.">        if (clamped == page) {</span>
+<span class="fc" id="L159">            return;</span>
+        }
+<span class="fc" id="L161">        page = clamped;</span>
+<span class="fc" id="L162">        rebuild();</span>
+<span class="fc" id="L163">        revalidateLater();</span>
+<span class="fc" id="L164">        listeners.fireActionEvent(new ActionEvent(this));</span>
+<span class="fc" id="L165">    }</span>
+
+    /// The pages shown as numbers for a position, in order, with -1 for
+    /// each ellipsis.
+    ///
+    /// #### Parameters
+    ///
+    /// - `page`: the current page, from 0
+    /// - `count`: the number of pages
+    /// - `siblings`: the pages shown on each side of the current one
+    ///
+    /// #### Returns
+    ///
+    /// the page indexes, -1 marking a gap
+    public static int[] pageItems(int page, int count, int siblings) {
+<span class="pc bpc" id="L180" title="1 of 2 branches missed.">        if (count &lt; 1) {</span>
+<span class="nc" id="L181">            return new int[0];</span>
+        }
+<span class="fc" id="L183">        boolean[] show = new boolean[count];</span>
+<span class="fc" id="L184">        show[0] = true;</span>
+<span class="fc" id="L185">        show[count - 1] = true;</span>
+<span class="fc bfc" id="L186" title="All 2 branches covered.">        for (int i = page - siblings; i &lt;= page + siblings; i++) {</span>
+<span class="fc bfc" id="L187" title="All 4 branches covered.">            if (i &gt;= 0 &amp;&amp; i &lt; count) {</span>
+<span class="fc" id="L188">                show[i] = true;</span>
+            }
+        }
+        // A gap of one page shows that page: an ellipsis is no shorter.
+<span class="fc bfc" id="L192" title="All 2 branches covered.">        for (int i = 1; i &lt; count - 1; i++) {</span>
+<span class="fc bfc" id="L193" title="All 6 branches covered.">            if (!show[i] &amp;&amp; show[i - 1] &amp;&amp; show[i + 1]) {</span>
+<span class="fc" id="L194">                show[i] = true;</span>
+            }
+        }
+<span class="fc" id="L197">        int[] tmp = new int[count * 2];</span>
+<span class="fc" id="L198">        int n = 0;</span>
+<span class="fc bfc" id="L199" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc bfc" id="L200" title="All 2 branches covered.">            if (show[i]) {</span>
+<span class="fc" id="L201">                tmp[n++] = i;</span>
+<span class="pc bpc" id="L202" title="1 of 4 branches missed.">            } else if (n == 0 || tmp[n - 1] != -1) {</span>
+<span class="fc" id="L203">                tmp[n++] = -1;</span>
+            }
+        }
+<span class="fc" id="L206">        int[] out = new int[n];</span>
+<span class="fc" id="L207">        System.arraycopy(tmp, 0, out, 0, n);</span>
+<span class="fc" id="L208">        return out;</span>
+    }
+
+    private void rebuild() {
+<span class="fc" id="L212">        removeAll();</span>
+<span class="fc" id="L213">        Button prev = arrow(FontImage.MATERIAL_CHEVRON_LEFT, page - 1, &quot;Previous page&quot;);</span>
+<span class="fc bfc" id="L214" title="All 2 branches covered.">        prev.setEnabled(page &gt; 0);</span>
+<span class="fc" id="L215">        add(prev);</span>
+<span class="fc bfc" id="L216" title="All 2 branches covered.">        if (compact) {</span>
+<span class="fc" id="L217">            add(new Label((page + 1) + &quot; / &quot; + pageCount, Palette.uiid(this, &quot;PaginatorItem&quot;, &quot;Label&quot;)));</span>
+        } else {
+<span class="fc" id="L219">            int[] items = pageItems(page, pageCount, siblings);</span>
+<span class="fc bfc" id="L220" title="All 2 branches covered.">            for (int p : items) {</span>
+<span class="fc bfc" id="L221" title="All 2 branches covered.">                if (p &lt; 0) {</span>
+<span class="fc" id="L222">                    add(new Label(&quot;...&quot;, Palette.uiid(this, &quot;PaginatorEllipsis&quot;, &quot;Label&quot;)));</span>
+                } else {
+<span class="fc bfc" id="L224" title="All 2 branches covered.">                    Button b = new Button(String.valueOf(p + 1), p == page ? Palette.uiid(this, &quot;PaginatorSelected&quot;, Palette.raised(this)) : Palette.uiid(this, &quot;PaginatorItem&quot;, &quot;Button&quot;));</span>
+<span class="fc" id="L225">                    b.addActionListener(new GoTo(this, p));</span>
+<span class="fc" id="L226">                    add(b);</span>
+                }
+            }
+        }
+<span class="fc" id="L230">        Button next = arrow(FontImage.MATERIAL_CHEVRON_RIGHT, page + 1, &quot;Next page&quot;);</span>
+<span class="fc bfc" id="L231" title="All 2 branches covered.">        next.setEnabled(page &lt; pageCount - 1);</span>
+<span class="fc" id="L232">        add(next);</span>
+<span class="fc" id="L233">    }</span>
+
+    private Button arrow(char icon, int target, String description) {
+<span class="fc" id="L236">        Button b = new Button(&quot;&quot;, Palette.uiid(this, &quot;PaginatorArrow&quot;, &quot;Button&quot;));</span>
+<span class="fc" id="L237">        FontImage.setMaterialIcon(b, icon);</span>
+<span class="fc" id="L238">        b.setAccessibilityText(description);</span>
+<span class="fc" id="L239">        b.addActionListener(new GoTo(this, target));</span>
+<span class="fc" id="L240">        return b;</span>
+    }
+
+    private static final class GoTo implements ActionListener {
+        private final Paginator owner;
+        private final int page;
+
+<span class="fc" id="L247">        GoTo(Paginator owner, int page) {</span>
+<span class="fc" id="L248">            this.owner = owner;</span>
+<span class="fc" id="L249">            this.page = page;</span>
+<span class="fc" id="L250">        }</span>
+
+        @Override
+        public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L254">            owner.selectPage(page);</span>
+<span class="nc" id="L255">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

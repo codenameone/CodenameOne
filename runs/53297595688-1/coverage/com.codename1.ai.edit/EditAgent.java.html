@@ -1,0 +1,288 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>EditAgent.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ai.edit</a> &gt; <span class="el_source">EditAgent.java</span></div><h1>EditAgent.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ai.edit;
+
+import com.codename1.ai.ChatMessage;
+import com.codename1.ai.ChatRequest;
+import com.codename1.ai.ChatResponse;
+import com.codename1.ai.LlmClient;
+import com.codename1.ai.LocalLlmClient;
+import com.codename1.ai.SystemLlmClient;
+import com.codename1.ai.Tool;
+import com.codename1.ai.ToolCall;
+import com.codename1.ai.ToolLoop;
+import com.codename1.util.AsyncResource;
+import com.codename1.util.SuccessCallback;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// Edits photos, designs and videos from plain language. The agent shows a model the
+/// document (`EditSession.describe`) and the session's operations, and applies what the
+/// model asks for. One request is one undoable change.
+///
+/// ```java
+/// Image photo = Image.createImage(480, 320, 0xff3366cc);
+/// EditSession session = EditSession.forImage(photo);
+/// EditAgent.create(LlmClient.system())                    // on device
+///         .edit(session, &quot;crop to a square around the face and make it warmer&quot;)
+///         .ready(r -&gt; Log.p(r.getText()));
+/// ```
+///
+/// Any `LlmClient` works. A client that accepts tools (OpenAI, Anthropic, Gemini, Ollama)
+/// gets each operation as a tool and calls them in a loop (`ToolLoop`). Operating system
+/// and local models do not accept tools, so they are asked for an edit script instead
+/// (`EditScript`), which is parsed and run; if any line fails the errors are sent back
+/// for one more try. `setMode` overrides the choice.
+public final class EditAgent {
+    /// Chooses tools or a script from the client.
+    public static final int MODE_AUTO = 0;
+    /// Always offers the operations as tools.
+    public static final int MODE_TOOLS = 1;
+    /// Always asks for an edit script.
+    public static final int MODE_SCRIPT = 2;
+
+    private final LlmClient client;
+<span class="fc" id="L66">    private int mode = MODE_AUTO;</span>
+<span class="fc" id="L67">    private int maxRounds = 12;</span>
+    private String model;
+    private String instructions;
+
+<span class="fc" id="L71">    private EditAgent(LlmClient client) {</span>
+<span class="fc" id="L72">        this.client = client;</span>
+<span class="fc" id="L73">    }</span>
+
+    /// An agent driven by `client`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `client`: any client, cloud or on device
+    public static EditAgent create(LlmClient client) {
+<span class="pc bpc" id="L81" title="1 of 2 branches missed.">        if (client == null) {</span>
+<span class="nc" id="L82">            throw new IllegalArgumentException(&quot;client is required&quot;);</span>
+        }
+<span class="fc" id="L84">        return new EditAgent(client);</span>
+    }
+
+    /// Chooses how the model drives the operations.
+    ///
+    /// #### Parameters
+    ///
+    /// - `mode`: `MODE_AUTO`, `MODE_TOOLS` or `MODE_SCRIPT`
+    public EditAgent setMode(int mode) {
+<span class="fc" id="L93">        this.mode = mode;</span>
+<span class="fc" id="L94">        return this;</span>
+    }
+
+    /// The most requests one edit may send.
+    ///
+    /// #### Parameters
+    ///
+    /// - `maxRounds`: at least 1
+    public EditAgent setMaxRounds(int maxRounds) {
+<span class="nc" id="L103">        this.maxRounds = Math.max(1, maxRounds);</span>
+<span class="nc" id="L104">        return this;</span>
+    }
+
+    /// The model name passed to the client, or null for its default.
+    ///
+    /// #### Parameters
+    ///
+    /// - `model`: provider model name
+    public EditAgent setModel(String model) {
+<span class="nc" id="L113">        this.model = model;</span>
+<span class="nc" id="L114">        return this;</span>
+    }
+
+    /// Extra guidance added to the system prompt, such as a brand's colors.
+    ///
+    /// #### Parameters
+    ///
+    /// - `instructions`: text for the model
+    public EditAgent setInstructions(String instructions) {
+<span class="nc" id="L123">        this.instructions = instructions;</span>
+<span class="nc" id="L124">        return this;</span>
+    }
+
+    /// True when this agent will use tools rather than a script.
+    public boolean usesTools() {
+<span class="fc bfc" id="L129" title="All 2 branches covered.">        if (mode == MODE_TOOLS) {</span>
+<span class="fc" id="L130">            return true;</span>
+        }
+<span class="fc bfc" id="L132" title="All 2 branches covered.">        if (mode == MODE_SCRIPT) {</span>
+<span class="fc" id="L133">            return false;</span>
+        }
+<span class="pc bpc" id="L135" title="1 of 4 branches missed.">        return !(client instanceof SystemLlmClient) &amp;&amp; !(client instanceof LocalLlmClient);</span>
+    }
+
+    /// Edits `session` as `prompt` asks.
+    ///
+    /// #### Parameters
+    ///
+    /// - `session`: what to edit
+    /// - `prompt`: the request, in plain language
+    ///
+    /// #### Returns
+    ///
+    /// what was done and the model's closing words
+    public AsyncResource&lt;EditResult&gt; edit(final EditSession session, String prompt) {
+<span class="fc" id="L149">        final AsyncResource&lt;EditResult&gt; out = new AsyncResource&lt;EditResult&gt;();</span>
+<span class="fc" id="L150">        final List&lt;String&gt; applied = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L151">        final List&lt;String&gt; errors = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L152">        session.getModel().beginGroup();</span>
+<span class="fc" id="L153">        SuccessCallback&lt;String&gt; finish = new SuccessCallback&lt;String&gt;() {</span>
+            @Override
+            public void onSucess(String text) {
+<span class="fc" id="L156">                session.getModel().endGroup();</span>
+<span class="fc" id="L157">                out.complete(new EditResult(text, applied, errors));</span>
+<span class="fc" id="L158">            }</span>
+        };
+<span class="fc" id="L160">        SuccessCallback&lt;Throwable&gt; fail = new SuccessCallback&lt;Throwable&gt;() {</span>
+            @Override
+            public void onSucess(Throwable t) {
+<span class="nc" id="L163">                session.getModel().endGroup();</span>
+<span class="nc" id="L164">                out.error(t);</span>
+<span class="nc" id="L165">            }</span>
+        };
+<span class="fc bfc" id="L167" title="All 2 branches covered.">        if (usesTools()) {</span>
+<span class="fc" id="L168">            editWithTools(session, prompt, applied, errors, finish, fail);</span>
+        } else {
+<span class="fc" id="L170">            editWithScript(session, prompt, applied, errors, finish, fail, 0, null);</span>
+        }
+<span class="fc" id="L172">        return out;</span>
+    }
+
+    private ChatRequest.Builder base() {
+<span class="fc" id="L176">        ChatRequest.Builder b = ChatRequest.builder();</span>
+<span class="pc bpc" id="L177" title="1 of 2 branches missed.">        if (model != null) {</span>
+<span class="nc" id="L178">            b.model(model);</span>
+        }
+<span class="fc" id="L180">        return b;</span>
+    }
+
+    String systemPrompt(EditSession session, boolean tools) {
+<span class="fc" id="L184">        StringBuilder b = new StringBuilder();</span>
+<span class="fc" id="L185">        b.append(&quot;You edit a photo, design or video for the user. Coordinates are document units with the &quot;</span>
+                + &quot;origin at the top left, angles are degrees clockwise, times are milliseconds. Layers are &quot;
+                + &quot;listed top first.\n\nThe document:\n&quot;);
+<span class="fc" id="L188">        b.append(session.describe());</span>
+<span class="fc bfc" id="L189" title="All 2 branches covered.">        if (tools) {</span>
+<span class="fc" id="L190">            b.append(&quot;\nUse the tools to make the edit, then reply with one short sentence saying what you did.&quot;);</span>
+        } else {
+<span class="fc" id="L192">            b.append(&quot;\nReply ONLY with commands, one per line, in the form: name key=value key=\&quot;text with &quot;</span>
+                    + &quot;spaces\&quot;. No explanation, no Markdown. The commands:\n&quot;);
+<span class="fc bfc" id="L194" title="All 2 branches covered.">            for (EditOperation op : session.getOperations()) {</span>
+<span class="fc" id="L195">                b.append(op.toScriptHelp()).append('\n');</span>
+<span class="fc" id="L196">            }</span>
+        }
+<span class="pc bpc" id="L198" title="1 of 2 branches missed.">        if (instructions != null) {</span>
+<span class="nc" id="L199">            b.append('\n').append(instructions);</span>
+        }
+<span class="fc" id="L201">        return b.toString();</span>
+    }
+
+    private void editWithTools(final EditSession session, String prompt, final List&lt;String&gt; applied,
+                               final List&lt;String&gt; errors, final SuccessCallback&lt;String&gt; finish,
+                               final SuccessCallback&lt;Throwable&gt; fail) {
+<span class="fc" id="L207">        List&lt;Tool&gt; tools = new ArrayList&lt;Tool&gt;();</span>
+<span class="fc bfc" id="L208" title="All 2 branches covered.">        for (EditOperation op : session.getOperations()) {</span>
+<span class="fc" id="L209">            tools.add(new Tool(op.getName(), op.getDescription(), op.toJsonSchema()));</span>
+<span class="fc" id="L210">        }</span>
+<span class="fc" id="L211">        ChatRequest req = base()</span>
+<span class="fc" id="L212">                .addMessage(ChatMessage.system(systemPrompt(session, true)))</span>
+<span class="fc" id="L213">                .addMessage(ChatMessage.user(prompt))</span>
+<span class="fc" id="L214">                .tools(tools)</span>
+<span class="fc" id="L215">                .build();</span>
+<span class="fc" id="L216">        ToolLoop.run(client, req, maxRounds, new ToolLoop.Executor() {</span>
+            @Override
+            public AsyncResource&lt;String&gt; execute(ToolCall call) {
+                final EditArguments args;
+                try {
+<span class="fc" id="L221">                    args = new EditArguments(EditJson.parseObject(call.getArgumentsJson()));</span>
+<span class="nc" id="L222">                } catch (IllegalArgumentException bad) {</span>
+<span class="nc" id="L223">                    errors.add(call.getName() + &quot; &quot; + call.getArgumentsJson() + &quot; -&gt; &quot; + EditSession.message(bad));</span>
+<span class="nc" id="L224">                    return EditSession.done(ToolLoop.errorJson(bad));</span>
+<span class="fc" id="L225">                }</span>
+<span class="fc" id="L226">                final String line = EditScript.format(call.getName(), args.asMap());</span>
+<span class="fc" id="L227">                final AsyncResource&lt;String&gt; r = new AsyncResource&lt;String&gt;();</span>
+<span class="fc" id="L228">                session.execute(call.getName(), args).ready(new SuccessCallback&lt;String&gt;() {</span>
+                    @Override
+                    public void onSucess(String v) {
+<span class="pc bpc" id="L231" title="1 of 2 branches missed.">                        if (!&quot;list_layers&quot;.equals(call.getName())) {</span>
+<span class="fc" id="L232">                            applied.add(line);</span>
+                        }
+<span class="fc" id="L234">                        r.complete(&quot;{\&quot;result\&quot;:&quot; + EditJson.quote(v) + &quot;}&quot;);</span>
+<span class="fc" id="L235">                    }</span>
+<span class="fc" id="L236">                }).except(new SuccessCallback&lt;Throwable&gt;() {</span>
+                    @Override
+                    public void onSucess(Throwable t) {
+<span class="fc" id="L239">                        errors.add(line + &quot; -&gt; &quot; + EditSession.message(t));</span>
+<span class="fc" id="L240">                        r.complete(ToolLoop.errorJson(t));</span>
+<span class="fc" id="L241">                    }</span>
+                });
+<span class="fc" id="L243">                return r;</span>
+            }
+<span class="fc" id="L245">        }).ready(new SuccessCallback&lt;ChatResponse&gt;() {</span>
+            @Override
+            public void onSucess(ChatResponse resp) {
+<span class="fc" id="L248">                finish.onSucess(resp.getText());</span>
+<span class="fc" id="L249">            }</span>
+<span class="fc" id="L250">        }).except(fail);</span>
+<span class="fc" id="L251">    }</span>
+
+    private void editWithScript(final EditSession session, final String prompt, final List&lt;String&gt; applied,
+                                final List&lt;String&gt; errors, final SuccessCallback&lt;String&gt; finish,
+                                final SuccessCallback&lt;Throwable&gt; fail, final int round, String feedback) {
+<span class="fc" id="L256">        ChatRequest.Builder b = base()</span>
+<span class="fc" id="L257">                .addMessage(ChatMessage.system(systemPrompt(session, false)))</span>
+<span class="fc" id="L258">                .addMessage(ChatMessage.user(prompt));</span>
+<span class="fc bfc" id="L259" title="All 2 branches covered.">        if (feedback != null) {</span>
+<span class="fc" id="L260">            b.addMessage(ChatMessage.user(feedback));</span>
+        }
+<span class="fc" id="L262">        client.chat(b.build()).ready(new SuccessCallback&lt;ChatResponse&gt;() {</span>
+            @Override
+            public void onSucess(ChatResponse resp) {
+<span class="fc" id="L265">                final String reply = resp.getText();</span>
+<span class="fc" id="L266">                final List&lt;String&gt; roundErrors = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L267">                session.runCommands(EditScript.parse(reply), 0, applied, roundErrors, new Runnable() {</span>
+                    @Override
+                    public void run() {
+<span class="pc bpc" id="L270" title="2 of 6 branches missed.">                        if (roundErrors.isEmpty() || round + 1 &gt;= maxRounds || round &gt;= 1) {</span>
+<span class="fc" id="L271">                            errors.addAll(roundErrors);</span>
+<span class="fc" id="L272">                            finish.onSucess(&quot;&quot;);</span>
+<span class="fc" id="L273">                            return;</span>
+                        }
+<span class="fc" id="L275">                        StringBuilder fb = new StringBuilder(&quot;These commands failed:\n&quot;);</span>
+<span class="fc bfc" id="L276" title="All 2 branches covered.">                        for (String e : roundErrors) {</span>
+<span class="fc" id="L277">                            fb.append(e).append('\n');</span>
+<span class="fc" id="L278">                        }</span>
+<span class="fc" id="L279">                        fb.append(&quot;The commands that succeeded are already applied. Reply only with corrected &quot;</span>
+                                + &quot;commands for what is still missing.&quot;);
+<span class="fc" id="L281">                        editWithScript(session, prompt, applied, errors, finish, fail, round + 1, fb.toString());</span>
+<span class="fc" id="L282">                    }</span>
+                });
+<span class="fc" id="L284">            }</span>
+<span class="fc" id="L285">        }).except(fail);</span>
+<span class="fc" id="L286">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

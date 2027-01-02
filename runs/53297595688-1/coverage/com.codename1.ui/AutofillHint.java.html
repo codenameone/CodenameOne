@@ -1,0 +1,266 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AutofillHint.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui</a> &gt; <span class="el_source">AutofillHint.java</span></div><h1>AutofillHint.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui;
+
+/// What a text field holds, in the vocabulary password managers and the platform autofill services
+/// match on.
+///
+/// A password manager offers a saved sign-in, an address book offers a street address, and the
+/// keyboard offers a code that just arrived by message -- but only on a field that says what it is
+/// for. A Codename One field is drawn by Codename One, so the platform cannot guess from the page
+/// the way it does for a native form; the hint is the whole of what it knows. Set one on every
+/// field of a sign-in, sign-up, address or payment form:
+///
+/// ```java
+/// TextField user = new TextField();
+/// user.setAutofillHint(AutofillHint.USERNAME);
+/// TextField pass = new TextField();
+/// pass.setConstraint(TextArea.PASSWORD);
+/// pass.setAutofillHint(AutofillHint.NEW_PASSWORD);
+/// ```
+///
+/// The values are the W3C `autocomplete` tokens, so the web port hands them to the browser as they
+/// are; iOS maps them to `UITextContentType` and Android to its autofill hints. A field with no
+/// hint of its own takes one from its constraint: `TextArea#USERNAME` is [#USERNAME],
+/// `TextArea#PASSWORD` is [#CURRENT_PASSWORD], `TextArea#ONE_TIME_CODE` is [#ONE_TIME_CODE],
+/// `TextArea#EMAILADDR` is [#EMAIL] and `TextArea#PHONENUMBER` is [#PHONE]. A field marked
+/// `TextArea#SENSITIVE` takes [#OFF] instead, so a value it holds is never offered or saved.
+///
+/// Two fields of the same form are filled together: choosing a saved sign-in on the username
+/// field fills the password field too. Call `Display#commitAutofill()` once the form has been
+/// submitted successfully, so the platform can offer to save what was typed.
+///
+/// A passkey can be offered on the username field itself, beside saved passwords, with
+/// [#withPasskeys(String)] and `com.codename1.io.webauthn.WebAuthnClient#getConditional`.
+public final class AutofillHint {
+    /// The field holds nothing the platform should fill or remember.
+    public static final String OFF = &quot;off&quot;;
+    /// The account name of a sign-in, whether it is a user name, an email address or a phone number.
+    public static final String USERNAME = &quot;username&quot;;
+    /// The existing password of a sign-in form.
+    public static final String CURRENT_PASSWORD = &quot;current-password&quot;;
+    /// A password being chosen, on a sign-up or change-password form. Platforms that can, offer a
+    /// strong generated password here and save it with the username of the same form.
+    public static final String NEW_PASSWORD = &quot;new-password&quot;;
+    /// A one-time code the user received out of band, typically by SMS or email.
+    public static final String ONE_TIME_CODE = &quot;one-time-code&quot;;
+    /// An email address.
+    public static final String EMAIL = &quot;email&quot;;
+    /// A full telephone number.
+    public static final String PHONE = &quot;tel&quot;;
+    /// A person's full name.
+    public static final String NAME = &quot;name&quot;;
+    /// A person's given (first) name.
+    public static final String GIVEN_NAME = &quot;given-name&quot;;
+    /// A person's middle name.
+    public static final String MIDDLE_NAME = &quot;additional-name&quot;;
+    /// A person's family (last) name.
+    public static final String FAMILY_NAME = &quot;family-name&quot;;
+    /// A company or organization name.
+    public static final String ORGANIZATION = &quot;organization&quot;;
+    /// A full street address, possibly several lines.
+    public static final String STREET_ADDRESS = &quot;street-address&quot;;
+    /// The first line of a street address.
+    public static final String ADDRESS_LINE1 = &quot;address-line1&quot;;
+    /// The second line of a street address.
+    public static final String ADDRESS_LINE2 = &quot;address-line2&quot;;
+    /// The city or town of an address.
+    public static final String CITY = &quot;address-level2&quot;;
+    /// The state, province or region of an address.
+    public static final String REGION = &quot;address-level1&quot;;
+    /// A postal or ZIP code.
+    public static final String POSTAL_CODE = &quot;postal-code&quot;;
+    /// A country name.
+    public static final String COUNTRY = &quot;country-name&quot;;
+    /// The name printed on a payment card.
+    public static final String CREDIT_CARD_NAME = &quot;cc-name&quot;;
+    /// A payment card number.
+    public static final String CREDIT_CARD_NUMBER = &quot;cc-number&quot;;
+    /// A payment card expiry date, month and year in one field.
+    public static final String CREDIT_CARD_EXPIRY = &quot;cc-exp&quot;;
+    /// The month of a payment card's expiry date.
+    public static final String CREDIT_CARD_EXPIRY_MONTH = &quot;cc-exp-month&quot;;
+    /// The year of a payment card's expiry date.
+    public static final String CREDIT_CARD_EXPIRY_YEAR = &quot;cc-exp-year&quot;;
+    /// A payment card's security code (CVV, CVC).
+    public static final String CREDIT_CARD_SECURITY_CODE = &quot;cc-csc&quot;;
+    /// A date of birth.
+    public static final String BIRTHDAY = &quot;bday&quot;;
+    /// A web address.
+    public static final String URL = &quot;url&quot;;
+
+    /// The token that asks for passkeys to be offered on a field, beside saved passwords.
+    public static final String WEBAUTHN = &quot;webauthn&quot;;
+
+    private AutofillHint() {
+    }
+
+    /// The hint that also offers passkeys on the field: `withPasskeys(USERNAME)` is
+    /// `&quot;username webauthn&quot;`, the W3C spelling. Passkeys appear there only while a
+    /// `com.codename1.io.webauthn.WebAuthnClient#getConditional` request is pending.
+    ///
+    /// #### Parameters
+    ///
+    /// - `hint`: the field's hint, normally [#USERNAME]
+    ///
+    /// #### Returns
+    ///
+    /// the hint with the [#WEBAUTHN] token appended
+    public static String withPasskeys(String hint) {
+<span class="pc bpc" id="L130" title="2 of 4 branches missed.">        if (hint == null || hint.length() == 0) {</span>
+<span class="nc" id="L131">            return USERNAME + &quot; &quot; + WEBAUTHN;</span>
+        }
+<span class="fc bfc" id="L133" title="All 2 branches covered.">        if (hasPasskeys(hint)) {</span>
+<span class="fc" id="L134">            return hint;</span>
+        }
+<span class="fc" id="L136">        return hint + &quot; &quot; + WEBAUTHN;</span>
+    }
+
+    /// True when the hint carries the [#WEBAUTHN] token.
+    ///
+    /// #### Parameters
+    ///
+    /// - `hint`: a hint, possibly null
+    ///
+    /// #### Returns
+    ///
+    /// true when passkeys should be offered on the field
+    public static boolean hasPasskeys(String hint) {
+<span class="pc bpc" id="L149" title="1 of 2 branches missed.">        if (hint == null) {</span>
+<span class="nc" id="L150">            return false;</span>
+        }
+<span class="fc" id="L152">        int start = 0;</span>
+<span class="fc" id="L153">        int len = hint.length();</span>
+<span class="fc bfc" id="L154" title="All 2 branches covered.">        while (start &lt; len) {</span>
+<span class="pc bpc" id="L155" title="1 of 4 branches missed.">            while (start &lt; len &amp;&amp; hint.charAt(start) == ' ') {</span>
+<span class="fc" id="L156">                start++;</span>
+            }
+<span class="fc" id="L158">            int end = start;</span>
+<span class="fc bfc" id="L159" title="All 4 branches covered.">            while (end &lt; len &amp;&amp; hint.charAt(end) != ' ') {</span>
+<span class="fc" id="L160">                end++;</span>
+            }
+<span class="pc bpc" id="L162" title="1 of 4 branches missed.">            if (end &gt; start &amp;&amp; hint.regionMatches(true, start, WEBAUTHN, 0, WEBAUTHN.length())</span>
+<span class="pc bpc" id="L163" title="1 of 2 branches missed.">                    &amp;&amp; end - start == WEBAUTHN.length()) {</span>
+<span class="fc" id="L164">                return true;</span>
+            }
+<span class="fc" id="L166">            start = end;</span>
+<span class="fc" id="L167">        }</span>
+<span class="fc" id="L168">        return false;</span>
+    }
+
+    /// The hint without the [#WEBAUTHN] token, folded to lower case ASCII, or null when nothing
+    /// remains. This is the token a port maps to its own vocabulary.
+    ///
+    /// #### Parameters
+    ///
+    /// - `hint`: a hint, possibly null
+    ///
+    /// #### Returns
+    ///
+    /// the field purpose token, or null
+    public static String purpose(String hint) {
+<span class="fc bfc" id="L182" title="All 2 branches covered.">        if (hint == null) {</span>
+<span class="fc" id="L183">            return null;</span>
+        }
+<span class="fc" id="L185">        StringBuilder out = new StringBuilder();</span>
+<span class="fc" id="L186">        int start = 0;</span>
+<span class="fc" id="L187">        int len = hint.length();</span>
+<span class="fc bfc" id="L188" title="All 2 branches covered.">        while (start &lt; len) {</span>
+<span class="pc bpc" id="L189" title="1 of 4 branches missed.">            while (start &lt; len &amp;&amp; hint.charAt(start) == ' ') {</span>
+<span class="fc" id="L190">                start++;</span>
+            }
+<span class="fc" id="L192">            int end = start;</span>
+<span class="fc bfc" id="L193" title="All 4 branches covered.">            while (end &lt; len &amp;&amp; hint.charAt(end) != ' ') {</span>
+<span class="fc" id="L194">                end++;</span>
+            }
+<span class="pc bpc" id="L196" title="1 of 2 branches missed.">            if (end &gt; start) {</span>
+<span class="fc bfc" id="L197" title="All 2 branches covered.">                boolean webauthn = end - start == WEBAUTHN.length()</span>
+<span class="fc bfc" id="L198" title="All 2 branches covered.">                        &amp;&amp; hint.regionMatches(true, start, WEBAUTHN, 0, WEBAUTHN.length());</span>
+<span class="pc bpc" id="L199" title="1 of 4 branches missed.">                if (!webauthn &amp;&amp; out.length() == 0) {</span>
+<span class="fc bfc" id="L200" title="All 2 branches covered.">                    for (int i = start; i &lt; end; i++) {</span>
+<span class="fc" id="L201">                        char c = hint.charAt(i);</span>
+<span class="fc bfc" id="L202" title="All 4 branches covered.">                        if (c &gt;= 'A' &amp;&amp; c &lt;= 'Z') {</span>
+<span class="fc" id="L203">                            c = (char) (c + ('a' - 'A'));</span>
+                        }
+<span class="fc" id="L205">                        out.append(c);</span>
+                    }
+                }
+            }
+<span class="fc" id="L209">            start = end;</span>
+<span class="fc" id="L210">        }</span>
+<span class="pc bpc" id="L211" title="1 of 2 branches missed.">        return out.length() == 0 ? null : out.toString();</span>
+    }
+
+    /// The hint a field with these constraint bits takes when it has none of its own, or null when
+    /// the constraint says nothing autofill can use.
+    ///
+    /// #### Parameters
+    ///
+    /// - `constraint`: `TextArea` constraint bits
+    ///
+    /// #### Returns
+    ///
+    /// the derived hint, or null
+    public static String fromConstraint(int constraint) {
+<span class="fc bfc" id="L225" title="All 2 branches covered.">        if ((constraint &amp; TextArea.ONE_TIME_CODE) != 0) {</span>
+<span class="fc" id="L226">            return ONE_TIME_CODE;</span>
+        }
+        // Ahead of the password case on purpose: SENSITIVE asks that the value is never retained
+        // for predictive or completing schemes, and a password hint is an invitation to offer
+        // and to save one.
+<span class="fc bfc" id="L231" title="All 2 branches covered.">        if ((constraint &amp; TextArea.SENSITIVE) != 0) {</span>
+<span class="fc" id="L232">            return OFF;</span>
+        }
+<span class="fc bfc" id="L234" title="All 2 branches covered.">        if ((constraint &amp; TextArea.PASSWORD) != 0) {</span>
+<span class="fc" id="L235">            return CURRENT_PASSWORD;</span>
+        }
+<span class="pc bpc" id="L237" title="1 of 2 branches missed.">        if ((constraint &amp; TextArea.USERNAME) != 0) {</span>
+<span class="nc" id="L238">            return USERNAME;</span>
+        }
+<span class="pc bpc" id="L240" title="1 of 4 branches missed.">        switch (constraint &amp; 0xffff) {</span>
+            case TextArea.EMAILADDR:
+<span class="fc" id="L242">                return EMAIL;</span>
+            case TextArea.PHONENUMBER:
+<span class="fc" id="L244">                return PHONE;</span>
+            case TextArea.URL:
+<span class="nc" id="L246">                return URL;</span>
+            default:
+<span class="fc" id="L248">                return null;</span>
+        }
+    }
+
+    /// True for the purposes that belong to a sign-in: what a password manager pairs and saves.
+    ///
+    /// #### Parameters
+    ///
+    /// - `hint`: a hint, possibly null
+    ///
+    /// #### Returns
+    ///
+    /// true for a username, a password or a new password
+    public static boolean isCredential(String hint) {
+<span class="fc" id="L262">        String p = purpose(hint);</span>
+<span class="pc bpc" id="L263" title="2 of 6 branches missed.">        return USERNAME.equals(p) || CURRENT_PASSWORD.equals(p) || NEW_PASSWORD.equals(p);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

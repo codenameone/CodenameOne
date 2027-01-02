@@ -1,0 +1,213 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Permissions.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.system</a> &gt; <span class="el_source">Permissions.java</span></div><h1>Permissions.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.system;
+
+import com.codename1.impl.CodenameOneImplementation;
+import com.codename1.bluetooth.Bluetooth;
+import com.codename1.bluetooth.BluetoothPermission;
+import com.codename1.notifications.NotificationPermissionCallback;
+import com.codename1.notifications.NotificationPermissionResult;
+import com.codename1.ui.Display;
+import com.codename1.util.AsyncResource;
+
+/// Checks and requests runtime permissions in one place.
+///
+/// This class declares nothing. A permission reaches the Android manifest
+/// or the iOS `Info.plist` only because the build detected a feature class
+/// that needs it (the camera, location, contacts and so on). Asking for a
+/// permission no feature declared answers `DENIED`, and the log names the
+/// reason.
+///
+/// `#request(String, String)` blocks until the user answers, so call it
+/// from the EDT (it uses `invokeAndBlock` where needed) or from a
+/// background thread.
+///
+/// ```java
+/// if (Permissions.check(Permissions.CAMERA) != Permissions.GRANTED) {
+///     int status = Permissions.request(Permissions.CAMERA, &quot;To scan receipts&quot;);
+///     Log.p(&quot;Camera permission: &quot; + status);
+/// }
+/// ```
+public final class Permissions {
+    private static CodenameOneImplementation implInstance;
+
+    /// Invoked internally from Display, this method is for internal use only
+    ///
+    /// #### Parameters
+    ///
+    /// - `impl`: implementation instance
+    public static void setImplementation(CodenameOneImplementation impl) {
+<span class="fc" id="L60">        implInstance = impl;</span>
+<span class="fc" id="L61">    }</span>
+
+    /// The camera.
+    public static final String CAMERA = &quot;camera&quot;;
+    /// The microphone.
+    public static final String MICROPHONE = &quot;microphone&quot;;
+    /// Location while the application is in use.
+    public static final String LOCATION = &quot;location&quot;;
+    /// Location in the background.
+    public static final String LOCATION_ALWAYS = &quot;locationAlways&quot;;
+    /// The address book.
+    public static final String CONTACTS = &quot;contacts&quot;;
+    /// The calendar.
+    public static final String CALENDAR = &quot;calendar&quot;;
+    /// The photo library.
+    public static final String PHOTOS = &quot;photos&quot;;
+    /// Posting notifications.
+    public static final String NOTIFICATIONS = &quot;notifications&quot;;
+    /// Bluetooth devices.
+    public static final String BLUETOOTH = &quot;bluetooth&quot;;
+
+    /// The platform cannot tell, or has no such permission.
+    public static final int UNKNOWN = 0;
+    /// The user has not been asked yet.
+    public static final int NOT_DETERMINED = 1;
+    /// The permission is granted.
+    public static final int GRANTED = 2;
+    /// The permission is denied, or was never declared.
+    public static final int DENIED = 3;
+    /// The user denied it and the platform no longer shows the prompt; only
+    /// the system settings can grant it now.
+    public static final int DENIED_PERMANENTLY = 4;
+    /// Granted with restrictions, such as limited photo access or
+    /// approximate location.
+    public static final int LIMITED = 5;
+
+    private Permissions() {
+    }
+
+    /// The current status of a permission. Never prompts.
+    ///
+    /// Bluetooth is answered by
+    /// `com.codename1.bluetooth.Bluetooth#hasPermission(BluetoothPermission)`,
+    /// and the platform is asked only to tell a refusal from a question not
+    /// asked yet. Contacts are not answered by
+    /// `Display#isContactsPermissionGranted()` here: on iOS that call prompts.
+    ///
+    /// #### Parameters
+    ///
+    /// - `permission`: one of the permission names of this class
+    ///
+    /// #### Returns
+    ///
+    /// one of the status constants
+    public static int check(String permission) {
+<span class="fc" id="L116">        CodenameOneImplementation impl = implInstance;</span>
+<span class="pc bpc" id="L117" title="1 of 4 branches missed.">        if (impl == null || permission == null) {</span>
+<span class="fc" id="L118">            return UNKNOWN;</span>
+        }
+<span class="pc bpc" id="L120" title="3 of 4 branches missed.">        if (BLUETOOTH.equals(permission) &amp;&amp; bluetoothGranted()) {</span>
+<span class="nc" id="L121">            return GRANTED;</span>
+        }
+<span class="fc" id="L123">        return impl.getFeaturePlatforms().getDeviceServices().checkPermission(permission);</span>
+    }
+
+    private static boolean bluetoothGranted() {
+<span class="nc" id="L127">        Bluetooth bt = Display.getInstance().getBluetooth();</span>
+<span class="nc bnc" id="L128" title="All 6 branches missed.">        return bt != null &amp;&amp; bt.isSupported() &amp;&amp; bt.hasPermission(BluetoothPermission.SCAN)</span>
+<span class="nc bnc" id="L129" title="All 2 branches missed.">                &amp;&amp; bt.hasPermission(BluetoothPermission.CONNECT);</span>
+    }
+
+    /// Asks the user for a permission when it is not granted yet, and blocks
+    /// until they answer.
+    ///
+    /// Contacts go through `Display#isContactsPermissionGranted()`,
+    /// notifications through `Display#requestNotificationPermission(NotificationPermissionCallback)`
+    /// and Bluetooth through
+    /// `com.codename1.bluetooth.Bluetooth#requestPermissions(BluetoothPermission...)`
+    /// (scan and connect), so the prompt is the one those APIs show.
+    ///
+    /// #### Parameters
+    ///
+    /// - `permission`: one of the permission names of this class
+    /// - `reason`: the explanation shown where the platform asks for one
+    ///
+    /// #### Returns
+    ///
+    /// the status after the request
+    public static int request(String permission, String reason) {
+<span class="fc" id="L150">        CodenameOneImplementation impl = implInstance;</span>
+<span class="pc bpc" id="L151" title="2 of 4 branches missed.">        if (impl == null || permission == null) {</span>
+<span class="nc" id="L152">            return UNKNOWN;</span>
+        }
+<span class="fc" id="L154">        int current = check(permission);</span>
+<span class="pc bpc" id="L155" title="1 of 2 branches missed.">        if (current == GRANTED) {</span>
+<span class="nc" id="L156">            return current;</span>
+        }
+<span class="pc bpc" id="L158" title="3 of 4 branches missed.">        if (CONTACTS.equals(permission) &amp;&amp; Display.getInstance().isContactsPermissionGranted()) {</span>
+<span class="nc" id="L159">            return GRANTED;</span>
+        }
+<span class="pc bpc" id="L161" title="1 of 2 branches missed.">        if (NOTIFICATIONS.equals(permission)) {</span>
+<span class="nc" id="L162">            return requestNotifications();</span>
+        }
+<span class="pc bpc" id="L164" title="1 of 2 branches missed.">        if (BLUETOOTH.equals(permission)) {</span>
+<span class="nc" id="L165">            Bluetooth bt = Display.getInstance().getBluetooth();</span>
+<span class="nc bnc" id="L166" title="All 4 branches missed.">            if (bt != null &amp;&amp; bt.isSupported()) {</span>
+<span class="nc" id="L167">                Boolean ok = bt.requestPermissions(BluetoothPermission.SCAN, BluetoothPermission.CONNECT).get();</span>
+<span class="nc bnc" id="L168" title="All 2 branches missed.">                return Boolean.TRUE.equals(ok) ? GRANTED : impl.getFeaturePlatforms().getDeviceServices().checkPermission(permission);</span>
+            }
+        }
+<span class="fc" id="L171">        return impl.getFeaturePlatforms().getDeviceServices().requestPermission(permission, reason);</span>
+    }
+
+    private static int requestNotifications() {
+<span class="nc" id="L175">        final AsyncResource&lt;NotificationPermissionResult&gt; answer = new AsyncResource&lt;NotificationPermissionResult&gt;();</span>
+<span class="nc" id="L176">        Display.getInstance().requestNotificationPermission(new NotificationPermissionCallback() {</span>
+            @Override
+            public void notificationPermissionResult(NotificationPermissionResult result) {
+<span class="nc" id="L179">                answer.complete(result);</span>
+<span class="nc" id="L180">            }</span>
+        });
+<span class="nc" id="L182">        NotificationPermissionResult r = answer.get();</span>
+<span class="nc bnc" id="L183" title="All 2 branches missed.">        if (r == null) {</span>
+<span class="nc" id="L184">            return UNKNOWN;</span>
+        }
+<span class="nc bnc" id="L186" title="All 4 branches missed.">        switch (r.getAuthorizationLevel()) {</span>
+            case AUTHORIZED:
+<span class="nc" id="L188">                return GRANTED;</span>
+            case PROVISIONAL:
+            case EPHEMERAL:
+<span class="nc" id="L191">                return LIMITED;</span>
+            case NOT_DETERMINED:
+<span class="nc" id="L193">                return NOT_DETERMINED;</span>
+            default:
+<span class="nc" id="L195">                return DENIED;</span>
+        }
+    }
+
+    /// True when the permission is granted, fully or limited.
+    ///
+    /// #### Parameters
+    ///
+    /// - `permission`: one of the permission names of this class
+    ///
+    /// #### Returns
+    ///
+    /// true when granted
+    public static boolean isGranted(String permission) {
+<span class="fc" id="L209">        int s = check(permission);</span>
+<span class="pc bpc" id="L210" title="2 of 4 branches missed.">        return s == GRANTED || s == LIMITED;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

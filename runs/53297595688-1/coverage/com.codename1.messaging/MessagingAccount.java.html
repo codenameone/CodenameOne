@@ -1,0 +1,817 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MessagingAccount.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.messaging</a> &gt; <span class="el_source">MessagingAccount.java</span></div><h1>MessagingAccount.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.messaging;
+
+import com.codename1.ui.CN;
+import com.codename1.util.AsyncResource;
+import com.codename1.util.EasyThread;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/// One signed-in account on a messaging service: a mailbox, a Matrix or XMPP
+/// login, an IRC network, a Slack workspace, an AI model.
+///
+/// Every service is driven through the same calls, so a mail client, a chat
+/// client and a &quot;universal inbox&quot; are written once against this class. What a
+/// service cannot do is reported by [#getCapabilities()]; calling it anyway
+/// fails the returned resource with an `UnsupportedOperationException`.
+///
+/// Every operation returns at once with an `AsyncResource` and runs on the
+/// account's own worker thread, so it is safe to call from the EDT. Events
+/// ([#addListener(MessagingListener)]) are delivered on the EDT.
+///
+/// #### Writing an account
+///
+/// Subclass it and implement the `do...` methods as plain blocking code; they
+/// run on the worker thread. Report what arrives on its own with
+/// [#fireMessageReceived(Conversation, ConversationMessage)] and the other
+/// `fire` methods, from any thread.
+public abstract class MessagingAccount {
+    private final String name;
+    private final Set&lt;Capability&gt; capabilities;
+<span class="fc" id="L56">    private final List&lt;MessagingListener&gt; listeners = new ArrayList&lt;MessagingListener&gt;();</span>
+    private EasyThread worker;
+<span class="fc" id="L58">    private MessagingEvent.State state = MessagingEvent.State.DISCONNECTED;</span>
+    private Participant self;
+
+    /// A blocking operation run on the worker thread.
+    ///
+    /// #### Parameters
+    ///
+    /// - `&lt;T&gt;`: what it produces
+    protected interface Task&lt;T&gt; {
+        /// Does the work.
+        ///
+        /// #### Returns
+        ///
+        /// the result
+        ///
+        /// #### Throws
+        ///
+        /// - `Exception`: to fail the resource
+        T run() throws Exception;
+    }
+
+    /// Creates an account.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: a name for the account, shown to the user (&quot;Work mail&quot;)
+    ///
+    /// - `capabilities`: what the service can do beyond list, read and send
+<span class="fc" id="L86">    protected MessagingAccount(String name, Capability... capabilities) {</span>
+<span class="fc" id="L87">        this.name = name;</span>
+<span class="fc" id="L88">        Set&lt;Capability&gt; caps = new HashSet&lt;Capability&gt;();</span>
+<span class="fc" id="L89">        Collections.addAll(caps, capabilities);</span>
+<span class="fc" id="L90">        this.capabilities = Collections.unmodifiableSet(caps);</span>
+<span class="fc" id="L91">    }</span>
+
+    /// The account's name.
+    ///
+    /// #### Returns
+    ///
+    /// the name
+    public String getName() {
+<span class="nc" id="L99">        return name;</span>
+    }
+
+    /// What the service can do beyond listing, reading and sending.
+    ///
+    /// #### Returns
+    ///
+    /// the capabilities
+    public Set&lt;Capability&gt; getCapabilities() {
+<span class="nc" id="L108">        return capabilities;</span>
+    }
+
+    /// Shorthand for `getCapabilities().contains(c)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the capability
+    ///
+    /// #### Returns
+    ///
+    /// true if the service has it
+    public boolean supports(Capability c) {
+<span class="fc" id="L121">        return capabilities.contains(c);</span>
+    }
+
+    /// The signed-in user, once connected.
+    ///
+    /// #### Returns
+    ///
+    /// the user, or null before [#connect()] completes
+    public Participant getSelf() {
+<span class="fc" id="L130">        return self;</span>
+    }
+
+    /// Records the signed-in user. Call it from [#doConnect()].
+    ///
+    /// #### Parameters
+    ///
+    /// - `self`: the user
+    protected void setSelf(Participant self) {
+<span class="pc bpc" id="L139" title="1 of 2 branches missed.">        if (self != null) {</span>
+<span class="fc" id="L140">            self.setSelf(true);</span>
+        }
+<span class="fc" id="L142">        this.self = self;</span>
+<span class="fc" id="L143">    }</span>
+
+    /// The connection state.
+    ///
+    /// #### Returns
+    ///
+    /// the state
+    public MessagingEvent.State getState() {
+<span class="nc" id="L151">        return state;</span>
+    }
+
+    /// Adds a listener for what the account reports.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addListener(MessagingListener l) {
+<span class="fc" id="L160">        synchronized (listeners) {</span>
+<span class="fc" id="L161">            listeners.add(l);</span>
+<span class="fc" id="L162">        }</span>
+<span class="fc" id="L163">    }</span>
+
+    /// Removes a listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeListener(MessagingListener l) {
+<span class="fc" id="L171">        synchronized (listeners) {</span>
+<span class="fc" id="L172">            listeners.remove(l);</span>
+<span class="fc" id="L173">        }</span>
+<span class="fc" id="L174">    }</span>
+
+    // ---------------------------------------------------------------- public API
+
+    /// Connects and signs in, then starts receiving if the service pushes.
+    ///
+    /// #### Returns
+    ///
+    /// completes when connected
+    public final AsyncResource&lt;Boolean&gt; connect() {
+<span class="fc" id="L184">        setState(MessagingEvent.State.CONNECTING, null);</span>
+<span class="fc" id="L185">        return run(new Task&lt;Boolean&gt;() {</span>
+            @Override
+            public Boolean run() throws Exception {
+                try {
+<span class="fc" id="L189">                    doConnect();</span>
+<span class="fc" id="L190">                } catch (Exception err) {</span>
+<span class="fc" id="L191">                    setState(MessagingEvent.State.FAILED, err);</span>
+<span class="fc" id="L192">                    throw err;</span>
+<span class="fc" id="L193">                }</span>
+<span class="fc" id="L194">                setState(MessagingEvent.State.CONNECTED, null);</span>
+<span class="fc" id="L195">                return Boolean.TRUE;</span>
+            }
+        });
+    }
+
+    /// Disconnects. The account can connect again later.
+    ///
+    /// #### Returns
+    ///
+    /// completes when disconnected
+    public final AsyncResource&lt;Boolean&gt; disconnect() {
+<span class="fc" id="L206">        return run(new Task&lt;Boolean&gt;() {</span>
+            @Override
+            public Boolean run() throws Exception {
+                try {
+<span class="fc" id="L210">                    doDisconnect();</span>
+                } finally {
+<span class="fc" id="L212">                    setState(MessagingEvent.State.DISCONNECTED, null);</span>
+                }
+<span class="fc" id="L214">                return Boolean.TRUE;</span>
+            }
+        });
+    }
+
+    /// Lists the folders, for services with [Capability#FOLDERS].
+    ///
+    /// #### Returns
+    ///
+    /// the folders
+    public final AsyncResource&lt;List&lt;Folder&gt;&gt; listFolders() {
+<span class="fc" id="L225">        return run(Capability.FOLDERS, new Task&lt;List&lt;Folder&gt;&gt;() {</span>
+            @Override
+            public List&lt;Folder&gt; run() throws Exception {
+<span class="fc" id="L228">                return doListFolders();</span>
+            }
+        });
+    }
+
+    /// Lists conversations, newest activity first.
+    ///
+    /// #### Parameters
+    ///
+    /// - `folder`: the folder to list, or null for the service's default (the
+    /// inbox, or every joined room)
+    ///
+    /// #### Returns
+    ///
+    /// the conversations
+    public final AsyncResource&lt;List&lt;Conversation&gt;&gt; listConversations(final Folder folder) {
+<span class="fc" id="L244">        return run(new Task&lt;List&lt;Conversation&gt;&gt;() {</span>
+            @Override
+            public List&lt;Conversation&gt; run() throws Exception {
+<span class="fc" id="L247">                return doListConversations(folder);</span>
+            }
+        });
+    }
+
+    /// Loads a page of a conversation's history, oldest first.
+    ///
+    /// #### Parameters
+    ///
+    /// - `conversation`: the conversation
+    ///
+    /// - `olderCursor`: null for the newest page, else [MessagePage#getOlderCursor()]
+    /// of the page after the one wanted
+    ///
+    /// - `limit`: the most messages to return
+    ///
+    /// #### Returns
+    ///
+    /// the page
+    public final AsyncResource&lt;MessagePage&gt; loadMessages(final Conversation conversation,
+            final String olderCursor, final int limit) {
+<span class="fc" id="L268">        return run(new Task&lt;MessagePage&gt;() {</span>
+            @Override
+            public MessagePage run() throws Exception {
+<span class="fc" id="L271">                return doLoadMessages(conversation, olderCursor, limit);</span>
+            }
+        });
+    }
+
+    /// Sends a message.
+    ///
+    /// #### Parameters
+    ///
+    /// - `conversation`: where to send it; for mail, null to start a new thread
+    /// with the draft's recipients
+    ///
+    /// - `draft`: what to send
+    ///
+    /// #### Returns
+    ///
+    /// the sent message, as the service recorded it
+    public final AsyncResource&lt;ConversationMessage&gt; send(final Conversation conversation,
+            final Draft draft) {
+<span class="pc bpc" id="L290" title="3 of 4 branches missed.">        if (!draft.getAttachments().isEmpty() &amp;&amp; !supports(Capability.ATTACHMENTS)) {</span>
+<span class="nc" id="L291">            return unsupported(Capability.ATTACHMENTS);</span>
+        }
+<span class="fc" id="L293">        return run(new Task&lt;ConversationMessage&gt;() {</span>
+            @Override
+            public ConversationMessage run() throws Exception {
+<span class="fc" id="L296">                return doSend(conversation, draft);</span>
+            }
+        });
+    }
+
+    /// Marks a conversation read up to and including `upTo`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `conversation`: the conversation
+    ///
+    /// - `upTo`: the newest message read, or null for all of them
+    ///
+    /// #### Returns
+    ///
+    /// completes when the service has recorded it
+    public final AsyncResource&lt;Boolean&gt; markRead(final Conversation conversation,
+            final ConversationMessage upTo) {
+<span class="fc" id="L314">        return run(new Task&lt;Boolean&gt;() {</span>
+            @Override
+            public Boolean run() throws Exception {
+<span class="fc" id="L317">                doMarkRead(conversation, upTo);</span>
+<span class="fc" id="L318">                conversation.setUnreadCount(0);</span>
+<span class="fc" id="L319">                return Boolean.TRUE;</span>
+            }
+        });
+    }
+
+    /// Adds or removes the user's reaction.
+    ///
+    /// #### Parameters
+    ///
+    /// - `message`: the message
+    ///
+    /// - `emoji`: the emoji
+    ///
+    /// - `add`: true to add, false to remove
+    ///
+    /// #### Returns
+    ///
+    /// completes when the service has recorded it
+    public final AsyncResource&lt;Boolean&gt; react(final ConversationMessage message,
+            final String emoji, final boolean add) {
+<span class="fc" id="L339">        return run(Capability.REACTIONS, new Task&lt;Boolean&gt;() {</span>
+            @Override
+            public Boolean run() throws Exception {
+<span class="nc" id="L342">                doReact(message, emoji, add);</span>
+<span class="nc" id="L343">                return Boolean.TRUE;</span>
+            }
+        });
+    }
+
+    /// Changes the text of a message the user sent.
+    ///
+    /// #### Parameters
+    ///
+    /// - `message`: the message
+    ///
+    /// - `newText`: the replacement text
+    ///
+    /// #### Returns
+    ///
+    /// completes when the service has recorded it
+    public final AsyncResource&lt;Boolean&gt; edit(final ConversationMessage message,
+            final String newText) {
+<span class="nc" id="L361">        return run(Capability.EDIT, new Task&lt;Boolean&gt;() {</span>
+            @Override
+            public Boolean run() throws Exception {
+<span class="nc" id="L364">                doEdit(message, newText);</span>
+<span class="nc" id="L365">                message.setText(newText);</span>
+<span class="nc" id="L366">                message.setEdited(true);</span>
+<span class="nc" id="L367">                return Boolean.TRUE;</span>
+            }
+        });
+    }
+
+    /// Removes a message: unsends a chat message, or deletes a mail.
+    ///
+    /// #### Parameters
+    ///
+    /// - `message`: the message
+    ///
+    /// #### Returns
+    ///
+    /// completes when the service has removed it
+    public final AsyncResource&lt;Boolean&gt; delete(final ConversationMessage message) {
+<span class="fc" id="L382">        return run(Capability.DELETE, new Task&lt;Boolean&gt;() {</span>
+            @Override
+            public Boolean run() throws Exception {
+<span class="fc" id="L385">                doDelete(message);</span>
+<span class="fc" id="L386">                return Boolean.TRUE;</span>
+            }
+        });
+    }
+
+    /// Tells the others whether the user is typing. Services without
+    /// [Capability#TYPING] ignore it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `conversation`: the conversation
+    ///
+    /// - `typing`: true while typing
+    public final void setTyping(final Conversation conversation, final boolean typing) {
+<span class="pc bpc" id="L400" title="1 of 2 branches missed.">        if (!supports(Capability.TYPING)) {</span>
+<span class="fc" id="L401">            return;</span>
+        }
+<span class="nc" id="L403">        run(new Task&lt;Boolean&gt;() {</span>
+            @Override
+            public Boolean run() throws Exception {
+<span class="nc" id="L406">                doSetTyping(conversation, typing);</span>
+<span class="nc" id="L407">                return Boolean.TRUE;</span>
+            }
+        });
+<span class="nc" id="L410">    }</span>
+
+    /// Fetches an attachment's bytes from the service.
+    ///
+    /// #### Parameters
+    ///
+    /// - `attachment`: the attachment
+    ///
+    /// #### Returns
+    ///
+    /// the content
+    public final AsyncResource&lt;byte[]&gt; downloadAttachment(final Attachment attachment) {
+<span class="nc bnc" id="L422" title="All 2 branches missed.">        if (attachment.getData() != null) {</span>
+<span class="nc" id="L423">            AsyncResource&lt;byte[]&gt; out = new AsyncResource&lt;byte[]&gt;();</span>
+<span class="nc" id="L424">            out.complete(attachment.getData());</span>
+<span class="nc" id="L425">            return out;</span>
+        }
+<span class="nc" id="L427">        return run(new Task&lt;byte[]&gt;() {</span>
+            @Override
+            public byte[] run() throws Exception {
+<span class="nc" id="L430">                return doDownloadAttachment(attachment);</span>
+            }
+        });
+    }
+
+    // ------------------------------------------------------- for implementations
+
+    /// Connects and signs in. Runs on the worker thread.
+    ///
+    /// #### Throws
+    ///
+    /// - `Exception`: if it fails
+    protected abstract void doConnect() throws Exception;
+
+    /// Disconnects. Runs on the worker thread.
+    ///
+    /// #### Throws
+    ///
+    /// - `Exception`: if it fails
+    protected abstract void doDisconnect() throws Exception;
+
+    /// Lists conversations. Runs on the worker thread.
+    ///
+    /// #### Parameters
+    ///
+    /// - `folder`: the folder, or null for the default
+    ///
+    /// #### Returns
+    ///
+    /// the conversations
+    ///
+    /// #### Throws
+    ///
+    /// - `Exception`: if it fails
+    protected abstract List&lt;Conversation&gt; doListConversations(Folder folder) throws Exception;
+
+    /// Loads history. Runs on the worker thread.
+    ///
+    /// #### Parameters
+    ///
+    /// - `conversation`: the conversation
+    ///
+    /// - `olderCursor`: null for the newest page
+    ///
+    /// - `limit`: the most messages to return
+    ///
+    /// #### Returns
+    ///
+    /// the page
+    ///
+    /// #### Throws
+    ///
+    /// - `Exception`: if it fails
+    protected abstract MessagePage doLoadMessages(Conversation conversation, String olderCursor,
+            int limit) throws Exception;
+
+    /// Sends. Runs on the worker thread.
+    ///
+    /// #### Parameters
+    ///
+    /// - `conversation`: the conversation, or null for a new mail thread
+    ///
+    /// - `draft`: what to send
+    ///
+    /// #### Returns
+    ///
+    /// the sent message
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the service cannot be reached or the account is
+    ///   not connected, so [MessageStore#flush(MessagingAccount)] keeps the
+    ///   message queued and retries it
+    ///
+    /// - `Exception`: any other failure, which the queue treats as permanent
+    ///   and marks the message failed
+    protected abstract ConversationMessage doSend(Conversation conversation, Draft draft)
+            throws Exception;
+
+    /// Lists folders. Override for [Capability#FOLDERS].
+    ///
+    /// #### Returns
+    ///
+    /// the folders
+    ///
+    /// #### Throws
+    ///
+    /// - `Exception`: if it fails
+    protected List&lt;Folder&gt; doListFolders() throws Exception {
+<span class="nc" id="L519">        throw new UnsupportedOperationException(&quot;folders&quot;);</span>
+    }
+
+    /// Records a read marker. The default does nothing, for services that
+    /// track nothing.
+    ///
+    /// #### Parameters
+    ///
+    /// - `conversation`: the conversation
+    ///
+    /// - `upTo`: the newest message read, or null
+    ///
+    /// #### Throws
+    ///
+    /// - `Exception`: if it fails
+    protected void doMarkRead(Conversation conversation, ConversationMessage upTo)
+            throws Exception {
+<span class="fc" id="L536">    }</span>
+
+    /// Adds or removes a reaction. Override for [Capability#REACTIONS].
+    ///
+    /// #### Parameters
+    ///
+    /// - `message`: the message
+    ///
+    /// - `emoji`: the emoji
+    ///
+    /// - `add`: true to add
+    ///
+    /// #### Throws
+    ///
+    /// - `Exception`: if it fails
+    protected void doReact(ConversationMessage message, String emoji, boolean add)
+            throws Exception {
+<span class="nc" id="L553">        throw new UnsupportedOperationException(&quot;reactions&quot;);</span>
+    }
+
+    /// Whether the user may still edit or delete this message of theirs; an
+    /// account whose service limits that (a time window, a deleted message)
+    /// overrides it so the menu doesn't offer what the service will refuse.
+    ///
+    /// #### Parameters
+    ///
+    /// - `message`: an outgoing message
+    ///
+    /// #### Returns
+    ///
+    /// true by default
+    public boolean canChange(ConversationMessage message) {
+<span class="nc" id="L568">        return true;</span>
+    }
+
+    /// Edits a message. Override for [Capability#EDIT].
+    ///
+    /// #### Parameters
+    ///
+    /// - `message`: the message
+    ///
+    /// - `newText`: the replacement
+    ///
+    /// #### Throws
+    ///
+    /// - `Exception`: if it fails
+    protected void doEdit(ConversationMessage message, String newText) throws Exception {
+<span class="nc" id="L583">        throw new UnsupportedOperationException(&quot;edit&quot;);</span>
+    }
+
+    /// Deletes a message. Override for [Capability#DELETE].
+    ///
+    /// #### Parameters
+    ///
+    /// - `message`: the message
+    ///
+    /// #### Throws
+    ///
+    /// - `Exception`: if it fails
+    protected void doDelete(ConversationMessage message) throws Exception {
+<span class="nc" id="L596">        throw new UnsupportedOperationException(&quot;delete&quot;);</span>
+    }
+
+    /// Sends a typing notice. Override for [Capability#TYPING].
+    ///
+    /// #### Parameters
+    ///
+    /// - `conversation`: the conversation
+    ///
+    /// - `typing`: true while typing
+    ///
+    /// #### Throws
+    ///
+    /// - `Exception`: if it fails
+    protected void doSetTyping(Conversation conversation, boolean typing) throws Exception {
+<span class="nc" id="L611">    }</span>
+
+    /// Downloads an attachment that is not held in memory.
+    ///
+    /// #### Parameters
+    ///
+    /// - `attachment`: the attachment
+    ///
+    /// #### Returns
+    ///
+    /// the bytes
+    ///
+    /// #### Throws
+    ///
+    /// - `Exception`: if it fails
+    protected byte[] doDownloadAttachment(Attachment attachment) throws Exception {
+<span class="nc" id="L627">        throw new UnsupportedOperationException(&quot;download&quot;);</span>
+    }
+
+    /// Runs `task` on the account's worker thread. Implementations use it for
+    /// their own extra operations.
+    ///
+    /// #### Parameters
+    ///
+    /// - `task`: the blocking work
+    ///
+    /// #### Returns
+    ///
+    /// completes with the task's result, or fails with what it threw
+    protected final &lt;T&gt; AsyncResource&lt;T&gt; run(final Task&lt;T&gt; task) {
+<span class="fc" id="L641">        final AsyncResource&lt;T&gt; out = new AsyncResource&lt;T&gt;();</span>
+<span class="fc" id="L642">        worker().run(new TaskRunner&lt;T&gt;(task, out));</span>
+<span class="fc" id="L643">        return out;</span>
+    }
+
+    private &lt;T&gt; AsyncResource&lt;T&gt; run(Capability needed, Task&lt;T&gt; task) {
+<span class="fc bfc" id="L647" title="All 2 branches covered.">        if (!supports(needed)) {</span>
+<span class="fc" id="L648">            return unsupported(needed);</span>
+        }
+<span class="fc" id="L650">        return run(task);</span>
+    }
+
+    private static &lt;T&gt; AsyncResource&lt;T&gt; unsupported(Capability c) {
+<span class="fc" id="L654">        AsyncResource&lt;T&gt; out = new AsyncResource&lt;T&gt;();</span>
+<span class="fc" id="L655">        out.error(new UnsupportedOperationException(&quot;This account does not support &quot; + c));</span>
+<span class="fc" id="L656">        return out;</span>
+    }
+
+    /// Whether the caller is running on this account's worker thread, where
+    /// every `do` method runs.
+    ///
+    /// #### Returns
+    ///
+    /// true on the worker thread
+    public final synchronized boolean isWorkerThread() {
+<span class="nc bnc" id="L666" title="All 4 branches missed.">        return worker != null &amp;&amp; worker.isThisIt();</span>
+    }
+
+    private synchronized EasyThread worker() {
+<span class="pc bpc" id="L670" title="1 of 4 branches missed.">        if (worker == null || worker.isFinished()) {</span>
+<span class="fc" id="L671">            worker = EasyThread.start(&quot;Messaging &quot; + name);</span>
+        }
+<span class="fc" id="L673">        return worker;</span>
+    }
+
+    // ------------------------------------------------------------------- events
+
+    private void setState(MessagingEvent.State s, Throwable error) {
+<span class="fc" id="L679">        state = s;</span>
+<span class="fc" id="L680">        fire(new MessagingEvent(MessagingEvent.Type.CONNECTION, this, null, null, null, false,</span>
+                s, error));
+<span class="fc" id="L682">    }</span>
+
+    /// Reports a new message. Safe from any thread.
+    ///
+    /// #### Parameters
+    ///
+    /// - `conversation`: where it arrived
+    ///
+    /// - `message`: the message
+    protected void fireMessageReceived(Conversation conversation, ConversationMessage message) {
+<span class="fc" id="L692">        conversation.setLastMessage(message);</span>
+<span class="fc" id="L693">        fire(new MessagingEvent(MessagingEvent.Type.MESSAGE_RECEIVED, this, conversation,</span>
+<span class="fc" id="L694">                message, message.getSender(), false, null, null));</span>
+<span class="fc" id="L695">    }</span>
+
+    /// Reports a changed message. Safe from any thread.
+    ///
+    /// #### Parameters
+    ///
+    /// - `conversation`: the conversation, or null
+    ///
+    /// - `message`: the message, already updated
+    protected void fireMessageUpdated(Conversation conversation, ConversationMessage message) {
+<span class="fc" id="L705">        fire(new MessagingEvent(MessagingEvent.Type.MESSAGE_UPDATED, this, conversation,</span>
+                message, null, false, null, null));
+<span class="fc" id="L707">    }</span>
+
+    /// Reports a removed message. Safe from any thread.
+    ///
+    /// #### Parameters
+    ///
+    /// - `conversation`: the conversation, or null
+    ///
+    /// - `message`: the message
+    protected void fireMessageDeleted(Conversation conversation, ConversationMessage message) {
+<span class="fc" id="L717">        fire(new MessagingEvent(MessagingEvent.Type.MESSAGE_DELETED, this, conversation,</span>
+                message, null, false, null, null));
+<span class="fc" id="L719">    }</span>
+
+    /// Reports a new or changed conversation. Safe from any thread.
+    ///
+    /// #### Parameters
+    ///
+    /// - `conversation`: the conversation
+    protected void fireConversationUpdated(Conversation conversation) {
+<span class="fc" id="L727">        fire(new MessagingEvent(MessagingEvent.Type.CONVERSATION_UPDATED, this, conversation,</span>
+                null, null, false, null, null));
+<span class="fc" id="L729">    }</span>
+
+    /// Reports a typing notice. Safe from any thread.
+    ///
+    /// #### Parameters
+    ///
+    /// - `conversation`: the conversation
+    ///
+    /// - `who`: who is typing
+    ///
+    /// - `typing`: true while typing
+    protected void fireTyping(Conversation conversation, Participant who, boolean typing) {
+<span class="fc" id="L741">        fire(new MessagingEvent(MessagingEvent.Type.TYPING, this, conversation, null, who,</span>
+                typing, null, null));
+<span class="fc" id="L743">    }</span>
+
+    /// Reports a presence change; set it on the participant first. Safe from any thread.
+    ///
+    /// #### Parameters
+    ///
+    /// - `who`: the participant
+    protected void firePresence(Participant who) {
+<span class="nc" id="L751">        fire(new MessagingEvent(MessagingEvent.Type.PRESENCE, this, null, null, who, false,</span>
+                null, null));
+<span class="nc" id="L753">    }</span>
+
+    /// Reports that a live connection dropped. Safe from any thread.
+    ///
+    /// #### Parameters
+    ///
+    /// - `error`: why, or null for an orderly close
+    protected void fireDisconnected(Throwable error) {
+<span class="nc bnc" id="L761" title="All 2 branches missed.">        setState(error == null ? MessagingEvent.State.DISCONNECTED : MessagingEvent.State.FAILED,</span>
+                error);
+<span class="nc" id="L763">    }</span>
+
+    private void fire(final MessagingEvent e) {
+        final MessagingListener[] ls;
+<span class="fc" id="L767">        synchronized (listeners) {</span>
+<span class="fc bfc" id="L768" title="All 2 branches covered.">            if (listeners.isEmpty()) {</span>
+<span class="fc" id="L769">                return;</span>
+            }
+<span class="fc" id="L771">            ls = listeners.toArray(new MessagingListener[listeners.size()]);</span>
+<span class="fc" id="L772">        }</span>
+<span class="fc" id="L773">        Runnable r = new Dispatch(ls, e);</span>
+<span class="fc bfc" id="L774" title="All 2 branches covered.">        if (CN.isEdt()) {</span>
+<span class="fc" id="L775">            r.run();</span>
+        } else {
+<span class="fc" id="L777">            CN.callSerially(r);</span>
+        }
+<span class="fc" id="L779">    }</span>
+
+    private static final class TaskRunner&lt;T&gt; implements Runnable {
+        private final Task&lt;T&gt; task;
+        private final AsyncResource&lt;T&gt; out;
+
+<span class="fc" id="L785">        TaskRunner(Task&lt;T&gt; task, AsyncResource&lt;T&gt; out) {</span>
+<span class="fc" id="L786">            this.task = task;</span>
+<span class="fc" id="L787">            this.out = out;</span>
+<span class="fc" id="L788">        }</span>
+
+        @Override
+        public void run() {
+            try {
+<span class="fc" id="L793">                out.complete(task.run());</span>
+<span class="fc" id="L794">            } catch (Throwable t) {</span>
+<span class="fc" id="L795">                out.error(t);</span>
+<span class="fc" id="L796">            }</span>
+<span class="fc" id="L797">        }</span>
+    }
+
+    private static final class Dispatch implements Runnable {
+        private final MessagingListener[] listeners;
+        private final MessagingEvent event;
+
+<span class="fc" id="L804">        Dispatch(MessagingListener[] listeners, MessagingEvent event) {</span>
+<span class="fc" id="L805">            this.listeners = listeners;</span>
+<span class="fc" id="L806">            this.event = event;</span>
+<span class="fc" id="L807">        }</span>
+
+        @Override
+        public void run() {
+<span class="fc bfc" id="L811" title="All 2 branches covered.">            for (MessagingListener l : listeners) {</span>
+<span class="fc" id="L812">                l.messagingEvent(event);</span>
+            }
+<span class="fc" id="L814">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

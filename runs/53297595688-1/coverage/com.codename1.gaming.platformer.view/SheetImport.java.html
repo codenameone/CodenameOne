@@ -1,0 +1,256 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SheetImport.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gaming.platformer.view</a> &gt; <span class="el_source">SheetImport.java</span></div><h1>SheetImport.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.gaming.platformer.view;
+
+import com.codename1.gaming.SpriteSheet;
+import com.codename1.gaming.platformer.MovementState;
+import com.codename1.io.JSONParser;
+import com.codename1.ui.Image;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/// Imports a character drawn in [Aseprite](https://www.aseprite.org) (or any
+/// tool that writes its sheet format, such as LibreSprite or TexturePacker's
+/// &quot;JSON (Array)&quot;) as a `SpriteSheet` and an `ActorAnimator`, so hand-drawn
+/// art drops into a `PlatformArt` without any code per animation.
+///
+/// Export with **File &gt; Export Sprite Sheet**: any layout, **trim off**, and
+/// **JSON Data** with tags. Name each tag after the state it animates --
+/// `idle`, `walk`, `run`, `jump`, `fall`, `crouch`, `crawl`, `climb`, `wall`,
+/// `dash`, `glide`, `jetpack`, `swim`, `grip`, `push`, `hurt` or `dead`
+/// (the `MovementState` names work too). Frame durations become the clip's
+/// speed; a tag set to ping-pong plays forwards then back; `jump`, `hurt`
+/// and `dead` play once, everything else loops. States with no tag fall back
+/// as `ActorAnimator` always does (run to walk, fall to jump, ...).
+///
+/// ```java
+/// import com.codename1.gaming.platformer.view.*;
+/// import com.codename1.io.Util;
+///
+/// Image sheetImage = Image.createImage(Display.getInstance().getResourceAsStream(null, &quot;/hero.png&quot;));
+/// String jsonText = Util.readToString(Display.getInstance().getResourceAsStream(null, &quot;/hero.json&quot;));
+/// SheetImport hero = SheetImport.read(sheetImage, jsonText);
+/// // a PlatformArt then answers sheet(actor) with hero.getSheet()
+/// // and animator(actor) with hero.getAnimator()
+/// ```
+public final class SheetImport {
+    private final SpriteSheet sheet;
+<span class="fc" id="L63">    private final ActorAnimator animator = new ActorAnimator();</span>
+<span class="fc" id="L64">    private final Map&lt;String, ActorAnimator.Clip&gt; clips = new LinkedHashMap&lt;String, ActorAnimator.Clip&gt;();</span>
+
+<span class="fc" id="L66">    private SheetImport(SpriteSheet sheet) {</span>
+<span class="fc" id="L67">        this.sheet = sheet;</span>
+<span class="fc" id="L68">    }</span>
+
+    /// Reads a sheet and its JSON.
+    ///
+    /// #### Parameters
+    ///
+    /// - `image`: the exported sheet image
+    /// - `json`: the exported JSON
+    ///
+    /// #### Returns
+    ///
+    /// the sheet, its animator and its clips by tag name
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalArgumentException`: for a trimmed sheet, frames of different
+    ///   sizes, or JSON that is not a sprite sheet
+    @SuppressWarnings(&quot;unchecked&quot;)
+    public static SheetImport read(Image image, String json) {
+        Map&lt;String, Object&gt; root;
+        try {
+<span class="fc" id="L89">            root = new JSONParser().parseJSON(new InputStreamReader(</span>
+<span class="fc" id="L90">                    new ByteArrayInputStream(json.getBytes(&quot;UTF-8&quot;)), &quot;UTF-8&quot;));</span>
+<span class="nc" id="L91">        } catch (IOException e) {</span>
+<span class="nc" id="L92">            throw new IllegalArgumentException(&quot;Not a sprite sheet's JSON: &quot; + e.getMessage()); // NOPMD PreserveStackTrace - CLDC has no cause constructor; the message carries it</span>
+<span class="fc" id="L93">        }</span>
+<span class="pc bpc" id="L94" title="1 of 2 branches missed.">        Object framesObj = root == null ? null : root.get(&quot;frames&quot;);</span>
+        List&lt;Object&gt; frames;
+<span class="pc bpc" id="L96" title="1 of 2 branches missed.">        if (framesObj instanceof List) {</span>
+<span class="fc" id="L97">            frames = (List&lt;Object&gt;) framesObj;</span>
+<span class="nc bnc" id="L98" title="All 2 branches missed.">        } else if (framesObj instanceof Map) {</span>
+            // The &quot;Hash&quot; layout: frames keyed by name, in file order.
+<span class="nc" id="L100">            frames = new java.util.ArrayList&lt;Object&gt;(((Map&lt;String, Object&gt;) framesObj).values());</span>
+        } else {
+<span class="nc" id="L102">            throw new IllegalArgumentException(&quot;Not a sprite sheet's JSON: no frames&quot;);</span>
+        }
+<span class="pc bpc" id="L104" title="1 of 2 branches missed.">        if (frames.isEmpty()) {</span>
+<span class="nc" id="L105">            throw new IllegalArgumentException(&quot;The sheet has no frames&quot;);</span>
+        }
+<span class="fc" id="L107">        int fw = -1;</span>
+<span class="fc" id="L108">        int fh = -1;</span>
+<span class="fc" id="L109">        int[] index = new int[frames.size()];</span>
+<span class="fc" id="L110">        int[] durations = new int[frames.size()];</span>
+<span class="fc bfc" id="L111" title="All 2 branches covered.">        for (int i = 0; i &lt; frames.size(); i++) {</span>
+<span class="fc" id="L112">            Map&lt;String, Object&gt; f = (Map&lt;String, Object&gt;) frames.get(i);</span>
+<span class="pc bpc" id="L113" title="1 of 4 branches missed.">            if (Boolean.TRUE.equals(f.get(&quot;trimmed&quot;)) || &quot;true&quot;.equals(String.valueOf(f.get(&quot;trimmed&quot;)))</span>
+<span class="pc bpc" id="L114" title="2 of 4 branches missed.">                    || Boolean.TRUE.equals(f.get(&quot;rotated&quot;)) || &quot;true&quot;.equals(String.valueOf(f.get(&quot;rotated&quot;)))) {</span>
+<span class="fc" id="L115">                throw new IllegalArgumentException(&quot;Export the sheet with trimming and rotation off&quot;);</span>
+            }
+<span class="fc" id="L117">            Map&lt;String, Object&gt; r = (Map&lt;String, Object&gt;) f.get(&quot;frame&quot;);</span>
+<span class="fc" id="L118">            int x = num(r.get(&quot;x&quot;));</span>
+<span class="fc" id="L119">            int y = num(r.get(&quot;y&quot;));</span>
+<span class="fc" id="L120">            int w = num(r.get(&quot;w&quot;));</span>
+<span class="fc" id="L121">            int h = num(r.get(&quot;h&quot;));</span>
+<span class="fc bfc" id="L122" title="All 2 branches covered.">            if (fw &lt; 0) {</span>
+<span class="fc" id="L123">                fw = w;</span>
+<span class="fc" id="L124">                fh = h;</span>
+<span class="pc bpc" id="L125" title="2 of 4 branches missed.">            } else if (w != fw || h != fh) {</span>
+<span class="nc" id="L126">                throw new IllegalArgumentException(&quot;Every frame must be the same size&quot;);</span>
+            }
+<span class="pc bpc" id="L128" title="2 of 4 branches missed.">            if (x % fw != 0 || y % fh != 0) {</span>
+<span class="nc" id="L129">                throw new IllegalArgumentException(&quot;Frames must sit on a grid; export without padding&quot;);</span>
+            }
+<span class="fc" id="L131">            int cols = image.getWidth() / fw;</span>
+<span class="fc" id="L132">            index[i] = (y / fh) * cols + x / fw;</span>
+<span class="pc bpc" id="L133" title="1 of 2 branches missed.">            durations[i] = f.get(&quot;duration&quot;) == null ? 100 : num(f.get(&quot;duration&quot;));</span>
+        }
+<span class="fc" id="L135">        SheetImport out = new SheetImport(new SpriteSheet(image, fw, fh));</span>
+<span class="fc" id="L136">        Map&lt;String, Object&gt; meta = (Map&lt;String, Object&gt;) root.get(&quot;meta&quot;);</span>
+<span class="pc bpc" id="L137" title="1 of 2 branches missed.">        List&lt;Object&gt; tags = meta == null ? null : (List&lt;Object&gt;) meta.get(&quot;frameTags&quot;);</span>
+<span class="pc bpc" id="L138" title="2 of 4 branches missed.">        if (tags == null || tags.isEmpty()) {</span>
+<span class="nc" id="L139">            int[] all = new int[index.length];</span>
+<span class="nc" id="L140">            System.arraycopy(index, 0, all, 0, index.length);</span>
+<span class="nc" id="L141">            ActorAnimator.Clip c = new ActorAnimator.Clip(all, ticks(durations, 0, index.length - 1), true);</span>
+<span class="nc" id="L142">            out.clips.put(&quot;idle&quot;, c);</span>
+<span class="nc" id="L143">            out.animator.set(MovementState.IDLE, c);</span>
+<span class="nc" id="L144">            return out;</span>
+        }
+<span class="fc bfc" id="L146" title="All 2 branches covered.">        for (int t = 0; t &lt; tags.size(); t++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk</span>
+<span class="fc" id="L147">            Map&lt;String, Object&gt; tag = (Map&lt;String, Object&gt;) tags.get(t);</span>
+<span class="fc" id="L148">            String name = String.valueOf(tag.get(&quot;name&quot;));</span>
+<span class="fc" id="L149">            int from = Math.max(0, num(tag.get(&quot;from&quot;)));</span>
+<span class="fc" id="L150">            int to = Math.min(index.length - 1, num(tag.get(&quot;to&quot;)));</span>
+<span class="pc bpc" id="L151" title="1 of 2 branches missed.">            if (to &lt; from) {</span>
+<span class="nc" id="L152">                continue;</span>
+            }
+<span class="fc" id="L154">            String dir = String.valueOf(tag.get(&quot;direction&quot;));</span>
+<span class="fc" id="L155">            int n = to - from + 1;</span>
+            int[] seq;
+<span class="pc bpc" id="L157" title="1 of 4 branches missed.">            if (&quot;pingpong&quot;.equalsIgnoreCase(dir) &amp;&amp; n &gt; 2) {</span>
+<span class="fc" id="L158">                seq = new int[n * 2 - 2];</span>
+<span class="fc bfc" id="L159" title="All 2 branches covered.">                for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L160">                    seq[i] = index[from + i];</span>
+                }
+<span class="fc bfc" id="L162" title="All 2 branches covered.">                for (int i = 1; i &lt; n - 1; i++) {</span>
+<span class="fc" id="L163">                    seq[n - 1 + i] = index[to - i];</span>
+                }
+            } else {
+<span class="fc" id="L166">                seq = new int[n];</span>
+<span class="fc" id="L167">                boolean reverse = &quot;reverse&quot;.equalsIgnoreCase(dir);</span>
+<span class="fc bfc" id="L168" title="All 2 branches covered.">                for (int i = 0; i &lt; n; i++) {</span>
+<span class="pc bpc" id="L169" title="1 of 2 branches missed.">                    seq[i] = index[reverse ? to - i : from + i];</span>
+                }
+            }
+<span class="fc" id="L172">            MovementState state = stateFor(name);</span>
+<span class="pc bpc" id="L173" title="2 of 6 branches missed.">            boolean once = state == MovementState.JUMPING || state == MovementState.HURT</span>
+                    || state == MovementState.DEAD;
+<span class="fc bfc" id="L175" title="All 2 branches covered.">            ActorAnimator.Clip c = new ActorAnimator.Clip(seq, ticks(durations, from, to), !once);</span>
+<span class="fc" id="L176">            out.clips.put(name, c);</span>
+<span class="fc bfc" id="L177" title="All 2 branches covered.">            if (state != null) {</span>
+<span class="fc" id="L178">                out.animator.set(state, c);</span>
+            }
+        }
+<span class="fc" id="L181">        return out;</span>
+    }
+
+    /// The tag name's state, or null for a tag that is no state (an attack,
+    /// a victory pose), which is still in `getClips()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `tag`: a tag name
+    ///
+    /// #### Returns
+    ///
+    /// the state, or null
+    public static MovementState stateFor(String tag) {
+<span class="fc" id="L195">        String t = tag.trim();</span>
+<span class="fc" id="L196">        String[][] names = {</span>
+            {&quot;idle&quot;, &quot;IDLE&quot;}, {&quot;walk&quot;, &quot;WALKING&quot;}, {&quot;run&quot;, &quot;RUNNING&quot;}, {&quot;crouch&quot;, &quot;CROUCHING&quot;},
+            {&quot;crawl&quot;, &quot;CRAWLING&quot;}, {&quot;jump&quot;, &quot;JUMPING&quot;}, {&quot;fall&quot;, &quot;FALLING&quot;}, {&quot;wall&quot;, &quot;WALL_CLINGING&quot;},
+            {&quot;dash&quot;, &quot;DASHING&quot;}, {&quot;climb&quot;, &quot;CLIMBING&quot;}, {&quot;jetpack&quot;, &quot;JETPACKING&quot;}, {&quot;glide&quot;, &quot;GLIDING&quot;},
+            {&quot;swim&quot;, &quot;SWIMMING&quot;}, {&quot;grip&quot;, &quot;GRIPPING&quot;}, {&quot;push&quot;, &quot;PUSHING&quot;}, {&quot;hurt&quot;, &quot;HURT&quot;},
+            {&quot;dead&quot;, &quot;DEAD&quot;}, {&quot;death&quot;, &quot;DEAD&quot;}, {&quot;die&quot;, &quot;DEAD&quot;},
+        };
+<span class="fc bfc" id="L203" title="All 2 branches covered.">        for (int i = 0; i &lt; names.length; i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk</span>
+<span class="pc bpc" id="L204" title="1 of 4 branches missed.">            if (t.equalsIgnoreCase(names[i][0]) || t.equalsIgnoreCase(names[i][1])) {</span>
+<span class="fc" id="L205">                MovementState[] all = MovementState.values();</span>
+<span class="pc bpc" id="L206" title="1 of 2 branches missed.">                for (int k = 0; k &lt; all.length; k++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk</span>
+<span class="fc bfc" id="L207" title="All 2 branches covered.">                    if (all[k].name().equals(names[i][1])) {</span>
+<span class="fc" id="L208">                        return all[k];</span>
+                    }
+                }
+            }
+        }
+<span class="fc" id="L213">        return null;</span>
+    }
+
+    private static int ticks(int[] durations, int from, int to) {
+<span class="fc" id="L217">        long sum = 0;</span>
+<span class="fc bfc" id="L218" title="All 2 branches covered.">        for (int i = from; i &lt;= to; i++) {</span>
+<span class="fc" id="L219">            sum += durations[i];</span>
+        }
+<span class="fc" id="L221">        long avg = sum / (to - from + 1);</span>
+<span class="fc" id="L222">        return (int) Math.max(1, (avg * 60 + 500) / 1000);</span>
+    }
+
+    private static int num(Object o) {
+<span class="pc bpc" id="L226" title="1 of 2 branches missed.">        return o instanceof Number ? ((Number) o).intValue() : 0;</span>
+    }
+
+    /// The sheet, cut into frames.
+    ///
+    /// #### Returns
+    ///
+    /// the sheet
+    public SpriteSheet getSheet() {
+<span class="fc" id="L235">        return sheet;</span>
+    }
+
+    /// The animator, with a clip for every tag that names a state.
+    ///
+    /// #### Returns
+    ///
+    /// the animator
+    public ActorAnimator getAnimator() {
+<span class="fc" id="L244">        return animator;</span>
+    }
+
+    /// Every clip by tag name, including tags that are not states.
+    ///
+    /// #### Returns
+    ///
+    /// the live map
+    public Map&lt;String, ActorAnimator.Clip&gt; getClips() {
+<span class="fc" id="L253">        return clips;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

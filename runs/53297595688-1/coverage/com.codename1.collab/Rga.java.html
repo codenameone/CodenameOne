@@ -1,0 +1,231 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Rga.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.collab</a> &gt; <span class="el_source">Rga.java</span></div><h1>Rga.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.collab;
+
+import java.util.HashMap;
+import java.util.Map;
+
+/// A replicated growable array: the sequence under `SharedText` and `SharedList`.
+///
+/// Every element remembers the element it was inserted after (its origin).
+/// Concurrent inserts after the same origin are ordered by id, larger first, and
+/// an insert skips past every element with a larger id than its own. Because an
+/// element is always created with an id larger than everything its replica had
+/// seen, that one rule places it identically on every replica. Deleted elements
+/// stay as tombstones so later inserts can still name them as an origin.
+///
+/// The elements form one linked list, cut into blocks of at most `MAX_BLOCK`
+/// that know how many visible elements they hold. Finding the element at an
+/// index, or the index of an element, walks blocks and then one block, not the
+/// whole sequence.
+@com.codename1.impl.SharedWithBackend
+<span class="fc" id="L42">final class Rga {</span>
+    static final int MAX_BLOCK = 128;
+
+    static final class Node {
+        final OpId id;
+        /// The node this one was inserted after when it was created, or null
+        /// for the start of the sequence. Snapshots carry it so a merge can
+        /// integrate the node exactly as replaying its operation would.
+        final OpId origin;
+        final String value;
+        /// Never visible in this sequence, whether deleted or not: a list element
+        /// that a winning text cannot show as one character. It stays in place so
+        /// operations naming it still apply, and `deleted` keeps its real state
+        /// for snapshots and for a list that may take the name over later.
+        final boolean hidden;
+        boolean deleted;
+        Node next;
+        Block block;
+
+<span class="fc" id="L61">        Node(OpId id, OpId origin, String value, boolean hidden, Block block) {</span>
+<span class="fc" id="L62">            this.id = id;</span>
+<span class="fc" id="L63">            this.origin = origin;</span>
+<span class="fc" id="L64">            this.value = value;</span>
+<span class="fc" id="L65">            this.hidden = hidden;</span>
+<span class="fc" id="L66">            this.block = block;</span>
+<span class="fc" id="L67">        }</span>
+
+        boolean shown() {
+<span class="fc bfc" id="L70" title="All 4 branches covered.">            return !deleted &amp;&amp; !hidden;</span>
+        }
+    }
+
+<span class="fc" id="L74">    static final class Block {</span>
+        Node first;
+        int count;
+        int visible;
+        Block next;
+    }
+
+<span class="fc" id="L81">    private final Node head = new Node(null, null, null, false, null);</span>
+<span class="fc" id="L82">    private final Map&lt;OpId, Node&gt; index = new HashMap&lt;OpId, Node&gt;();</span>
+    private Block firstBlock;
+    private int visible;
+
+    boolean has(OpId id) {
+<span class="fc bfc" id="L87" title="All 4 branches covered.">        return id == null || index.containsKey(id);</span>
+    }
+
+    Node node(OpId id) {
+<span class="fc" id="L91">        return index.get(id);</span>
+    }
+
+    int size() {
+<span class="fc" id="L95">        return visible;</span>
+    }
+
+    /// Inserts an element and answers its visible index, or -1 when it was
+    /// already there or is hidden.
+    int integrate(OpId id, OpId origin, String value, boolean hidden) {
+<span class="pc bpc" id="L101" title="1 of 2 branches missed.">        if (index.containsKey(id)) {</span>
+<span class="nc" id="L102">            return -1;</span>
+        }
+<span class="fc bfc" id="L104" title="All 2 branches covered.">        Node left = origin == null ? head : index.get(origin);</span>
+<span class="fc" id="L105">        Node n = left.next;</span>
+<span class="fc bfc" id="L106" title="All 4 branches covered.">        while (n != null &amp;&amp; n.id.compareTo(id) &gt; 0) {</span>
+<span class="fc" id="L107">            left = n;</span>
+<span class="fc" id="L108">            n = n.next;</span>
+        }
+        Block b;
+<span class="fc bfc" id="L111" title="All 2 branches covered.">        if (left == head) { //NOPMD CompareObjectsWithEquals - the sentinel, by identity</span>
+<span class="fc bfc" id="L112" title="All 2 branches covered.">            if (firstBlock == null) {</span>
+<span class="fc" id="L113">                firstBlock = new Block();</span>
+            }
+<span class="fc" id="L115">            b = firstBlock;</span>
+        } else {
+<span class="fc" id="L117">            b = left.block;</span>
+        }
+<span class="fc" id="L119">        Node node = new Node(id, origin, value, hidden, b);</span>
+<span class="fc bfc" id="L120" title="All 2 branches covered.">        if (left == head) { //NOPMD CompareObjectsWithEquals - the sentinel, by identity</span>
+<span class="fc" id="L121">            b.first = node;</span>
+        }
+<span class="fc" id="L123">        node.next = n;</span>
+<span class="fc" id="L124">        left.next = node;</span>
+<span class="fc" id="L125">        index.put(id, node);</span>
+<span class="fc" id="L126">        b.count++;</span>
+<span class="fc" id="L127">        int at = -1;</span>
+<span class="fc bfc" id="L128" title="All 2 branches covered.">        if (!hidden) {</span>
+<span class="fc" id="L129">            b.visible++;</span>
+<span class="fc" id="L130">            visible++;</span>
+<span class="fc" id="L131">            at = visibleIndexOf(node);</span>
+        }
+<span class="fc bfc" id="L133" title="All 2 branches covered.">        if (b.count &gt; MAX_BLOCK) {</span>
+<span class="fc" id="L134">            split(b);</span>
+        }
+<span class="fc" id="L136">        return at;</span>
+    }
+
+    private static void split(Block b) {
+<span class="fc" id="L140">        int keep = b.count / 2;</span>
+<span class="fc" id="L141">        Node n = b.first;</span>
+<span class="fc" id="L142">        int vis = 0;</span>
+<span class="fc bfc" id="L143" title="All 2 branches covered.">        for (int i = 0; i &lt; keep; i++) {</span>
+<span class="fc bfc" id="L144" title="All 2 branches covered.">            if (n.shown()) {</span>
+<span class="fc" id="L145">                vis++;</span>
+            }
+<span class="fc" id="L147">            n = n.next;</span>
+        }
+<span class="fc" id="L149">        Block tail = new Block();</span>
+<span class="fc" id="L150">        tail.first = n;</span>
+<span class="fc" id="L151">        tail.count = b.count - keep;</span>
+<span class="fc" id="L152">        tail.visible = b.visible - vis;</span>
+<span class="fc" id="L153">        tail.next = b.next;</span>
+<span class="fc bfc" id="L154" title="All 2 branches covered.">        for (int i = 0; i &lt; tail.count; i++) {</span>
+<span class="fc" id="L155">            n.block = tail;</span>
+<span class="fc" id="L156">            n = n.next;</span>
+        }
+<span class="fc" id="L158">        b.next = tail;</span>
+<span class="fc" id="L159">        b.count = keep;</span>
+<span class="fc" id="L160">        b.visible = vis;</span>
+<span class="fc" id="L161">    }</span>
+
+    /// Tombstones an element and answers the visible index it had, or -1 when
+    /// it was already deleted or is hidden.
+    int delete(OpId id) {
+<span class="fc" id="L166">        Node node = index.get(id);</span>
+<span class="pc bpc" id="L167" title="1 of 4 branches missed.">        if (node == null || node.deleted) {</span>
+<span class="fc" id="L168">            return -1;</span>
+        }
+<span class="pc bpc" id="L170" title="1 of 2 branches missed.">        if (node.hidden) {</span>
+<span class="nc" id="L171">            node.deleted = true;</span>
+<span class="nc" id="L172">            return -1;</span>
+        }
+<span class="fc" id="L174">        int at = visibleIndexOf(node);</span>
+<span class="fc" id="L175">        node.deleted = true;</span>
+<span class="fc" id="L176">        node.block.visible--;</span>
+<span class="fc" id="L177">        visible--;</span>
+<span class="fc" id="L178">        return at;</span>
+    }
+
+    /// The visible index of `target`; for a tombstone, the index of the first
+    /// visible element after it.
+    int visibleIndexOf(Node target) {
+<span class="fc" id="L184">        int i = 0;</span>
+<span class="fc bfc" id="L185" title="All 2 branches covered.">        for (Block b = firstBlock; b != target.block; b = b.next) { //NOPMD CompareObjectsWithEquals - list walk by identity</span>
+<span class="fc" id="L186">            i += b.visible;</span>
+        }
+<span class="fc bfc" id="L188" title="All 2 branches covered.">        for (Node n = target.block.first; n != target; n = n.next) { //NOPMD CompareObjectsWithEquals - list walk by identity</span>
+<span class="fc bfc" id="L189" title="All 2 branches covered.">            if (n.shown()) {</span>
+<span class="fc" id="L190">                i++;</span>
+            }
+        }
+<span class="fc" id="L193">        return i;</span>
+    }
+
+    /// The visible element at `i`.
+    Node at(int i) {
+<span class="pc bpc" id="L198" title="2 of 4 branches missed.">        if (i &lt; 0 || i &gt;= visible) {</span>
+<span class="nc" id="L199">            throw new IndexOutOfBoundsException(&quot;Index &quot; + i + &quot;, size &quot; + visible);</span>
+        }
+<span class="fc" id="L201">        Block b = firstBlock;</span>
+<span class="fc" id="L202">        int k = i;</span>
+<span class="fc bfc" id="L203" title="All 2 branches covered.">        while (k &gt;= b.visible) {</span>
+<span class="fc" id="L204">            k -= b.visible;</span>
+<span class="fc" id="L205">            b = b.next;</span>
+        }
+<span class="fc" id="L207">        Node n = b.first;</span>
+        while (true) {
+<span class="fc bfc" id="L209" title="All 2 branches covered.">            if (n.shown()) {</span>
+<span class="fc bfc" id="L210" title="All 2 branches covered.">                if (k == 0) {</span>
+<span class="fc" id="L211">                    return n;</span>
+                }
+<span class="fc" id="L213">                k--;</span>
+            }
+<span class="fc" id="L215">            n = n.next;</span>
+        }
+    }
+
+    /// The id a new element at visible index `i` must name as its origin.
+    OpId originFor(int i) {
+<span class="pc bpc" id="L221" title="2 of 4 branches missed.">        if (i &lt; 0 || i &gt; visible) {</span>
+<span class="nc" id="L222">            throw new IndexOutOfBoundsException(&quot;Index &quot; + i + &quot;, size &quot; + visible);</span>
+        }
+<span class="fc bfc" id="L224" title="All 2 branches covered.">        return i == 0 ? null : at(i - 1).id;</span>
+    }
+
+    Node first() {
+<span class="fc" id="L228">        return head.next;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

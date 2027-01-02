@@ -1,0 +1,218 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>InputMask.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui</a> &gt; <span class="el_source">InputMask.java</span></div><h1>InputMask.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui;
+
+/// Formats text as it is typed against a pattern: a phone number, a card expiry, a
+/// postal code. In the pattern `9` stands for a digit, `a` for a letter, `*` for
+/// a letter or a digit, and every other character is a literal the mask inserts itself.
+/// A backslash makes the next character literal.
+///
+/// ```java
+/// TextField phone = new TextField();
+/// phone.setInputMask(new InputMask(&quot;(999) 999-9999&quot;));
+/// // typing 5551234567 shows (555) 123-4567; getText() answers the formatted text
+/// String digits = phone.getInputMask().unmask(phone.getText()); // 5551234567
+/// ```
+///
+/// Characters that do not fit the next slot are dropped, and input past the end of the
+/// pattern is ignored. A mask is immutable and may be shared between fields.
+public final class InputMask {
+    private final char[] slots;
+    private final boolean[] literal;
+    private final int length;
+
+    /// Creates a mask.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pattern`: the pattern, for example `99/99` or `(999) 999-9999`
+<span class="fc" id="L49">    public InputMask(String pattern) {</span>
+<span class="pc bpc" id="L50" title="2 of 4 branches missed.">        if (pattern == null || pattern.length() == 0) {</span>
+<span class="nc" id="L51">            throw new IllegalArgumentException(&quot;An input mask needs a pattern&quot;);</span>
+        }
+<span class="fc" id="L53">        char[] s = new char[pattern.length()];</span>
+<span class="fc" id="L54">        boolean[] l = new boolean[pattern.length()];</span>
+<span class="fc" id="L55">        int n = 0;</span>
+<span class="fc bfc" id="L56" title="All 2 branches covered.">        for (int i = 0; i &lt; pattern.length(); i++) {</span>
+<span class="fc" id="L57">            char c = pattern.charAt(i);</span>
+<span class="pc bpc" id="L58" title="1 of 4 branches missed.">            if (c == '\\' &amp;&amp; i + 1 &lt; pattern.length()) {</span>
+<span class="fc" id="L59">                s[n] = pattern.charAt(++i);</span>
+<span class="fc" id="L60">                l[n++] = true;</span>
+            } else {
+<span class="fc" id="L62">                s[n] = c;</span>
+<span class="pc bpc" id="L63" title="1 of 6 branches missed.">                l[n++] = c != '9' &amp;&amp; c != 'a' &amp;&amp; c != '*';</span>
+            }
+        }
+<span class="fc" id="L66">        slots = s;</span>
+<span class="fc" id="L67">        literal = l;</span>
+<span class="fc" id="L68">        length = n;</span>
+<span class="fc" id="L69">    }</span>
+
+    /// The length of fully formatted text.
+    ///
+    /// #### Returns
+    ///
+    /// the number of characters a complete entry has
+    public int getLength() {
+<span class="fc" id="L77">        return length;</span>
+    }
+
+    private static boolean fits(char slot, char c) {
+<span class="fc bfc" id="L81" title="All 4 branches covered.">        boolean digit = c &gt;= '0' &amp;&amp; c &lt;= '9';</span>
+<span class="fc" id="L82">        boolean letter = Character.isLetter(c);</span>
+<span class="fc bfc" id="L83" title="All 2 branches covered.">        if (slot == '9') {</span>
+<span class="fc" id="L84">            return digit;</span>
+        }
+<span class="pc bpc" id="L86" title="1 of 2 branches missed.">        if (slot == 'a') {</span>
+<span class="fc" id="L87">            return letter;</span>
+        }
+<span class="nc bnc" id="L89" title="All 4 branches missed.">        return digit || letter;</span>
+    }
+
+    /// Formats text against the mask. Literals already present are recognised, so
+    /// formatting formatted text answers it unchanged.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: raw or partly formatted text
+    ///
+    /// #### Returns
+    ///
+    /// the formatted text; it stops after the last character typed, so a literal is
+    /// added only once the character after it arrives
+    public String apply(String text) {
+<span class="fc" id="L104">        StringBuilder out = new StringBuilder(length);</span>
+<span class="pc bpc" id="L105" title="1 of 2 branches missed.">        if (text == null) {</span>
+<span class="nc" id="L106">            return &quot;&quot;;</span>
+        }
+<span class="fc" id="L108">        int slot = 0;</span>
+<span class="fc" id="L109">        int pendingLiterals = 0;</span>
+<span class="fc bfc" id="L110" title="All 4 branches covered.">        for (int i = 0; i &lt; text.length() &amp;&amp; slot &lt; length; i++) {</span>
+<span class="fc" id="L111">            char c = text.charAt(i);</span>
+<span class="pc bpc" id="L112" title="1 of 4 branches missed.">            while (slot &lt; length &amp;&amp; literal[slot]) {</span>
+<span class="fc bfc" id="L113" title="All 2 branches covered.">                if (slots[slot] == c) {</span>
+<span class="fc" id="L114">                    break;</span>
+                }
+<span class="fc" id="L116">                out.append(slots[slot++]);</span>
+<span class="fc" id="L117">                pendingLiterals++;</span>
+            }
+<span class="pc bpc" id="L119" title="1 of 2 branches missed.">            if (slot &gt;= length) {</span>
+<span class="nc" id="L120">                break;</span>
+            }
+<span class="fc bfc" id="L122" title="All 2 branches covered.">            if (literal[slot]) {</span>
+<span class="fc" id="L123">                out.append(c);</span>
+<span class="fc" id="L124">                slot++;</span>
+<span class="fc" id="L125">                pendingLiterals = 0;</span>
+<span class="fc" id="L126">                continue;</span>
+            }
+<span class="fc bfc" id="L128" title="All 2 branches covered.">            if (fits(slots[slot], c)) {</span>
+<span class="fc" id="L129">                out.append(c);</span>
+<span class="fc" id="L130">                slot++;</span>
+<span class="fc" id="L131">                pendingLiterals = 0;</span>
+            } else {
+<span class="fc" id="L133">                out.setLength(out.length() - pendingLiterals);</span>
+<span class="fc" id="L134">                slot -= pendingLiterals;</span>
+<span class="fc" id="L135">                pendingLiterals = 0;</span>
+            }
+        }
+<span class="fc" id="L138">        out.setLength(out.length() - pendingLiterals);</span>
+<span class="fc" id="L139">        return out.toString();</span>
+    }
+
+    /// Maps a caret in raw text to the same place in its formatted text: after as
+    /// many typed characters as preceded it, so a literal the mask inserted does
+    /// not leave the caret behind the character just typed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `raw`: the text before formatting
+    ///
+    /// - `rawCaret`: the caret in `raw`
+    ///
+    /// - `formatted`: `apply(raw)`
+    ///
+    /// #### Returns
+    ///
+    /// the caret in `formatted`
+    int caretFor(String raw, int rawCaret, String formatted) {
+        // Format the text before the caret with apply()'s own slot logic and count
+        // what landed in input slots: a literal the user typed (or a pasted one
+        // matching the mask) and a rejected character do not move the caret.
+<span class="fc" id="L161">        int end = Math.max(0, Math.min(rawCaret, raw.length()));</span>
+<span class="fc" id="L162">        String before = apply(raw.substring(0, end));</span>
+<span class="fc" id="L163">        int typed = 0;</span>
+<span class="fc bfc" id="L164" title="All 2 branches covered.">        for (int i = 0; i &lt; before.length(); i++) {</span>
+<span class="fc bfc" id="L165" title="All 2 branches covered.">            if (!literal[i]) {</span>
+<span class="fc" id="L166">                typed++;</span>
+            }
+        }
+<span class="fc bfc" id="L169" title="All 2 branches covered.">        if (typed == 0) {</span>
+<span class="fc" id="L170">            return 0;</span>
+        }
+<span class="fc" id="L172">        int seen = 0;</span>
+<span class="fc" id="L173">        int n = Math.min(formatted.length(), length);</span>
+<span class="pc bpc" id="L174" title="1 of 2 branches missed.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc bfc" id="L175" title="All 2 branches covered.">            if (!literal[i]) {</span>
+<span class="fc" id="L176">                seen++;</span>
+<span class="fc bfc" id="L177" title="All 2 branches covered.">                if (seen == typed) {</span>
+<span class="fc" id="L178">                    return i + 1;</span>
+                }
+            }
+        }
+<span class="nc" id="L182">        return formatted.length();</span>
+    }
+
+    /// Removes the literals of the mask, leaving what the user typed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `formatted`: text formatted by this mask
+    ///
+    /// #### Returns
+    ///
+    /// the characters typed into the slots
+    public String unmask(String formatted) {
+<span class="fc" id="L195">        String f = apply(formatted);</span>
+<span class="fc" id="L196">        StringBuilder out = new StringBuilder(f.length());</span>
+<span class="fc bfc" id="L197" title="All 2 branches covered.">        for (int i = 0; i &lt; f.length(); i++) {</span>
+<span class="fc bfc" id="L198" title="All 2 branches covered.">            if (!literal[i]) {</span>
+<span class="fc" id="L199">                out.append(f.charAt(i));</span>
+            }
+        }
+<span class="fc" id="L202">        return out.toString();</span>
+    }
+
+    /// Whether text fills every slot of the mask.
+    ///
+    /// #### Parameters
+    ///
+    /// - `formatted`: the text
+    ///
+    /// #### Returns
+    ///
+    /// true when the entry is complete
+    public boolean isComplete(String formatted) {
+<span class="fc bfc" id="L215" title="All 2 branches covered.">        return apply(formatted).length() == length;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,218 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Address.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.mail</a> &gt; <span class="el_source">Address.java</span></div><h1>Address.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.mail;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// One mailbox: an optional display name and the address itself.
+///
+/// Accepts `user@example.com` and `Display Name &lt;user@example.com&gt;`. A quoted
+/// local part, a comment and a group are valid RFC 5322 and are refused here:
+/// no application sends to one on purpose, and each is a way to smuggle a
+/// second recipient past a check that reads the string by eye.
+@com.codename1.impl.SharedWithBackend
+public final class Address {
+    /// The display name, or null.
+    final String name;
+    /// The address: `local@domain`.
+    final String spec;
+    /// Whether [#spec] is ASCII; one that is not needs the server's SMTPUTF8.
+    final boolean ascii;
+
+<span class="fc" id="L43">    private Address(String name, String spec, boolean ascii) {</span>
+<span class="fc" id="L44">        this.name = name;</span>
+<span class="fc" id="L45">        this.spec = spec;</span>
+<span class="fc" id="L46">        this.ascii = ascii;</span>
+<span class="fc" id="L47">    }</span>
+
+    /// Parses one mailbox, or throws IllegalArgumentException naming what is
+    /// wrong with it.
+    public static Address parse(String value) {
+<span class="pc bpc" id="L52" title="1 of 2 branches missed.">        if (value == null) {</span>
+<span class="nc" id="L53">            throw new IllegalArgumentException(&quot;An email address is null&quot;);</span>
+        }
+<span class="fc" id="L55">        String v = value.trim();</span>
+<span class="fc" id="L56">        String name = null;</span>
+<span class="fc" id="L57">        String spec = v;</span>
+<span class="fc" id="L58">        int open = v.lastIndexOf('&lt;');</span>
+<span class="pc bpc" id="L59" title="1 of 4 branches missed.">        if (open &gt;= 0 &amp;&amp; v.endsWith(&quot;&gt;&quot;)) {</span>
+<span class="fc" id="L60">            spec = v.substring(open + 1, v.length() - 1).trim();</span>
+<span class="fc" id="L61">            name = v.substring(0, open).trim();</span>
+<span class="pc bpc" id="L62" title="1 of 4 branches missed.">            if (name.length() &gt;= 2 &amp;&amp; name.charAt(0) == '&quot;'</span>
+<span class="pc bpc" id="L63" title="1 of 2 branches missed.">                    &amp;&amp; name.charAt(name.length() - 1) == '&quot;') {</span>
+<span class="fc" id="L64">                name = name.substring(1, name.length() - 1);</span>
+            }
+<span class="pc bpc" id="L66" title="1 of 2 branches missed.">            if (name.length() == 0) {</span>
+<span class="nc" id="L67">                name = null;</span>
+            }
+        }
+<span class="fc bfc" id="L70" title="All 2 branches covered.">        if (name != null) {</span>
+<span class="fc bfc" id="L71" title="All 2 branches covered.">            for (int i = 0; i &lt; name.length(); i++) {</span>
+<span class="fc" id="L72">                char c = name.charAt(i);</span>
+<span class="pc bpc" id="L73" title="2 of 4 branches missed.">                if (c &lt; ' ' || c == 127) {</span>
+<span class="nc" id="L74">                    throw new IllegalArgumentException(&quot;The display name of \&quot;&quot; + printable(value)</span>
+                            + &quot;\&quot; has a control character in it&quot;);
+                }
+            }
+        }
+<span class="fc" id="L79">        return new Address(name, spec, checkSpec(spec, value));</span>
+    }
+
+    /// Parses a comma-separated list such as a To field holds. Commas inside
+    /// a quoted display name or an angle-bracketed address do not split it,
+    /// and empty entries are skipped.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the list
+    ///
+    /// #### Returns
+    ///
+    /// the mailboxes, in order
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalArgumentException`: naming the first entry that is not an address
+    public static List&lt;Address&gt; parseList(String value) {
+<span class="fc" id="L98">        List&lt;Address&gt; out = new ArrayList&lt;Address&gt;();</span>
+<span class="fc bfc" id="L99" title="All 2 branches covered.">        if (value == null) {</span>
+<span class="fc" id="L100">            return out;</span>
+        }
+<span class="fc" id="L102">        boolean quoted = false;</span>
+<span class="fc" id="L103">        boolean angle = false;</span>
+<span class="fc" id="L104">        int start = 0;</span>
+<span class="fc bfc" id="L105" title="All 2 branches covered.">        for (int i = 0; i &lt;= value.length(); i++) {</span>
+<span class="fc bfc" id="L106" title="All 2 branches covered.">            char c = i &lt; value.length() ? value.charAt(i) : ',';</span>
+<span class="pc bpc" id="L107" title="1 of 4 branches missed.">            if (c == '&quot;' &amp;&amp; !angle) {</span>
+<span class="fc bfc" id="L108" title="All 2 branches covered.">                quoted = !quoted;</span>
+<span class="pc bpc" id="L109" title="1 of 4 branches missed.">            } else if (c == '&lt;' &amp;&amp; !quoted) {</span>
+<span class="fc" id="L110">                angle = true;</span>
+<span class="pc bpc" id="L111" title="1 of 4 branches missed.">            } else if (c == '&gt;' &amp;&amp; !quoted) {</span>
+<span class="fc" id="L112">                angle = false;</span>
+<span class="pc bpc" id="L113" title="1 of 8 branches missed.">            } else if ((c == ',' || c == ';') &amp;&amp; !quoted &amp;&amp; !angle</span>
+<span class="pc bpc" id="L114" title="1 of 2 branches missed.">                    || i == value.length()) {</span>
+<span class="fc" id="L115">                String entry = value.substring(start, Math.min(i, value.length())).trim();</span>
+<span class="fc bfc" id="L116" title="All 2 branches covered.">                if (entry.length() &gt; 0) {</span>
+<span class="fc" id="L117">                    out.add(parse(entry));</span>
+                }
+<span class="fc" id="L119">                start = i + 1;</span>
+            }
+        }
+<span class="fc" id="L122">        return out;</span>
+    }
+
+    /// Whether `spec` is a usable `local@domain`; answers without throwing.
+    public static boolean isValid(String spec) {
+<span class="pc bpc" id="L127" title="1 of 2 branches missed.">        if (spec == null) {</span>
+<span class="nc" id="L128">            return false;</span>
+        }
+        try {
+<span class="fc" id="L131">            checkSpec(spec, spec);</span>
+<span class="fc" id="L132">            return true;</span>
+<span class="nc" id="L133">        } catch (IllegalArgumentException err) {</span>
+<span class="nc" id="L134">            return false;</span>
+        }
+    }
+
+    private static boolean checkSpec(String spec, String original) {
+<span class="fc" id="L139">        int at = spec.indexOf('@');</span>
+<span class="pc bpc" id="L140" title="2 of 6 branches missed.">        if (at &lt;= 0 || at != spec.lastIndexOf('@') || at == spec.length() - 1) {</span>
+<span class="fc" id="L141">            throw new IllegalArgumentException(&quot;\&quot;&quot; + printable(original)</span>
+                    + &quot;\&quot; is not an email address: it needs one @ with text on both sides&quot;);
+        }
+<span class="pc bpc" id="L144" title="2 of 4 branches missed.">        if (spec.length() &gt; 254 || at &gt; 64) {</span>
+<span class="nc" id="L145">            throw new IllegalArgumentException(&quot;\&quot;&quot; + printable(original)</span>
+                    + &quot;\&quot; is longer than an email address may be&quot;);
+        }
+<span class="fc" id="L148">        boolean ascii = true;</span>
+<span class="fc bfc" id="L149" title="All 2 branches covered.">        for (int i = 0; i &lt; spec.length(); i++) {</span>
+<span class="fc" id="L150">            char c = spec.charAt(i);</span>
+<span class="pc bpc" id="L151" title="13 of 26 branches missed.">            if (c &lt;= ' ' || c == 127 || c == '&lt;' || c == '&gt;' || c == '(' || c == ')'</span>
+                    || c == ',' || c == ';' || c == ':' || c == '&quot;' || c == '\\'
+                    || c == '[' || c == ']') {
+<span class="nc" id="L154">                throw new IllegalArgumentException(&quot;\&quot;&quot; + printable(original)</span>
+                        + &quot;\&quot; is not an email address: character &quot; + (int) c
+                        + &quot; cannot be part of one&quot;);
+            }
+<span class="pc bpc" id="L158" title="1 of 2 branches missed.">            if (c &gt; 126) {</span>
+<span class="nc" id="L159">                ascii = false;</span>
+            }
+        }
+<span class="pc bpc" id="L162" title="3 of 6 branches missed.">        if (spec.charAt(0) == '.' || spec.charAt(at - 1) == '.' || spec.charAt(at + 1) == '.'</span>
+<span class="pc bpc" id="L163" title="2 of 4 branches missed.">                || spec.charAt(spec.length() - 1) == '.' || spec.indexOf(&quot;..&quot;) &gt;= 0) {</span>
+<span class="nc" id="L164">            throw new IllegalArgumentException(&quot;\&quot;&quot; + printable(original)</span>
+                    + &quot;\&quot; is not an email address: a dot is misplaced&quot;);
+        }
+<span class="fc" id="L167">        return ascii;</span>
+    }
+
+    /// `value` with anything that could break a log line replaced.
+    private static String printable(String value) {
+<span class="fc" id="L172">        StringBuilder sb = new StringBuilder(value.length());</span>
+<span class="pc bpc" id="L173" title="1 of 4 branches missed.">        for (int i = 0; i &lt; value.length() &amp;&amp; i &lt; 80; i++) {</span>
+<span class="fc" id="L174">            char c = value.charAt(i);</span>
+<span class="pc bpc" id="L175" title="2 of 4 branches missed.">            sb.append(c &lt; ' ' || c == 127 ? '?' : c);</span>
+        }
+<span class="fc" id="L177">        return sb.toString();</span>
+    }
+
+    /// The domain of the address.
+    public String domain() {
+<span class="nc" id="L182">        return spec.substring(spec.indexOf('@') + 1);</span>
+    }
+
+    @Override
+    public String toString() {
+<span class="nc bnc" id="L187" title="All 2 branches missed.">        return name == null ? spec : name + &quot; &lt;&quot; + spec + &quot;&gt;&quot;;</span>
+    }
+
+    /// The display name.
+    ///
+    /// #### Returns
+    ///
+    /// the name, or null
+    public String getName() {
+<span class="fc" id="L196">        return name;</span>
+    }
+
+    /// The bare address, `local@domain`.
+    ///
+    /// #### Returns
+    ///
+    /// the address
+    public String getSpec() {
+<span class="fc" id="L205">        return spec;</span>
+    }
+
+    /// Whether the address is plain ASCII, so any server takes it without
+    /// SMTPUTF8.
+    ///
+    /// #### Returns
+    ///
+    /// true for ASCII
+    public boolean isAscii() {
+<span class="nc" id="L215">        return ascii;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

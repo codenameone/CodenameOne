@@ -1,0 +1,233 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OrbitControls.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">OrbitControls.java</span></div><h1>OrbitControls.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import com.codename1.util.MathUtil;
+
+import com.codename1.ui.Component;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import java.util.concurrent.atomic.AtomicReference;
+
+/// Orbits a camera around a target point, as three.js `OrbitControls`: drag
+/// to rotate, pinch (or `dolly`) to zoom. `SceneView.enableOrbitControls()`
+/// creates and wires one; the methods here also take input from any source.
+///
+/// Input arrives on the EDT and only accumulates into fields; `update()`,
+/// which the view calls on the GPU thread before each frame, applies it.
+public class OrbitControls implements Controls {
+    /// The point orbited around.
+<span class="fc" id="L40">    public final Vector3 target = new Vector3();</span>
+    /// Whether input is applied.
+<span class="fc" id="L42">    public boolean enabled = true;</span>
+    /// Whether motion eases out after a drag (three.js `enableDamping`).
+<span class="fc" id="L44">    public boolean enableDamping = true;</span>
+    /// Fraction of the motion lost per frame when damping.
+<span class="fc" id="L46">    public float dampingFactor = 0.1f;</span>
+    /// Whether zooming is allowed.
+<span class="fc" id="L48">    public boolean enableZoom = true;</span>
+    /// Whether rotating is allowed.
+<span class="fc" id="L50">    public boolean enableRotate = true;</span>
+    /// Radians of rotation per pixel dragged, times this.
+<span class="fc" id="L52">    public float rotateSpeed = 1f;</span>
+    /// Closest distance to the target.
+    public float minDistance;
+    /// Farthest distance from the target.
+<span class="fc" id="L56">    public float maxDistance = Float.MAX_VALUE;</span>
+    /// Lowest polar angle (0 looks straight down).
+    public float minPolarAngle;
+    /// Highest polar angle (PI looks straight up).
+<span class="fc" id="L60">    public float maxPolarAngle = (float) Math.PI;</span>
+    /// Spins the camera around the target by itself.
+    public boolean autoRotate;
+    /// Speed of `autoRotate`; 2 is one turn in 30 seconds, as in three.js.
+<span class="fc" id="L64">    public float autoRotateSpeed = 2f;</span>
+
+    // Re-pointed by SceneView on the GPU thread when its camera is replaced.
+    private Object3D camera;
+    // Input arrives on the EDT and update() runs on the GPU thread. The input
+    // not yet applied is an immutable {theta, phi, scale} array: the EDT
+    // replaces it with a sum by compare-and-set, update() takes it and leaves
+    // NO_INPUT, so no drag is lost and nothing grows without bound.
+<span class="fc" id="L72">    private static final float[] NO_INPUT = {0f, 0f, 1f};</span>
+<span class="fc" id="L73">    private final AtomicReference&lt;float[]&gt; pending = new AtomicReference&lt;float[]&gt;(NO_INPUT);</span>
+    private long lastUpdate;
+    private float velocityTheta;
+    private float velocityPhi;
+    private int lastX;
+    private int lastY;
+
+    /// Creates controls for a camera.
+    ///
+    /// #### Parameters
+    ///
+    /// - `camera`: the camera, or any object, to move
+<span class="fc" id="L85">    public OrbitControls(Object3D camera) {</span>
+<span class="fc" id="L86">        this.camera = camera;</span>
+<span class="fc" id="L87">    }</span>
+
+    Object3D getObject() {
+<span class="nc" id="L90">        return camera;</span>
+    }
+
+    void setObject(Object3D object) {
+<span class="nc" id="L94">        camera = object;</span>
+<span class="nc" id="L95">    }</span>
+
+    /// Rotates around the target by a drag of some pixels.
+    ///
+    /// #### Parameters
+    ///
+    /// - `dxPixels`: horizontal drag
+    ///
+    /// - `dyPixels`: vertical drag
+    public void rotate(float dxPixels, float dyPixels) {
+<span class="pc bpc" id="L105" title="2 of 4 branches missed.">        if (!enabled || !enableRotate) {</span>
+<span class="nc" id="L106">            return;</span>
+        }
+<span class="fc" id="L108">        addInput(-dxPixels * 0.005f * rotateSpeed, -dyPixels * 0.005f * rotateSpeed, 1f);</span>
+<span class="fc" id="L109">    }</span>
+
+    private void addInput(float theta, float phi, float scale) {
+        while (true) {
+<span class="fc" id="L113">            float[] cur = pending.get();</span>
+<span class="fc" id="L114">            float[] next = {cur[0] + theta, cur[1] + phi, cur[2] * scale};</span>
+<span class="pc bpc" id="L115" title="1 of 2 branches missed.">            if (pending.compareAndSet(cur, next)) {</span>
+<span class="fc" id="L116">                return;</span>
+            }
+<span class="nc" id="L118">        }</span>
+    }
+
+    /// Moves toward (scale below 1) or away from (above 1) the target.
+    ///
+    /// #### Parameters
+    ///
+    /// - `scale`: the distance multiplier
+    public void dolly(float scale) {
+<span class="pc bpc" id="L127" title="3 of 6 branches missed.">        if (!enabled || !enableZoom || scale &lt;= 0f) {</span>
+<span class="nc" id="L128">            return;</span>
+        }
+<span class="fc" id="L130">        addInput(0f, 0f, scale);</span>
+<span class="fc" id="L131">    }</span>
+
+    /// Applies the input since the last call; call once per frame. Returns
+    /// whether the camera moved.
+    ///
+    /// #### Returns
+    ///
+    /// true if the camera moved
+    public boolean update() {
+<span class="fc" id="L140">        long now = System.currentTimeMillis();</span>
+<span class="fc bfc" id="L141" title="All 2 branches covered.">        float delta = lastUpdate == 0L ? 1f / 60f : Math.min(0.1f, (now - lastUpdate) / 1000f);</span>
+<span class="fc" id="L142">        lastUpdate = now;</span>
+<span class="fc" id="L143">        return update(delta);</span>
+    }
+
+    /// Applies the input since the last call, with `autoRotate` advanced by
+    /// the given time, as three.js `update(deltaTime)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `deltaSeconds`: time since the previous update
+    ///
+    /// #### Returns
+    ///
+    /// true if the camera moved
+    @Override
+    public boolean update(float deltaSeconds) {
+<span class="fc" id="L158">        float[] in = pending.getAndSet(NO_INPUT);</span>
+<span class="fc" id="L159">        float dTheta = in[0];</span>
+<span class="fc" id="L160">        float dPhi = in[1];</span>
+<span class="fc" id="L161">        float scale = in[2];</span>
+<span class="fc bfc" id="L162" title="All 2 branches covered.">        if (enableDamping) {</span>
+<span class="fc" id="L163">            velocityTheta = velocityTheta * (1f - dampingFactor) + dTheta;</span>
+<span class="fc" id="L164">            velocityPhi = velocityPhi * (1f - dampingFactor) + dPhi;</span>
+            // The applied steps sum to the input (a geometric series of
+            // ratio 1 - dampingFactor), so damping changes the feel of a
+            // drag, never how far it turns, as in three.js.
+<span class="fc" id="L168">            dTheta = velocityTheta * dampingFactor;</span>
+<span class="fc" id="L169">            dPhi = velocityPhi * dampingFactor;</span>
+            // three.js's EPS: below it the motion has stopped, so the camera
+            // is left alone instead of being rewritten for seconds
+<span class="pc bpc" id="L172" title="1 of 4 branches missed.">            if (Math.abs(dTheta) &lt; 0.000001f &amp;&amp; Math.abs(dPhi) &lt; 0.000001f) {</span>
+<span class="fc" id="L173">                velocityTheta = 0f;</span>
+<span class="fc" id="L174">                velocityPhi = 0f;</span>
+<span class="fc" id="L175">                dTheta = 0f;</span>
+<span class="fc" id="L176">                dPhi = 0f;</span>
+            }
+        }
+<span class="pc bpc" id="L179" title="1 of 2 branches missed.">        if (autoRotate) {</span>
+<span class="nc" id="L180">            dTheta -= (float) (2 * Math.PI / 60 * autoRotateSpeed * deltaSeconds);</span>
+        }
+<span class="fc" id="L182">        Vector3 p = camera.position;</span>
+<span class="fc" id="L183">        float ox = p.x - target.x;</span>
+<span class="fc" id="L184">        float oy = p.y - target.y;</span>
+<span class="fc" id="L185">        float oz = p.z - target.z;</span>
+<span class="fc" id="L186">        float radius = (float) Math.sqrt(ox * ox + oy * oy + oz * oz);</span>
+<span class="pc bpc" id="L187" title="1 of 2 branches missed.">        if (radius == 0f) {</span>
+<span class="nc" id="L188">            return false;</span>
+        }
+<span class="fc" id="L190">        double theta = MathUtil.atan2(ox, oz) + dTheta;</span>
+<span class="fc" id="L191">        double phi = MathUtil.acos(Math.max(-1f, Math.min(1f, oy / radius))) + dPhi;</span>
+<span class="fc" id="L192">        phi = Math.max(Math.max(minPolarAngle, 0.000001), Math.min(Math.min(maxPolarAngle, Math.PI - 0.000001), phi));</span>
+<span class="fc" id="L193">        radius = Math.max(minDistance, Math.min(maxDistance, radius * scale));</span>
+<span class="fc" id="L194">        float sp = (float) Math.sin(phi);</span>
+<span class="fc" id="L195">        p.set(target.x + radius * sp * (float) Math.sin(theta),</span>
+<span class="fc" id="L196">                target.y + radius * (float) Math.cos(phi),</span>
+<span class="fc" id="L197">                target.z + radius * sp * (float) Math.cos(theta));</span>
+<span class="fc" id="L198">        camera.lookAt(target);</span>
+<span class="pc bpc" id="L199" title="1 of 6 branches missed.">        return dTheta != 0f || dPhi != 0f || scale != 1f;</span>
+    }
+
+    /// Listens to pointer drags on `view`. Pinch reaches the controls through
+    /// `SceneView.pinch`, which calls `dolly`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `view`: the component that receives the gestures
+    @Override
+    public void attach(final Component view) {
+<span class="nc" id="L210">        final boolean[] active = new boolean[1];</span>
+<span class="nc" id="L211">        view.addPointerPressedListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent e) {
+<span class="nc" id="L214">                active[0] = true;</span>
+<span class="nc" id="L215">                lastX = e.getX();</span>
+<span class="nc" id="L216">                lastY = e.getY();</span>
+<span class="nc" id="L217">            }</span>
+        });
+<span class="nc" id="L219">        view.addPointerDraggedListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent e) {
+<span class="nc bnc" id="L222" title="All 2 branches missed.">                if (!active[0]) {</span>
+<span class="nc" id="L223">                    return;</span>
+                }
+<span class="nc" id="L225">                rotate(e.getX() - lastX, e.getY() - lastY);</span>
+<span class="nc" id="L226">                lastX = e.getX();</span>
+<span class="nc" id="L227">                lastY = e.getY();</span>
+<span class="nc" id="L228">            }</span>
+        });
+<span class="nc" id="L230">        view.addPointerReleasedListener(e -&gt; active[0] = false);</span>
+<span class="nc" id="L231">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

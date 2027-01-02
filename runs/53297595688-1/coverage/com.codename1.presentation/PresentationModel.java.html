@@ -1,0 +1,575 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PresentationModel.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.presentation</a> &gt; <span class="el_source">PresentationModel.java</span></div><h1>PresentationModel.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+import com.codename1.wordprocessing.Block;
+import java.util.ArrayList;
+import java.util.List;
+
+/// The editable, undoable facade of a `Presentation`, the way `DocumentModel` is for a word
+/// processing document.
+///
+/// Every edit replaces the immutable presentation and records the one it replaced, so undo
+/// and redo are exact. Edits between `beginGroup` and `endGroup` undo as one step -- a drag
+/// that moves a shape through a hundred positions is one undo. Listeners hear every change,
+/// which is how a `SlideView` and its thumbnails follow the model.
+///
+/// ```java
+/// import com.codename1.wordprocessing.TextStyle;
+///
+/// PresentationModel model = new PresentationModel(new Presentation());
+/// String slideId = model.addSlide(-1);
+/// model.addElement(0, ShapeElement.textBox(model.newId('e'), 60, 40, 840, 90,
+///         TextFrame.of(&quot;t&quot;, &quot;Quarterly review&quot;, TextStyle.DEFAULT.withSize(40), &quot;center&quot;)));
+/// model.undo();
+/// ```
+public final class PresentationModel {
+    private Presentation presentation;
+<span class="fc" id="L48">    private final List&lt;Presentation&gt; undo = new ArrayList&lt;Presentation&gt;();</span>
+<span class="fc" id="L49">    private final List&lt;Presentation&gt; redo = new ArrayList&lt;Presentation&gt;();</span>
+<span class="fc" id="L50">    private final List&lt;PresentationListener&gt; listeners = new ArrayList&lt;PresentationListener&gt;();</span>
+<span class="fc" id="L51">    private int undoLimit = 100;</span>
+    private int groupDepth;
+    private boolean groupRecorded;
+
+    /// A model of an empty presentation.
+    public PresentationModel() {
+<span class="fc" id="L57">        this(new Presentation());</span>
+<span class="fc" id="L58">    }</span>
+
+    /// A model of a presentation.
+    ///
+    /// #### Parameters
+    ///
+    /// - `presentation`: the presentation, not null
+<span class="fc" id="L65">    public PresentationModel(Presentation presentation) {</span>
+<span class="pc bpc" id="L66" title="1 of 2 branches missed.">        if (presentation == null) {</span>
+<span class="nc" id="L67">            throw new IllegalArgumentException(&quot;presentation&quot;);</span>
+        }
+<span class="fc" id="L69">        this.presentation = presentation;</span>
+<span class="fc" id="L70">    }</span>
+
+    /// The current presentation.
+    ///
+    /// #### Returns
+    ///
+    /// the presentation
+    public Presentation getPresentation() {
+<span class="fc" id="L78">        return presentation;</span>
+    }
+
+    /// Replaces the presentation as one undoable edit.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the new presentation
+    public void setPresentation(Presentation value) {
+<span class="pc bpc" id="L87" title="1 of 2 branches missed.">        if (value == null) {</span>
+<span class="nc" id="L88">            throw new IllegalArgumentException(&quot;presentation&quot;);</span>
+        }
+<span class="pc bpc" id="L90" title="3 of 4 branches missed.">        if (value.equals(presentation) &amp;&amp; value.nextId == presentation.nextId) {</span>
+<span class="nc" id="L91">            return;</span>
+        }
+<span class="fc bfc" id="L93" title="All 4 branches covered.">        if (groupDepth == 0 || !groupRecorded) {</span>
+<span class="fc" id="L94">            push(undo, presentation);</span>
+<span class="fc bfc" id="L95" title="All 2 branches covered.">            groupRecorded = groupDepth &gt; 0;</span>
+        }
+<span class="fc" id="L97">        redo.clear();</span>
+<span class="fc" id="L98">        replace(value);</span>
+<span class="fc" id="L99">    }</span>
+
+    /// Replaces the presentation and forgets the undo history, for opening another file.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the presentation
+    public void reset(Presentation value) {
+<span class="nc bnc" id="L107" title="All 2 branches missed.">        if (value == null) {</span>
+<span class="nc" id="L108">            throw new IllegalArgumentException(&quot;presentation&quot;);</span>
+        }
+<span class="nc" id="L110">        undo.clear();</span>
+<span class="nc" id="L111">        redo.clear();</span>
+<span class="nc" id="L112">        replace(value);</span>
+<span class="nc" id="L113">    }</span>
+
+    private void replace(Presentation value) {
+<span class="fc" id="L116">        Presentation before = presentation;</span>
+<span class="fc" id="L117">        presentation = value;</span>
+<span class="fc" id="L118">        PresentationListener[] l = listeners.toArray(new PresentationListener[listeners.size()]);</span>
+<span class="fc bfc" id="L119" title="All 2 branches covered.">        for (PresentationListener listener : l) {</span>
+<span class="fc" id="L120">            listener.presentationChanged(this, before, value);</span>
+        }
+<span class="fc" id="L122">    }</span>
+
+    private void push(List&lt;Presentation&gt; stack, Presentation p) {
+<span class="fc" id="L125">        stack.add(p);</span>
+<span class="pc bpc" id="L126" title="1 of 2 branches missed.">        while (stack.size() &gt; undoLimit) {</span>
+<span class="nc" id="L127">            stack.remove(0);</span>
+        }
+<span class="fc" id="L129">    }</span>
+
+    /// Starts a group of edits that undo as one. Groups nest.
+    public void beginGroup() {
+<span class="pc bpc" id="L133" title="1 of 2 branches missed.">        if (groupDepth == 0) {</span>
+<span class="fc" id="L134">            groupRecorded = false;</span>
+        }
+<span class="fc" id="L136">        groupDepth++;</span>
+<span class="fc" id="L137">    }</span>
+
+    /// Ends a group started by `beginGroup`.
+    public void endGroup() {
+<span class="pc bpc" id="L141" title="1 of 2 branches missed.">        if (groupDepth == 0) {</span>
+<span class="nc" id="L142">            throw new IllegalStateException(&quot;endGroup without beginGroup&quot;);</span>
+        }
+<span class="fc" id="L144">        groupDepth--;</span>
+<span class="fc" id="L145">    }</span>
+
+    /// True when there is an edit to undo.
+    ///
+    /// #### Returns
+    ///
+    /// true when undo is possible
+    public boolean canUndo() {
+<span class="pc bpc" id="L153" title="1 of 2 branches missed.">        return !undo.isEmpty();</span>
+    }
+
+    /// True when there is an undone edit to redo.
+    ///
+    /// #### Returns
+    ///
+    /// true when redo is possible
+    public boolean canRedo() {
+<span class="nc bnc" id="L162" title="All 2 branches missed.">        return !redo.isEmpty();</span>
+    }
+
+    /// Undoes the last edit or group.
+    ///
+    /// #### Returns
+    ///
+    /// false when there was nothing to undo
+    public boolean undo() {
+<span class="pc bpc" id="L171" title="1 of 2 branches missed.">        if (undo.isEmpty()) {</span>
+<span class="nc" id="L172">            return false;</span>
+        }
+        // an edit after this starts a step of its own even inside an open group, so what
+        // was undone cannot be swallowed into the group's old step
+<span class="fc" id="L176">        groupRecorded = false;</span>
+<span class="fc" id="L177">        push(redo, presentation);</span>
+<span class="fc" id="L178">        replace(undo.remove(undo.size() - 1));</span>
+<span class="fc" id="L179">        return true;</span>
+    }
+
+    /// Redoes the last undone edit.
+    ///
+    /// #### Returns
+    ///
+    /// false when there was nothing to redo
+    public boolean redo() {
+<span class="pc bpc" id="L188" title="1 of 2 branches missed.">        if (redo.isEmpty()) {</span>
+<span class="nc" id="L189">            return false;</span>
+        }
+<span class="fc" id="L191">        groupRecorded = false;</span>
+<span class="fc" id="L192">        push(undo, presentation);</span>
+<span class="fc" id="L193">        replace(redo.remove(redo.size() - 1));</span>
+<span class="fc" id="L194">        return true;</span>
+    }
+
+    /// Sets how many edits are kept for undo; the default is 100.
+    ///
+    /// #### Parameters
+    ///
+    /// - `limit`: at least 1
+    public void setUndoLimit(int limit) {
+<span class="nc" id="L203">        undoLimit = Math.max(1, limit);</span>
+<span class="nc bnc" id="L204" title="All 2 branches missed.">        while (undo.size() &gt; undoLimit) {</span>
+<span class="nc" id="L205">            undo.remove(0);</span>
+        }
+<span class="nc" id="L207">    }</span>
+
+    /// Adds a listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addPresentationListener(PresentationListener l) {
+<span class="fc" id="L215">        listeners.add(l);</span>
+<span class="fc" id="L216">    }</span>
+
+    /// Removes a listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removePresentationListener(PresentationListener l) {
+<span class="fc" id="L224">        listeners.remove(l);</span>
+<span class="fc" id="L225">    }</span>
+
+    /// Reserves an id no slide or element has. Reserving is not an edit.
+    ///
+    /// #### Parameters
+    ///
+    /// - `prefix`: the letter the id starts with
+    ///
+    /// #### Returns
+    ///
+    /// the id
+    public String newId(char prefix) {
+<span class="fc" id="L237">        String id = presentation.newId(prefix);</span>
+<span class="fc" id="L238">        presentation = presentation.withNextId(presentation.nextId + 1);</span>
+<span class="fc" id="L239">        return id;</span>
+    }
+
+    /// The number of slides.
+    ///
+    /// #### Returns
+    ///
+    /// the count
+    public int getSlideCount() {
+<span class="fc" id="L248">        return presentation.slides.size();</span>
+    }
+
+    /// A slide.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the position
+    ///
+    /// #### Returns
+    ///
+    /// the slide
+    public Slide getSlide(int index) {
+<span class="fc" id="L261">        return presentation.slides.get(index);</span>
+    }
+
+    /// Adds an empty white slide.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the position, or -1 for the end
+    ///
+    /// #### Returns
+    ///
+    /// the new slide's id
+    public String addSlide(int index) {
+<span class="fc" id="L274">        String id = newId('s');</span>
+<span class="fc" id="L275">        insertSlide(index, new Slide(id));</span>
+<span class="fc" id="L276">        return id;</span>
+    }
+
+    /// Inserts a slide.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the position, or -1 for the end
+    ///
+    /// - `slide`: the slide
+    public void insertSlide(int index, Slide slide) {
+<span class="pc bpc" id="L287" title="1 of 4 branches missed.">        int at = index &lt; 0 || index &gt; getSlideCount() ? getSlideCount() : index;</span>
+<span class="fc" id="L288">        setPresentation(presentation.insert(at, slide));</span>
+<span class="fc" id="L289">    }</span>
+
+    /// Replaces a slide.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the position
+    ///
+    /// - `slide`: the slide
+    public void setSlide(int index, Slide slide) {
+<span class="fc" id="L299">        setPresentation(presentation.withSlide(index, slide));</span>
+<span class="fc" id="L300">    }</span>
+
+    /// Removes a slide.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the position
+    public void removeSlide(int index) {
+<span class="fc" id="L308">        setPresentation(presentation.remove(index));</span>
+<span class="fc" id="L309">    }</span>
+
+    /// Moves a slide.
+    ///
+    /// #### Parameters
+    ///
+    /// - `from`: its position
+    ///
+    /// - `to`: the position it ends up at
+    public void moveSlide(int from, int to) {
+<span class="pc bpc" id="L319" title="1 of 2 branches missed.">        if (from == to) {</span>
+<span class="nc" id="L320">            return;</span>
+        }
+<span class="fc" id="L322">        List&lt;Slide&gt; l = new ArrayList&lt;Slide&gt;(presentation.slides);</span>
+<span class="fc" id="L323">        Slide s = l.remove(from);</span>
+<span class="fc" id="L324">        l.add(Math.max(0, Math.min(l.size(), to)), s);</span>
+<span class="fc" id="L325">        setPresentation(presentation.withSlides(l));</span>
+<span class="fc" id="L326">    }</span>
+
+    /// Copies a slide after itself, giving the copy and its elements new ids.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the slide
+    ///
+    /// #### Returns
+    ///
+    /// the copy's id
+    public String duplicateSlide(int index) {
+<span class="fc" id="L338">        Slide s = getSlide(index);</span>
+<span class="fc" id="L339">        List&lt;SlideElement&gt; copies = new ArrayList&lt;SlideElement&gt;();</span>
+<span class="fc" id="L340">        List&lt;Build&gt; builds = new ArrayList&lt;Build&gt;();</span>
+<span class="fc bfc" id="L341" title="All 2 branches covered.">        for (SlideElement e : s.elements) {</span>
+<span class="fc" id="L342">            SlideElement c = copy(e);</span>
+<span class="fc" id="L343">            copies.add(c);</span>
+<span class="fc bfc" id="L344" title="All 2 branches covered.">            for (Build b : s.builds) {</span>
+<span class="fc bfc" id="L345" title="All 2 branches covered.">                if (b.elementId.equals(e.id)) {</span>
+<span class="fc" id="L346">                    builds.add(b.withElement(c.id));</span>
+                }
+<span class="fc" id="L348">            }</span>
+<span class="fc" id="L349">        }</span>
+<span class="fc" id="L350">        String id = newId('s');</span>
+<span class="fc" id="L351">        insertSlide(index + 1, s.withId(id).withElements(copies).withBuilds(builds));</span>
+<span class="fc" id="L352">        return id;</span>
+    }
+
+    private SlideElement copy(SlideElement e) {
+<span class="pc bpc" id="L356" title="1 of 2 branches missed.">        if (e instanceof GroupElement) {</span>
+<span class="nc" id="L357">            List&lt;SlideElement&gt; kids = new ArrayList&lt;SlideElement&gt;();</span>
+<span class="nc bnc" id="L358" title="All 2 branches missed.">            for (SlideElement k : ((GroupElement) e).children) {</span>
+<span class="nc" id="L359">                kids.add(copy(k));</span>
+<span class="nc" id="L360">            }</span>
+<span class="nc" id="L361">            return ((GroupElement) e.withId(newId('e'))).withChildren(kids);</span>
+        }
+<span class="fc" id="L363">        return e.withId(newId('e'));</span>
+    }
+
+    /// Adds an element in front of the others.
+    ///
+    /// #### Parameters
+    ///
+    /// - `slide`: the slide index
+    ///
+    /// - `element`: the element
+    public void addElement(int slide, SlideElement element) {
+<span class="fc" id="L374">        Slide s = getSlide(slide);</span>
+<span class="fc" id="L375">        setSlide(slide, s.insert(s.elements.size(), element));</span>
+<span class="fc" id="L376">    }</span>
+
+    /// Replaces an element, found by its id among a slide's top level elements.
+    ///
+    /// #### Parameters
+    ///
+    /// - `slide`: the slide index
+    ///
+    /// - `element`: the new element, with the id of the one it replaces
+    ///
+    /// #### Returns
+    ///
+    /// false when the slide has no element with that id
+    public boolean replaceElement(int slide, SlideElement element) {
+<span class="fc" id="L390">        Slide s = getSlide(slide);</span>
+        // inside groups too: find() looks there, so every edit that finds an element must
+        // be able to put it back
+<span class="fc" id="L393">        List&lt;SlideElement&gt; out = replaceDeep(s.elements, element, 0);</span>
+<span class="pc bpc" id="L394" title="1 of 2 branches missed.">        if (out == null) {</span>
+<span class="nc" id="L395">            return false;</span>
+        }
+<span class="fc" id="L397">        setSlide(slide, s.withElements(out));</span>
+<span class="fc" id="L398">        return true;</span>
+    }
+
+    /// The list with the element of the same id replaced, rebuilding the groups on its
+    /// path; null when it is not there.
+    private static List&lt;SlideElement&gt; replaceDeep(List&lt;SlideElement&gt; list, SlideElement element,
+            int depth) {
+<span class="pc bpc" id="L405" title="1 of 2 branches missed.">        for (int i = 0; i &lt; list.size(); i++) {</span>
+<span class="fc" id="L406">            SlideElement e = list.get(i);</span>
+<span class="fc" id="L407">            SlideElement r = null;</span>
+<span class="fc bfc" id="L408" title="All 2 branches covered.">            if (e.id.equals(element.id)) {</span>
+<span class="fc" id="L409">                r = element;</span>
+<span class="pc bpc" id="L410" title="1 of 4 branches missed.">            } else if (e instanceof GroupElement &amp;&amp; depth &lt; 64) {</span>
+<span class="fc" id="L411">                List&lt;SlideElement&gt; inner = replaceDeep(((GroupElement) e).children, element,</span>
+                        depth + 1);
+<span class="pc bpc" id="L413" title="1 of 2 branches missed.">                if (inner != null) {</span>
+<span class="fc" id="L414">                    r = ((GroupElement) e).withChildren(inner);</span>
+                }
+            }
+<span class="fc bfc" id="L417" title="All 2 branches covered.">            if (r != null) {</span>
+<span class="fc" id="L418">                List&lt;SlideElement&gt; out = new ArrayList&lt;SlideElement&gt;(list);</span>
+<span class="fc" id="L419">                out.set(i, r);</span>
+<span class="fc" id="L420">                return out;</span>
+            }
+        }
+<span class="nc" id="L423">        return null;</span>
+    }
+
+    /// Removes an element and its builds.
+    ///
+    /// #### Parameters
+    ///
+    /// - `slide`: the slide index
+    ///
+    /// - `elementId`: the element
+    ///
+    /// #### Returns
+    ///
+    /// false when there is no such element
+    public boolean removeElement(int slide, String elementId) {
+<span class="fc" id="L438">        Slide s = getSlide(slide);</span>
+<span class="fc" id="L439">        int i = s.indexOf(elementId);</span>
+<span class="fc bfc" id="L440" title="All 2 branches covered.">        if (i &lt; 0) {</span>
+<span class="fc" id="L441">            return false;</span>
+        }
+<span class="fc" id="L443">        setSlide(slide, s.remove(i));</span>
+<span class="fc" id="L444">        return true;</span>
+    }
+
+    /// Moves an element in the painting order.
+    ///
+    /// #### Parameters
+    ///
+    /// - `slide`: the slide index
+    ///
+    /// - `elementId`: the element
+    ///
+    /// - `to`: its new position, 0 at the back
+    ///
+    /// #### Returns
+    ///
+    /// false when there is no such element
+    public boolean moveElement(int slide, String elementId, int to) {
+<span class="fc" id="L461">        Slide s = getSlide(slide);</span>
+<span class="fc" id="L462">        int i = s.indexOf(elementId);</span>
+<span class="pc bpc" id="L463" title="1 of 2 branches missed.">        if (i &lt; 0) {</span>
+<span class="nc" id="L464">            return false;</span>
+        }
+<span class="fc" id="L466">        List&lt;SlideElement&gt; l = new ArrayList&lt;SlideElement&gt;(s.elements);</span>
+<span class="fc" id="L467">        SlideElement e = l.remove(i);</span>
+<span class="fc" id="L468">        l.add(Math.max(0, Math.min(l.size(), to)), e);</span>
+<span class="fc" id="L469">        setSlide(slide, s.withElements(l));</span>
+<span class="fc" id="L470">        return true;</span>
+    }
+
+    /// Moves and resizes an element.
+    ///
+    /// #### Parameters
+    ///
+    /// - `slide`: the slide index
+    ///
+    /// - `elementId`: the element
+    ///
+    /// - `x`: left edge in points
+    ///
+    /// - `y`: top edge
+    ///
+    /// - `width`: width
+    ///
+    /// - `height`: height
+    ///
+    /// #### Returns
+    ///
+    /// false when there is no such element
+    public boolean setBounds(int slide, String elementId, float x, float y, float width,
+            float height) {
+<span class="fc" id="L494">        SlideElement e = getSlide(slide).find(elementId);</span>
+<span class="pc bpc" id="L495" title="2 of 4 branches missed.">        return e != null &amp;&amp; replaceElement(slide, e.withBounds(x, y, width, height));</span>
+    }
+
+    /// Rotates an element.
+    ///
+    /// #### Parameters
+    ///
+    /// - `slide`: the slide index
+    ///
+    /// - `elementId`: the element
+    ///
+    /// - `degrees`: clockwise
+    ///
+    /// #### Returns
+    ///
+    /// false when there is no such element
+    public boolean setRotation(int slide, String elementId, float degrees) {
+<span class="nc" id="L512">        SlideElement e = getSlide(slide).find(elementId);</span>
+<span class="nc bnc" id="L513" title="All 4 branches missed.">        return e != null &amp;&amp; replaceElement(slide, e.withRotation(degrees));</span>
+    }
+
+    /// Replaces a shape's text.
+    ///
+    /// #### Parameters
+    ///
+    /// - `slide`: the slide index
+    ///
+    /// - `elementId`: a `ShapeElement`
+    ///
+    /// - `blocks`: the new text
+    ///
+    /// #### Returns
+    ///
+    /// false when there is no such shape
+    public boolean setText(int slide, String elementId, List&lt;Block&gt; blocks) {
+<span class="fc" id="L530">        SlideElement e = getSlide(slide).find(elementId);</span>
+<span class="fc bfc" id="L531" title="All 2 branches covered.">        if (!(e instanceof ShapeElement)) {</span>
+<span class="fc" id="L532">            return false;</span>
+        }
+<span class="fc" id="L534">        ShapeElement s = (ShapeElement) e;</span>
+<span class="pc bpc" id="L535" title="1 of 2 branches missed.">        TextFrame f = s.text == null ? new TextFrame(blocks) : s.text.withBlocks(blocks);</span>
+<span class="fc" id="L536">        return replaceElement(slide, s.withText(f));</span>
+    }
+
+    /// Replaces a slide's speaker notes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `slide`: the slide index
+    ///
+    /// - `blocks`: the notes
+    public void setNotes(int slide, List&lt;Block&gt; blocks) {
+<span class="nc" id="L547">        setSlide(slide, getSlide(slide).withNotes(blocks));</span>
+<span class="nc" id="L548">    }</span>
+
+    /// Replaces a slide's transition.
+    ///
+    /// #### Parameters
+    ///
+    /// - `slide`: the slide index
+    ///
+    /// - `transition`: the transition
+    public void setTransition(int slide, Transition transition) {
+<span class="nc" id="L558">        setSlide(slide, getSlide(slide).withTransition(transition));</span>
+<span class="nc" id="L559">    }</span>
+
+    /// Appends a build to a slide's animation.
+    ///
+    /// #### Parameters
+    ///
+    /// - `slide`: the slide index
+    ///
+    /// - `build`: the build
+    public void addBuild(int slide, Build build) {
+<span class="nc" id="L569">        Slide s = getSlide(slide);</span>
+<span class="nc" id="L570">        List&lt;Build&gt; l = new ArrayList&lt;Build&gt;(s.builds);</span>
+<span class="nc" id="L571">        l.add(build);</span>
+<span class="nc" id="L572">        setSlide(slide, s.withBuilds(l));</span>
+<span class="nc" id="L573">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

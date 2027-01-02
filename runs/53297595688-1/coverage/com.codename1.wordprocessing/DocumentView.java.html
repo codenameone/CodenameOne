@@ -1,0 +1,1831 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DocumentView.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.wordprocessing</a> &gt; <span class="el_source">DocumentView.java</span></div><h1>DocumentView.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.wordprocessing;
+
+import com.codename1.ui.ClipboardContent;
+import com.codename1.ui.Display;
+import com.codename1.spellcheck.ProofIssue;
+import com.codename1.spellcheck.Proofreader;
+import com.codename1.ui.Font;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.ScrollSurface;
+import com.codename1.ui.TextInputClient;
+import com.codename1.ui.TextInputConfig;
+import com.codename1.ui.TextInputGeometry;
+import com.codename1.ui.TextInputState;
+import com.codename1.ui.editor.TouchSelection;
+import com.codename1.ui.editor.WordCharacters;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.util.EventDispatcher;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/// Shows a document as pages and edits it, the way `DataGrid` shows and edits a `Sheet`.
+///
+/// ```java
+/// DocumentModel model = new DocumentModel(new Document());
+/// model.insertBlock(0, new Paragraph(model.newId('p'), RichText.of(&quot;Quarterly review&quot;)));
+/// DocumentView view = new DocumentView(model);
+/// Form form = new Form(&quot;Document&quot;, new BorderLayout());
+/// form.add(BorderLayout.CENTER, view);
+/// form.show();
+/// ```
+///
+/// The view subscribes to its model while it is on a form and lays the document out again on
+/// every change, so anything that edits the model -- the view itself, a toolbar, an undo button
+/// -- is shown at once. Pages are laid out by `DocumentLayout` with the view's `Measurer`
+/// (`ScreenMeasurer` by default, the fonts the view draws in). Set a `PdfMeasurer` to break
+/// pages exactly where the PDF export does, at the cost of spacing set by the PDF's fonts.
+///
+/// A tap places the caret, a drag or a double tap selects, and typing, Backspace, Delete and
+/// Enter edit through the model, which gives undo for free. Pinch or Control and the wheel
+/// zooms; by default a page is fitted to the view's width when it would not fit.
+public class DocumentView extends ScrollSurface implements TextInputClient,
+        TextInputClient.CompositionCancellation, TextInputGeometry.Provider {
+    private static final int DESK = 0xe3e6ea;
+    /// The desk in dark mode. The pages stay white, as a word processor keeps them, so the
+    /// document looks the same printed as on screen.
+    private static final int DESK_DARK = 0x2b2e33;
+    private static final int PAGE_EDGE = 0xc5cad1;
+    private static final int SELECTION = 0x3d8bfd;
+    private static final int CARET = 0x1f2933;
+    private static final int INSERT_COLOR = 0x1f6feb;
+    private static final int DELETE_COLOR = 0xc0392b;
+
+    private DocumentModel model;
+<span class="fc" id="L80">    private final DocumentListener listener = new DocumentListener() {</span>
+        @Override
+        public void documentChanged(DocumentModel m, Document before, Document after) {
+<span class="fc" id="L83">            relayout();</span>
+<span class="fc" id="L84">        }</span>
+    };
+    private boolean listening;
+<span class="fc" id="L87">    private Measurer measurer = new ScreenMeasurer();</span>
+    private DocumentLayout layout;
+<span class="fc" id="L89">    private float zoom = 1;</span>
+<span class="fc" id="L90">    private boolean fitWidth = true;</span>
+<span class="fc" id="L91">    private boolean editable = true;</span>
+    private TextPosition caret;
+    private TextPosition anchor;
+    private Object inputHandle;
+    private boolean touchEdit;
+<span class="fc" id="L96">    private final TouchSelection touchChrome = new TouchSelection(new TouchSelection.Host() {</span>
+        @Override
+        public int[] edgeRect(boolean start) {
+<span class="nc" id="L99">            TextPosition[] sel = getSelection();</span>
+<span class="nc bnc" id="L100" title="All 4 branches missed.">            TextPosition at = sel == null ? caret : sel[start ? 0 : 1];</span>
+<span class="nc bnc" id="L101" title="All 2 branches missed.">            float[] r = at == null ? null : getLayout().caretRect(at);</span>
+<span class="nc bnc" id="L102" title="All 2 branches missed.">            if (r == null) {</span>
+<span class="nc" id="L103">                return new int[] {0, 0, 1};</span>
+            }
+<span class="nc" id="L105">            float scale = getScale();</span>
+<span class="nc" id="L106">            return new int[] {pageLeft((int) r[0]) - getOffsetX() + Math.round(r[1] * scale),</span>
+<span class="nc" id="L107">                pageTop((int) r[0]) - getOffsetY() + Math.round(r[2] * scale),</span>
+<span class="nc" id="L108">                Math.max(1, Math.round(r[3] * scale))};</span>
+        }
+
+        @Override
+        public boolean canEdit() {
+<span class="nc" id="L113">            return editable;</span>
+        }
+
+        @Override
+        public void toolbarAction(int action) {
+<span class="nc bnc" id="L118" title="All 2 branches missed.">            if (action == TouchSelection.COPY) {</span>
+<span class="nc" id="L119">                copySelection();</span>
+<span class="nc bnc" id="L120" title="All 2 branches missed.">            } else if (action == TouchSelection.CUT) {</span>
+<span class="nc" id="L121">                cutSelection();</span>
+<span class="nc bnc" id="L122" title="All 2 branches missed.">            } else if (action == TouchSelection.PASTE) {</span>
+<span class="nc" id="L123">                pasteClipboard();</span>
+            } else {
+<span class="nc" id="L125">                selectAll();</span>
+            }
+<span class="nc" id="L127">        }</span>
+
+        @Override
+        public Font chromeFont() {
+<span class="nc" id="L131">            return getStyle().getFont();</span>
+        }
+    });
+<span class="fc" id="L134">    private boolean caretOn = true;</span>
+    private long lastBlink;
+<span class="fc" id="L136">    private final ScreenMeasurer screenFonts = new ScreenMeasurer();</span>
+    /// While painting: whether the item being painted ends its line.
+<span class="fc" id="L138">    private boolean paintLastOnLine = true;</span>
+    private LayoutPainter painter;
+    private boolean chromeless;
+    private float fixedScale;
+<span class="fc" id="L142">    private final EventDispatcher caretListeners = new EventDispatcher();</span>
+    private int gapPx;
+    private Runnable viewportListener;
+    private Proofreader proofreader;
+<span class="fc" id="L146">    private final Map&lt;String, String&gt; paintTexts = new HashMap&lt;String, String&gt;();</span>
+    private static final int SPELLING_COLOR = 0xe03131;
+    private static final int GRAMMAR_COLOR = 0x1c7ed6;
+    private static final int COMMENT_COLOR = 0xffe8a3;
+    private static final int RESOLVED_COMMENT_COLOR = 0xf1f3f5;
+    private List&lt;String&gt; paintOrder;
+
+    /// A view of an empty document.
+    public DocumentView() {
+<span class="nc" id="L155">        this(new DocumentModel());</span>
+<span class="nc" id="L156">    }</span>
+
+    /// A view of a document, in a model of its own.
+    ///
+    /// #### Parameters
+    ///
+    /// - `doc`: the document
+    public DocumentView(Document doc) {
+<span class="fc" id="L164">        this(new DocumentModel(doc));</span>
+<span class="fc" id="L165">    }</span>
+
+    /// A view of a model.
+    ///
+    /// #### Parameters
+    ///
+    /// - `model`: the model
+<span class="fc" id="L172">    public DocumentView(DocumentModel model) {</span>
+<span class="fc" id="L173">        setUIID(&quot;DocumentView&quot;);</span>
+<span class="fc" id="L174">        setFocusable(true);</span>
+<span class="fc" id="L175">        setModel(model);</span>
+<span class="fc" id="L176">    }</span>
+
+    /// The model shown.
+    ///
+    /// #### Returns
+    ///
+    /// the model
+    public DocumentModel getModel() {
+<span class="fc" id="L184">        return model;</span>
+    }
+
+    /// Shows another model.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the model
+    public final void setModel(DocumentModel value) {
+<span class="pc bpc" id="L193" title="1 of 2 branches missed.">        if (value == null) {</span>
+<span class="nc" id="L194">            throw new IllegalArgumentException(&quot;Model is required&quot;);</span>
+        }
+<span class="fc" id="L196">        unlisten();</span>
+<span class="fc" id="L197">        model = value;</span>
+<span class="fc" id="L198">        caret = null;</span>
+<span class="fc" id="L199">        anchor = null;</span>
+<span class="pc bpc" id="L200" title="1 of 2 branches missed.">        if (isInitialized()) {</span>
+<span class="nc" id="L201">            listen();</span>
+        }
+<span class="fc" id="L203">        relayout();</span>
+<span class="fc" id="L204">    }</span>
+
+    /// The document shown; a shortcut for `getModel().getDocument()`.
+    ///
+    /// #### Returns
+    ///
+    /// the document
+    public Document getDocument() {
+<span class="fc" id="L212">        return model.getDocument();</span>
+    }
+
+    /// Replaces the document, forgetting the undo history; a shortcut for
+    /// `getModel().reset(doc)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `doc`: the document
+    public void setDocument(Document doc) {
+<span class="nc" id="L222">        model.reset(doc);</span>
+<span class="nc" id="L223">    }</span>
+
+    /// Sets the measurer pages are laid out with, for instance a `PdfMeasurer` with TrueType
+    /// fonts registered for a script the standard fonts lack.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the measurer
+    public void setMeasurer(Measurer value) {
+<span class="nc bnc" id="L232" title="All 2 branches missed.">        if (value == null) {</span>
+<span class="nc" id="L233">            throw new IllegalArgumentException(&quot;Measurer is required&quot;);</span>
+        }
+<span class="nc" id="L235">        measurer = value;</span>
+<span class="nc" id="L236">        relayout();</span>
+<span class="nc" id="L237">    }</span>
+
+    /// The measurer pages are laid out with.
+    ///
+    /// #### Returns
+    ///
+    /// the measurer
+    public Measurer getMeasurer() {
+<span class="nc" id="L245">        return measurer;</span>
+    }
+
+    /// The current layout.
+    ///
+    /// #### Returns
+    ///
+    /// the layout of the model's document
+    public DocumentLayout getLayout() {
+<span class="fc bfc" id="L254" title="All 2 branches covered.">        if (layout == null) {</span>
+<span class="fc" id="L255">            layout = new DocumentLayout(model.getDocument(), measurer);</span>
+        }
+<span class="fc" id="L257">        return layout;</span>
+    }
+
+    /// Whether the user may edit the document.
+    ///
+    /// #### Returns
+    ///
+    /// true by default
+    @Override
+    public boolean isEditable() {
+<span class="nc" id="L267">        return editable;</span>
+    }
+
+    /// Lets the user edit the document, or only read and select it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true to allow editing
+    public void setEditable(boolean value) {
+<span class="fc" id="L276">        editable = value;</span>
+<span class="pc bpc" id="L277" title="1 of 2 branches missed.">        if (!value) {</span>
+<span class="fc" id="L278">            stopInput();</span>
+        }
+<span class="fc" id="L280">    }</span>
+
+    /// The zoom factor on top of the fitted or natural size.
+    ///
+    /// #### Returns
+    ///
+    /// the factor, 1 by default
+    public float getZoom() {
+<span class="fc" id="L288">        return zoom;</span>
+    }
+
+    /// Sets the zoom factor on top of the fitted or natural size.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: between 0.25 and 6
+    public void setZoom(float value) {
+<span class="fc" id="L297">        zoom = Math.max(0.25f, Math.min(6, value));</span>
+<span class="fc" id="L298">        setShouldCalcPreferredSize(true);</span>
+<span class="fc" id="L299">        repaint();</span>
+<span class="fc" id="L300">        viewportMoved();</span>
+<span class="fc" id="L301">    }</span>
+
+    /// Whether a page wider than the view is shrunk to fit its width.
+    ///
+    /// #### Returns
+    ///
+    /// true by default
+    public boolean isFitWidth() {
+<span class="nc" id="L309">        return fitWidth;</span>
+    }
+
+    /// Shrinks pages wider than the view to its width, or shows them at their natural size.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true to fit
+    public void setFitWidth(boolean value) {
+<span class="fc" id="L318">        fitWidth = value;</span>
+<span class="fc" id="L319">        repaint();</span>
+<span class="fc" id="L320">    }</span>
+
+    /// The caret, or null when there is none.
+    ///
+    /// #### Returns
+    ///
+    /// the caret position
+    public TextPosition getCaret() {
+<span class="fc" id="L328">        return caret;</span>
+    }
+
+    /// Places the caret and clears the selection.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the position, or null to remove the caret
+    public void setCaret(TextPosition value) {
+<span class="fc" id="L337">        setSelection(value, value);</span>
+<span class="fc" id="L338">    }</span>
+
+    /// Selects the text between two positions; equal positions place the caret.
+    ///
+    /// #### Parameters
+    ///
+    /// - `from`: where the selection is anchored
+    ///
+    /// - `to`: where the caret is
+    public void setSelection(TextPosition from, TextPosition to) {
+<span class="pc bpc" id="L348" title="1 of 4 branches missed.">        if (from == null || from.equals(to)) {</span>
+<span class="fc" id="L349">            touchChrome.setShown(false);</span>
+        }
+<span class="fc" id="L351">        anchor = from;</span>
+<span class="fc" id="L352">        caret = to;</span>
+<span class="fc" id="L353">        caretOn = true;</span>
+<span class="fc" id="L354">        lastBlink = System.currentTimeMillis();</span>
+<span class="fc" id="L355">        pushInputState();</span>
+<span class="fc" id="L356">        caretListeners.fireActionEvent(new ActionEvent(this));</span>
+<span class="fc" id="L357">        repaint();</span>
+<span class="fc" id="L358">    }</span>
+
+    /// The selection, earlier end first, or null when nothing is selected.
+    ///
+    /// #### Returns
+    ///
+    /// the two ends, or null
+    public TextPosition[] getSelection() {
+<span class="pc bpc" id="L366" title="1 of 6 branches missed.">        if (caret == null || anchor == null || caret.equals(anchor)) {</span>
+<span class="fc" id="L367">            return null;</span>
+        }
+<span class="fc" id="L369">        return model.order(anchor, caret);</span>
+    }
+
+    /// Adds a listener told when the caret or the selection moves, for a toolbar showing the
+    /// style at the caret.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addCaretListener(ActionListener l) {
+<span class="nc" id="L379">        caretListeners.addListener(l);</span>
+<span class="nc" id="L380">    }</span>
+
+    /// Removes a caret listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeCaretListener(ActionListener l) {
+<span class="nc" id="L388">        caretListeners.removeListener(l);</span>
+<span class="nc" id="L389">    }</span>
+
+    // ------------------------------------------------------------------ lifecycle
+
+    private void listen() {
+<span class="pc bpc" id="L394" title="1 of 2 branches missed.">        if (!listening) {</span>
+<span class="fc" id="L395">            model.addDocumentListener(listener);</span>
+<span class="fc" id="L396">            listening = true;</span>
+        }
+<span class="fc" id="L398">    }</span>
+
+    private void unlisten() {
+<span class="pc bpc" id="L401" title="1 of 4 branches missed.">        if (listening &amp;&amp; model != null) {</span>
+<span class="fc" id="L402">            model.removeDocumentListener(listener);</span>
+        }
+<span class="fc" id="L404">        listening = false;</span>
+<span class="fc" id="L405">    }</span>
+
+    @Override
+    protected void initComponent() {
+<span class="fc" id="L409">        super.initComponent();</span>
+<span class="fc" id="L410">        boolean was = listening;</span>
+<span class="fc" id="L411">        listen();</span>
+<span class="pc bpc" id="L412" title="1 of 2 branches missed.">        if (!was) {</span>
+            // it may have changed while nobody listened
+<span class="fc" id="L414">            relayout();</span>
+        }
+<span class="fc" id="L416">    }</span>
+
+    @Override
+    protected void deinitialize() {
+<span class="fc" id="L420">        stopInput();</span>
+<span class="fc" id="L421">        unlisten();</span>
+<span class="fc" id="L422">        super.deinitialize();</span>
+<span class="fc" id="L423">    }</span>
+
+    private void relayout() {
+<span class="fc" id="L426">        layout = null;</span>
+<span class="fc bfc" id="L427" title="All 4 branches covered.">        if (caret != null &amp;&amp; model.findParagraph(caret.paragraphId) == null) {</span>
+<span class="fc" id="L428">            caret = null;</span>
+<span class="fc" id="L429">            anchor = null;</span>
+        }
+<span class="pc bpc" id="L431" title="1 of 4 branches missed.">        if (anchor != null &amp;&amp; model.findParagraph(anchor.paragraphId) == null) {</span>
+<span class="nc" id="L432">            anchor = caret;</span>
+        }
+<span class="fc" id="L434">        setShouldCalcPreferredSize(true);</span>
+<span class="fc" id="L435">        pushInputState();</span>
+<span class="fc" id="L436">        repaint();</span>
+<span class="fc" id="L437">        viewportMoved();</span>
+<span class="fc" id="L438">    }</span>
+
+    // ------------------------------------------------------------------ geometry
+
+    /// Pixels per point at the current size.
+    ///
+    /// #### Returns
+    ///
+    /// the scale
+    public float getScale() {
+<span class="pc bpc" id="L448" title="1 of 2 branches missed.">        if (fixedScale &gt; 0) {</span>
+<span class="nc" id="L449">            return fixedScale;</span>
+        }
+<span class="fc" id="L451">        float natural = Display.getInstance().convertToPixels(254f) / 720f;</span>
+<span class="fc" id="L452">        float s = natural;</span>
+<span class="fc" id="L453">        int w = getWidth();</span>
+<span class="pc bpc" id="L454" title="2 of 4 branches missed.">        if (fitWidth &amp;&amp; w &gt; 0) {</span>
+<span class="fc" id="L455">            float fit = (w - 2f * gap()) / widestPage();</span>
+<span class="pc bpc" id="L456" title="1 of 4 branches missed.">            if (fit &gt; 0 &amp;&amp; fit &lt; natural) {</span>
+<span class="fc" id="L457">                s = fit;</span>
+            }
+        }
+<span class="fc" id="L460">        return Math.max(0.05f, s * zoom);</span>
+    }
+
+    /// Shows the pages with nothing around them: no desk, no page edge and no white page,
+    /// one page directly under the other with no gap. A view laid over a slide uses this to
+    /// edit a text box in place, over the shape's own fill.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true for no chrome
+    public void setChromeless(boolean value) {
+<span class="fc" id="L471">        chromeless = value;</span>
+<span class="fc" id="L472">        repaint();</span>
+<span class="fc" id="L473">    }</span>
+
+    /// True when the view shows its pages without chrome.
+    ///
+    /// #### Returns
+    ///
+    /// true without chrome
+    public boolean isChromeless() {
+<span class="nc" id="L481">        return chromeless;</span>
+    }
+
+    /// Pins the scale, in pixels per point, overriding fit-to-width and zoom; zero or less
+    /// returns to them. A view laid over another painting of the same text uses this so both
+    /// put every word in the same place.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: pixels per point, or 0
+    public void setFixedScale(float value) {
+<span class="fc" id="L492">        fixedScale = value;</span>
+<span class="fc" id="L493">        setShouldCalcPreferredSize(true);</span>
+<span class="fc" id="L494">        repaint();</span>
+<span class="fc" id="L495">    }</span>
+
+    private int gap() {
+<span class="pc bpc" id="L498" title="1 of 2 branches missed.">        if (chromeless) {</span>
+<span class="nc" id="L499">            return 0;</span>
+        }
+<span class="fc bfc" id="L501" title="All 2 branches covered.">        if (gapPx == 0) {</span>
+<span class="fc" id="L502">            gapPx = Math.max(4, Display.getInstance().convertToPixels(3f));</span>
+        }
+<span class="fc" id="L504">        return gapPx;</span>
+    }
+
+    /// The widest page, in points: sections may turn pages or change their size.
+    private float widestPage() {
+<span class="fc" id="L509">        DocumentLayout l = getLayout();</span>
+<span class="fc" id="L510">        float w = 1;</span>
+<span class="fc bfc" id="L511" title="All 2 branches covered.">        for (int p = 0; p &lt; l.getPageCount(); p++) {</span>
+<span class="fc" id="L512">            w = Math.max(w, l.getPage(p).getWidth());</span>
+        }
+<span class="fc" id="L514">        return w;</span>
+    }
+
+    private int pageWidthPx() {
+<span class="fc" id="L518">        return Math.round(widestPage() * getScale());</span>
+    }
+
+    private int pageWidthPx(int page) {
+<span class="fc" id="L522">        return Math.round(getLayout().getPage(page).getWidth() * getScale());</span>
+    }
+
+    private int pageHeightPx(int page) {
+<span class="fc" id="L526">        return Math.round(getLayout().getPage(page).getHeight() * getScale());</span>
+    }
+
+    /// Told when what the view shows moves: a scroll, a zoom or a new layout.
+    void setViewportListener(Runnable l) {
+<span class="fc" id="L531">        viewportListener = l;</span>
+<span class="fc" id="L532">    }</span>
+
+    private void viewportMoved() {
+<span class="fc bfc" id="L535" title="All 2 branches covered.">        if (viewportListener != null) {</span>
+<span class="fc" id="L536">            viewportListener.run();</span>
+        }
+<span class="fc" id="L538">    }</span>
+
+    @Override
+    protected void scrollChanged() {
+<span class="nc" id="L542">        super.scrollChanged();</span>
+<span class="nc" id="L543">        viewportMoved();</span>
+<span class="nc" id="L544">    }</span>
+
+    /// Where a laid out item is, in the view's own coordinates at the current scroll.
+    ///
+    /// #### Parameters
+    ///
+    /// - `page`: the item's page
+    ///
+    /// - `item`: the item
+    ///
+    /// #### Returns
+    ///
+    /// `{x, y, width, height}` in pixels
+    public int[] itemBounds(int page, LayoutItem item) {
+<span class="fc" id="L558">        float scale = getScale();</span>
+<span class="fc" id="L559">        int x = pageLeft(page) + Math.round(item.x * scale) - getOffsetX();</span>
+<span class="fc" id="L560">        int y = pageTop(page) + Math.round(item.y * scale) - getOffsetY();</span>
+<span class="fc" id="L561">        return new int[] {x, y, Math.max(1, Math.round(item.width * scale)),</span>
+<span class="fc" id="L562">            Math.max(1, Math.round(item.height * scale))};</span>
+    }
+
+    private int pageLeft(int page) {
+<span class="pc bpc" id="L566" title="1 of 2 branches missed.">        if (chromeless) {</span>
+<span class="nc" id="L567">            return 0;</span>
+        }
+<span class="fc" id="L569">        return Math.max(gap(), (getContentWidth() - pageWidthPx(page)) / 2);</span>
+    }
+
+    private int pageTop(int page) {
+<span class="fc" id="L573">        int y = gap();</span>
+<span class="fc bfc" id="L574" title="All 2 branches covered.">        for (int p = 0; p &lt; page; p++) {</span>
+<span class="fc" id="L575">            y += pageHeightPx(p) + gap();</span>
+        }
+<span class="fc" id="L577">        return y;</span>
+    }
+
+    @Override
+    protected void layoutSurface(int width, int height) {
+        // no headers
+<span class="fc" id="L583">    }</span>
+
+    @Override
+    protected int getContentWidth() {
+<span class="fc" id="L587">        return Math.max(getWidth(), pageWidthPx() + 2 * gap());</span>
+    }
+
+    @Override
+    protected int getContentHeight() {
+<span class="fc" id="L592">        return pageTop(getLayout().getPageCount());</span>
+    }
+
+    @Override
+    protected boolean zoomBy(float factor, int x, int y) {
+<span class="nc" id="L597">        setZoom(zoom * factor);</span>
+<span class="nc" id="L598">        return true;</span>
+    }
+
+    // ------------------------------------------------------------------ painting
+
+    /// Underlines spelling and grammar problems with a wavy line, red for spelling and blue
+    /// for grammar.
+    ///
+    /// #### Parameters
+    ///
+    /// - `p`: the proofreader, or null to stop
+    public void setProofreader(Proofreader p) {
+<span class="fc" id="L610">        proofreader = p;</span>
+<span class="fc" id="L611">        repaint();</span>
+<span class="fc" id="L612">    }</span>
+
+    /// The proofreader underlining problems.
+    ///
+    /// #### Returns
+    ///
+    /// the proofreader, or null
+    public Proofreader getProofreader() {
+<span class="nc" id="L620">        return proofreader;</span>
+    }
+
+    /// The problem under a text position, with spelling suggestions, for a menu of fixes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `at`: the position
+    ///
+    /// - `max`: the most suggestions
+    ///
+    /// #### Returns
+    ///
+    /// the issue, or null when there is none or no proofreader
+    public ProofIssue proofIssueAt(TextPosition at, int max) {
+<span class="pc bpc" id="L635" title="2 of 4 branches missed.">        Paragraph p = at == null || proofreader == null ? null</span>
+<span class="fc" id="L636">                : model.findParagraph(at.paragraphId);</span>
+<span class="pc bpc" id="L637" title="1 of 2 branches missed.">        return p == null ? null : proofreader.issueAt(p.text.plainText(), at.offset, max);</span>
+    }
+
+    /// Replaces the range of a problem with one of its suggestions, as one undoable edit.
+    ///
+    /// #### Parameters
+    ///
+    /// - `paragraphId`: the paragraph the issue was found in
+    ///
+    /// - `issue`: the issue
+    ///
+    /// - `replacement`: the text to put in its place
+    public void applySuggestion(String paragraphId, ProofIssue issue, String replacement) {
+<span class="fc" id="L650">        TextPosition a = new TextPosition(paragraphId, issue.start);</span>
+<span class="fc" id="L651">        model.beginGroup();</span>
+        try {
+<span class="fc" id="L653">            TextPosition end = model.delete(a, new TextPosition(paragraphId, issue.end));</span>
+<span class="fc" id="L654">            setCaret(model.insertText(end, replacement, null));</span>
+        } finally {
+<span class="fc" id="L656">            model.endGroup();</span>
+        }
+<span class="fc" id="L658">    }</span>
+
+    @Override
+    protected void paintContent(Graphics g, int x, int y) {
+<span class="fc" id="L662">        paintTexts.clear();</span>
+<span class="fc" id="L663">        paintOrder = null;</span>
+<span class="fc bfc" id="L664" title="All 2 branches covered.">        if (!model.getDocument().comments.isEmpty()) {</span>
+<span class="fc" id="L665">            paintOrder = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L666">            DocumentModel.collectIds(model.getDocument().blocks, paintOrder);</span>
+        }
+<span class="pc bpc" id="L668" title="1 of 2 branches missed.">        if (!chromeless) {</span>
+            // null when the platform cannot tell
+<span class="pc bpc" id="L670" title="1 of 2 branches missed.">            g.setColor(Boolean.TRUE.equals(Display.getInstance().isDarkMode()) ? DESK_DARK : DESK);</span>
+            // the whole viewport, not just the pages' extent: a short document leaves the rest of
+            // it otherwise showing whatever is behind the view
+<span class="fc" id="L673">            g.fillRect(x, y, Math.max(getContentWidth(), getOffsetX() + getWidth()),</span>
+<span class="fc" id="L674">                    Math.max(getContentHeight(), getOffsetY() + getHeight()));</span>
+        }
+<span class="fc" id="L676">        DocumentLayout l = getLayout();</span>
+<span class="fc" id="L677">        float scale = getScale();</span>
+<span class="fc" id="L678">        int clipY = g.getClipY();</span>
+<span class="fc" id="L679">        int clipH = g.getClipHeight();</span>
+<span class="fc" id="L680">        TextPosition[] sel = getSelection();</span>
+<span class="pc bpc" id="L681" title="4 of 10 branches missed.">        float[] caretRect = caret != null &amp;&amp; sel == null &amp;&amp; caretOn &amp;&amp; editable &amp;&amp; hasFocus()</span>
+<span class="fc" id="L682">                ? l.caretRect(caret) : null;</span>
+<span class="fc bfc" id="L683" title="All 2 branches covered.">        for (int p = 0; p &lt; l.getPageCount(); p++) {</span>
+<span class="fc" id="L684">            int top = y + pageTop(p);</span>
+<span class="fc" id="L685">            int pw = pageWidthPx(p);</span>
+<span class="fc" id="L686">            int ph = pageHeightPx(p);</span>
+<span class="fc" id="L687">            int left = x + pageLeft(p);</span>
+<span class="pc bpc" id="L688" title="2 of 4 branches missed.">            if (top &gt; clipY + clipH || top + ph &lt; clipY) {</span>
+<span class="nc" id="L689">                continue;</span>
+            }
+<span class="pc bpc" id="L691" title="1 of 2 branches missed.">            if (!chromeless) {</span>
+<span class="fc" id="L692">                g.setColor(PAGE_EDGE);</span>
+<span class="fc" id="L693">                g.fillRect(left + 1, top + 1, pw + 1, ph + 1);</span>
+<span class="fc" id="L694">                g.setColor(0xffffff);</span>
+<span class="fc" id="L695">                g.fillRect(left, top, pw, ph);</span>
+            }
+<span class="fc" id="L697">            List&lt;LayoutItem&gt; items = l.getPage(p).getItems();</span>
+<span class="fc bfc" id="L698" title="All 2 branches covered.">            for (int i = 0; i &lt; items.size(); i++) {</span>
+<span class="fc" id="L699">                LayoutItem it = items.get(i);</span>
+<span class="fc bfc" id="L700" title="All 2 branches covered.">                LayoutItem next = i + 1 &lt; items.size() ? items.get(i + 1) : null;</span>
+<span class="pc bpc" id="L701" title="1 of 4 branches missed.">                paintLastOnLine = next == null || next.paragraphId == null</span>
+<span class="pc bpc" id="L702" title="2 of 4 branches missed.">                        || !next.paragraphId.equals(it.paragraphId) || Math.abs(next.baseline - it.baseline) &gt; 0.5f;</span>
+<span class="fc" id="L703">                paintItem(g, it, left, top, scale);</span>
+            }
+<span class="pc bpc" id="L705" title="1 of 2 branches missed.">            if (sel != null) {</span>
+<span class="nc" id="L706">                paintSelection(g, l, p, sel, left, top, scale);</span>
+            }
+<span class="pc bpc" id="L708" title="1 of 4 branches missed.">            if (caretRect != null &amp;&amp; (int) caretRect[0] == p) {</span>
+<span class="fc" id="L709">                g.setColor(CARET);</span>
+<span class="fc" id="L710">                g.fillRect(left + Math.round(caretRect[1] * scale), top</span>
+<span class="fc" id="L711">                        + Math.round(caretRect[2] * scale), Math.max(1, Math.round(scale)),</span>
+<span class="fc" id="L712">                        Math.max(1, Math.round(caretRect[3] * scale)));</span>
+            }
+        }
+<span class="fc" id="L715">    }</span>
+
+    private void paintItem(Graphics g, LayoutItem it, int left, int top, float scale) {
+<span class="fc" id="L718">        int x = left + Math.round(it.x * scale);</span>
+<span class="fc" id="L719">        int y = top + Math.round(it.y * scale);</span>
+<span class="fc" id="L720">        int w = Math.max(1, Math.round(it.width * scale));</span>
+<span class="fc" id="L721">        int h = Math.max(1, Math.round(it.height * scale));</span>
+<span class="pc bpc" id="L722" title="4 of 6 branches missed.">        switch (it.kind) {</span>
+            case LayoutItem.FILL:
+<span class="nc" id="L724">                g.setColor(it.color);</span>
+<span class="nc" id="L725">                g.fillRect(x, y, w, h);</span>
+<span class="nc" id="L726">                break;</span>
+            case LayoutItem.LINE:
+<span class="nc" id="L728">                g.setColor(it.color);</span>
+<span class="nc" id="L729">                g.drawLine(x, y, left + Math.round((it.x + it.width) * scale),</span>
+<span class="nc" id="L730">                        top + Math.round((it.y + it.height) * scale));</span>
+<span class="nc" id="L731">                break;</span>
+            case LayoutItem.TEXT:
+<span class="fc" id="L733">                paintText(g, it, x, top + Math.round(it.baseline * scale), scale);</span>
+<span class="fc" id="L734">                break;</span>
+            case LayoutItem.PICTURE:
+<span class="nc" id="L736">                paintPicture(g, it.picture, x, y, w, h);</span>
+<span class="nc" id="L737">                break;</span>
+            case LayoutItem.COMPONENT:
+<span class="fc" id="L739">                paintComponentBox(g, it, x, y, w, h);</span>
+<span class="fc" id="L740">                break;</span>
+            default:
+                break;
+        }
+<span class="fc" id="L744">    }</span>
+
+    /// Paints an embedded component's box: its snapshot, or a frame naming its type. A subclass
+    /// that hosts live components paints them here.
+    ///
+    /// #### Parameters
+    ///
+    /// - `g`: the graphics
+    ///
+    /// - `item`: the laid out component
+    ///
+    /// - `x`: the box's left edge in pixels
+    ///
+    /// - `y`: its top edge
+    ///
+    /// - `w`: its width
+    ///
+    /// - `h`: its height
+    protected void paintComponentBox(Graphics g, LayoutItem item, int x, int y, int w, int h) {
+<span class="fc" id="L763">        Picture snap = item.component.toPicture(&quot;snapshot:&quot; + item.component.type);</span>
+<span class="pc bpc" id="L764" title="1 of 2 branches missed.">        if (snap != null) {</span>
+<span class="nc" id="L765">            paintPicture(g, snap, x, y, w, h);</span>
+<span class="nc" id="L766">            return;</span>
+        }
+<span class="fc" id="L768">        g.setColor(0xf3f5f7);</span>
+<span class="fc" id="L769">        g.fillRect(x, y, w, h);</span>
+<span class="fc" id="L770">        g.setColor(PAGE_EDGE);</span>
+<span class="fc" id="L771">        g.drawRect(x, y, w - 1, h - 1);</span>
+<span class="fc" id="L772">    }</span>
+
+    private void paintPicture(Graphics g, Picture p, int x, int y, int w, int h) {
+<span class="nc" id="L775">        painter().paintPicture(g, p, x, y, w, h);</span>
+<span class="nc" id="L776">    }</span>
+
+    /// The painter of the current layout's measurer, made again when the measurer changes.
+    private LayoutPainter painter() {
+<span class="fc" id="L780">        Measurer m = getLayout().getMeasurer();</span>
+<span class="pc bpc" id="L781" title="1 of 4 branches missed.">        if (painter == null || painter.getMeasurer() != m) { //NOPMD CompareObjectsWithEquals - a different measurer instance, not an equal one</span>
+<span class="fc" id="L782">            painter = new LayoutPainter(m);</span>
+        }
+<span class="fc" id="L784">        return painter;</span>
+    }
+
+    private void paintText(Graphics g, LayoutItem it, int x, int baseline, float scale) {
+<span class="fc" id="L788">        String s = it.text;</span>
+<span class="pc bpc" id="L789" title="2 of 4 branches missed.">        if (s == null || s.length() == 0) {</span>
+<span class="nc" id="L790">            return;</span>
+        }
+<span class="fc" id="L792">        TextStyle st = it.style;</span>
+        // rounded down: a font drawn a pixel larger than the size it was measured at spills
+        // each word into the space after it and glues short gaps shut (&quot;Westrecovered&quot;)
+<span class="fc" id="L795">        int px = Math.max(1, (int) (PdfMeasurer.drawnSize(st) * scale + 0.001f));</span>
+<span class="fc" id="L796">        Font f = font(st, px);</span>
+<span class="fc" id="L797">        Revision r = st.revision;</span>
+<span class="pc bpc" id="L798" title="1 of 4 branches missed.">        int color = r == null ? st.color : r.isDeletion() ? DELETE_COLOR : INSERT_COLOR;</span>
+<span class="pc bpc" id="L799" title="1 of 4 branches missed.">        if (paintOrder != null &amp;&amp; it.paragraphId != null) {</span>
+<span class="fc" id="L800">            paintComments(g, it, scale, x, baseline - f.getAscent(), f.getHeight());</span>
+        }
+<span class="fc" id="L802">        g.setColor(color);</span>
+<span class="fc" id="L803">        g.setFont(f);</span>
+<span class="fc" id="L804">        drawWords(g, it, x, baseline - f.getAscent(), scale);</span>
+        // a space inside the run is the run's own, so a line under it carries on to the next
+        // word; only the line's last item stops at its last glyph
+<span class="fc bfc" id="L807" title="All 2 branches covered.">        int textW = offset(it, paintLastOnLine ? rtrim(s).length() : s.length(), scale);</span>
+<span class="fc" id="L808">        int thick = Math.max(1, px / 14);</span>
+        // a revision mark starts after the spaces that open its run: struck through, the
+        // space before a deleted word reads as no space at all (&quot;Westrecovered&quot;). Words carry
+        // their own trailing spaces, so only a run's start has leading ones, and the mark
+        // stays unbroken between the words of a run
+<span class="fc" id="L813">        int lead = 0;</span>
+<span class="pc bpc" id="L814" title="2 of 4 branches missed.">        while (lead &lt; s.length() &amp;&amp; s.charAt(lead) == ' ') {</span>
+<span class="nc" id="L815">            lead++;</span>
+        }
+<span class="fc" id="L817">        int markX = x + offset(it, lead, scale);</span>
+<span class="fc" id="L818">        int markW = textW - (markX - x);</span>
+<span class="pc bpc" id="L819" title="3 of 6 branches missed.">        if (st.underline || st.link != null &amp;&amp; st.link.length() &gt; 0) {</span>
+<span class="nc" id="L820">            g.fillRect(x, baseline + Math.max(1, px / 8), textW, thick);</span>
+<span class="pc bpc" id="L821" title="3 of 6 branches missed.">        } else if (r != null &amp;&amp; !r.isDeletion() &amp;&amp; markW &gt; 0) {</span>
+<span class="nc" id="L822">            g.fillRect(markX, baseline + Math.max(1, px / 8), markW, thick);</span>
+        }
+<span class="pc bpc" id="L824" title="1 of 2 branches missed.">        if (st.strike) {</span>
+<span class="nc" id="L825">            g.fillRect(x, baseline - px / 3, textW, thick);</span>
+<span class="pc bpc" id="L826" title="2 of 6 branches missed.">        } else if (r != null &amp;&amp; r.isDeletion() &amp;&amp; markW &gt; 0) {</span>
+<span class="fc" id="L827">            g.fillRect(markX, baseline - px / 3, markW, thick);</span>
+        }
+<span class="pc bpc" id="L829" title="1 of 4 branches missed.">        if (proofreader != null &amp;&amp; it.paragraphId != null) {</span>
+<span class="fc" id="L830">            paintIssues(g, it, scale, x, baseline + Math.max(2, px / 6), Math.max(2, px / 8));</span>
+        }
+<span class="fc" id="L832">    }</span>
+
+    private void paintIssues(Graphics g, LayoutItem it, float scale, int x, int y, int amp) {
+<span class="fc" id="L835">        String text = paintTexts.get(it.paragraphId);</span>
+<span class="fc bfc" id="L836" title="All 2 branches covered.">        if (text == null) {</span>
+<span class="fc" id="L837">            Paragraph p = model.findParagraph(it.paragraphId);</span>
+<span class="pc bpc" id="L838" title="1 of 2 branches missed.">            text = p == null ? &quot;&quot; : p.text.plainText();</span>
+<span class="fc" id="L839">            paintTexts.put(it.paragraphId, text);</span>
+        }
+<span class="fc" id="L841">        int from = it.start;</span>
+<span class="fc" id="L842">        int to = from + it.text.length();</span>
+<span class="fc bfc" id="L843" title="All 2 branches covered.">        for (ProofIssue i : proofreader.check(text)) {</span>
+<span class="pc bpc" id="L844" title="1 of 4 branches missed.">            if (i.end &lt;= from || i.start &gt;= to) {</span>
+<span class="nc" id="L845">                continue;</span>
+            }
+<span class="fc" id="L847">            int a = Math.max(i.start, from) - from;</span>
+<span class="fc" id="L848">            int b = Math.min(i.end, to) - from;</span>
+<span class="fc" id="L849">            int x0 = x + offset(it, a, scale);</span>
+<span class="fc" id="L850">            int x1 = x + offset(it, b, scale);</span>
+<span class="pc bpc" id="L851" title="1 of 2 branches missed.">            g.setColor(i.isSpelling() ? SPELLING_COLOR : GRAMMAR_COLOR);</span>
+<span class="fc" id="L852">            wave(g, x0, x1, y, amp);</span>
+<span class="fc" id="L853">        }</span>
+<span class="fc" id="L854">    }</span>
+
+    private int offset(LayoutItem it, int chars, float scale) {
+<span class="fc" id="L857">        return painter().offset(it, chars, scale);</span>
+    }
+
+    private void drawWords(Graphics g, LayoutItem it, int x, int y, float scale) {
+<span class="fc" id="L861">        painter().drawWords(g, it, x, y, scale);</span>
+<span class="fc" id="L862">    }</span>
+
+    private void paintComments(Graphics g, LayoutItem it, float scale, int x, int y, int h) {
+<span class="fc" id="L865">        int p = paintOrder.indexOf(it.paragraphId);</span>
+<span class="fc" id="L866">        int from = it.start;</span>
+<span class="fc" id="L867">        int to = from + it.text.length();</span>
+<span class="fc bfc" id="L868" title="All 2 branches covered.">        for (Comment c : model.getDocument().comments) {</span>
+<span class="fc" id="L869">            int[] r = DocumentModel.commentRange(c, paintOrder, p, Integer.MAX_VALUE);</span>
+<span class="pc bpc" id="L870" title="2 of 6 branches missed.">            if (r == null || r[1] &lt;= from || r[0] &gt;= to) {</span>
+<span class="nc" id="L871">                continue;</span>
+            }
+<span class="fc" id="L873">            int a = Math.max(r[0], from) - from;</span>
+<span class="fc" id="L874">            int b = Math.min(r[1], to) - from;</span>
+<span class="fc" id="L875">            int x0 = x + offset(it, a, scale);</span>
+<span class="fc" id="L876">            int x1 = x + offset(it, b, scale);</span>
+<span class="pc bpc" id="L877" title="1 of 2 branches missed.">            g.setColor(c.resolved ? RESOLVED_COMMENT_COLOR : COMMENT_COLOR);</span>
+<span class="fc" id="L878">            g.fillRect(x0, y, Math.max(1, x1 - x0), h);</span>
+<span class="fc" id="L879">        }</span>
+<span class="fc" id="L880">    }</span>
+
+    /// The review comments over the caret.
+    ///
+    /// #### Returns
+    ///
+    /// the comments, empty when there is no caret
+    public List&lt;Comment&gt; getCommentsAtCaret() {
+<span class="pc bpc" id="L888" title="1 of 2 branches missed.">        return caret == null ? new ArrayList&lt;Comment&gt;() : model.commentsAt(caret);</span>
+    }
+
+    /// Adds a review comment over the selection, by the model's author.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the comment
+    ///
+    /// #### Returns
+    ///
+    /// the comment, or null when nothing is selected
+    public Comment commentSelection(String text) {
+<span class="fc" id="L901">        TextPosition[] sel = getSelection();</span>
+<span class="pc bpc" id="L902" title="1 of 2 branches missed.">        return sel == null ? null : model.addComment(sel[0], sel[1], text);</span>
+    }
+
+    private static void wave(Graphics g, int x0, int x1, int y, int amp) {
+<span class="fc" id="L906">        boolean up = true;</span>
+<span class="fc bfc" id="L907" title="All 2 branches covered.">        for (int x = x0; x &lt; x1; x += amp) {</span>
+<span class="fc" id="L908">            int nx = Math.min(x1, x + amp);</span>
+<span class="fc bfc" id="L909" title="All 4 branches covered.">            g.drawLine(x, up ? y + amp : y, nx, up ? y : y + amp);</span>
+<span class="fc bfc" id="L910" title="All 2 branches covered.">            up = !up;</span>
+        }
+<span class="fc" id="L912">    }</span>
+
+    private static String rtrim(String s) {
+<span class="fc" id="L915">        return LayoutPainter.rtrim(s);</span>
+    }
+
+    /// The platform font text of a style is drawn in, at a pixel size.
+    ///
+    /// #### Parameters
+    ///
+    /// - `style`: the style
+    ///
+    /// - `px`: the size in pixels
+    ///
+    /// #### Returns
+    ///
+    /// the font
+    protected Font font(TextStyle style, int px) {
+<span class="pc bpc" id="L930" title="1 of 2 branches missed.">        return measurer instanceof ScreenMeasurer ? ((ScreenMeasurer) measurer).font(style, px)</span>
+<span class="nc" id="L931">                : screenFonts.font(style, px);</span>
+    }
+
+    private void paintSelection(Graphics g, DocumentLayout l, int page, TextPosition[] sel,
+            int left, int top, float scale) {
+<span class="nc" id="L936">        List&lt;String&gt; order = new ArrayList&lt;String&gt;();</span>
+<span class="nc" id="L937">        DocumentModel.collectIds(model.getDocument().blocks, order);</span>
+<span class="nc" id="L938">        int a = order.indexOf(sel[0].paragraphId);</span>
+<span class="nc" id="L939">        int b = order.indexOf(sel[1].paragraphId);</span>
+<span class="nc" id="L940">        g.setColor(SELECTION);</span>
+<span class="nc" id="L941">        int alpha = g.getAlpha();</span>
+<span class="nc" id="L942">        g.setAlpha(80);</span>
+<span class="nc bnc" id="L943" title="All 2 branches missed.">        for (LayoutItem it : l.getPage(page).getItems()) {</span>
+<span class="nc bnc" id="L944" title="All 6 branches missed.">            if (it.paragraphId == null || it.kind == LayoutItem.FILL</span>
+                    || it.kind == LayoutItem.LINE) {
+<span class="nc" id="L946">                continue;</span>
+            }
+<span class="nc" id="L948">            int k = order.indexOf(it.paragraphId);</span>
+<span class="nc bnc" id="L949" title="All 4 branches missed.">            if (k &lt; a || k &gt; b) {</span>
+<span class="nc" id="L950">                continue;</span>
+            }
+<span class="nc bnc" id="L952" title="All 2 branches missed.">            int len = it.kind == LayoutItem.TEXT ? it.text.length() : 1;</span>
+<span class="nc bnc" id="L953" title="All 2 branches missed.">            int from = k == a ? Math.max(0, sel[0].offset - it.start) : 0;</span>
+<span class="nc bnc" id="L954" title="All 2 branches missed.">            int to = k == b ? Math.min(len, sel[1].offset - it.start) : len;</span>
+<span class="nc bnc" id="L955" title="All 8 branches missed.">            if (to &lt;= from &amp;&amp; !(len == 0 &amp;&amp; k &gt; a &amp;&amp; k &lt;= b)) {</span>
+<span class="nc" id="L956">                continue;</span>
+            }
+<span class="nc" id="L958">            float x0 = it.x;</span>
+<span class="nc" id="L959">            float x1 = it.x + it.width;</span>
+<span class="nc bnc" id="L960" title="All 4 branches missed.">            if (it.kind == LayoutItem.TEXT &amp;&amp; len &gt; 0) {</span>
+<span class="nc" id="L961">                x0 = it.x + l.getMeasurer().width(it.text.substring(0, from), it.style);</span>
+<span class="nc" id="L962">                x1 = it.x + l.getMeasurer().width(it.text.substring(0, to), it.style);</span>
+            }
+<span class="nc" id="L964">            g.fillRect(left + Math.round(x0 * scale), top + Math.round(it.y * scale),</span>
+<span class="nc" id="L965">                    Math.max(2, Math.round((x1 - x0) * scale)), Math.round(it.height * scale));</span>
+<span class="nc" id="L966">        }</span>
+<span class="nc" id="L967">        g.setAlpha(alpha);</span>
+<span class="nc" id="L968">    }</span>
+
+    // ------------------------------------------------------------------ pointer
+
+    /// The text position under a point in the view.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: in the component's coordinates
+    ///
+    /// - `y`: in the component's coordinates
+    ///
+    /// #### Returns
+    ///
+    /// the position, or null
+    public TextPosition positionAt(int x, int y) {
+<span class="nc" id="L984">        int cx = x + getOffsetX();</span>
+<span class="nc" id="L985">        int cy = y + getOffsetY();</span>
+<span class="nc" id="L986">        int page = 0;</span>
+<span class="nc bnc" id="L987" title="All 4 branches missed.">        while (page + 1 &lt; getLayout().getPageCount() &amp;&amp; cy &gt;= pageTop(page + 1) - gap() / 2) {</span>
+<span class="nc" id="L988">            page++;</span>
+        }
+<span class="nc" id="L990">        float scale = getScale();</span>
+<span class="nc" id="L991">        return getLayout().positionAt(page, (cx - pageLeft(page)) / scale,</span>
+<span class="nc" id="L992">                (cy - pageTop(page)) / scale);</span>
+    }
+
+    @Override
+    protected void tapped(int x, int y, boolean doubleTap) {
+<span class="nc bnc" id="L997" title="All 2 branches missed.">        if (getSelection() != null</span>
+<span class="nc bnc" id="L998" title="All 2 branches missed.">                &amp;&amp; touchChrome.press(this, x + getAbsoluteX(), y + getAbsoluteY())</span>
+                != TouchSelection.MISSED) {
+<span class="nc" id="L1000">            return;</span>
+        }
+<span class="nc" id="L1002">        TextPosition p = positionAt(x, y);</span>
+<span class="nc bnc" id="L1003" title="All 2 branches missed.">        if (p == null) {</span>
+<span class="nc" id="L1004">            return;</span>
+        }
+<span class="nc bnc" id="L1006" title="All 2 branches missed.">        if (doubleTap) {</span>
+<span class="nc" id="L1007">            selectWord(p);</span>
+<span class="nc bnc" id="L1008" title="All 4 branches missed.">        } else if (Display.getInstance().isShiftKeyDown() &amp;&amp; anchor != null) {</span>
+<span class="nc" id="L1009">            setSelection(anchor, p);</span>
+        } else {
+<span class="nc" id="L1011">            setCaret(p);</span>
+        }
+<span class="nc bnc" id="L1013" title="All 2 branches missed.">        if (editable) {</span>
+<span class="nc" id="L1014">            startInput();</span>
+        }
+<span class="nc" id="L1016">    }</span>
+
+    private void selectWord(TextPosition p) {
+<span class="nc" id="L1019">        Paragraph para = model.findParagraph(p.paragraphId);</span>
+<span class="nc bnc" id="L1020" title="All 2 branches missed.">        if (para == null) {</span>
+<span class="nc" id="L1021">            return;</span>
+        }
+<span class="nc" id="L1023">        String t = para.text.plainText();</span>
+<span class="nc" id="L1024">        int a = Math.min(p.offset, t.length());</span>
+<span class="nc" id="L1025">        int b = a;</span>
+<span class="nc bnc" id="L1026" title="All 4 branches missed.">        while (a &gt; 0 &amp;&amp; WordCharacters.isWordCharacter(t.charAt(a - 1))) {</span>
+<span class="nc" id="L1027">            a--;</span>
+        }
+<span class="nc bnc" id="L1029" title="All 4 branches missed.">        while (b &lt; t.length() &amp;&amp; WordCharacters.isWordCharacter(t.charAt(b))) {</span>
+<span class="nc" id="L1030">            b++;</span>
+        }
+<span class="nc" id="L1032">        setSelection(new TextPosition(p.paragraphId, a), new TextPosition(p.paragraphId, b));</span>
+<span class="nc" id="L1033">    }</span>
+
+    @Override
+    protected boolean editStarted(int x, int y, EditTrigger trigger) {
+<span class="nc bnc" id="L1037" title="All 2 branches missed.">        touchEdit = trigger != EditTrigger.DRAG;</span>
+<span class="nc bnc" id="L1038" title="All 2 branches missed.">        if (trigger == EditTrigger.HANDLE_DRAG) {</span>
+            // a finger drag pans unless it starts on a selection handle
+<span class="nc" id="L1040">            TextPosition[] sel = getSelection();</span>
+<span class="nc bnc" id="L1041" title="All 2 branches missed.">            int hit = sel == null ? TouchSelection.MISSED</span>
+<span class="nc" id="L1042">                    : touchChrome.press(this, x + getAbsoluteX(), y + getAbsoluteY());</span>
+<span class="nc bnc" id="L1043" title="All 2 branches missed.">            if (hit == TouchSelection.START_HANDLE) {</span>
+<span class="nc" id="L1044">                anchor = sel[1];</span>
+<span class="nc" id="L1045">                caret = sel[0];</span>
+<span class="nc" id="L1046">                return true;</span>
+            }
+<span class="nc bnc" id="L1048" title="All 2 branches missed.">            if (hit == TouchSelection.END_HANDLE) {</span>
+<span class="nc" id="L1049">                anchor = sel[0];</span>
+<span class="nc" id="L1050">                caret = sel[1];</span>
+<span class="nc" id="L1051">                return true;</span>
+            }
+<span class="nc" id="L1053">            return false;</span>
+        }
+<span class="nc" id="L1055">        TextPosition p = positionAt(x, y);</span>
+<span class="nc bnc" id="L1056" title="All 2 branches missed.">        if (p == null) {</span>
+<span class="nc" id="L1057">            return false;</span>
+        }
+<span class="nc bnc" id="L1059" title="All 2 branches missed.">        if (trigger == EditTrigger.LONG_PRESS) {</span>
+<span class="nc" id="L1060">            selectWord(p);</span>
+        } else {
+<span class="nc" id="L1062">            setCaret(p);</span>
+        }
+<span class="nc" id="L1064">        return true;</span>
+    }
+
+    @Override
+    protected void editMoved(int x, int y) {
+<span class="nc" id="L1069">        TextPosition p = positionAt(x, y);</span>
+<span class="nc bnc" id="L1070" title="All 4 branches missed.">        if (p != null &amp;&amp; anchor != null) {</span>
+<span class="nc" id="L1071">            setSelection(anchor, p);</span>
+        }
+<span class="nc" id="L1073">    }</span>
+
+    @Override
+    protected void editEnded(boolean committed) {
+<span class="nc bnc" id="L1077" title="All 2 branches missed.">        if (touchEdit) {</span>
+<span class="nc bnc" id="L1078" title="All 2 branches missed.">            touchChrome.setShown(getSelection() != null);</span>
+<span class="nc" id="L1079">            repaint();</span>
+        }
+<span class="nc bnc" id="L1081" title="All 2 branches missed.">        if (editable) {</span>
+<span class="nc" id="L1082">            startInput();</span>
+        }
+<span class="nc" id="L1084">    }</span>
+
+    @Override
+    protected boolean animateSurface() {
+<span class="pc bpc" id="L1088" title="2 of 6 branches missed.">        if (caret != null &amp;&amp; hasFocus() &amp;&amp; editable) {</span>
+<span class="fc" id="L1089">            long now = System.currentTimeMillis();</span>
+<span class="pc bpc" id="L1090" title="1 of 2 branches missed.">            if (now - lastBlink &gt;= 500) {</span>
+<span class="nc bnc" id="L1091" title="All 2 branches missed.">                caretOn = !caretOn;</span>
+<span class="nc" id="L1092">                lastBlink = now;</span>
+<span class="nc" id="L1093">                repaint();</span>
+            }
+<span class="fc" id="L1095">            return true;</span>
+        }
+<span class="fc" id="L1097">        return false;</span>
+    }
+
+    @Override
+    protected void focusGained() {
+<span class="fc" id="L1102">        super.focusGained();</span>
+<span class="fc" id="L1103">        requestAnimation();</span>
+<span class="fc" id="L1104">    }</span>
+
+    @Override
+    protected void focusLost() {
+<span class="nc" id="L1108">        super.focusLost();</span>
+<span class="nc" id="L1109">        stopInput();</span>
+<span class="nc" id="L1110">    }</span>
+
+    /// Paints the view, then the touch selection handles and toolbar over it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `g`: the graphics
+    @Override
+    public void paint(Graphics g) {
+<span class="fc" id="L1119">        super.paint(g);</span>
+<span class="pc bpc" id="L1120" title="1 of 2 branches missed.">        if (getSelection() != null) {</span>
+<span class="nc" id="L1121">            touchChrome.paint(g, this);</span>
+        }
+<span class="fc" id="L1123">    }</span>
+
+    // ------------------------------------------------------------------ clipboard
+
+    /// Copies the selection to the clipboard as plain text, HTML, RTF and Markdown, so it
+    /// pastes with its formatting into a word processor, a browser or a text editor alike.
+    public void copySelection() {
+<span class="fc" id="L1130">        Document d = selectionDocument();</span>
+<span class="pc bpc" id="L1131" title="1 of 2 branches missed.">        if (d == null) {</span>
+<span class="nc" id="L1132">            return;</span>
+        }
+<span class="fc" id="L1134">        ClipboardContent content = new ClipboardContent()</span>
+<span class="fc" id="L1135">                .setData(ClipboardContent.MIME_TEXT, d.plainText())</span>
+<span class="fc" id="L1136">                .setData(ClipboardContent.MIME_HTML, HtmlFormat.write(d, false))</span>
+<span class="fc" id="L1137">                .setData(ClipboardContent.MIME_RTF, RichTextDocuments.writeRtf(d))</span>
+<span class="fc" id="L1138">                .setData(ClipboardContent.MIME_MARKDOWN, RichTextDocuments.writeMarkdown(d));</span>
+<span class="fc" id="L1139">        Display.getInstance().copyToClipboard(content);</span>
+<span class="fc" id="L1140">    }</span>
+
+    /// Copies the selection to the clipboard and deletes it.
+    public void cutSelection() {
+<span class="pc bpc" id="L1144" title="2 of 4 branches missed.">        if (editable &amp;&amp; getSelection() != null) {</span>
+<span class="fc" id="L1145">            copySelection();</span>
+<span class="fc" id="L1146">            setCaret(deleteSelection());</span>
+        }
+<span class="fc" id="L1148">    }</span>
+
+    /// Pastes the clipboard over the selection, keeping formatting when the clipboard holds
+    /// HTML, RTF or Markdown.
+    public void pasteClipboard() {
+<span class="pc bpc" id="L1153" title="2 of 4 branches missed.">        if (!editable || caret == null) {</span>
+<span class="nc" id="L1154">            return;</span>
+        }
+<span class="fc" id="L1156">        Display display = Display.getInstance();</span>
+<span class="fc" id="L1157">        ClipboardContent content = display.getClipboardContent();</span>
+<span class="fc" id="L1158">        String text = null;</span>
+<span class="fc" id="L1159">        Document d = null;</span>
+<span class="pc bpc" id="L1160" title="1 of 2 branches missed.">        if (content != null) {</span>
+<span class="fc" id="L1161">            String mime = content.findPreferredMimeType(new String[] {ClipboardContent.MIME_HTML,</span>
+                    ClipboardContent.MIME_RTF, ClipboardContent.MIME_MARKDOWN,
+                    ClipboardContent.MIME_TEXT});
+<span class="pc bpc" id="L1164" title="1 of 2 branches missed.">            String value = mime == null ? null : content.getText(mime);</span>
+<span class="pc bpc" id="L1165" title="1 of 2 branches missed.">            if (value != null) {</span>
+                try {
+<span class="fc bfc" id="L1167" title="All 2 branches covered.">                    if (ClipboardContent.MIME_HTML.equals(mime)) {</span>
+<span class="fc" id="L1168">                        d = HtmlFormat.read(value);</span>
+<span class="pc bpc" id="L1169" title="1 of 2 branches missed.">                    } else if (ClipboardContent.MIME_RTF.equals(mime)) {</span>
+<span class="nc" id="L1170">                        d = RichTextDocuments.readRtf(value);</span>
+<span class="pc bpc" id="L1171" title="1 of 2 branches missed.">                    } else if (ClipboardContent.MIME_MARKDOWN.equals(mime)) {</span>
+<span class="fc" id="L1172">                        d = RichTextDocuments.readMarkdown(value);</span>
+                    } else {
+<span class="nc" id="L1174">                        text = value;</span>
+                    }
+<span class="nc" id="L1176">                } catch (java.io.IOException ex) {</span>
+<span class="nc" id="L1177">                    text = content.getText(ClipboardContent.MIME_TEXT);</span>
+<span class="fc" id="L1178">                }</span>
+            }
+<span class="fc" id="L1180">        } else {</span>
+<span class="nc" id="L1181">            Object data = display.getPasteDataFromClipboard();</span>
+<span class="nc bnc" id="L1182" title="All 2 branches missed.">            if (data instanceof String) {</span>
+<span class="nc" id="L1183">                text = (String) data;</span>
+            }
+        }
+<span class="pc bpc" id="L1186" title="1 of 2 branches missed.">        if (d != null) {</span>
+<span class="fc" id="L1187">            insertDocument(d);</span>
+<span class="nc bnc" id="L1188" title="All 4 branches missed.">        } else if (text != null &amp;&amp; text.length() &gt; 0) {</span>
+<span class="nc" id="L1189">            typeText(text);</span>
+        }
+<span class="fc" id="L1191">    }</span>
+
+    /// Selects the whole document.
+    public void selectAll() {
+<span class="fc" id="L1195">        Paragraph first = null;</span>
+<span class="fc" id="L1196">        Paragraph last = null;</span>
+<span class="fc bfc" id="L1197" title="All 2 branches covered.">        for (int i = 0; i &lt; model.size(); i++) {</span>
+<span class="fc" id="L1198">            Block b = model.getBlock(i);</span>
+<span class="pc bpc" id="L1199" title="1 of 2 branches missed.">            if (b instanceof Paragraph) {</span>
+<span class="fc bfc" id="L1200" title="All 2 branches covered.">                if (first == null) {</span>
+<span class="fc" id="L1201">                    first = (Paragraph) b;</span>
+                }
+<span class="fc" id="L1203">                last = (Paragraph) b;</span>
+            }
+        }
+<span class="pc bpc" id="L1206" title="1 of 2 branches missed.">        if (first != null) {</span>
+<span class="fc" id="L1207">            setSelection(new TextPosition(first.id, 0), new TextPosition(last.id,</span>
+<span class="fc" id="L1208">                    last.text.length()));</span>
+        }
+<span class="fc" id="L1210">    }</span>
+
+    private int topIndex(String id) {
+<span class="pc bpc" id="L1213" title="1 of 2 branches missed.">        for (int i = 0; i &lt; model.size(); i++) {</span>
+<span class="fc bfc" id="L1214" title="All 2 branches covered.">            if (id.equals(model.getBlock(i).id())) {</span>
+<span class="fc" id="L1215">                return i;</span>
+            }
+        }
+<span class="nc" id="L1218">        return -1;</span>
+    }
+
+    /// The selection as a document of its own, for the clipboard.
+    private Document selectionDocument() {
+<span class="fc" id="L1223">        TextPosition[] sel = getSelection();</span>
+<span class="pc bpc" id="L1224" title="1 of 2 branches missed.">        Paragraph first = sel == null ? null : model.findParagraph(sel[0].paragraphId);</span>
+<span class="pc bpc" id="L1225" title="1 of 2 branches missed.">        Paragraph last = sel == null ? null : model.findParagraph(sel[1].paragraphId);</span>
+<span class="pc bpc" id="L1226" title="2 of 4 branches missed.">        if (first == null || last == null) {</span>
+<span class="nc" id="L1227">            return null;</span>
+        }
+<span class="fc" id="L1229">        List&lt;Block&gt; out = new ArrayList&lt;Block&gt;();</span>
+<span class="fc bfc" id="L1230" title="All 2 branches covered.">        if (first.id.equals(last.id)) {</span>
+<span class="fc" id="L1231">            out.add(first.withText(first.text.substring(sel[0].offset, sel[1].offset)));</span>
+        } else {
+<span class="fc" id="L1233">            int a = topIndex(first.id);</span>
+<span class="fc" id="L1234">            int b = topIndex(last.id);</span>
+<span class="fc" id="L1235">            out.add(first.withText(first.text.substring(sel[0].offset, first.text.length())));</span>
+            // inside a table only the two ends are paragraphs of the body
+<span class="pc bpc" id="L1237" title="3 of 6 branches missed.">            for (int i = a + 1; a &gt;= 0 &amp;&amp; b &gt; a &amp;&amp; i &lt; b; i++) {</span>
+<span class="nc" id="L1238">                out.add(model.getBlock(i));</span>
+            }
+<span class="fc" id="L1240">            out.add(last.withText(last.text.substring(0, sel[1].offset)));</span>
+        }
+<span class="fc" id="L1242">        return new Document(out, null, &quot;&quot;, 1);</span>
+    }
+
+    /// Inserts a pasted document at the caret: its first paragraph joins the text before the
+    /// caret, its last the text after it, and the paragraphs between keep their own style.
+    private void insertDocument(Document d) {
+<span class="fc" id="L1248">        List&lt;Paragraph&gt; paras = new ArrayList&lt;Paragraph&gt;();</span>
+<span class="fc bfc" id="L1249" title="All 2 branches covered.">        for (int i = 0; i &lt; d.size(); i++) {</span>
+<span class="fc" id="L1250">            Block b = d.get(i);</span>
+<span class="pc bpc" id="L1251" title="1 of 2 branches missed.">            if (b instanceof Paragraph) {</span>
+<span class="fc" id="L1252">                paras.add((Paragraph) b);</span>
+<span class="nc bnc" id="L1253" title="All 2 branches missed.">            } else if (b instanceof Picture) {</span>
+<span class="nc" id="L1254">                paras.add(new Paragraph(&quot;x&quot;, RichText.of((Picture) b, TextStyle.DEFAULT)));</span>
+<span class="nc bnc" id="L1255" title="All 2 branches missed.">            } else if (b instanceof Table) {</span>
+<span class="nc" id="L1256">                Table t = (Table) b;</span>
+<span class="nc bnc" id="L1257" title="All 2 branches missed.">                for (int r = 0; r &lt; t.rows(); r++) {</span>
+<span class="nc" id="L1258">                    StringBuilder row = new StringBuilder();</span>
+<span class="nc bnc" id="L1259" title="All 2 branches missed.">                    for (int c = 0; c &lt; t.columns(); c++) {</span>
+<span class="nc bnc" id="L1260" title="All 2 branches missed.">                        row.append(c &gt; 0 ? &quot;\t&quot; : &quot;&quot;).append(t.cellText(r, c).replace('\n', ' '));</span>
+                    }
+<span class="nc" id="L1262">                    paras.add(new Paragraph(&quot;x&quot;, RichText.of(row.toString())));</span>
+                }
+            }
+        }
+<span class="pc bpc" id="L1266" title="1 of 2 branches missed.">        if (paras.isEmpty()) {</span>
+<span class="nc" id="L1267">            return;</span>
+        }
+<span class="fc" id="L1269">        model.beginGroup();</span>
+        try {
+<span class="fc" id="L1271">            TextPosition at = deleteSelection();</span>
+<span class="fc" id="L1272">            Paragraph target = model.findParagraph(at.paragraphId);</span>
+<span class="pc bpc" id="L1273" title="2 of 4 branches missed.">            if (paras.size() == 1 || topIndex(at.paragraphId) &lt; 0) {</span>
+                // one paragraph, or a table cell, which holds no block of its own: as text
+<span class="nc" id="L1275">                RichText ins = paras.get(0).text;</span>
+<span class="nc bnc" id="L1276" title="All 2 branches missed.">                for (int i = 1; i &lt; paras.size(); i++) {</span>
+<span class="nc" id="L1277">                    ins = ins.append(RichText.of(&quot; &quot;)).append(paras.get(i).text);</span>
+                }
+<span class="nc" id="L1279">                model.replaceParagraph(target.withText(target.text.insert(at.offset, ins)));</span>
+<span class="nc" id="L1280">                setCaret(new TextPosition(target.id, at.offset + ins.length()));</span>
+<span class="nc" id="L1281">                return;</span>
+            }
+<span class="fc" id="L1283">            TextPosition second = model.splitParagraph(at);</span>
+<span class="fc" id="L1284">            target = model.findParagraph(at.paragraphId);</span>
+<span class="fc" id="L1285">            model.replaceParagraph(target.withText(target.text.append(paras.get(0).text)));</span>
+<span class="fc" id="L1286">            int index = topIndex(second.paragraphId);</span>
+<span class="fc bfc" id="L1287" title="All 2 branches covered.">            for (int i = 1; i &lt; paras.size() - 1; i++) {</span>
+<span class="fc" id="L1288">                model.insertBlock(index++, paras.get(i).withId(model.newId('p')));</span>
+            }
+<span class="fc" id="L1290">            Paragraph after = model.findParagraph(second.paragraphId);</span>
+<span class="fc" id="L1291">            RichText tail = paras.get(paras.size() - 1).text;</span>
+<span class="fc" id="L1292">            model.replaceParagraph(after.withText(tail.append(after.text)));</span>
+<span class="fc" id="L1293">            setCaret(new TextPosition(after.id, tail.length()));</span>
+        } finally {
+<span class="fc" id="L1295">            model.endGroup();</span>
+        }
+<span class="fc" id="L1297">    }</span>
+
+    // ------------------------------------------------------------------ editing
+
+    /// Types text at the caret, replacing the selection.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text; a line break splits the paragraph
+    public void typeText(String text) {
+<span class="pc bpc" id="L1307" title="3 of 8 branches missed.">        if (!editable || caret == null || text == null || text.length() == 0) {</span>
+<span class="fc" id="L1308">            return;</span>
+        }
+<span class="fc" id="L1310">        TextPosition at = deleteSelection();</span>
+<span class="fc" id="L1311">        int nl = text.indexOf('\n');</span>
+<span class="fc bfc" id="L1312" title="All 2 branches covered.">        while (nl &gt;= 0) {</span>
+<span class="pc bpc" id="L1313" title="1 of 2 branches missed.">            if (nl &gt; 0) {</span>
+<span class="fc" id="L1314">                at = model.insertText(at, text.substring(0, nl), null);</span>
+            }
+<span class="fc" id="L1316">            at = model.splitParagraph(at);</span>
+<span class="fc" id="L1317">            text = text.substring(nl + 1);</span>
+<span class="fc" id="L1318">            nl = text.indexOf('\n');</span>
+        }
+<span class="pc bpc" id="L1320" title="1 of 2 branches missed.">        if (text.length() &gt; 0) {</span>
+<span class="fc" id="L1321">            at = model.insertText(at, text, null);</span>
+        }
+<span class="fc" id="L1323">        setCaret(at);</span>
+<span class="fc" id="L1324">    }</span>
+
+    private TextPosition deleteSelection() {
+<span class="fc" id="L1327">        TextPosition[] sel = getSelection();</span>
+<span class="fc bfc" id="L1328" title="All 2 branches covered.">        if (sel == null) {</span>
+<span class="fc" id="L1329">            return caret;</span>
+        }
+<span class="fc" id="L1331">        return model.delete(sel[0], sel[1]);</span>
+    }
+
+    /// Deletes the selection, or the character before the caret, joining paragraphs at a
+    /// paragraph start.
+    public void deleteBackward() {
+<span class="pc bpc" id="L1337" title="2 of 4 branches missed.">        if (!editable || caret == null) {</span>
+<span class="nc" id="L1338">            return;</span>
+        }
+<span class="pc bpc" id="L1340" title="1 of 2 branches missed.">        if (getSelection() != null) {</span>
+<span class="nc" id="L1341">            setCaret(deleteSelection());</span>
+<span class="fc bfc" id="L1342" title="All 2 branches covered.">        } else if (caret.offset &gt; 0) {</span>
+<span class="fc" id="L1343">            Paragraph p = model.findParagraph(caret.paragraphId);</span>
+<span class="pc bpc" id="L1344" title="1 of 4 branches missed.">            int n = p != null &amp;&amp; isPair(p.text.plainText(), caret.offset - 2) ? 2 : 1;</span>
+<span class="fc" id="L1345">            setCaret(model.delete(new TextPosition(caret.paragraphId, caret.offset - n), caret));</span>
+<span class="fc" id="L1346">        } else {</span>
+<span class="fc" id="L1347">            TextPosition joined = model.joinWithPrevious(caret.paragraphId);</span>
+<span class="pc bpc" id="L1348" title="1 of 2 branches missed.">            if (joined != null) {</span>
+<span class="fc" id="L1349">                setCaret(joined);</span>
+            }
+        }
+<span class="fc" id="L1352">    }</span>
+
+    /// Whether the two chars at `i` are one character (a surrogate pair, such as an emoji),
+    /// which must never be split.
+    private static boolean isPair(String s, int i) {
+<span class="pc bpc" id="L1357" title="2 of 8 branches missed.">        return i &gt;= 0 &amp;&amp; i + 1 &lt; s.length() &amp;&amp; s.charAt(i) &gt;= '\ud800' &amp;&amp; s.charAt(i) &lt;= '\udbff'</span>
+<span class="pc bpc" id="L1358" title="2 of 4 branches missed.">                &amp;&amp; s.charAt(i + 1) &gt;= '\udc00' &amp;&amp; s.charAt(i + 1) &lt;= '\udfff';</span>
+    }
+
+    /// Deletes the selection, or the character after the caret.
+    public void deleteForward() {
+<span class="pc bpc" id="L1363" title="2 of 4 branches missed.">        if (!editable || caret == null) {</span>
+<span class="nc" id="L1364">            return;</span>
+        }
+<span class="pc bpc" id="L1366" title="1 of 2 branches missed.">        if (getSelection() != null) {</span>
+<span class="nc" id="L1367">            setCaret(deleteSelection());</span>
+<span class="nc" id="L1368">            return;</span>
+        }
+<span class="fc" id="L1370">        Paragraph p = model.findParagraph(caret.paragraphId);</span>
+<span class="pc bpc" id="L1371" title="2 of 4 branches missed.">        if (p != null &amp;&amp; caret.offset &lt; p.text.length()) {</span>
+<span class="fc bfc" id="L1372" title="All 2 branches covered.">            int n = isPair(p.text.plainText(), caret.offset) ? 2 : 1;</span>
+<span class="fc" id="L1373">            TextPosition at = model.delete(caret,</span>
+                    new TextPosition(caret.paragraphId, caret.offset + n));
+<span class="fc" id="L1375">            Paragraph after = model.findParagraph(caret.paragraphId);</span>
+            // a tracked deletion stays in the text: step over it
+<span class="pc bpc" id="L1377" title="1 of 4 branches missed.">            boolean kept = after != null &amp;&amp; after.text.length() == p.text.length();</span>
+<span class="fc bfc" id="L1378" title="All 2 branches covered.">            setCaret(kept ? new TextPosition(at.paragraphId, at.offset + n) : at);</span>
+<span class="pc bnc" id="L1379" title="All 2 branches missed.">        } else if (p != null) {</span>
+<span class="nc" id="L1380">            List&lt;String&gt; ids = new ArrayList&lt;String&gt;();</span>
+<span class="nc" id="L1381">            DocumentModel.collectIds(model.getDocument().blocks, ids);</span>
+<span class="nc" id="L1382">            int i = ids.indexOf(p.id);</span>
+<span class="nc bnc" id="L1383" title="All 4 branches missed.">            if (i &gt;= 0 &amp;&amp; i + 1 &lt; ids.size()) {</span>
+<span class="nc" id="L1384">                TextPosition joined = model.joinWithPrevious(ids.get(i + 1));</span>
+<span class="nc bnc" id="L1385" title="All 2 branches missed.">                if (joined != null) {</span>
+<span class="nc" id="L1386">                    setCaret(joined);</span>
+                }
+            }
+        }
+<span class="fc" id="L1390">    }</span>
+
+    /// Moves the caret one character, or extends the selection when `extend` is true.
+    ///
+    /// #### Parameters
+    ///
+    /// - `forward`: true to move right
+    ///
+    /// - `extend`: true to keep the selection anchor
+    public void moveCaret(boolean forward, boolean extend) {
+<span class="pc bpc" id="L1400" title="1 of 2 branches missed.">        if (caret == null) {</span>
+<span class="nc" id="L1401">            return;</span>
+        }
+<span class="fc" id="L1403">        Paragraph p = model.findParagraph(caret.paragraphId);</span>
+<span class="pc bpc" id="L1404" title="1 of 2 branches missed.">        if (p == null) {</span>
+<span class="nc" id="L1405">            return;</span>
+        }
+        TextPosition next;
+<span class="pc bpc" id="L1408" title="2 of 4 branches missed.">        if (forward &amp;&amp; caret.offset &lt; p.text.length()) {</span>
+<span class="fc" id="L1409">            next = new TextPosition(p.id, caret.offset + 1);</span>
+<span class="nc bnc" id="L1410" title="All 4 branches missed.">        } else if (!forward &amp;&amp; caret.offset &gt; 0) {</span>
+<span class="nc" id="L1411">            next = new TextPosition(p.id, caret.offset - 1);</span>
+        } else {
+<span class="nc" id="L1413">            List&lt;String&gt; ids = new ArrayList&lt;String&gt;();</span>
+<span class="nc" id="L1414">            DocumentModel.collectIds(model.getDocument().blocks, ids);</span>
+<span class="nc bnc" id="L1415" title="All 2 branches missed.">            int i = ids.indexOf(p.id) + (forward ? 1 : -1);</span>
+<span class="nc bnc" id="L1416" title="All 4 branches missed.">            if (i &lt; 0 || i &gt;= ids.size()) {</span>
+<span class="nc" id="L1417">                return;</span>
+            }
+<span class="nc" id="L1419">            Paragraph q = model.findParagraph(ids.get(i));</span>
+<span class="nc bnc" id="L1420" title="All 2 branches missed.">            next = new TextPosition(q.id, forward ? 0 : q.text.length());</span>
+        }
+<span class="pc bpc" id="L1422" title="1 of 2 branches missed.">        setSelection(extend ? anchor : next, next);</span>
+<span class="fc" id="L1423">    }</span>
+
+    /// Moves the caret a line up or down, or extends the selection.
+    ///
+    /// #### Parameters
+    ///
+    /// - `down`: true to move down
+    ///
+    /// - `extend`: true to keep the selection anchor
+    public void moveCaretLine(boolean down, boolean extend) {
+<span class="nc bnc" id="L1433" title="All 2 branches missed.">        if (caret == null) {</span>
+<span class="nc" id="L1434">            return;</span>
+        }
+<span class="nc" id="L1436">        float[] r = getLayout().caretRect(caret);</span>
+<span class="nc bnc" id="L1437" title="All 2 branches missed.">        if (r == null) {</span>
+<span class="nc" id="L1438">            return;</span>
+        }
+<span class="nc" id="L1440">        int page = (int) r[0];</span>
+<span class="nc bnc" id="L1441" title="All 2 branches missed.">        float y = down ? r[2] + r[3] + 1 : r[2] - 1;</span>
+<span class="nc" id="L1442">        float limit = getLayout().getPage(page).getHeight();</span>
+<span class="nc bnc" id="L1443" title="All 4 branches missed.">        if (y &gt; limit &amp;&amp; page + 1 &lt; getLayout().getPageCount()) {</span>
+<span class="nc" id="L1444">            page++;</span>
+<span class="nc" id="L1445">            y = 0;</span>
+<span class="nc bnc" id="L1446" title="All 4 branches missed.">        } else if (y &lt; 0 &amp;&amp; page &gt; 0) {</span>
+<span class="nc" id="L1447">            page--;</span>
+<span class="nc" id="L1448">            y = limit;</span>
+        }
+<span class="nc" id="L1450">        TextPosition next = getLayout().positionAt(page, r[1], y);</span>
+<span class="nc bnc" id="L1451" title="All 2 branches missed.">        if (next != null) {</span>
+<span class="nc bnc" id="L1452" title="All 2 branches missed.">            setSelection(extend ? anchor : next, next);</span>
+        }
+<span class="nc" id="L1454">    }</span>
+
+    @Override
+    public void keyPressed(int keyCode) {
+<span class="nc bnc" id="L1458" title="All 6 branches missed.">        if (inputHandle != null || !editable || caret == null) {</span>
+<span class="nc" id="L1459">            super.keyPressed(keyCode);</span>
+<span class="nc" id="L1460">            return;</span>
+        }
+<span class="nc" id="L1462">        boolean shift = Display.getInstance().isShiftKeyDown();</span>
+<span class="nc" id="L1463">        int game = Display.getInstance().getGameAction(keyCode);</span>
+<span class="nc bnc" id="L1464" title="All 4 branches missed.">        if (keyCode == 8 || keyCode == -8) {</span>
+<span class="nc" id="L1465">            deleteBackward();</span>
+<span class="nc bnc" id="L1466" title="All 2 branches missed.">        } else if (keyCode == 127) {</span>
+<span class="nc" id="L1467">            deleteForward();</span>
+<span class="nc bnc" id="L1468" title="All 4 branches missed.">        } else if (keyCode == 10 || keyCode == 13) {</span>
+<span class="nc" id="L1469">            typeText(&quot;\n&quot;);</span>
+<span class="nc bnc" id="L1470" title="All 2 branches missed.">        } else if (game == Display.GAME_LEFT) {</span>
+<span class="nc" id="L1471">            moveCaret(false, shift);</span>
+<span class="nc bnc" id="L1472" title="All 2 branches missed.">        } else if (game == Display.GAME_RIGHT) {</span>
+<span class="nc" id="L1473">            moveCaret(true, shift);</span>
+<span class="nc bnc" id="L1474" title="All 2 branches missed.">        } else if (game == Display.GAME_UP) {</span>
+<span class="nc" id="L1475">            moveCaretLine(false, shift);</span>
+<span class="nc bnc" id="L1476" title="All 2 branches missed.">        } else if (game == Display.GAME_DOWN) {</span>
+<span class="nc" id="L1477">            moveCaretLine(true, shift);</span>
+<span class="nc bnc" id="L1478" title="All 4 branches missed.">        } else if (keyCode &gt;= 32 &amp;&amp; keyCode &lt; 0xffff) {</span>
+<span class="nc" id="L1479">            typeText(String.valueOf((char) keyCode));</span>
+        } else {
+<span class="nc" id="L1481">            super.keyPressed(keyCode);</span>
+        }
+<span class="nc" id="L1483">    }</span>
+
+    // ------------------------------------------------------------------ text input
+
+    private void startInput() {
+<span class="nc bnc" id="L1488" title="All 6 branches missed.">        if (inputHandle == null &amp;&amp; editable &amp;&amp; caret != null</span>
+<span class="nc bnc" id="L1489" title="All 2 branches missed.">                &amp;&amp; Display.getInstance().isTextInputSupported()) {</span>
+<span class="nc" id="L1490">            inputHandle = Display.getInstance().startTextInput(this, getConfig());</span>
+        }
+<span class="nc" id="L1492">    }</span>
+
+    private void stopInput() {
+<span class="pc bpc" id="L1495" title="1 of 2 branches missed.">        if (inputHandle != null) {</span>
+<span class="nc" id="L1496">            Display.getInstance().stopTextInput(inputHandle);</span>
+        }
+<span class="fc" id="L1498">        inputHandle = null;</span>
+<span class="fc" id="L1499">    }</span>
+
+    private void pushInputState() {
+<span class="pc bpc" id="L1502" title="1 of 2 branches missed.">        if (inputHandle != null) {</span>
+<span class="nc" id="L1503">            Display.getInstance().updateTextInputState(inputHandle, getEditingState());</span>
+        }
+<span class="fc" id="L1505">    }</span>
+
+    private Paragraph caretParagraph() {
+<span class="nc bnc" id="L1508" title="All 2 branches missed.">        return caret == null ? null : model.findParagraph(caret.paragraphId);</span>
+    }
+
+    /// Typed text from the platform's keyboard or input method.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text
+    @Override
+    public void commitText(String text) {
+<span class="nc" id="L1518">        typeText(text);</span>
+<span class="nc" id="L1519">    }</span>
+
+    /// Composition is committed whole: the composing text is typed as it is.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the composing text
+    ///
+    /// - `relativeCaret`: ignored
+    @Override
+    public void setComposingText(String text, int relativeCaret) {
+        // shown when committed
+<span class="nc" id="L1531">    }</span>
+
+    /// Nothing to do: composing text is never shown before it is committed.
+    @Override
+    public void finishComposing() {
+        // nothing pending
+<span class="nc" id="L1537">    }</span>
+
+    /// Deletes around the caret, within its paragraph.
+    ///
+    /// #### Parameters
+    ///
+    /// - `before`: characters before the caret
+    ///
+    /// - `after`: characters after it
+    @Override
+    public void deleteSurroundingText(int before, int after) {
+<span class="nc" id="L1548">        Paragraph p = caretParagraph();</span>
+<span class="nc bnc" id="L1549" title="All 4 branches missed.">        if (p == null || !editable) {</span>
+<span class="nc" id="L1550">            return;</span>
+        }
+<span class="nc bnc" id="L1552" title="All 4 branches missed.">        if (before &gt; 0 &amp;&amp; caret.offset == 0) {</span>
+<span class="nc" id="L1553">            deleteBackward();</span>
+<span class="nc" id="L1554">            return;</span>
+        }
+<span class="nc" id="L1556">        int a = Math.max(0, caret.offset - before);</span>
+<span class="nc" id="L1557">        int b = Math.min(p.text.length(), caret.offset + after);</span>
+<span class="nc" id="L1558">        setCaret(model.delete(new TextPosition(p.id, a), new TextPosition(p.id, b)));</span>
+<span class="nc" id="L1559">    }</span>
+
+    /// A key command from the platform.
+    ///
+    /// #### Parameters
+    ///
+    /// - `command`: one of the `TextInputClient` commands
+    ///
+    /// - `modifiers`: modifier bits
+    @Override
+    public void onKeyCommand(int command, int modifiers) {
+<span class="pc bpc" id="L1570" title="1 of 2 branches missed.">        boolean shift = (modifiers &amp; TextInputClient.MOD_SHIFT) != 0;</span>
+<span class="pc bpc" id="L1571" title="11 of 14 branches missed.">        switch (command) {</span>
+            case TextInputClient.KEY_LEFT:
+<span class="nc" id="L1573">                moveCaret(false, shift);</span>
+<span class="nc" id="L1574">                break;</span>
+            case TextInputClient.KEY_RIGHT:
+<span class="nc" id="L1576">                moveCaret(true, shift);</span>
+<span class="nc" id="L1577">                break;</span>
+            case TextInputClient.KEY_UP:
+<span class="nc" id="L1579">                moveCaretLine(false, shift);</span>
+<span class="nc" id="L1580">                break;</span>
+            case TextInputClient.KEY_DOWN:
+<span class="nc" id="L1582">                moveCaretLine(true, shift);</span>
+<span class="nc" id="L1583">                break;</span>
+            case TextInputClient.KEY_BACKSPACE:
+<span class="nc" id="L1585">                deleteBackward();</span>
+<span class="nc" id="L1586">                break;</span>
+            case TextInputClient.KEY_DELETE:
+<span class="nc" id="L1588">                deleteForward();</span>
+<span class="nc" id="L1589">                break;</span>
+            case TextInputClient.KEY_UNDO:
+<span class="nc" id="L1591">                model.undo();</span>
+<span class="nc" id="L1592">                break;</span>
+            case TextInputClient.KEY_REDO:
+<span class="nc" id="L1594">                model.redo();</span>
+<span class="nc" id="L1595">                break;</span>
+            case TextInputClient.KEY_TAB:
+<span class="nc" id="L1597">                typeText(&quot;\t&quot;);</span>
+<span class="nc" id="L1598">                break;</span>
+            case TextInputClient.KEY_COPY:
+<span class="nc" id="L1600">                copySelection();</span>
+<span class="nc" id="L1601">                break;</span>
+            case TextInputClient.KEY_CUT:
+<span class="fc" id="L1603">                cutSelection();</span>
+<span class="fc" id="L1604">                break;</span>
+            case TextInputClient.KEY_PASTE:
+<span class="fc" id="L1606">                pasteClipboard();</span>
+<span class="fc" id="L1607">                break;</span>
+            case TextInputClient.KEY_SELECT_ALL:
+<span class="fc" id="L1609">                selectAll();</span>
+<span class="fc" id="L1610">                break;</span>
+            default:
+                break;
+        }
+<span class="fc" id="L1614">    }</span>
+
+    /// The Enter action splits the paragraph.
+    ///
+    /// #### Parameters
+    ///
+    /// - `action`: the action
+    @Override
+    public void onEditorAction(int action) {
+<span class="nc" id="L1623">        typeText(&quot;\n&quot;);</span>
+<span class="nc" id="L1624">    }</span>
+
+    /// The caret's paragraph, as the platform sees the text being edited.
+    ///
+    /// #### Returns
+    ///
+    /// the state
+    @Override
+    public TextInputState getEditingState() {
+<span class="nc" id="L1633">        Paragraph p = caretParagraph();</span>
+<span class="nc bnc" id="L1634" title="All 2 branches missed.">        if (p == null) {</span>
+<span class="nc" id="L1635">            return new TextInputState(&quot;&quot;, 0, 0);</span>
+        }
+<span class="nc" id="L1637">        int a = caret.offset;</span>
+<span class="nc" id="L1638">        int b = caret.offset;</span>
+<span class="nc" id="L1639">        TextPosition[] sel = getSelection();</span>
+<span class="nc bnc" id="L1640" title="All 6 branches missed.">        if (sel != null &amp;&amp; sel[0].paragraphId.equals(p.id) &amp;&amp; sel[1].paragraphId.equals(p.id)) {</span>
+<span class="nc" id="L1641">            a = sel[0].offset;</span>
+<span class="nc" id="L1642">            b = sel[1].offset;</span>
+        }
+<span class="nc" id="L1644">        return new TextInputState(p.text.plainText(), a, b);</span>
+    }
+
+    /// The caret rectangle in screen coordinates.
+    ///
+    /// #### Returns
+    ///
+    /// `{x, y, width, height}`
+    @Override
+    public int[] getCaretRect() {
+<span class="nc bnc" id="L1654" title="All 2 branches missed.">        return caret == null ? new int[] {getAbsoluteX(), getAbsoluteY(), 1, 1}</span>
+<span class="nc" id="L1655">                : rectForOffset(caret.offset);</span>
+    }
+
+    /// Multi-line text with autocorrect.
+    ///
+    /// #### Returns
+    ///
+    /// the configuration
+    @Override
+    public TextInputConfig getConfig() {
+<span class="nc" id="L1665">        return new TextInputConfig().setMultiline(true).setAutoCorrect(true)</span>
+<span class="nc" id="L1666">                .setAutoCapitalize(true);</span>
+    }
+
+    /// Nothing to do.
+    @Override
+    public void inputFocusGained() {
+        // the caret is already showing
+<span class="nc" id="L1673">    }</span>
+
+    /// The platform let go of input.
+    @Override
+    public void inputFocusLost() {
+<span class="nc" id="L1678">        inputHandle = null;</span>
+<span class="nc" id="L1679">    }</span>
+
+    /// Nothing to undo: composing text is never inserted before it is committed.
+    @Override
+    public void cancelComposing() {
+        // nothing pending
+<span class="nc" id="L1685">    }</span>
+
+    /// The caret and selection rectangles the platform places its candidate window by.
+    ///
+    /// #### Returns
+    ///
+    /// the snapshot
+    @Override
+    public TextInputGeometry getGeometrySnapshot() {
+<span class="nc" id="L1694">        return TextInputGeometry.capture(this);</span>
+    }
+
+    /// The length of the caret's paragraph.
+    ///
+    /// #### Returns
+    ///
+    /// the length
+    @Override
+    public int getTextLength() {
+<span class="nc" id="L1704">        Paragraph p = caretParagraph();</span>
+<span class="nc bnc" id="L1705" title="All 2 branches missed.">        return p == null ? 0 : p.text.length();</span>
+    }
+
+    /// Part of the caret's paragraph.
+    ///
+    /// #### Parameters
+    ///
+    /// - `start`: from
+    ///
+    /// - `end`: to
+    ///
+    /// #### Returns
+    ///
+    /// the text
+    @Override
+    public String getTextRange(int start, int end) {
+<span class="nc" id="L1721">        Paragraph p = caretParagraph();</span>
+<span class="nc bnc" id="L1722" title="All 2 branches missed.">        if (p == null) {</span>
+<span class="nc" id="L1723">            return &quot;&quot;;</span>
+        }
+<span class="nc" id="L1725">        String t = p.text.plainText();</span>
+<span class="nc" id="L1726">        int a = Math.max(0, Math.min(t.length(), start));</span>
+<span class="nc" id="L1727">        int b = Math.max(a, Math.min(t.length(), end));</span>
+<span class="nc" id="L1728">        return t.substring(a, b);</span>
+    }
+
+    /// Where an offset of the caret's paragraph is on screen.
+    ///
+    /// #### Parameters
+    ///
+    /// - `offset`: the offset
+    ///
+    /// #### Returns
+    ///
+    /// `{x, y, width, height}` in screen coordinates
+    @Override
+    public int[] rectForOffset(int offset) {
+<span class="nc" id="L1742">        Paragraph p = caretParagraph();</span>
+<span class="nc bnc" id="L1743" title="All 2 branches missed.">        float[] r = p == null ? null : getLayout().caretRect(new TextPosition(p.id, offset));</span>
+<span class="nc bnc" id="L1744" title="All 2 branches missed.">        if (r == null) {</span>
+<span class="nc" id="L1745">            return new int[] {getAbsoluteX(), getAbsoluteY(), 1, 1};</span>
+        }
+<span class="nc" id="L1747">        float scale = getScale();</span>
+<span class="nc" id="L1748">        int x = getAbsoluteX() - getOffsetX() + pageLeft((int) r[0]) + Math.round(r[1] * scale);</span>
+<span class="nc" id="L1749">        int y = getAbsoluteY() - getOffsetY() + pageTop((int) r[0]) + Math.round(r[2] * scale);</span>
+<span class="nc" id="L1750">        return new int[] {x, y, 1, Math.max(1, Math.round(r[3] * scale))};</span>
+    }
+
+    /// The offset in the caret's paragraph nearest a screen point.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: screen x
+    ///
+    /// - `y`: screen y
+    ///
+    /// #### Returns
+    ///
+    /// the offset
+    @Override
+    public int offsetAtPoint(int x, int y) {
+<span class="nc" id="L1766">        TextPosition p = positionAt(x - getAbsoluteX(), y - getAbsoluteY());</span>
+<span class="nc bnc" id="L1767" title="All 6 branches missed.">        if (p == null || caret == null || !p.paragraphId.equals(caret.paragraphId)) {</span>
+<span class="nc bnc" id="L1768" title="All 2 branches missed.">            return caret == null ? 0 : caret.offset;</span>
+        }
+<span class="nc" id="L1770">        return p.offset;</span>
+    }
+
+    /// The selection rectangles of a range of the caret's paragraph.
+    ///
+    /// #### Parameters
+    ///
+    /// - `start`: from
+    ///
+    /// - `end`: to
+    ///
+    /// #### Returns
+    ///
+    /// the rectangle from the start's caret to the end's, as `{x, y, w, h}`
+    @Override
+    public int[] selectionRects(int start, int end) {
+<span class="nc" id="L1786">        int[] a = rectForOffset(start);</span>
+<span class="nc" id="L1787">        int[] b = rectForOffset(end);</span>
+<span class="nc" id="L1788">        return new int[] {a[0], a[1], Math.max(1, b[0] - a[0]), a[3]};</span>
+    }
+
+    /// Replaces part of the caret's paragraph.
+    ///
+    /// #### Parameters
+    ///
+    /// - `start`: from
+    ///
+    /// - `end`: to
+    ///
+    /// - `text`: the replacement
+    @Override
+    public void replaceRange(int start, int end, String text) {
+<span class="nc" id="L1802">        Paragraph p = caretParagraph();</span>
+<span class="nc bnc" id="L1803" title="All 4 branches missed.">        if (p == null || !editable) {</span>
+<span class="nc" id="L1804">            return;</span>
+        }
+<span class="nc" id="L1806">        int a = Math.max(0, Math.min(p.text.length(), start));</span>
+<span class="nc" id="L1807">        int b = Math.max(a, Math.min(p.text.length(), end));</span>
+<span class="nc" id="L1808">        TextPosition at = model.delete(new TextPosition(p.id, a), new TextPosition(p.id, b));</span>
+<span class="nc" id="L1809">        setCaret(at);</span>
+<span class="nc" id="L1810">        typeText(text);</span>
+<span class="nc" id="L1811">    }</span>
+
+    /// Selects part of the caret's paragraph.
+    ///
+    /// #### Parameters
+    ///
+    /// - `start`: the anchor
+    ///
+    /// - `end`: the caret
+    @Override
+    public void setSelectionRange(int start, int end) {
+<span class="nc" id="L1822">        Paragraph p = caretParagraph();</span>
+<span class="nc bnc" id="L1823" title="All 2 branches missed.">        if (p == null) {</span>
+<span class="nc" id="L1824">            return;</span>
+        }
+<span class="nc" id="L1826">        int a = Math.max(0, Math.min(p.text.length(), start));</span>
+<span class="nc" id="L1827">        int b = Math.max(0, Math.min(p.text.length(), end));</span>
+<span class="nc" id="L1828">        setSelection(new TextPosition(p.id, a), new TextPosition(p.id, b));</span>
+<span class="nc" id="L1829">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

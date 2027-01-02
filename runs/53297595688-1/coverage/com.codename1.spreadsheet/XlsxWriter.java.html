@@ -1,0 +1,459 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>XlsxWriter.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.spreadsheet</a> &gt; <span class="el_source">XlsxWriter.java</span></div><h1>XlsxWriter.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.spreadsheet;
+
+import com.codename1.impl.xml.XmlOut;
+import com.codename1.io.zip.ZipArchiveOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.zip.ZipEntry;
+
+/// Writes a workbook as an Excel file.
+///
+/// The parts and the order of the elements inside them follow the schema of the format, to
+/// which Excel holds a file strictly: an element out of order is a file it offers to repair.
+final class XlsxWriter {
+    private static final String HEAD = &quot;&lt;?xml version=\&quot;1.0\&quot; encoding=\&quot;UTF-8\&quot; standalone=\&quot;yes\&quot;?&gt;\n&quot;;
+    private static final String MAIN = &quot;http://schemas.openxmlformats.org/spreadsheetml/2006/main&quot;;
+    private static final String REL = &quot;http://schemas.openxmlformats.org/officeDocument/2006/relationships&quot;;
+    private static final String PACKAGE_REL = &quot;http://schemas.openxmlformats.org/package/2006/relationships&quot;;
+    private static final int FIRST_CUSTOM_FORMAT = 164;
+
+    private static final int MAX_SHEET_NAME = 31;
+    private static final int MAX_FORMULA = 8192;
+    private static final int MAX_TEXT = 32767;
+    private final Workbook book;
+<span class="fc" id="L48">    private final ArrayList&lt;String&gt; strings = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L49">    private final HashMap&lt;String, Integer&gt; stringIndex = new HashMap&lt;String, Integer&gt;();</span>
+    private int stringUses;
+    private boolean formulas;
+
+<span class="fc" id="L53">    XlsxWriter(Workbook book) {</span>
+<span class="fc" id="L54">        this.book = book;</span>
+<span class="fc" id="L55">    }</span>
+
+    /// Excel's limits, checked before anything is written. Excel repairs a file past one by
+    /// dropping or cutting what is over it, so the caller hears of it here instead; shortening
+    /// a name behind the caller's back would also leave every formula naming it pointing at
+    /// nothing. `Workbook.setExcelLimitsEnforced(false)` writes the file as it is.
+    private void checkLimits() throws IOException {
+<span class="fc bfc" id="L62" title="All 2 branches covered.">        for (String name : book.getDefinedNames()) {</span>
+<span class="fc" id="L63">            String text = storedName(name);</span>
+<span class="fc bfc" id="L64" title="All 4 branches covered.">            if (text != null &amp;&amp; text.length() + 1 &gt; MAX_FORMULA) {</span>
+<span class="fc" id="L65">                throw new IOException(&quot;Excel takes formulas of up to &quot; + MAX_FORMULA + &quot; characters: the name &quot; + name);</span>
+            }
+        }
+<span class="fc bfc" id="L68" title="All 2 branches covered.">        for (int i = 0; i &lt; book.getSheetCount(); i++) {</span>
+<span class="fc" id="L69">            Sheet sheet = book.getSheet(i);</span>
+<span class="fc" id="L70">            String name = sheet.getName();</span>
+<span class="fc bfc" id="L71" title="All 2 branches covered.">            if (name.length() &gt; MAX_SHEET_NAME) {</span>
+<span class="fc" id="L72">                throw new IOException(&quot;Excel takes sheet names of up to &quot; + MAX_SHEET_NAME + &quot; characters: &quot; + name);</span>
+            }
+<span class="fc" id="L74">            int rows = sheet.usedRows();</span>
+<span class="fc bfc" id="L75" title="All 2 branches covered.">            for (int r = 0; r &lt; rows; r++) {</span>
+<span class="fc" id="L76">                Cell[] cells = sheet.rowCells(r);</span>
+<span class="fc bfc" id="L77" title="All 2 branches covered.">                if (cells == null) {</span>
+<span class="fc" id="L78">                    continue;</span>
+                }
+<span class="fc bfc" id="L80" title="All 2 branches covered.">                for (int c = 0; c &lt; cells.length; c++) {</span>
+<span class="fc" id="L81">                    Cell cell = cells[c];</span>
+<span class="fc bfc" id="L82" title="All 2 branches covered.">                    if (cell == null) {</span>
+<span class="fc" id="L83">                        continue;</span>
+                    }
+                    // measured as written, prefixes included: the stricter of the two lengths
+<span class="fc" id="L86">                    String formula = storedFormula(cell);</span>
+<span class="fc bfc" id="L87" title="All 4 branches covered.">                    if (formula != null &amp;&amp; formula.length() + 1 &gt; MAX_FORMULA) {</span>
+<span class="fc" id="L88">                        throw new IOException(&quot;Excel takes formulas of up to &quot; + MAX_FORMULA + &quot; characters: &quot;</span>
+<span class="fc" id="L89">                                + name + &quot;!&quot; + ref(r, c));</span>
+                    }
+<span class="fc bfc" id="L91" title="All 4 branches covered.">                    if (formula == null &amp;&amp; cell.value instanceof String</span>
+<span class="fc bfc" id="L92" title="All 2 branches covered.">                            &amp;&amp; ((String) cell.value).length() &gt; MAX_TEXT) {</span>
+<span class="fc" id="L93">                        throw new IOException(&quot;Excel takes text of up to &quot; + MAX_TEXT + &quot; characters in a cell: &quot;</span>
+<span class="fc" id="L94">                                + name + &quot;!&quot; + ref(r, c));</span>
+                    }
+                }
+            }
+        }
+<span class="fc" id="L99">    }</span>
+
+    /// A formula as the file holds it, with the prefixes newer functions take; null for none.
+    private static String storedFormula(Cell cell) {
+<span class="fc bfc" id="L103" title="All 2 branches covered.">        if (cell.formula != null) {</span>
+<span class="fc" id="L104">            return FormulaParser.print(cell.formula, false);</span>
+        }
+<span class="fc bfc" id="L106" title="All 4 branches covered.">        return cell.formulaText != null &amp;&amp; !cell.odsSyntax ? cell.formulaText : null;</span>
+    }
+
+    /// What a defined name refers to, as the file holds it.
+    private String storedName(String name) {
+<span class="fc" id="L111">        Node node = book.definedNameNode(name);</span>
+<span class="fc bfc" id="L112" title="All 2 branches covered.">        if (node != null) {</span>
+<span class="fc" id="L113">            return FormulaParser.print(node, false);</span>
+        }
+<span class="pc bpc" id="L115" title="1 of 2 branches missed.">        return book.odsNameText.contains(FormulaParser.asciiUpper(name)) ? null : book.getDefinedName(name);</span>
+    }
+
+    void write(OutputStream out) throws IOException {
+<span class="fc bfc" id="L119" title="All 2 branches covered.">        if (book.isExcelLimitsEnforced()) {</span>
+<span class="fc" id="L120">            checkLimits();</span>
+        }
+<span class="fc" id="L122">        collectStrings();</span>
+<span class="fc" id="L123">        ZipArchiveOutputStream zip = new ZipArchiveOutputStream(out);</span>
+<span class="fc" id="L124">        int sheets = Math.max(1, book.getSheetCount());</span>
+
+<span class="fc" id="L126">        XmlOut x = part(zip, &quot;[Content_Types].xml&quot;);</span>
+<span class="fc" id="L127">        x.raw(HEAD).raw(&quot;&lt;Types xmlns=\&quot;http://schemas.openxmlformats.org/package/2006/content-types\&quot;&gt;&quot;)</span>
+<span class="fc" id="L128">                .raw(&quot;&lt;Default Extension=\&quot;rels\&quot; ContentType=\&quot;application/vnd.openxmlformats-package.relationships+xml\&quot;/&gt;&quot;)</span>
+<span class="fc" id="L129">                .raw(&quot;&lt;Default Extension=\&quot;xml\&quot; ContentType=\&quot;application/xml\&quot;/&gt;&quot;)</span>
+<span class="fc" id="L130">                .raw(&quot;&lt;Override PartName=\&quot;/xl/workbook.xml\&quot; ContentType=\&quot;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\&quot;/&gt;&quot;);</span>
+<span class="fc bfc" id="L131" title="All 2 branches covered.">        for (int i = 1; i &lt;= sheets; i++) {</span>
+<span class="fc" id="L132">            x.raw(&quot;&lt;Override PartName=\&quot;/xl/worksheets/sheet&quot;).raw(i).raw(&quot;.xml\&quot; ContentType=\&quot;application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\&quot;/&gt;&quot;);</span>
+        }
+<span class="fc" id="L134">        x.raw(&quot;&lt;Override PartName=\&quot;/xl/styles.xml\&quot; ContentType=\&quot;application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\&quot;/&gt;&quot;)</span>
+<span class="fc" id="L135">                .raw(&quot;&lt;Override PartName=\&quot;/xl/sharedStrings.xml\&quot; ContentType=\&quot;application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml\&quot;/&gt;&quot;)</span>
+<span class="fc" id="L136">                .raw(&quot;&lt;/Types&gt;&quot;);</span>
+<span class="fc" id="L137">        end(zip, x);</span>
+
+<span class="fc" id="L139">        x = part(zip, &quot;_rels/.rels&quot;);</span>
+<span class="fc" id="L140">        x.raw(HEAD).raw(&quot;&lt;Relationships xmlns=\&quot;&quot;).raw(PACKAGE_REL).raw(&quot;\&quot;&gt;&quot;)</span>
+<span class="fc" id="L141">                .raw(&quot;&lt;Relationship Id=\&quot;rId1\&quot; Type=\&quot;&quot;).raw(REL).raw(&quot;/officeDocument\&quot; Target=\&quot;xl/workbook.xml\&quot;/&gt;&quot;)</span>
+<span class="fc" id="L142">                .raw(&quot;&lt;/Relationships&gt;&quot;);</span>
+<span class="fc" id="L143">        end(zip, x);</span>
+
+<span class="fc" id="L145">        x = part(zip, &quot;xl/workbook.xml&quot;);</span>
+<span class="fc" id="L146">        writeWorkbook(x, sheets);</span>
+<span class="fc" id="L147">        end(zip, x);</span>
+
+<span class="fc" id="L149">        x = part(zip, &quot;xl/_rels/workbook.xml.rels&quot;);</span>
+<span class="fc" id="L150">        x.raw(HEAD).raw(&quot;&lt;Relationships xmlns=\&quot;&quot;).raw(PACKAGE_REL).raw(&quot;\&quot;&gt;&quot;);</span>
+<span class="fc bfc" id="L151" title="All 2 branches covered.">        for (int i = 1; i &lt;= sheets; i++) {</span>
+<span class="fc" id="L152">            x.raw(&quot;&lt;Relationship Id=\&quot;rId&quot;).raw(i).raw(&quot;\&quot; Type=\&quot;&quot;).raw(REL).raw(&quot;/worksheet\&quot; Target=\&quot;worksheets/sheet&quot;)</span>
+<span class="fc" id="L153">                    .raw(i).raw(&quot;.xml\&quot;/&gt;&quot;);</span>
+        }
+<span class="fc" id="L155">        x.raw(&quot;&lt;Relationship Id=\&quot;rId&quot;).raw(sheets + 1).raw(&quot;\&quot; Type=\&quot;&quot;).raw(REL).raw(&quot;/styles\&quot; Target=\&quot;styles.xml\&quot;/&gt;&quot;)</span>
+<span class="fc" id="L156">                .raw(&quot;&lt;Relationship Id=\&quot;rId&quot;).raw(sheets + 2).raw(&quot;\&quot; Type=\&quot;&quot;).raw(REL)</span>
+<span class="fc" id="L157">                .raw(&quot;/sharedStrings\&quot; Target=\&quot;sharedStrings.xml\&quot;/&gt;&quot;).raw(&quot;&lt;/Relationships&gt;&quot;);</span>
+<span class="fc" id="L158">        end(zip, x);</span>
+
+<span class="fc bfc" id="L160" title="All 2 branches covered.">        for (int i = 0; i &lt; sheets; i++) {</span>
+<span class="fc" id="L161">            x = part(zip, &quot;xl/worksheets/sheet&quot; + (i + 1) + &quot;.xml&quot;);</span>
+<span class="pc bpc" id="L162" title="1 of 2 branches missed.">            writeSheet(x, i &lt; book.getSheetCount() ? book.getSheet(i) : null);</span>
+<span class="fc" id="L163">            end(zip, x);</span>
+        }
+
+<span class="fc" id="L166">        x = part(zip, &quot;xl/styles.xml&quot;);</span>
+<span class="fc" id="L167">        writeStyles(x);</span>
+<span class="fc" id="L168">        end(zip, x);</span>
+
+<span class="fc" id="L170">        x = part(zip, &quot;xl/sharedStrings.xml&quot;);</span>
+<span class="fc" id="L171">        x.raw(HEAD).raw(&quot;&lt;sst xmlns=\&quot;&quot;).raw(MAIN).raw(&quot;\&quot;&quot;).attr(&quot;count&quot;, stringUses).attr(&quot;uniqueCount&quot;, strings.size())</span>
+<span class="fc" id="L172">                .raw(&quot;&gt;&quot;);</span>
+<span class="fc bfc" id="L173" title="All 2 branches covered.">        for (String s : strings) {</span>
+<span class="fc bfc" id="L174" title="All 2 branches covered.">            x.raw(needsPreserve(s) ? &quot;&lt;si&gt;&lt;t xml:space=\&quot;preserve\&quot;&gt;&quot; : &quot;&lt;si&gt;&lt;t&gt;&quot;).text(s, true).raw(&quot;&lt;/t&gt;&lt;/si&gt;&quot;);</span>
+<span class="fc" id="L175">        }</span>
+<span class="fc" id="L176">        x.raw(&quot;&lt;/sst&gt;&quot;);</span>
+<span class="fc" id="L177">        end(zip, x);</span>
+<span class="fc" id="L178">        zip.finish();</span>
+<span class="fc" id="L179">    }</span>
+
+    private static XmlOut part(ZipArchiveOutputStream zip, String name) throws IOException {
+<span class="fc" id="L182">        zip.putNextEntry(new ZipEntry(name));</span>
+<span class="fc" id="L183">        return new XmlOut(zip);</span>
+    }
+
+    private static void end(ZipArchiveOutputStream zip, XmlOut x) throws IOException {
+<span class="fc" id="L187">        x.flush();</span>
+<span class="fc" id="L188">        zip.closeEntry();</span>
+<span class="fc" id="L189">    }</span>
+
+    private static boolean needsPreserve(String s) {
+<span class="fc" id="L192">        int n = s.length();</span>
+<span class="fc bfc" id="L193" title="All 2 branches covered.">        if (n == 0) {</span>
+<span class="fc" id="L194">            return false;</span>
+        }
+<span class="fc" id="L196">        char first = s.charAt(0);</span>
+<span class="fc" id="L197">        char last = s.charAt(n - 1);</span>
+<span class="pc bpc" id="L198" title="1 of 6 branches missed.">        return first &lt;= ' ' || last &lt;= ' ' || s.indexOf('\n') &gt;= 0;</span>
+    }
+
+    private void collectStrings() {
+<span class="fc bfc" id="L202" title="All 2 branches covered.">        for (int s = 0; s &lt; book.getSheetCount(); s++) {</span>
+<span class="fc" id="L203">            Sheet sheet = book.getSheet(s);</span>
+<span class="fc" id="L204">            int rows = sheet.usedRows();</span>
+<span class="fc bfc" id="L205" title="All 2 branches covered.">            for (int r = 0; r &lt; rows; r++) {</span>
+<span class="fc" id="L206">                Cell[] cells = sheet.rowCells(r);</span>
+<span class="fc bfc" id="L207" title="All 2 branches covered.">                if (cells == null) {</span>
+<span class="fc" id="L208">                    continue;</span>
+                }
+<span class="fc bfc" id="L210" title="All 2 branches covered.">                for (Cell cell : cells) {</span>
+<span class="fc bfc" id="L211" title="All 2 branches covered.">                    if (cell == null) {</span>
+<span class="fc" id="L212">                        continue;</span>
+                    }
+                    // the same test as writeCell's: an OpenDocument formula that could not be
+                    // read is written as its value, and a text value needs its shared string
+<span class="fc bfc" id="L216" title="All 2 branches covered.">                    if (storedFormula(cell) != null) {</span>
+<span class="fc" id="L217">                        formulas = true;</span>
+<span class="fc bfc" id="L218" title="All 2 branches covered.">                    } else if (cell.value instanceof String) {</span>
+<span class="fc" id="L219">                        stringUses++;</span>
+<span class="fc" id="L220">                        String text = (String) cell.value;</span>
+<span class="fc bfc" id="L221" title="All 2 branches covered.">                        if (!stringIndex.containsKey(text)) {</span>
+<span class="fc" id="L222">                            stringIndex.put(text, Integer.valueOf(strings.size()));</span>
+<span class="fc" id="L223">                            strings.add(text);</span>
+                        }
+                    }
+                }
+            }
+        }
+<span class="fc" id="L229">    }</span>
+
+    private void writeWorkbook(XmlOut x, int sheets) throws IOException {
+<span class="fc" id="L232">        x.raw(HEAD).raw(&quot;&lt;workbook xmlns=\&quot;&quot;).raw(MAIN).raw(&quot;\&quot; xmlns:r=\&quot;&quot;).raw(REL).raw(&quot;\&quot;&gt;&quot;);</span>
+<span class="pc bpc" id="L233" title="1 of 2 branches missed.">        x.raw(book.isDate1904() ? &quot;&lt;workbookPr date1904=\&quot;1\&quot;/&gt;&quot; : &quot;&lt;workbookPr/&gt;&quot;);</span>
+<span class="fc" id="L234">        x.raw(&quot;&lt;bookViews&gt;&lt;workbookView/&gt;&lt;/bookViews&gt;&lt;sheets&gt;&quot;);</span>
+<span class="fc bfc" id="L235" title="All 2 branches covered.">        for (int i = 0; i &lt; sheets; i++) {</span>
+<span class="pc bpc" id="L236" title="1 of 2 branches missed.">            String name = i &lt; book.getSheetCount() ? book.getSheet(i).getName() : &quot;Sheet1&quot;;</span>
+<span class="fc" id="L237">            x.raw(&quot;&lt;sheet&quot;).attr(&quot;name&quot;, name).attr(&quot;sheetId&quot;, i + 1).raw(&quot; r:id=\&quot;rId&quot;).raw(i + 1).raw(&quot;\&quot;/&gt;&quot;);</span>
+        }
+<span class="fc" id="L239">        x.raw(&quot;&lt;/sheets&gt;&quot;);</span>
+<span class="fc" id="L240">        boolean namesOpen = false;</span>
+<span class="fc bfc" id="L241" title="All 2 branches covered.">        for (String nameItem : book.getDefinedNames()) {</span>
+<span class="fc" id="L242">            String text = storedName(nameItem);</span>
+<span class="fc bfc" id="L243" title="All 2 branches covered.">            if (text == null) {</span>
+<span class="fc" id="L244">                continue;</span>
+            }
+<span class="pc bpc" id="L246" title="1 of 2 branches missed.">            if (!namesOpen) {</span>
+                // the schema wants at least one name inside, so the element opens on the first
+<span class="fc" id="L248">                x.raw(&quot;&lt;definedNames&gt;&quot;);</span>
+<span class="fc" id="L249">                namesOpen = true;</span>
+            }
+<span class="fc" id="L251">            x.raw(&quot;&lt;definedName&quot;).attr(&quot;name&quot;, nameItem).raw(&quot;&gt;&quot;).text(text, false).raw(&quot;&lt;/definedName&gt;&quot;);</span>
+        }
+<span class="fc bfc" id="L253" title="All 2 branches covered.">        if (namesOpen) {</span>
+<span class="fc" id="L254">            x.raw(&quot;&lt;/definedNames&gt;&quot;);</span>
+        }
+<span class="fc bfc" id="L256" title="All 2 branches covered.">        if (formulas) {</span>
+            // the values written beside the formulas are this implementation's; a program
+            // that calculates is asked to calculate
+<span class="fc" id="L259">            x.raw(&quot;&lt;calcPr calcId=\&quot;0\&quot; fullCalcOnLoad=\&quot;1\&quot;/&gt;&quot;);</span>
+        }
+<span class="fc" id="L261">        x.raw(&quot;&lt;/workbook&gt;&quot;);</span>
+<span class="fc" id="L262">    }</span>
+
+    /// Cell styles: one per number format, and the same again in bold for header rows.
+    private void writeStyles(XmlOut x) throws IOException {
+<span class="fc" id="L266">        int count = book.formatCount();</span>
+<span class="fc" id="L267">        int[] ids = new int[count];</span>
+<span class="fc" id="L268">        int custom = 0;</span>
+<span class="fc bfc" id="L269" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L270">            int builtin = CellFormat.builtinId(book.format(i).code());</span>
+<span class="fc bfc" id="L271" title="All 2 branches covered.">            ids[i] = builtin &gt;= 0 ? builtin : FIRST_CUSTOM_FORMAT + custom++;</span>
+        }
+<span class="fc" id="L273">        x.raw(HEAD).raw(&quot;&lt;styleSheet xmlns=\&quot;&quot;).raw(MAIN).raw(&quot;\&quot;&gt;&quot;);</span>
+<span class="fc bfc" id="L274" title="All 2 branches covered.">        if (custom &gt; 0) {</span>
+<span class="fc" id="L275">            x.raw(&quot;&lt;numFmts&quot;).attr(&quot;count&quot;, custom).raw(&quot;&gt;&quot;);</span>
+<span class="fc bfc" id="L276" title="All 2 branches covered.">            for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc bfc" id="L277" title="All 2 branches covered.">                if (ids[i] &gt;= FIRST_CUSTOM_FORMAT) {</span>
+<span class="fc" id="L278">                    x.raw(&quot;&lt;numFmt&quot;).attr(&quot;numFmtId&quot;, ids[i]).attr(&quot;formatCode&quot;, book.format(i).code()).raw(&quot;/&gt;&quot;);</span>
+                }
+            }
+<span class="fc" id="L281">            x.raw(&quot;&lt;/numFmts&gt;&quot;);</span>
+        }
+<span class="fc" id="L283">        x.raw(&quot;&lt;fonts count=\&quot;2\&quot;&gt;&lt;font&gt;&lt;sz val=\&quot;11\&quot;/&gt;&lt;name val=\&quot;Calibri\&quot;/&gt;&lt;family val=\&quot;2\&quot;/&gt;&lt;/font&gt;&quot;)</span>
+<span class="fc" id="L284">                .raw(&quot;&lt;font&gt;&lt;b/&gt;&lt;sz val=\&quot;11\&quot;/&gt;&lt;name val=\&quot;Calibri\&quot;/&gt;&lt;family val=\&quot;2\&quot;/&gt;&lt;/font&gt;&lt;/fonts&gt;&quot;)</span>
+<span class="fc" id="L285">                .raw(&quot;&lt;fills count=\&quot;2\&quot;&gt;&lt;fill&gt;&lt;patternFill patternType=\&quot;none\&quot;/&gt;&lt;/fill&gt;&quot;)</span>
+<span class="fc" id="L286">                .raw(&quot;&lt;fill&gt;&lt;patternFill patternType=\&quot;gray125\&quot;/&gt;&lt;/fill&gt;&lt;/fills&gt;&quot;)</span>
+<span class="fc" id="L287">                .raw(&quot;&lt;borders count=\&quot;1\&quot;&gt;&lt;border&gt;&lt;left/&gt;&lt;right/&gt;&lt;top/&gt;&lt;bottom/&gt;&lt;diagonal/&gt;&lt;/border&gt;&lt;/borders&gt;&quot;)</span>
+<span class="fc" id="L288">                .raw(&quot;&lt;cellStyleXfs count=\&quot;1\&quot;&gt;&lt;xf numFmtId=\&quot;0\&quot; fontId=\&quot;0\&quot; fillId=\&quot;0\&quot; borderId=\&quot;0\&quot;/&gt;&lt;/cellStyleXfs&gt;&quot;);</span>
+<span class="fc" id="L289">        x.raw(&quot;&lt;cellXfs&quot;).attr(&quot;count&quot;, count * 2).raw(&quot;&gt;&quot;);</span>
+<span class="fc bfc" id="L290" title="All 2 branches covered.">        for (int font = 0; font &lt; 2; font++) {</span>
+<span class="fc bfc" id="L291" title="All 2 branches covered.">            for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L292">                x.raw(&quot;&lt;xf&quot;).attr(&quot;numFmtId&quot;, ids[i]).attr(&quot;fontId&quot;, font).raw(&quot; fillId=\&quot;0\&quot; borderId=\&quot;0\&quot; xfId=\&quot;0\&quot;&quot;);</span>
+<span class="fc bfc" id="L293" title="All 2 branches covered.">                if (ids[i] != 0) {</span>
+<span class="fc" id="L294">                    x.raw(&quot; applyNumberFormat=\&quot;1\&quot;&quot;);</span>
+                }
+<span class="fc bfc" id="L296" title="All 2 branches covered.">                if (font != 0) {</span>
+<span class="fc" id="L297">                    x.raw(&quot; applyFont=\&quot;1\&quot;&quot;);</span>
+                }
+<span class="fc" id="L299">                x.raw(&quot;/&gt;&quot;);</span>
+            }
+        }
+<span class="fc" id="L302">        x.raw(&quot;&lt;/cellXfs&gt;&lt;cellStyles count=\&quot;1\&quot;&gt;&lt;cellStyle name=\&quot;Normal\&quot; xfId=\&quot;0\&quot; builtinId=\&quot;0\&quot;/&gt;&lt;/cellStyles&gt;&quot;)</span>
+<span class="fc" id="L303">                .raw(&quot;&lt;/styleSheet&gt;&quot;);</span>
+<span class="fc" id="L304">    }</span>
+
+    private static String ref(int row, int col) {
+<span class="fc" id="L307">        StringBuilder sb = new StringBuilder(8);</span>
+<span class="fc" id="L308">        FormulaParser.appendColumn(sb, col);</span>
+<span class="fc" id="L309">        sb.append(row + 1);</span>
+<span class="fc" id="L310">        return sb.toString();</span>
+    }
+
+    private void writeSheet(XmlOut x, Sheet sheet) throws IOException {
+<span class="fc" id="L314">        x.raw(HEAD).raw(&quot;&lt;worksheet xmlns=\&quot;&quot;).raw(MAIN).raw(&quot;\&quot;&gt;&quot;);</span>
+<span class="pc bpc" id="L315" title="1 of 2 branches missed.">        if (sheet == null) {</span>
+<span class="nc" id="L316">            x.raw(&quot;&lt;sheetData/&gt;&lt;/worksheet&gt;&quot;);</span>
+<span class="nc" id="L317">            return;</span>
+        }
+<span class="fc" id="L319">        int rows = Math.max(sheet.usedRows(), sheet.outlineExtent());</span>
+<span class="fc" id="L320">        int columns = Math.max(sheet.usedColumns(), sheet.widthExtent());</span>
+<span class="fc" id="L321">        boolean outline = false;</span>
+<span class="fc bfc" id="L322" title="All 4 branches covered.">        for (int r = 0; r &lt; rows &amp;&amp; !outline; r++) {</span>
+<span class="fc bfc" id="L323" title="All 2 branches covered.">            outline = sheet.getRowOutlineLevel(r) &gt; 0;</span>
+        }
+<span class="fc bfc" id="L325" title="All 2 branches covered.">        if (outline) {</span>
+            // a tree's children are under their parent, so a group is summed up above it
+<span class="fc" id="L327">            x.raw(&quot;&lt;sheetPr&gt;&lt;outlinePr summaryBelow=\&quot;0\&quot;/&gt;&lt;/sheetPr&gt;&quot;);</span>
+        }
+<span class="pc bpc" id="L329" title="1 of 4 branches missed.">        if (rows &gt; 0 &amp;&amp; columns &gt; 0) {</span>
+<span class="fc" id="L330">            x.raw(&quot;&lt;dimension&quot;).attr(&quot;ref&quot;, &quot;A1:&quot; + ref(rows - 1, columns - 1)).raw(&quot;/&gt;&quot;);</span>
+        }
+<span class="fc" id="L332">        x.raw(&quot;&lt;sheetViews&gt;&lt;sheetView workbookViewId=\&quot;0\&quot;&gt;&quot;);</span>
+<span class="fc" id="L333">        int fr = sheet.getFrozenRows();</span>
+<span class="fc" id="L334">        int fc = sheet.getFrozenColumns();</span>
+<span class="pc bpc" id="L335" title="1 of 4 branches missed.">        if (fr &gt; 0 || fc &gt; 0) {</span>
+<span class="fc" id="L336">            x.raw(&quot;&lt;pane&quot;);</span>
+<span class="fc bfc" id="L337" title="All 2 branches covered.">            if (fc &gt; 0) {</span>
+<span class="fc" id="L338">                x.attr(&quot;xSplit&quot;, fc);</span>
+            }
+<span class="pc bpc" id="L340" title="1 of 2 branches missed.">            if (fr &gt; 0) {</span>
+<span class="fc" id="L341">                x.attr(&quot;ySplit&quot;, fr);</span>
+            }
+<span class="pc bpc" id="L343" title="2 of 6 branches missed.">            x.attr(&quot;topLeftCell&quot;, ref(fr, fc))</span>
+<span class="fc" id="L344">                    .attr(&quot;activePane&quot;, fr &gt; 0 &amp;&amp; fc &gt; 0 ? &quot;bottomRight&quot; : fr &gt; 0 ? &quot;bottomLeft&quot; : &quot;topRight&quot;)</span>
+<span class="fc" id="L345">                    .raw(&quot; state=\&quot;frozen\&quot;/&gt;&quot;);</span>
+        }
+<span class="fc" id="L347">        x.raw(&quot;&lt;/sheetView&gt;&lt;/sheetViews&gt;&lt;sheetFormatPr defaultRowHeight=\&quot;15\&quot;/&gt;&quot;);</span>
+<span class="fc" id="L348">        boolean cols = false;</span>
+<span class="fc bfc" id="L349" title="All 2 branches covered.">        for (int c = 0; c &lt; columns; c++) {</span>
+<span class="fc" id="L350">            double w = sheet.getColumnWidth(c);</span>
+<span class="fc bfc" id="L351" title="All 2 branches covered.">            if (w &gt; 0) {</span>
+<span class="fc bfc" id="L352" title="All 2 branches covered.">                if (!cols) {</span>
+<span class="fc" id="L353">                    x.raw(&quot;&lt;cols&gt;&quot;);</span>
+<span class="fc" id="L354">                    cols = true;</span>
+                }
+<span class="fc" id="L356">                x.raw(&quot;&lt;col&quot;).attr(&quot;min&quot;, c + 1).attr(&quot;max&quot;, c + 1).attr(&quot;width&quot;, FormulaParser.numberText(w))</span>
+<span class="fc" id="L357">                        .raw(&quot; customWidth=\&quot;1\&quot;/&gt;&quot;);</span>
+            }
+        }
+<span class="fc bfc" id="L360" title="All 2 branches covered.">        if (cols) {</span>
+<span class="fc" id="L361">            x.raw(&quot;&lt;/cols&gt;&quot;);</span>
+        }
+<span class="fc" id="L363">        x.raw(&quot;&lt;sheetData&gt;&quot;);</span>
+<span class="fc" id="L364">        int bold = book.formatCount();</span>
+<span class="fc" id="L365">        boolean header = sheet.isHeaderRow();</span>
+<span class="fc bfc" id="L366" title="All 2 branches covered.">        for (int r = 0; r &lt; rows; r++) {</span>
+<span class="fc" id="L367">            Cell[] cells = sheet.rowCells(r);</span>
+<span class="fc" id="L368">            int level = sheet.getRowOutlineLevel(r);</span>
+<span class="fc" id="L369">            boolean any = false;</span>
+<span class="fc bfc" id="L370" title="All 2 branches covered.">            if (cells != null) {</span>
+<span class="fc bfc" id="L371" title="All 4 branches covered.">                for (int c = 0; c &lt; cells.length &amp;&amp; !any; c++) {</span>
+<span class="pc bpc" id="L372" title="1 of 8 branches missed.">                    any = cells[c] != null &amp;&amp; (cells[c].value != null || cells[c].formulaText != null</span>
+                            || cells[c].format != 0);
+                }
+            }
+<span class="fc bfc" id="L376" title="All 4 branches covered.">            if (!any &amp;&amp; level == 0) {</span>
+<span class="fc" id="L377">                continue;</span>
+            }
+<span class="fc" id="L379">            x.raw(&quot;&lt;row&quot;).attr(&quot;r&quot;, r + 1);</span>
+<span class="fc bfc" id="L380" title="All 2 branches covered.">            if (level &gt; 0) {</span>
+<span class="fc" id="L381">                x.attr(&quot;outlineLevel&quot;, level);</span>
+            }
+<span class="fc" id="L383">            x.raw(&quot;&gt;&quot;);</span>
+<span class="pc bpc" id="L384" title="1 of 4 branches missed.">            if (any &amp;&amp; cells != null) {</span>
+<span class="fc bfc" id="L385" title="All 2 branches covered.">                for (int c = 0; c &lt; cells.length; c++) {</span>
+<span class="fc bfc" id="L386" title="All 2 branches covered.">                    if (cells[c] != null) {</span>
+<span class="fc bfc" id="L387" title="All 4 branches covered.">                        writeCell(x, cells[c], r, c, header &amp;&amp; r == 0 ? bold : 0);</span>
+                    }
+                }
+            }
+<span class="fc" id="L391">            x.raw(&quot;&lt;/row&gt;&quot;);</span>
+        }
+<span class="fc" id="L393">        x.raw(&quot;&lt;/sheetData&gt;&quot;);</span>
+<span class="fc" id="L394">        int merges = sheet.getMergedRegionCount();</span>
+<span class="fc bfc" id="L395" title="All 2 branches covered.">        if (merges &gt; 0) {</span>
+<span class="fc" id="L396">            x.raw(&quot;&lt;mergeCells&quot;).attr(&quot;count&quot;, merges).raw(&quot;&gt;&quot;);</span>
+<span class="fc bfc" id="L397" title="All 2 branches covered.">            for (int i = 0; i &lt; merges; i++) {</span>
+<span class="fc" id="L398">                int[] m = sheet.getMergedRegion(i);</span>
+<span class="fc" id="L399">                x.raw(&quot;&lt;mergeCell&quot;).attr(&quot;ref&quot;, ref(m[0], m[1]) + &quot;:&quot; + ref(m[2], m[3])).raw(&quot;/&gt;&quot;);</span>
+            }
+<span class="fc" id="L401">            x.raw(&quot;&lt;/mergeCells&gt;&quot;);</span>
+        }
+<span class="fc" id="L403">        x.raw(&quot;&lt;/worksheet&gt;&quot;);</span>
+<span class="fc" id="L404">    }</span>
+
+    private void writeCell(XmlOut x, Cell cell, int row, int col, int styleBase) throws IOException {
+<span class="fc" id="L407">        Object v = cell.value;</span>
+<span class="fc" id="L408">        String formula = storedFormula(cell);</span>
+<span class="fc" id="L409">        int style = styleBase + cell.format;</span>
+<span class="pc bpc" id="L410" title="2 of 6 branches missed.">        if (v == null &amp;&amp; formula == null &amp;&amp; style == 0) {</span>
+<span class="fc" id="L411">            return;</span>
+        }
+<span class="fc bfc" id="L413" title="All 2 branches covered.">        if (v instanceof Double) {</span>
+<span class="fc" id="L414">            double d = ((Double) v).doubleValue();</span>
+<span class="pc bpc" id="L415" title="2 of 4 branches missed.">            if (Double.isNaN(d) || Double.isInfinite(d)) {</span>
+<span class="nc" id="L416">                v = CellError.NUM;</span>
+            }
+        }
+<span class="fc" id="L419">        x.raw(&quot;&lt;c&quot;).attr(&quot;r&quot;, ref(row, col));</span>
+<span class="fc bfc" id="L420" title="All 2 branches covered.">        if (style != 0) {</span>
+<span class="fc" id="L421">            x.attr(&quot;s&quot;, style);</span>
+        }
+<span class="fc bfc" id="L423" title="All 2 branches covered.">        if (v instanceof String) {</span>
+<span class="fc bfc" id="L424" title="All 2 branches covered.">            x.raw(formula != null ? &quot; t=\&quot;str\&quot;&quot; : &quot; t=\&quot;s\&quot;&quot;);</span>
+<span class="fc bfc" id="L425" title="All 2 branches covered.">        } else if (v instanceof Boolean) {</span>
+<span class="fc" id="L426">            x.raw(&quot; t=\&quot;b\&quot;&quot;);</span>
+<span class="fc bfc" id="L427" title="All 2 branches covered.">        } else if (v instanceof CellError) {</span>
+<span class="fc" id="L428">            x.raw(&quot; t=\&quot;e\&quot;&quot;);</span>
+        }
+<span class="fc" id="L430">        x.raw(&quot;&gt;&quot;);</span>
+<span class="fc bfc" id="L431" title="All 2 branches covered.">        if (formula != null) {</span>
+<span class="fc bfc" id="L432" title="All 4 branches covered.">            if (cell.arrayFormula || book.spreads(cell)) {</span>
+                // an array formula filling several cells names all of them
+<span class="fc bfc" id="L434" title="All 4 branches covered.">                String span = cell.arrayFormula &amp;&amp; cell.arrayRows * cell.arrayCols &gt; 1</span>
+<span class="fc" id="L435">                        ? ref(row, col) + &quot;:&quot; + ref(row + cell.arrayRows - 1, col + cell.arrayCols - 1) : ref(row, col);</span>
+<span class="fc" id="L436">                x.raw(&quot;&lt;f t=\&quot;array\&quot;&quot;).attr(&quot;ref&quot;, span).raw(&quot;&gt;&quot;);</span>
+<span class="fc" id="L437">            } else {</span>
+<span class="fc" id="L438">                x.raw(&quot;&lt;f&gt;&quot;);</span>
+            }
+<span class="fc" id="L440">            x.text(formula, false).raw(&quot;&lt;/f&gt;&quot;);</span>
+        }
+<span class="fc bfc" id="L442" title="All 2 branches covered.">        if (v instanceof String) {</span>
+<span class="fc bfc" id="L443" title="All 2 branches covered.">            if (formula != null) {</span>
+<span class="fc" id="L444">                x.raw(&quot;&lt;v&gt;&quot;).text((String) v, true).raw(&quot;&lt;/v&gt;&quot;);</span>
+            } else {
+<span class="fc" id="L446">                x.raw(&quot;&lt;v&gt;&quot;).raw(stringIndex.get(v).intValue()).raw(&quot;&lt;/v&gt;&quot;);</span>
+            }
+<span class="fc bfc" id="L448" title="All 2 branches covered.">        } else if (v instanceof Boolean) {</span>
+<span class="fc bfc" id="L449" title="All 2 branches covered.">            x.raw(((Boolean) v).booleanValue() ? &quot;&lt;v&gt;1&lt;/v&gt;&quot; : &quot;&lt;v&gt;0&lt;/v&gt;&quot;);</span>
+<span class="fc bfc" id="L450" title="All 2 branches covered.">        } else if (v instanceof CellError) {</span>
+            // the circular reference marker is not an error a file can hold
+<span class="fc bfc" id="L452" title="All 2 branches covered.">            x.raw(&quot;&lt;v&gt;&quot;).text(v == CellError.CIRCULAR ? &quot;#REF!&quot; : v.toString(), false).raw(&quot;&lt;/v&gt;&quot;); //NOPMD CompareObjectsWithEquals - an error value is a constant</span>
+<span class="pc bpc" id="L453" title="1 of 2 branches missed.">        } else if (v instanceof Double) {</span>
+<span class="fc" id="L454">            x.raw(&quot;&lt;v&gt;&quot;).raw(FormulaParser.numberText(((Double) v).doubleValue())).raw(&quot;&lt;/v&gt;&quot;);</span>
+        }
+<span class="fc" id="L456">        x.raw(&quot;&lt;/c&gt;&quot;);</span>
+<span class="fc" id="L457">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

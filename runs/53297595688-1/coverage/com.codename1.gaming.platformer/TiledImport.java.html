@@ -1,0 +1,434 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TiledImport.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gaming.platformer</a> &gt; <span class="el_source">TiledImport.java</span></div><h1>TiledImport.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.gaming.platformer;
+
+import com.codename1.io.JSONParser;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.ByteArrayInputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/// Turns a map drawn in the [Tiled](https://www.mapeditor.org) editor into a
+/// level, so levels can be made in the tool most 2D games already use.
+///
+/// Export the map as JSON (`.tmj`, or `.json`) with **embedded** tilesets and
+/// CSV layer data (Tiled's defaults for JSON). Then:
+///
+/// ```java
+/// import com.codename1.gaming.platformer.*;
+/// import com.codename1.io.Util;
+///
+/// String tmjText = Util.readToString(Display.getInstance().getResourceAsStream(null, &quot;/map.tmj&quot;));
+/// LevelData level = LevelData.parse(TiledImport.toLevelJson(tmjText));
+/// ```
+///
+/// What is read:
+///
+/// - **The collision layer**: the tile layer named `collision`, or else the
+///   first tile layer. A tile's kind comes from a `collision` property on the
+///   tile in its tileset: `solid`, `oneway`, `slope_up`, `slope_down`,
+///   `ladder`, `hazard`, `water` or `empty`. Tiles without one are solid.
+/// - **Other tile layers** are art only and are listed under `&quot;layers&quot;`,
+///   rows of global tile ids, for a game's own renderer to draw.
+/// - **Objects**, from every object layer. An object's class (Tiled 1.9+) or
+///   type names what it is: `spawn`, `goal` (its rectangle in whole tiles), or
+///   any entity type `LevelData` or the game's `EntityFactory` knows -- `coin`,
+///   `enemy`, `crate`, `door` and the rest. Its custom properties become the
+///   entity's fields, so an enemy's `brain` or a door's `key` are set in Tiled.
+/// - **Map properties** become the level's header: `name`, `world`,
+///   `lives`, `players`, `health`, `par`, and `abilities` as a comma-separated
+///   list.
+///
+/// Not supported, and reported as an error rather than read wrongly: infinite
+/// maps, base64 or compressed layer data and external tilesets.
+public final class TiledImport {
+    private static final int GID_MASK = 0x1FFFFFFF;
+
+    private TiledImport() {
+    }
+
+    /// Converts a Tiled JSON map to level JSON.
+    ///
+    /// #### Parameters
+    ///
+    /// - `tmj`: the map, as Tiled writes it
+    ///
+    /// #### Returns
+    ///
+    /// the level JSON, for `LevelData#parse(String)`
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalArgumentException`: when the map uses something not supported
+    @SuppressWarnings(&quot;unchecked&quot;)
+    public static String toLevelJson(String tmj) {
+        Map&lt;String, Object&gt; map;
+        try {
+<span class="fc" id="L91">            JSONParser p = new JSONParser();</span>
+<span class="fc" id="L92">            map = p.parseJSON(new InputStreamReader(new ByteArrayInputStream(tmj.getBytes(&quot;UTF-8&quot;)), &quot;UTF-8&quot;));</span>
+<span class="nc" id="L93">        } catch (IOException e) {</span>
+<span class="nc" id="L94">            throw new IllegalArgumentException(&quot;Not a Tiled JSON map: &quot; + e.getMessage()); // NOPMD PreserveStackTrace - CLDC has no cause constructor; the message carries it</span>
+<span class="fc" id="L95">        }</span>
+<span class="pc bpc" id="L96" title="2 of 4 branches missed.">        if (map == null || map.get(&quot;layers&quot;) == null) {</span>
+<span class="nc" id="L97">            throw new IllegalArgumentException(&quot;Not a Tiled JSON map: no layers&quot;);</span>
+        }
+<span class="pc bpc" id="L99" title="1 of 4 branches missed.">        if (Boolean.TRUE.equals(map.get(&quot;infinite&quot;)) || &quot;true&quot;.equals(String.valueOf(map.get(&quot;infinite&quot;)))) {</span>
+<span class="fc" id="L100">            throw new IllegalArgumentException(&quot;Infinite Tiled maps are not supported; set a fixed map size&quot;);</span>
+        }
+<span class="fc" id="L102">        int cols = num(map.get(&quot;width&quot;));</span>
+<span class="fc" id="L103">        int rows = num(map.get(&quot;height&quot;));</span>
+<span class="fc" id="L104">        int tw = num(map.get(&quot;tilewidth&quot;));</span>
+<span class="fc" id="L105">        int th = num(map.get(&quot;tileheight&quot;));</span>
+<span class="pc bpc" id="L106" title="4 of 8 branches missed.">        if (cols &lt;= 0 || rows &lt;= 0 || tw &lt;= 0 || tw != th) {</span>
+<span class="nc" id="L107">            throw new IllegalArgumentException(&quot;A Tiled map needs a size and square tiles&quot;);</span>
+        }
+<span class="fc" id="L109">        Map&lt;Integer, Character&gt; kinds = tileKinds(listOrNull(map.get(&quot;tilesets&quot;), &quot;tilesets&quot;));</span>
+<span class="fc" id="L110">        List&lt;Object&gt; layers = listOrNull(map.get(&quot;layers&quot;), &quot;layers&quot;);</span>
+<span class="fc" id="L111">        List&lt;Map&lt;String, Object&gt;&gt; tileLayers = new ArrayList&lt;Map&lt;String, Object&gt;&gt;();</span>
+<span class="fc" id="L112">        List&lt;Map&lt;String, Object&gt;&gt; objectLayers = new ArrayList&lt;Map&lt;String, Object&gt;&gt;();</span>
+<span class="fc" id="L113">        flatten(layers, tileLayers, objectLayers);</span>
+<span class="fc" id="L114">        Map&lt;String, Object&gt; collision = null;</span>
+<span class="fc bfc" id="L115" title="All 2 branches covered.">        for (int i = 0; i &lt; tileLayers.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk</span>
+<span class="fc bfc" id="L116" title="All 2 branches covered.">            if (&quot;collision&quot;.equalsIgnoreCase(String.valueOf(tileLayers.get(i).get(&quot;name&quot;)))) {</span>
+<span class="fc" id="L117">                collision = tileLayers.get(i);</span>
+            }
+        }
+<span class="pc bpc" id="L120" title="3 of 4 branches missed.">        if (collision == null &amp;&amp; !tileLayers.isEmpty()) {</span>
+<span class="nc" id="L121">            collision = tileLayers.get(0);</span>
+        }
+<span class="pc bpc" id="L123" title="1 of 2 branches missed.">        if (collision == null) {</span>
+<span class="nc" id="L124">            throw new IllegalArgumentException(&quot;A Tiled map needs a tile layer for collision&quot;);</span>
+        }
+<span class="fc" id="L126">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc" id="L127">        sb.append(&quot;{\&quot;tileSize\&quot;:&quot;).append(tw);</span>
+<span class="fc" id="L128">        Map&lt;String, Object&gt; props = props(map);</span>
+<span class="fc bfc" id="L129" title="All 2 branches covered.">        for (Map.Entry&lt;String, Object&gt; en : props.entrySet()) {</span>
+<span class="fc" id="L130">            String k = en.getKey();</span>
+<span class="fc bfc" id="L131" title="All 2 branches covered.">            if (&quot;abilities&quot;.equals(k)) {</span>
+<span class="fc" id="L132">                sb.append(&quot;,\&quot;abilities\&quot;:[&quot;);</span>
+<span class="fc" id="L133">                String[] parts = split(String.valueOf(en.getValue()));</span>
+<span class="fc bfc" id="L134" title="All 2 branches covered.">                for (int i = 0; i &lt; parts.length; i++) {</span>
+<span class="fc bfc" id="L135" title="All 2 branches covered.">                    if (i &gt; 0) {</span>
+<span class="fc" id="L136">                        sb.append(',');</span>
+                    }
+<span class="fc" id="L138">                    LevelJson.quote(sb, parts[i]);</span>
+                }
+<span class="fc" id="L140">                sb.append(']');</span>
+<span class="fc" id="L141">            } else {</span>
+<span class="fc" id="L142">                sb.append(',');</span>
+<span class="fc" id="L143">                LevelJson.quote(sb, k);</span>
+<span class="fc" id="L144">                sb.append(':');</span>
+<span class="fc" id="L145">                value(sb, en.getValue());</span>
+            }
+<span class="fc" id="L147">        }</span>
+<span class="fc" id="L148">        int[] cells = data(collision, cols, rows);</span>
+<span class="fc" id="L149">        sb.append(&quot;,\&quot;tiles\&quot;:[&quot;);</span>
+<span class="fc bfc" id="L150" title="All 2 branches covered.">        for (int r = 0; r &lt; rows; r++) {</span>
+<span class="fc" id="L151">            StringBuilder row = new StringBuilder(cols);</span>
+<span class="fc bfc" id="L152" title="All 2 branches covered.">            for (int c = 0; c &lt; cols; c++) {</span>
+<span class="fc" id="L153">                int gid = cells[r * cols + c] &amp; GID_MASK;</span>
+<span class="fc bfc" id="L154" title="All 2 branches covered.">                if (gid == 0) {</span>
+<span class="fc" id="L155">                    row.append('.');</span>
+                } else {
+<span class="fc" id="L157">                    Character k = kinds.get(Integer.valueOf(gid));</span>
+<span class="fc bfc" id="L158" title="All 2 branches covered.">                    row.append(k == null ? '#' : k.charValue());</span>
+                }
+            }
+<span class="fc bfc" id="L161" title="All 2 branches covered.">            if (r &gt; 0) {</span>
+<span class="fc" id="L162">                sb.append(',');</span>
+            }
+<span class="fc" id="L164">            LevelJson.quote(sb, row.toString());</span>
+        }
+<span class="fc" id="L166">        sb.append(']');</span>
+<span class="fc" id="L167">        StringBuilder art = new StringBuilder();</span>
+<span class="fc bfc" id="L168" title="All 2 branches covered.">        for (int i = 0; i &lt; tileLayers.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk</span>
+<span class="fc" id="L169">            Map&lt;String, Object&gt; l = tileLayers.get(i);</span>
+<span class="fc bfc" id="L170" title="All 2 branches covered.">            if (l == collision) { // NOPMD CompareObjectsWithEquals - identity is intended</span>
+<span class="fc" id="L171">                continue;</span>
+            }
+<span class="fc" id="L173">            int[] d = data(l, cols, rows);</span>
+<span class="pc bpc" id="L174" title="1 of 2 branches missed.">            art.append(art.length() == 0 ? &quot;&quot; : &quot;,&quot;).append(&quot;{\&quot;name\&quot;:&quot;);</span>
+<span class="fc" id="L175">            LevelJson.quote(art, String.valueOf(l.get(&quot;name&quot;)));</span>
+<span class="fc" id="L176">            art.append(&quot;,\&quot;gids\&quot;:[&quot;);</span>
+<span class="fc bfc" id="L177" title="All 2 branches covered.">            for (int k = 0; k &lt; d.length; k++) {</span>
+<span class="fc bfc" id="L178" title="All 2 branches covered.">                if (k &gt; 0) {</span>
+<span class="fc" id="L179">                    art.append(',');</span>
+                }
+<span class="fc" id="L181">                art.append(d[k] &amp; GID_MASK);</span>
+            }
+<span class="fc" id="L183">            art.append(&quot;]}&quot;);</span>
+        }
+<span class="pc bpc" id="L185" title="1 of 2 branches missed.">        if (art.length() &gt; 0) {</span>
+<span class="fc" id="L186">            sb.append(&quot;,\&quot;layers\&quot;:[&quot;).append(art).append(']');</span>
+        }
+<span class="fc" id="L188">        StringBuilder ents = new StringBuilder();</span>
+<span class="fc" id="L189">        boolean spawn = false;</span>
+<span class="fc bfc" id="L190" title="All 2 branches covered.">        for (int i = 0; i &lt; objectLayers.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk</span>
+<span class="fc" id="L191">            List&lt;Object&gt; objs = listOrNull(objectLayers.get(i).get(&quot;objects&quot;), &quot;objects&quot;);</span>
+<span class="pc bpc" id="L192" title="1 of 2 branches missed.">            if (objs == null) {</span>
+<span class="nc" id="L193">                continue;</span>
+            }
+<span class="fc bfc" id="L195" title="All 2 branches covered.">            for (int k = 0; k &lt; objs.size(); k++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk</span>
+<span class="fc" id="L196">                Map&lt;String, Object&gt; o = mapOf(objs.get(k), &quot;object&quot;);</span>
+<span class="fc" id="L197">                String type = str(o.get(&quot;class&quot;));</span>
+<span class="fc bfc" id="L198" title="All 2 branches covered.">                if (type.length() == 0) {</span>
+<span class="fc" id="L199">                    type = str(o.get(&quot;type&quot;));</span>
+                }
+<span class="pc bpc" id="L201" title="1 of 2 branches missed.">                if (type.length() == 0) {</span>
+<span class="nc" id="L202">                    type = str(o.get(&quot;name&quot;));</span>
+                }
+<span class="fc" id="L204">                double ox = dbl(o.get(&quot;x&quot;));</span>
+<span class="fc" id="L205">                double oy = dbl(o.get(&quot;y&quot;));</span>
+                // A tile object is anchored at its bottom-left, a shape at its top-left.
+<span class="fc bfc" id="L207" title="All 2 branches covered.">                if (o.get(&quot;gid&quot;) != null) {</span>
+<span class="fc" id="L208">                    oy -= dbl(o.get(&quot;height&quot;));</span>
+                }
+<span class="fc" id="L210">                int col = (int) Math.floor(ox / tw + 0.001);</span>
+<span class="fc" id="L211">                int row = (int) Math.floor(oy / th + 0.001);</span>
+<span class="fc" id="L212">                int wTiles = Math.max(1, (int) Math.round(dbl(o.get(&quot;width&quot;)) / tw));</span>
+<span class="fc" id="L213">                int hTiles = Math.max(1, (int) Math.round(dbl(o.get(&quot;height&quot;)) / th));</span>
+<span class="fc bfc" id="L214" title="All 2 branches covered.">                if (&quot;spawn&quot;.equalsIgnoreCase(type)) {</span>
+<span class="fc" id="L215">                    sb.append(&quot;,\&quot;spawn\&quot;:[&quot;).append(col).append(',').append(row + hTiles - 1).append(']');</span>
+<span class="fc" id="L216">                    spawn = true;</span>
+<span class="fc" id="L217">                    continue;</span>
+                }
+<span class="fc bfc" id="L219" title="All 2 branches covered.">                if (&quot;goal&quot;.equalsIgnoreCase(type)) {</span>
+<span class="fc" id="L220">                    sb.append(&quot;,\&quot;goal\&quot;:[&quot;).append(col).append(',').append(row).append(',').append(wTiles)</span>
+<span class="fc" id="L221">                            .append(',').append(hTiles).append(']');</span>
+<span class="fc" id="L222">                    continue;</span>
+                }
+<span class="pc bpc" id="L224" title="1 of 2 branches missed.">                if (type.length() == 0) {</span>
+<span class="nc" id="L225">                    continue;</span>
+                }
+<span class="fc bfc" id="L227" title="All 2 branches covered.">                ents.append(ents.length() == 0 ? &quot;&quot; : &quot;,&quot;).append(&quot;{\&quot;type\&quot;:&quot;);</span>
+<span class="fc" id="L228">                LevelJson.quote(ents, type);</span>
+<span class="fc" id="L229">                ents.append(&quot;,\&quot;at\&quot;:[&quot;).append(col).append(',').append(row).append(']');</span>
+<span class="fc" id="L230">                Map&lt;String, Object&gt; op = props(o);</span>
+<span class="pc bpc" id="L231" title="2 of 4 branches missed.">                if (!op.containsKey(&quot;w&quot;) &amp;&amp; wTiles &gt; 1) {</span>
+<span class="nc" id="L232">                    op.put(&quot;w&quot;, Integer.valueOf(wTiles));</span>
+                }
+<span class="pc bpc" id="L234" title="2 of 4 branches missed.">                if (!op.containsKey(&quot;h&quot;) &amp;&amp; hTiles &gt; 1) {</span>
+<span class="nc" id="L235">                    op.put(&quot;h&quot;, Integer.valueOf(hTiles));</span>
+                }
+<span class="fc bfc" id="L237" title="All 2 branches covered.">                for (Map.Entry&lt;String, Object&gt; en : op.entrySet()) {</span>
+<span class="fc" id="L238">                    ents.append(',');</span>
+<span class="fc" id="L239">                    LevelJson.quote(ents, en.getKey());</span>
+<span class="fc" id="L240">                    ents.append(':');</span>
+<span class="fc" id="L241">                    value(ents, en.getValue());</span>
+<span class="fc" id="L242">                }</span>
+<span class="fc" id="L243">                ents.append('}');</span>
+            }
+        }
+<span class="fc bfc" id="L246" title="All 2 branches covered.">        if (!spawn) {</span>
+<span class="fc" id="L247">            throw new IllegalArgumentException(&quot;A Tiled map needs an object of class \&quot;spawn\&quot;&quot;);</span>
+        }
+<span class="fc" id="L249">        sb.append(&quot;,\&quot;entities\&quot;:[&quot;).append(ents).append(&quot;]}&quot;);</span>
+<span class="fc" id="L250">        return sb.toString();</span>
+    }
+
+    // Every JSON value is type-checked before it is cast: on iOS a failed cast
+    // does not throw (ParparVM's CHECKCAST is unchecked), so a malformed file
+    // must be refused here, with the IllegalArgumentException the API promises.
+    @SuppressWarnings(&quot;unchecked&quot;)
+    private static List&lt;Object&gt; listOrNull(Object o, String what) {
+<span class="pc bpc" id="L258" title="1 of 2 branches missed.">        if (o == null) {</span>
+<span class="nc" id="L259">            return null;</span>
+        }
+<span class="fc bfc" id="L261" title="All 2 branches covered.">        if (!(o instanceof List)) {</span>
+<span class="fc" id="L262">            throw new IllegalArgumentException(&quot;\&quot;&quot; + what + &quot;\&quot; is not a list&quot;);</span>
+        }
+<span class="fc" id="L264">        return (List&lt;Object&gt;) o;</span>
+    }
+
+    @SuppressWarnings(&quot;unchecked&quot;)
+    private static Map&lt;String, Object&gt; mapOf(Object o, String what) {
+<span class="fc bfc" id="L269" title="All 2 branches covered.">        if (!(o instanceof Map)) {</span>
+<span class="fc" id="L270">            throw new IllegalArgumentException(&quot;A &quot; + what + &quot; is not an object&quot;);</span>
+        }
+<span class="fc" id="L272">        return (Map&lt;String, Object&gt;) o;</span>
+    }
+
+    @SuppressWarnings(&quot;unchecked&quot;)
+    private static void flatten(List&lt;Object&gt; layers, List&lt;Map&lt;String, Object&gt;&gt; tiles,
+            List&lt;Map&lt;String, Object&gt;&gt; objects) {
+<span class="fc bfc" id="L278" title="All 2 branches covered.">        for (int i = 0; i &lt; layers.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk</span>
+<span class="fc" id="L279">            Map&lt;String, Object&gt; l = mapOf(layers.get(i), &quot;layer&quot;);</span>
+<span class="fc" id="L280">            String type = str(l.get(&quot;type&quot;));</span>
+<span class="fc bfc" id="L281" title="All 2 branches covered.">            if (&quot;tilelayer&quot;.equals(type)) {</span>
+<span class="fc" id="L282">                tiles.add(l);</span>
+<span class="fc bfc" id="L283" title="All 2 branches covered.">            } else if (&quot;objectgroup&quot;.equals(type)) {</span>
+<span class="fc" id="L284">                objects.add(l);</span>
+<span class="pc bpc" id="L285" title="2 of 4 branches missed.">            } else if (&quot;group&quot;.equals(type) &amp;&amp; l.get(&quot;layers&quot;) instanceof List) {</span>
+<span class="fc" id="L286">                flatten(listOrNull(l.get(&quot;layers&quot;), &quot;layers&quot;), tiles, objects);</span>
+            }
+        }
+<span class="fc" id="L289">    }</span>
+
+    @SuppressWarnings(&quot;unchecked&quot;)
+    private static int[] data(Map&lt;String, Object&gt; layer, int cols, int rows) {
+<span class="pc bpc" id="L293" title="1 of 2 branches missed.">        if (layer.get(&quot;chunks&quot;) != null) {</span>
+<span class="nc" id="L294">            throw new IllegalArgumentException(&quot;Infinite Tiled maps are not supported; set a fixed map size&quot;);</span>
+        }
+<span class="fc" id="L296">        Object d = layer.get(&quot;data&quot;);</span>
+<span class="pc bpc" id="L297" title="1 of 2 branches missed.">        if (!(d instanceof List)) {</span>
+<span class="nc" id="L298">            throw new IllegalArgumentException(&quot;Layer \&quot;&quot; + layer.get(&quot;name&quot;)</span>
+                    + &quot;\&quot; is not CSV; set the layer format to CSV in the map properties&quot;);
+        }
+<span class="fc" id="L301">        List&lt;Object&gt; list = (List&lt;Object&gt;) d;</span>
+<span class="pc bpc" id="L302" title="1 of 2 branches missed.">        if (list.size() != cols * rows) {</span>
+<span class="nc" id="L303">            throw new IllegalArgumentException(&quot;Layer \&quot;&quot; + layer.get(&quot;name&quot;) + &quot;\&quot; does not match the map size&quot;);</span>
+        }
+<span class="fc" id="L305">        int[] out = new int[list.size()];</span>
+<span class="fc bfc" id="L306" title="All 2 branches covered.">        for (int i = 0; i &lt; out.length; i++) {</span>
+<span class="fc" id="L307">            out[i] = (int) (long) dbl(list.get(i));</span>
+        }
+<span class="fc" id="L309">        return out;</span>
+    }
+
+    @SuppressWarnings(&quot;unchecked&quot;)
+    private static Map&lt;Integer, Character&gt; tileKinds(List&lt;Object&gt; tilesets) {
+<span class="fc" id="L314">        Map&lt;Integer, Character&gt; out = new HashMap&lt;Integer, Character&gt;();</span>
+<span class="pc bpc" id="L315" title="1 of 2 branches missed.">        if (tilesets == null) {</span>
+<span class="nc" id="L316">            return out;</span>
+        }
+<span class="fc bfc" id="L318" title="All 2 branches covered.">        for (int i = 0; i &lt; tilesets.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk</span>
+<span class="fc" id="L319">            Map&lt;String, Object&gt; ts = mapOf(tilesets.get(i), &quot;tileset&quot;);</span>
+<span class="fc bfc" id="L320" title="All 2 branches covered.">            if (ts.get(&quot;source&quot;) != null) {</span>
+<span class="fc" id="L321">                throw new IllegalArgumentException(&quot;External tileset &quot; + ts.get(&quot;source&quot;)</span>
+                        + &quot; is not supported; embed it (Map &gt; Embed Tilesets)&quot;);
+            }
+<span class="fc" id="L324">            int first = num(ts.get(&quot;firstgid&quot;));</span>
+<span class="fc" id="L325">            List&lt;Object&gt; tiles = listOrNull(ts.get(&quot;tiles&quot;), &quot;tiles&quot;);</span>
+<span class="pc bpc" id="L326" title="1 of 2 branches missed.">            if (tiles == null) {</span>
+<span class="nc" id="L327">                continue;</span>
+            }
+<span class="fc bfc" id="L329" title="All 2 branches covered.">            for (int k = 0; k &lt; tiles.size(); k++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk</span>
+<span class="fc" id="L330">                Map&lt;String, Object&gt; t = mapOf(tiles.get(k), &quot;tile&quot;);</span>
+<span class="fc" id="L331">                Object kind = props(t).get(&quot;collision&quot;);</span>
+<span class="pc bpc" id="L332" title="1 of 2 branches missed.">                if (kind != null) {</span>
+<span class="fc" id="L333">                    out.put(Integer.valueOf(first + num(t.get(&quot;id&quot;))), Character.valueOf(kindChar(String.valueOf(kind))));</span>
+                }
+            }
+        }
+<span class="fc" id="L337">        return out;</span>
+    }
+
+    private static char kindChar(String kind) {
+<span class="fc" id="L341">        String k = kind.trim();</span>
+<span class="pc bpc" id="L342" title="2 of 4 branches missed.">        if (&quot;empty&quot;.equalsIgnoreCase(k) || &quot;none&quot;.equalsIgnoreCase(k)) {</span>
+<span class="nc" id="L343">            return '.';</span>
+        }
+<span class="pc bpc" id="L345" title="2 of 6 branches missed.">        if (&quot;oneway&quot;.equalsIgnoreCase(k) || &quot;one_way&quot;.equalsIgnoreCase(k) || &quot;platform&quot;.equalsIgnoreCase(k)) {</span>
+<span class="fc" id="L346">            return '=';</span>
+        }
+<span class="pc bpc" id="L348" title="1 of 2 branches missed.">        if (&quot;slope_up&quot;.equalsIgnoreCase(k)) {</span>
+<span class="nc" id="L349">            return '/';</span>
+        }
+<span class="pc bpc" id="L351" title="1 of 2 branches missed.">        if (&quot;slope_down&quot;.equalsIgnoreCase(k)) {</span>
+<span class="nc" id="L352">            return '\\';</span>
+        }
+<span class="pc bpc" id="L354" title="1 of 2 branches missed.">        if (&quot;ladder&quot;.equalsIgnoreCase(k)) {</span>
+<span class="nc" id="L355">            return 'H';</span>
+        }
+<span class="pc bpc" id="L357" title="2 of 4 branches missed.">        if (&quot;hazard&quot;.equalsIgnoreCase(k) || &quot;spikes&quot;.equalsIgnoreCase(k)) {</span>
+<span class="fc" id="L358">            return '^';</span>
+        }
+<span class="nc bnc" id="L360" title="All 2 branches missed.">        if (&quot;water&quot;.equalsIgnoreCase(k)) {</span>
+<span class="nc" id="L361">            return '~';</span>
+        }
+<span class="nc" id="L363">        return '#';</span>
+    }
+
+    @SuppressWarnings(&quot;unchecked&quot;)
+    private static Map&lt;String, Object&gt; props(Map&lt;String, Object&gt; o) {
+<span class="fc" id="L368">        Map&lt;String, Object&gt; out = new java.util.LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="fc" id="L369">        Object p = o.get(&quot;properties&quot;);</span>
+<span class="fc bfc" id="L370" title="All 2 branches covered.">        if (p instanceof List) {</span>
+<span class="fc" id="L371">            List&lt;Object&gt; list = (List&lt;Object&gt;) p;</span>
+<span class="fc bfc" id="L372" title="All 2 branches covered.">            for (int i = 0; i &lt; list.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk</span>
+<span class="fc" id="L373">                Map&lt;String, Object&gt; e = mapOf(list.get(i), &quot;property&quot;);</span>
+<span class="fc" id="L374">                out.put(String.valueOf(e.get(&quot;name&quot;)), e.get(&quot;value&quot;));</span>
+            }
+        }
+<span class="fc" id="L377">        return out;</span>
+    }
+
+    private static void value(StringBuilder sb, Object v) {
+<span class="fc bfc" id="L381" title="All 2 branches covered.">        if (v instanceof Number) {</span>
+<span class="fc" id="L382">            double d = ((Number) v).doubleValue();</span>
+<span class="pc bpc" id="L383" title="2 of 4 branches missed.">            if (d == Math.floor(d) &amp;&amp; Math.abs(d) &lt; 1e9) {</span>
+<span class="fc" id="L384">                sb.append((long) d);</span>
+            } else {
+<span class="nc" id="L386">                sb.append(d);</span>
+            }
+<span class="pc bpc" id="L388" title="1 of 2 branches missed.">        } else if (v instanceof Boolean) {</span>
+<span class="nc bnc" id="L389" title="All 2 branches missed.">            sb.append(((Boolean) v).booleanValue() ? &quot;true&quot; : &quot;false&quot;);</span>
+<span class="pc bpc" id="L390" title="1 of 4 branches missed.">        } else if (&quot;true&quot;.equals(v) || &quot;false&quot;.equals(v)) {</span>
+<span class="fc" id="L391">            sb.append(v);</span>
+        } else {
+<span class="pc bpc" id="L393" title="1 of 2 branches missed.">            LevelJson.quote(sb, v == null ? &quot;&quot; : String.valueOf(v));</span>
+        }
+<span class="fc" id="L395">    }</span>
+
+    private static String[] split(String s) {
+<span class="fc" id="L398">        List&lt;String&gt; parts = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L399">        int start = 0;</span>
+<span class="fc bfc" id="L400" title="All 2 branches covered.">        for (int i = 0; i &lt;= s.length(); i++) {</span>
+<span class="fc bfc" id="L401" title="All 4 branches covered.">            if (i == s.length() || s.charAt(i) == ',') {</span>
+<span class="fc" id="L402">                String p = s.substring(start, i).trim();</span>
+<span class="pc bpc" id="L403" title="1 of 2 branches missed.">                if (p.length() &gt; 0) {</span>
+<span class="fc" id="L404">                    parts.add(p);</span>
+                }
+<span class="fc" id="L406">                start = i + 1;</span>
+            }
+        }
+<span class="fc" id="L409">        return parts.toArray(new String[parts.size()]);</span>
+    }
+
+    private static String str(Object o) {
+<span class="fc bfc" id="L413" title="All 2 branches covered.">        return o == null ? &quot;&quot; : String.valueOf(o);</span>
+    }
+
+    private static int num(Object o) {
+<span class="fc" id="L417">        return (int) dbl(o);</span>
+    }
+
+    private static double dbl(Object o) {
+<span class="pc bpc" id="L421" title="1 of 2 branches missed.">        if (o instanceof Number) {</span>
+<span class="fc" id="L422">            return ((Number) o).doubleValue();</span>
+        }
+<span class="nc bnc" id="L424" title="All 2 branches missed.">        if (o instanceof String) {</span>
+            try {
+<span class="nc" id="L426">                return Double.parseDouble((String) o);</span>
+<span class="nc" id="L427">            } catch (NumberFormatException e) {</span>
+<span class="nc" id="L428">                return 0;</span>
+            }
+        }
+<span class="nc" id="L431">        return 0;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

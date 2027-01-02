@@ -1,0 +1,289 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SkinnedMesh.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">SkinnedMesh.java</span></div><h1>SkinnedMesh.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import com.codename1.gpu.Matrix4;
+
+/// A mesh deformed by a `Skeleton`, as three.js `SkinnedMesh`. Each vertex
+/// names up to four bones with weights (`setSkinWeights`, three.js's
+/// `skinIndex` and `skinWeight` attributes); every frame the vertices are
+/// blended from the bones' current world matrices. `GLTFLoader` builds these
+/// for skinned glTF meshes, and `AnimationMixer` moves the bones.
+///
+/// Skinning runs on the CPU, refilling the same GPU buffers, and is skipped
+/// on frames where no bone moved. A placed bone matrix is
+/// `inverse(meshWorld) * boneWorld * boneInverse`, so the mesh's own node
+/// transform cancels out, as glTF requires.
+public class SkinnedMesh extends MeshNode {
+    // This node's posed copy of `geometry`, built when a skeleton binds.
+    private BufferGeometry skinned;
+    /// The skeleton, or null to draw the mesh as it was given.
+    public Skeleton skeleton;
+<span class="fc" id="L42">    private int[] skinIndex = new int[0];</span>
+<span class="fc" id="L43">    private float[] skinWeight = new float[0];</span>
+    private float[] bindPositions;
+    private float[] bindNormals;
+    private float[] posed;
+    private float[] posedNormals;
+<span class="fc" id="L48">    private float[] placed = new float[0];</span>
+<span class="fc" id="L49">    private float[] lastPlaced = new float[0];</span>
+<span class="fc" id="L50">    private final float[] inverseWorld = new float[16];</span>
+<span class="fc" id="L51">    private final float[] scratch = new float[16];</span>
+<span class="fc" id="L52">    private final float[] boneScratch = new float[16];</span>
+
+    /// Creates a skinned mesh; call `setSkinWeights` and `bind` before it
+    /// deforms.
+    ///
+    /// #### Parameters
+    ///
+    /// - `geometry`: the geometry in its bind pose
+    ///
+    /// - `material`: the material
+    public SkinnedMesh(BufferGeometry geometry, SceneMaterial material) {
+<span class="fc" id="L63">        super(geometry, material);</span>
+<span class="fc" id="L64">    }</span>
+
+    /// Sets the bones and weights of every vertex.
+    ///
+    /// #### Parameters
+    ///
+    /// - `indices`: four bone indices per vertex, into `skeleton.bones`
+    ///
+    /// - `weights`: four weights per vertex, summing to 1
+    ///
+    /// #### Returns
+    ///
+    /// this mesh
+    public SkinnedMesh setSkinWeights(int[] indices, float[] weights) {
+<span class="fc" id="L78">        int n = geometry.getVertexCount() * 4;</span>
+<span class="pc bpc" id="L79" title="2 of 4 branches missed.">        if (indices.length &lt; n || weights.length &lt; n) {</span>
+<span class="nc" id="L80">            throw new IllegalArgumentException(&quot;four indices and weights per vertex are required&quot;);</span>
+        }
+<span class="fc" id="L82">        skinIndex = indices;</span>
+<span class="fc" id="L83">        skinWeight = weights;</span>
+<span class="fc" id="L84">        bindPositions = null;</span>
+<span class="fc" id="L85">        return this;</span>
+    }
+
+    /// Attaches a skeleton, as three.js `bind`. The geometry as it is now is
+    /// the bind pose.
+    ///
+    /// #### Parameters
+    ///
+    /// - `skeleton`: the skeleton
+    ///
+    /// #### Returns
+    ///
+    /// this mesh
+    public SkinnedMesh bind(Skeleton skeleton) {
+<span class="fc" id="L99">        this.skeleton = skeleton;</span>
+<span class="fc" id="L100">        bindPositions = null;</span>
+<span class="fc" id="L101">        return this;</span>
+    }
+
+    /// Returns the geometry to the bind pose.
+    public void pose() {
+<span class="pc bpc" id="L106" title="1 of 2 branches missed.">        if (bindPositions != null) {</span>
+<span class="fc" id="L107">            System.arraycopy(bindPositions, 0, posed, 0, posed.length);</span>
+<span class="pc bpc" id="L108" title="1 of 2 branches missed.">            if (bindNormals != null) {</span>
+<span class="fc" id="L109">                System.arraycopy(bindNormals, 0, posedNormals, 0, posedNormals.length);</span>
+            }
+<span class="fc" id="L111">            skinned.setNeedsUpdate();</span>
+        }
+<span class="fc" id="L113">    }</span>
+
+    private void captureBindPose() {
+<span class="pc bpc" id="L116" title="1 of 2 branches missed.">        if (geometry.getNormals() == null) {</span>
+<span class="nc" id="L117">            geometry.computeVertexNormals();</span>
+        }
+<span class="fc" id="L119">        bindPositions = copy(geometry.getPositions());</span>
+<span class="pc bpc" id="L120" title="1 of 2 branches missed.">        bindNormals = geometry.getNormals() == null ? null : copy(geometry.getNormals());</span>
+<span class="fc" id="L121">        posed = copy(bindPositions);</span>
+        // The pose is written into a geometry of this node's own: the source
+        // geometry stays in the bind pose, so two skinned nodes that share one
+        // glTF mesh each draw their own pose.
+<span class="pc bpc" id="L125" title="1 of 2 branches missed.">        if (skinned != null) {</span>
+            // a rebind replaces the posed copy; free the old one's GPU buffers
+<span class="nc" id="L127">            skinned.dispose();</span>
+        }
+<span class="fc" id="L129">        skinned = new BufferGeometry();</span>
+<span class="fc" id="L130">        skinned.setPositions(posed);</span>
+<span class="pc bpc" id="L131" title="1 of 2 branches missed.">        if (bindNormals != null) {</span>
+<span class="fc" id="L132">            posedNormals = copy(bindNormals);</span>
+<span class="fc" id="L133">            skinned.setNormals(posedNormals);</span>
+        }
+<span class="pc bpc" id="L135" title="1 of 2 branches missed.">        if (geometry.getUvs() != null) {</span>
+<span class="nc" id="L136">            skinned.setUvs(geometry.getUvs());</span>
+        }
+<span class="pc bpc" id="L138" title="1 of 2 branches missed.">        if (geometry.getIndex() != null) {</span>
+<span class="fc" id="L139">            skinned.setIndex(geometry.getIndex());</span>
+        }
+<span class="fc" id="L141">        lastPlaced = new float[0];</span>
+<span class="fc" id="L142">    }</span>
+
+    @Override
+    protected BufferGeometry renderGeometry() {
+<span class="pc bpc" id="L146" title="1 of 2 branches missed.">        return skinned != null ? skinned : geometry;</span>
+    }
+
+    private static float[] copy(float[] a) {
+<span class="fc" id="L150">        float[] c = new float[a.length];</span>
+<span class="fc" id="L151">        System.arraycopy(a, 0, c, 0, a.length);</span>
+<span class="fc" id="L152">        return c;</span>
+    }
+
+    @Override
+    void beforeRender(SceneCamera camera) {
+<span class="nc" id="L157">        skin();</span>
+<span class="nc" id="L158">    }</span>
+
+    /// Poses the vertices from the bones' current world matrices. The
+    /// renderer calls it each frame; call it yourself to read posed
+    /// positions (for a raycast, say) without rendering.
+    public void skin() {
+<span class="fc" id="L164">        Skeleton s = skeleton;</span>
+<span class="pc bpc" id="L165" title="3 of 6 branches missed.">        if (s == null || skinIndex.length == 0 || geometry == null) {</span>
+<span class="nc" id="L166">            return;</span>
+        }
+<span class="fc bfc" id="L168" title="All 2 branches covered.">        if (bindPositions == null) {</span>
+<span class="fc" id="L169">            captureBindPose();</span>
+        }
+<span class="fc" id="L171">        float[] boneMatrices = s.getBoneMatrices();</span>
+<span class="fc" id="L172">        int bones = boneMatrices.length / 16;</span>
+<span class="fc bfc" id="L173" title="All 2 branches covered.">        if (placed.length != bones * 16) {</span>
+<span class="fc" id="L174">            placed = new float[bones * 16];</span>
+        }
+<span class="pc bpc" id="L176" title="1 of 2 branches missed.">        if (!Matrix4.invert(getMatrixWorld(), inverseWorld)) {</span>
+<span class="nc" id="L177">            Matrix4.setIdentity(inverseWorld);</span>
+        }
+<span class="fc" id="L179">        float[] one = scratch;</span>
+<span class="fc" id="L180">        float[] bone = boneScratch;</span>
+<span class="fc bfc" id="L181" title="All 2 branches covered.">        for (int b = 0; b &lt; bones; b++) {</span>
+<span class="fc" id="L182">            System.arraycopy(boneMatrices, b * 16, bone, 0, 16);</span>
+<span class="fc" id="L183">            Matrix4.multiply(inverseWorld, bone, one);</span>
+<span class="fc" id="L184">            System.arraycopy(one, 0, placed, b * 16, 16);</span>
+        }
+<span class="pc bpc" id="L186" title="1 of 2 branches missed.">        if (sameAs(placed, lastPlaced)) {</span>
+<span class="nc" id="L187">            return;</span>
+        }
+<span class="fc bfc" id="L189" title="All 2 branches covered.">        if (lastPlaced.length != placed.length) {</span>
+<span class="fc" id="L190">            lastPlaced = new float[placed.length];</span>
+        }
+<span class="fc" id="L192">        System.arraycopy(placed, 0, lastPlaced, 0, placed.length);</span>
+<span class="fc" id="L193">        deform(bones);</span>
+<span class="fc" id="L194">        skinned.setNeedsUpdate();</span>
+<span class="fc" id="L195">    }</span>
+
+    private static boolean sameAs(float[] a, float[] b) {
+<span class="fc bfc" id="L198" title="All 2 branches covered.">        if (a.length != b.length) {</span>
+<span class="fc" id="L199">            return false;</span>
+        }
+<span class="pc bpc" id="L201" title="1 of 2 branches missed.">        for (int i = 0; i &lt; a.length; i++) {</span>
+<span class="fc bfc" id="L202" title="All 2 branches covered.">            if (a[i] != b[i]) {</span>
+<span class="fc" id="L203">                return false;</span>
+            }
+        }
+<span class="nc" id="L206">        return true;</span>
+    }
+
+    private void deform(int bones) {
+<span class="fc" id="L210">        float[] m = placed;</span>
+<span class="fc" id="L211">        float[] bp = bindPositions;</span>
+<span class="fc" id="L212">        float[] bn = bindNormals;</span>
+<span class="fc" id="L213">        int n = bp.length / 3;</span>
+<span class="fc bfc" id="L214" title="All 2 branches covered.">        for (int v = 0; v &lt; n; v++) {</span>
+            // blend the affine part of up to four bone matrices
+<span class="fc" id="L216">            float m0 = 0;</span>
+<span class="fc" id="L217">            float m1 = 0;</span>
+<span class="fc" id="L218">            float m2 = 0;</span>
+<span class="fc" id="L219">            float m4 = 0;</span>
+<span class="fc" id="L220">            float m5 = 0;</span>
+<span class="fc" id="L221">            float m6 = 0;</span>
+<span class="fc" id="L222">            float m8 = 0;</span>
+<span class="fc" id="L223">            float m9 = 0;</span>
+<span class="fc" id="L224">            float m10 = 0;</span>
+<span class="fc" id="L225">            float m12 = 0;</span>
+<span class="fc" id="L226">            float m13 = 0;</span>
+<span class="fc" id="L227">            float m14 = 0;</span>
+<span class="fc" id="L228">            float total = 0;</span>
+<span class="fc bfc" id="L229" title="All 2 branches covered.">            for (int k = 0; k &lt; 4; k++) {</span>
+<span class="fc" id="L230">                float w = skinWeight[v * 4 + k];</span>
+<span class="fc" id="L231">                int b = skinIndex[v * 4 + k];</span>
+<span class="pc bpc" id="L232" title="2 of 6 branches missed.">                if (w == 0f || b &lt; 0 || b &gt;= bones) {</span>
+<span class="nc" id="L233">                    continue;</span>
+                }
+<span class="fc" id="L235">                int o = b * 16;</span>
+<span class="fc" id="L236">                total += w;</span>
+<span class="fc" id="L237">                m0 += w * m[o];</span>
+<span class="fc" id="L238">                m1 += w * m[o + 1];</span>
+<span class="fc" id="L239">                m2 += w * m[o + 2];</span>
+<span class="fc" id="L240">                m4 += w * m[o + 4];</span>
+<span class="fc" id="L241">                m5 += w * m[o + 5];</span>
+<span class="fc" id="L242">                m6 += w * m[o + 6];</span>
+<span class="fc" id="L243">                m8 += w * m[o + 8];</span>
+<span class="fc" id="L244">                m9 += w * m[o + 9];</span>
+<span class="fc" id="L245">                m10 += w * m[o + 10];</span>
+<span class="fc" id="L246">                m12 += w * m[o + 12];</span>
+<span class="fc" id="L247">                m13 += w * m[o + 13];</span>
+<span class="fc" id="L248">                m14 += w * m[o + 14];</span>
+            }
+<span class="fc" id="L250">            int i = v * 3;</span>
+<span class="fc" id="L251">            float x = bp[i];</span>
+<span class="fc" id="L252">            float y = bp[i + 1];</span>
+<span class="fc" id="L253">            float z = bp[i + 2];</span>
+<span class="pc bpc" id="L254" title="1 of 2 branches missed.">            if (total &lt;= 0f) {</span>
+<span class="nc" id="L255">                posed[i] = x;</span>
+<span class="nc" id="L256">                posed[i + 1] = y;</span>
+<span class="nc" id="L257">                posed[i + 2] = z;</span>
+<span class="nc bnc" id="L258" title="All 2 branches missed.">                if (bn != null) {</span>
+<span class="nc" id="L259">                    posedNormals[i] = bn[i];</span>
+<span class="nc" id="L260">                    posedNormals[i + 1] = bn[i + 1];</span>
+<span class="nc" id="L261">                    posedNormals[i + 2] = bn[i + 2];</span>
+                }
+                continue;
+            }
+<span class="fc" id="L265">            float inv = 1f / total;</span>
+<span class="fc" id="L266">            posed[i] = (m0 * x + m4 * y + m8 * z + m12) * inv;</span>
+<span class="fc" id="L267">            posed[i + 1] = (m1 * x + m5 * y + m9 * z + m13) * inv;</span>
+<span class="fc" id="L268">            posed[i + 2] = (m2 * x + m6 * y + m10 * z + m14) * inv;</span>
+<span class="pc bpc" id="L269" title="1 of 2 branches missed.">            if (bn != null) {</span>
+<span class="fc" id="L270">                float nx = bn[i];</span>
+<span class="fc" id="L271">                float ny = bn[i + 1];</span>
+<span class="fc" id="L272">                float nz = bn[i + 2];</span>
+<span class="fc" id="L273">                float ox = m0 * nx + m4 * ny + m8 * nz;</span>
+<span class="fc" id="L274">                float oy = m1 * nx + m5 * ny + m9 * nz;</span>
+<span class="fc" id="L275">                float oz = m2 * nx + m6 * ny + m10 * nz;</span>
+<span class="fc" id="L276">                float len = (float) Math.sqrt(ox * ox + oy * oy + oz * oz);</span>
+<span class="pc bpc" id="L277" title="1 of 2 branches missed.">                if (len &gt; 0f) {</span>
+<span class="fc" id="L278">                    ox /= len;</span>
+<span class="fc" id="L279">                    oy /= len;</span>
+<span class="fc" id="L280">                    oz /= len;</span>
+                }
+<span class="fc" id="L282">                posedNormals[i] = ox;</span>
+<span class="fc" id="L283">                posedNormals[i + 1] = oy;</span>
+<span class="fc" id="L284">                posedNormals[i + 2] = oz;</span>
+            }
+        }
+<span class="fc" id="L287">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

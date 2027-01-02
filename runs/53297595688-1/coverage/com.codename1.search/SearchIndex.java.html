@@ -1,0 +1,839 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SearchIndex.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.search</a> &gt; <span class="el_source">SearchIndex.java</span></div><h1>SearchIndex.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.search;
+
+import com.codename1.io.Storage;
+import com.codename1.io.Util;
+import com.codename1.security.Cipher;
+import com.codename1.security.CryptoException;
+import com.codename1.security.SecretKey;
+import com.codename1.security.SecureRandom;
+import com.codename1.security.SecureStorage;
+import com.codename1.util.Base64;
+import com.codename1.util.MathUtil;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/// A private full text index kept on the device: an incremental inverted index over
+/// [SearchDocument] passages, ranked with BM25, persisted encrypted with AES-GCM.
+///
+/// - **Queries** are words, `&quot;quoted phrases&quot;` (every phrase must match) and prefixes: a word
+///   ending in `*`, and the last word of a query, which also matches as a prefix so results
+///   follow typing. Words are folded and stemmed by [TextAnalyzer].
+/// - **Ranking** is BM25 per passage, weighted by the passage's field (titles and headings
+///   count more than body text, see [#setBoost(String, double)]); a document's score is its
+///   best passage plus a share of the rest.
+/// - **Incremental**: [#put(SearchDocument)] replaces one document's passages and
+///   [#remove(String)] drops them; nothing else is re-indexed.
+/// - **Hybrid**: when the application has an embedding model, it can attach a vector to each
+///   passage ([#setVectors(String, float\[\]\[\])]) and rank with
+///   [#search(String, float\[\], double, int)]. The index never computes or sends anything
+///   itself.
+/// - **At rest** the index is one AES-GCM sealed blob in [Storage], under a key that
+///   [#deviceKey(String)] keeps in [SecureStorage]; no plain text term reaches the disk.
+///
+/// The class is not thread safe; use it from one thread, as the rest of the UI does.
+public final class SearchIndex {
+    private static final double K1 = 1.2;
+    private static final double B = 0.75;
+    private static final int SNIPPET_BEFORE = 8;
+    private static final int SNIPPET_WORDS = 24;
+<span class="fc" id="L75">    private static final byte[] MAGIC = {'C', 'S', 'X', '1'};</span>
+<span class="fc" id="L76">    private static final byte[] AAD = {'c', 'n', '1', '.', 's', 'e', 'a', 'r', 'c', 'h'};</span>
+
+    private static final class Entry {
+        final String docId;
+        final SearchDocument.Passage passage;
+        final String[] surfaces;
+        final String[] stems;
+        final int[] starts;
+        final int[] ends;
+        float[] vector;
+
+<span class="fc" id="L87">        Entry(String docId, SearchDocument.Passage passage) {</span>
+<span class="fc" id="L88">            this.docId = docId;</span>
+<span class="fc" id="L89">            this.passage = passage;</span>
+<span class="fc" id="L90">            List&lt;TextAnalyzer.Token&gt; tokens = TextAnalyzer.tokenize(passage.getText());</span>
+<span class="fc" id="L91">            int n = tokens.size();</span>
+<span class="fc" id="L92">            surfaces = new String[n];</span>
+<span class="fc" id="L93">            stems = new String[n];</span>
+<span class="fc" id="L94">            starts = new int[n];</span>
+<span class="fc" id="L95">            ends = new int[n];</span>
+<span class="fc bfc" id="L96" title="All 2 branches covered.">            for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L97">                TextAnalyzer.Token t = tokens.get(i);</span>
+<span class="fc" id="L98">                surfaces[i] = t.surface;</span>
+<span class="fc" id="L99">                stems[i] = t.term;</span>
+<span class="fc" id="L100">                starts[i] = t.start;</span>
+<span class="fc" id="L101">                ends[i] = t.end;</span>
+            }
+<span class="fc" id="L103">        }</span>
+    }
+
+<span class="fc" id="L106">    private static final class Query {</span>
+<span class="fc" id="L107">        final List&lt;String&gt; words = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L108">        final List&lt;Boolean&gt; prefix = new ArrayList&lt;Boolean&gt;();</span>
+<span class="fc" id="L109">        final List&lt;String[]&gt; phrases = new ArrayList&lt;String[]&gt;();</span>
+    }
+
+<span class="fc" id="L112">    private final Map&lt;String, Double&gt; boosts = new HashMap&lt;String, Double&gt;();</span>
+<span class="fc" id="L113">    private final List&lt;Entry&gt; entries = new ArrayList&lt;Entry&gt;();</span>
+    // places in entries that removed passages left: a document saved over and over reuses them
+<span class="fc" id="L115">    private final List&lt;Integer&gt; free = new ArrayList&lt;Integer&gt;();</span>
+<span class="fc" id="L116">    private final Map&lt;String, SearchDocument&gt; docs = new HashMap&lt;String, SearchDocument&gt;();</span>
+<span class="fc" id="L117">    private final Map&lt;String, List&lt;Integer&gt;&gt; docSlots = new HashMap&lt;String, List&lt;Integer&gt;&gt;();</span>
+<span class="fc" id="L118">    private final Map&lt;String, Map&lt;Integer, Integer&gt;&gt; terms = new HashMap&lt;String, Map&lt;Integer, Integer&gt;&gt;();</span>
+<span class="fc" id="L119">    private final Map&lt;String, Map&lt;Integer, Integer&gt;&gt; surfaces = new HashMap&lt;String, Map&lt;Integer, Integer&gt;&gt;();</span>
+<span class="fc" id="L120">    private final Map&lt;String, double[]&gt; fieldStats = new HashMap&lt;String, double[]&gt;();</span>
+    private int live;
+
+    /// Creates an empty index with the default field weights.
+<span class="fc" id="L124">    public SearchIndex() {</span>
+<span class="fc" id="L125">        boosts.put(SearchDocument.FIELD_TITLE, Double.valueOf(3));</span>
+<span class="fc" id="L126">        boosts.put(SearchDocument.FIELD_SLIDE_TITLE, Double.valueOf(2.5));</span>
+<span class="fc" id="L127">        boosts.put(SearchDocument.FIELD_HEADING, Double.valueOf(2));</span>
+<span class="fc" id="L128">        boosts.put(SearchDocument.FIELD_NAME, Double.valueOf(2));</span>
+<span class="fc" id="L129">        boosts.put(SearchDocument.FIELD_COMMENT, Double.valueOf(1.2));</span>
+<span class="fc" id="L130">        boosts.put(SearchDocument.FIELD_CELL, Double.valueOf(1));</span>
+<span class="fc" id="L131">        boosts.put(SearchDocument.FIELD_BODY, Double.valueOf(1));</span>
+<span class="fc" id="L132">    }</span>
+
+    /// Sets how much a field's matches weigh; an unknown field weighs 1.
+    ///
+    /// #### Parameters
+    ///
+    /// - `field`: the field
+    /// - `boost`: the multiplier
+    public void setBoost(String field, double boost) {
+<span class="nc" id="L141">        boosts.put(field, Double.valueOf(boost));</span>
+<span class="nc" id="L142">    }</span>
+
+    /// Indexes a document, replacing any document indexed under its id.
+    ///
+    /// #### Parameters
+    ///
+    /// - `document`: the document, copied: adding a passage to it later changes nothing here until
+    ///   it is put again
+    public void put(SearchDocument document) {
+<span class="fc" id="L151">        SearchDocument doc = document.copy();</span>
+<span class="fc" id="L152">        remove(doc.getId());</span>
+<span class="fc" id="L153">        List&lt;SearchDocument.Passage&gt; list = indexed(doc);</span>
+<span class="fc" id="L154">        List&lt;Integer&gt; slots = new ArrayList&lt;Integer&gt;(list.size());</span>
+<span class="fc bfc" id="L155" title="All 2 branches covered.">        for (int i = 0; i &lt; list.size(); i++) { // NOPMD ForLoopCanBeForeach - no iterator per word</span>
+<span class="fc" id="L156">            Entry e = new Entry(doc.getId(), list.get(i));</span>
+<span class="fc bfc" id="L157" title="All 2 branches covered.">            int slot = free.isEmpty() ? entries.size() : free.remove(free.size() - 1).intValue();</span>
+<span class="fc bfc" id="L158" title="All 2 branches covered.">            if (slot == entries.size()) {</span>
+<span class="fc" id="L159">                entries.add(e);</span>
+            } else {
+<span class="fc" id="L161">                entries.set(slot, e);</span>
+            }
+<span class="fc" id="L163">            slots.add(Integer.valueOf(slot));</span>
+<span class="fc" id="L164">            post(terms, e.stems, slot, 1);</span>
+<span class="fc" id="L165">            post(surfaces, e.surfaces, slot, 1);</span>
+<span class="fc" id="L166">            double[] st = stats(e.passage.getField());</span>
+<span class="fc" id="L167">            st[0] += e.stems.length;</span>
+<span class="fc" id="L168">            st[1]++;</span>
+<span class="fc" id="L169">            live++;</span>
+        }
+<span class="fc" id="L171">        docs.put(doc.getId(), doc);</span>
+<span class="fc" id="L172">        docSlots.put(doc.getId(), slots);</span>
+<span class="fc" id="L173">    }</span>
+
+    /// Removes a document.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the document id
+    ///
+    /// #### Returns
+    ///
+    /// true if it was indexed
+    public boolean remove(String id) {
+<span class="fc" id="L185">        List&lt;Integer&gt; slots = docSlots.remove(id);</span>
+<span class="fc" id="L186">        docs.remove(id);</span>
+<span class="fc bfc" id="L187" title="All 2 branches covered.">        if (slots == null) {</span>
+<span class="fc" id="L188">            return false;</span>
+        }
+<span class="fc bfc" id="L190" title="All 2 branches covered.">        for (int i = 0; i &lt; slots.size(); i++) { // NOPMD ForLoopCanBeForeach - no iterator per word</span>
+<span class="fc" id="L191">            int slot = slots.get(i).intValue();</span>
+<span class="fc" id="L192">            Entry e = entries.get(slot);</span>
+<span class="fc" id="L193">            post(terms, e.stems, slot, -1);</span>
+<span class="fc" id="L194">            post(surfaces, e.surfaces, slot, -1);</span>
+<span class="fc" id="L195">            double[] st = stats(e.passage.getField());</span>
+<span class="fc" id="L196">            st[0] -= e.stems.length;</span>
+<span class="fc" id="L197">            st[1]--;</span>
+<span class="fc" id="L198">            entries.set(slot, null);</span>
+<span class="fc" id="L199">            free.add(slots.get(i));</span>
+<span class="fc" id="L200">            live--;</span>
+        }
+<span class="fc" id="L202">        return true;</span>
+    }
+
+    /// Whether a document is indexed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the document id
+    ///
+    /// #### Returns
+    ///
+    /// true if it is
+    public boolean contains(String id) {
+<span class="fc" id="L215">        return docs.containsKey(id);</span>
+    }
+
+    /// The number of indexed documents.
+    ///
+    /// #### Returns
+    ///
+    /// the count
+    public int size() {
+<span class="fc" id="L224">        return docs.size();</span>
+    }
+
+    /// The passages of a document as indexed: its title first, when it has one, then its own
+    /// passages. [#setVectors(String, float\[\]\[\])] takes vectors in this order.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the document id
+    ///
+    /// #### Returns
+    ///
+    /// the passages, empty when the document is not indexed
+    public List&lt;SearchDocument.Passage&gt; getIndexedPassages(String id) {
+<span class="fc" id="L238">        SearchDocument d = docs.get(id);</span>
+<span class="pc bpc" id="L239" title="1 of 2 branches missed.">        return d == null ? new ArrayList&lt;SearchDocument.Passage&gt;() : indexed(d);</span>
+    }
+
+    /// Attaches embedding vectors to a document's passages, for hybrid ranking.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the document id
+    /// - `vectors`: one vector per passage of [#getIndexedPassages(String)], or null entries
+    public void setVectors(String id, float[][] vectors) {
+<span class="fc" id="L249">        List&lt;Integer&gt; slots = docSlots.get(id);</span>
+<span class="pc bpc" id="L250" title="2 of 4 branches missed.">        if (slots == null || vectors == null) {</span>
+<span class="nc" id="L251">            return;</span>
+        }
+<span class="pc bpc" id="L253" title="1 of 4 branches missed.">        for (int i = 0; i &lt; slots.size() &amp;&amp; i &lt; vectors.length; i++) {</span>
+<span class="fc" id="L254">            entries.get(slots.get(i).intValue()).vector = vectors[i];</span>
+        }
+<span class="fc" id="L256">    }</span>
+
+    /// Searches, one hit per document, best first.
+    ///
+    /// #### Parameters
+    ///
+    /// - `query`: the query
+    /// - `max`: the most hits to return
+    ///
+    /// #### Returns
+    ///
+    /// the hits
+    public List&lt;SearchHit&gt; search(String query, int max) {
+<span class="fc" id="L269">        return search(query, null, 0, max);</span>
+    }
+
+    /// Searches with hybrid ranking: the BM25 score, scaled to the best hit, blended with the
+    /// cosine similarity of each passage's vector to the query's.
+    ///
+    /// #### Parameters
+    ///
+    /// - `query`: the query
+    /// - `queryVector`: the query's embedding, or null for lexical ranking only
+    /// - `vectorWeight`: from 0 (lexical only) to 1 (vectors only)
+    /// - `max`: the most hits to return
+    ///
+    /// #### Returns
+    ///
+    /// the hits, one per document
+    public List&lt;SearchHit&gt; search(String query, float[] queryVector, double vectorWeight, int max) {
+<span class="fc" id="L286">        Query q = parse(query);</span>
+<span class="fc" id="L287">        Map&lt;Integer, Double&gt; scores = rank(q, queryVector, vectorWeight);</span>
+<span class="fc" id="L288">        Map&lt;String, double[]&gt; perDoc = new HashMap&lt;String, double[]&gt;();</span>
+<span class="fc bfc" id="L289" title="All 2 branches covered.">        for (Map.Entry&lt;Integer, Double&gt; me : scores.entrySet()) {</span>
+<span class="fc" id="L290">            Entry e = entries.get(me.getKey().intValue());</span>
+<span class="fc" id="L291">            double s = me.getValue().doubleValue();</span>
+<span class="fc" id="L292">            double[] d = perDoc.get(e.docId);</span>
+<span class="fc bfc" id="L293" title="All 2 branches covered.">            if (d == null) {</span>
+<span class="fc" id="L294">                d = new double[]{s, 0, me.getKey().intValue()};</span>
+<span class="fc" id="L295">                perDoc.put(e.docId, d);</span>
+<span class="pc bpc" id="L296" title="1 of 2 branches missed.">            } else if (s &gt; d[0]) {</span>
+<span class="nc" id="L297">                d[1] += d[0];</span>
+<span class="nc" id="L298">                d[0] = s;</span>
+<span class="nc" id="L299">                d[2] = me.getKey().intValue();</span>
+            } else {
+<span class="fc" id="L301">                d[1] += s;</span>
+            }
+<span class="fc" id="L303">        }</span>
+<span class="fc" id="L304">        List&lt;SearchHit&gt; out = new ArrayList&lt;SearchHit&gt;();</span>
+<span class="fc bfc" id="L305" title="All 2 branches covered.">        for (double[] d : perDoc.values()) {</span>
+<span class="fc" id="L306">            out.add(hit(q, (int) d[2], d[0] + 0.3 * d[1]));</span>
+<span class="fc" id="L307">        }</span>
+<span class="fc" id="L308">        return top(out, max);</span>
+    }
+
+    /// Searches passages rather than documents: the retrieval step of asking a model about the
+    /// indexed documents.
+    ///
+    /// #### Parameters
+    ///
+    /// - `query`: the query
+    /// - `queryVector`: the query's embedding, or null
+    /// - `vectorWeight`: from 0 to 1
+    /// - `max`: the most passages to return
+    ///
+    /// #### Returns
+    ///
+    /// one hit per passage, best first
+    public List&lt;SearchHit&gt; searchPassages(String query, float[] queryVector, double vectorWeight, int max) {
+<span class="nc" id="L325">        Query q = parse(query);</span>
+<span class="nc" id="L326">        Map&lt;Integer, Double&gt; scores = rank(q, queryVector, vectorWeight);</span>
+<span class="nc" id="L327">        List&lt;SearchHit&gt; out = new ArrayList&lt;SearchHit&gt;();</span>
+<span class="nc bnc" id="L328" title="All 2 branches missed.">        for (Map.Entry&lt;Integer, Double&gt; me : scores.entrySet()) {</span>
+<span class="nc" id="L329">            out.add(hit(q, me.getKey().intValue(), me.getValue().doubleValue()));</span>
+<span class="nc" id="L330">        }</span>
+<span class="nc" id="L331">        return top(out, max);</span>
+    }
+
+    private static List&lt;SearchHit&gt; top(List&lt;SearchHit&gt; out, int max) {
+<span class="fc" id="L335">        Collections.sort(out, new Comparator&lt;SearchHit&gt;() {</span>
+            @Override
+            public int compare(SearchHit a, SearchHit b) {
+<span class="fc" id="L338">                return Double.compare(b.getScore(), a.getScore());</span>
+            }
+        });
+<span class="fc bfc" id="L341" title="All 2 branches covered.">        while (out.size() &gt; Math.max(0, max)) {</span>
+<span class="fc" id="L342">            out.remove(out.size() - 1);</span>
+        }
+<span class="fc" id="L344">        return out;</span>
+    }
+
+    private Map&lt;Integer, Double&gt; rank(Query q, float[] qv, double weight) {
+<span class="fc" id="L348">        Map&lt;Integer, Double&gt; total = new HashMap&lt;Integer, Double&gt;();</span>
+<span class="fc" id="L349">        Map&lt;Integer, Integer&gt; matched = new HashMap&lt;Integer, Integer&gt;();</span>
+<span class="fc" id="L350">        int parts = q.words.size() + q.phrases.size();</span>
+<span class="fc bfc" id="L351" title="All 2 branches covered.">        for (int i = 0; i &lt; q.words.size(); i++) {</span>
+<span class="fc" id="L352">            String w = q.words.get(i);</span>
+<span class="fc" id="L353">            Map&lt;Integer, Double&gt; s = scoreTerm(terms.get(TextAnalyzer.stem(w)));</span>
+<span class="fc bfc" id="L354" title="All 2 branches covered.">            if (q.prefix.get(i).booleanValue()) {</span>
+<span class="fc bfc" id="L355" title="All 2 branches covered.">                for (Map.Entry&lt;String, Map&lt;Integer, Integer&gt;&gt; sf : surfaces.entrySet()) {</span>
+<span class="fc bfc" id="L356" title="All 2 branches covered.">                    if (sf.getKey().startsWith(w)) {</span>
+<span class="fc" id="L357">                        maxInto(s, scoreTerm(sf.getValue()));</span>
+                    }
+<span class="fc" id="L359">                }</span>
+            }
+<span class="fc" id="L361">            addInto(total, matched, s);</span>
+        }
+<span class="fc" id="L363">        Set&lt;Integer&gt; phraseOk = null;</span>
+<span class="fc bfc" id="L364" title="All 2 branches covered.">        for (int i = 0; i &lt; q.phrases.size(); i++) {</span>
+<span class="fc" id="L365">            String[] ph = q.phrases.get(i);</span>
+<span class="fc" id="L366">            Map&lt;Integer, Double&gt; s = new HashMap&lt;Integer, Double&gt;();</span>
+<span class="fc" id="L367">            Map&lt;Integer, Integer&gt; first = terms.get(ph[0]);</span>
+<span class="fc" id="L368">            Set&lt;Integer&gt; ok = new HashSet&lt;Integer&gt;();</span>
+<span class="fc bfc" id="L369" title="All 2 branches covered.">            if (first != null) {</span>
+<span class="fc bfc" id="L370" title="All 2 branches covered.">                for (Map.Entry&lt;Integer, Integer&gt; fe : first.entrySet()) {</span>
+<span class="fc" id="L371">                    Integer slot = fe.getKey();</span>
+<span class="fc" id="L372">                    int tf = phraseCount(entries.get(slot.intValue()).stems, ph);</span>
+<span class="fc bfc" id="L373" title="All 2 branches covered.">                    if (tf &gt; 0) {</span>
+<span class="fc" id="L374">                        ok.add(slot);</span>
+<span class="fc" id="L375">                        s.put(slot, Double.valueOf(1.5 * ph.length * bm25(slot.intValue(), tf, first.size())));</span>
+                    }
+<span class="fc" id="L377">                }</span>
+            }
+<span class="pc bpc" id="L379" title="1 of 2 branches missed.">            if (phraseOk == null) {</span>
+<span class="fc" id="L380">                phraseOk = ok;</span>
+            } else {
+<span class="nc" id="L382">                phraseOk.retainAll(ok);</span>
+            }
+<span class="fc" id="L384">            addInto(total, matched, s);</span>
+        }
+<span class="fc" id="L386">        Map&lt;Integer, Double&gt; out = new HashMap&lt;Integer, Double&gt;();</span>
+<span class="fc" id="L387">        double best = 0;</span>
+<span class="fc bfc" id="L388" title="All 2 branches covered.">        for (Map.Entry&lt;Integer, Double&gt; me : total.entrySet()) {</span>
+<span class="fc bfc" id="L389" title="All 4 branches covered.">            if (phraseOk != null &amp;&amp; !phraseOk.contains(me.getKey())) {</span>
+<span class="fc" id="L390">                continue;</span>
+            }
+            // a passage matching more of the query beats one repeating a single word
+<span class="fc" id="L393">            double s = me.getValue().doubleValue() * matched.get(me.getKey()).intValue() / parts;</span>
+<span class="fc" id="L394">            out.put(me.getKey(), Double.valueOf(s));</span>
+<span class="fc" id="L395">            best = Math.max(best, s);</span>
+<span class="fc" id="L396">        }</span>
+<span class="pc bpc" id="L397" title="1 of 4 branches missed.">        if (qv == null || weight &lt;= 0) {</span>
+<span class="fc" id="L398">            return out;</span>
+        }
+<span class="fc" id="L400">        Map&lt;Integer, Double&gt; hybrid = new HashMap&lt;Integer, Double&gt;();</span>
+<span class="fc bfc" id="L401" title="All 2 branches covered.">        for (int slot = 0; slot &lt; entries.size(); slot++) {</span>
+<span class="fc" id="L402">            Entry e = entries.get(slot);</span>
+<span class="pc bpc" id="L403" title="1 of 2 branches missed.">            if (e == null) {</span>
+<span class="nc" id="L404">                continue;</span>
+            }
+<span class="fc" id="L406">            Integer key = Integer.valueOf(slot);</span>
+<span class="fc" id="L407">            Double lex = out.get(key);</span>
+<span class="pc bpc" id="L408" title="3 of 4 branches missed.">            if (phraseOk != null &amp;&amp; lex == null) {</span>
+<span class="nc" id="L409">                continue;</span>
+            }
+<span class="fc bfc" id="L411" title="All 2 branches covered.">            double cos = e.vector == null ? 0 : Math.max(0, cosine(qv, e.vector));</span>
+<span class="pc bpc" id="L412" title="3 of 4 branches missed.">            double l = lex == null || best == 0 ? 0 : lex.doubleValue() / best;</span>
+<span class="fc" id="L413">            double s = (1 - weight) * l + weight * cos;</span>
+<span class="pc bpc" id="L414" title="1 of 4 branches missed.">            if (lex != null || cos &gt; 0.3) {</span>
+<span class="fc" id="L415">                hybrid.put(key, Double.valueOf(s));</span>
+            }
+        }
+<span class="fc" id="L418">        return hybrid;</span>
+    }
+
+    private Map&lt;Integer, Double&gt; scoreTerm(Map&lt;Integer, Integer&gt; postings) {
+<span class="fc" id="L422">        Map&lt;Integer, Double&gt; s = new HashMap&lt;Integer, Double&gt;();</span>
+<span class="fc bfc" id="L423" title="All 2 branches covered.">        if (postings == null) {</span>
+<span class="fc" id="L424">            return s;</span>
+        }
+<span class="fc" id="L426">        int df = postings.size();</span>
+<span class="fc bfc" id="L427" title="All 2 branches covered.">        for (Map.Entry&lt;Integer, Integer&gt; me : postings.entrySet()) {</span>
+<span class="fc" id="L428">            s.put(me.getKey(), Double.valueOf(bm25(me.getKey().intValue(), me.getValue().intValue(), df)));</span>
+<span class="fc" id="L429">        }</span>
+<span class="fc" id="L430">        return s;</span>
+    }
+
+    private double bm25(int slot, int tf, int df) {
+<span class="fc" id="L434">        Entry e = entries.get(slot);</span>
+<span class="fc" id="L435">        double[] st = stats(e.passage.getField());</span>
+<span class="pc bpc" id="L436" title="2 of 4 branches missed.">        double avg = st[1] &lt;= 0 || st[0] &lt;= 0 ? 1 : st[0] / st[1];</span>
+<span class="fc" id="L437">        double idf = MathUtil.log(1 + (live - df + 0.5) / (df + 0.5));</span>
+<span class="fc" id="L438">        Double boost = boosts.get(e.passage.getField());</span>
+<span class="pc bpc" id="L439" title="1 of 2 branches missed.">        double b = boost == null ? 1 : boost.doubleValue();</span>
+<span class="fc" id="L440">        return b * idf * tf * (K1 + 1) / (tf + K1 * (1 - B + B * e.stems.length / avg));</span>
+    }
+
+    private static void maxInto(Map&lt;Integer, Double&gt; into, Map&lt;Integer, Double&gt; from) {
+<span class="fc bfc" id="L444" title="All 2 branches covered.">        for (Map.Entry&lt;Integer, Double&gt; me : from.entrySet()) {</span>
+<span class="fc" id="L445">            Double old = into.get(me.getKey());</span>
+<span class="pc bpc" id="L446" title="1 of 4 branches missed.">            if (old == null || old.doubleValue() &lt; me.getValue().doubleValue()) {</span>
+<span class="fc" id="L447">                into.put(me.getKey(), me.getValue());</span>
+            }
+<span class="fc" id="L449">        }</span>
+<span class="fc" id="L450">    }</span>
+
+    private static void addInto(Map&lt;Integer, Double&gt; total, Map&lt;Integer, Integer&gt; matched, Map&lt;Integer, Double&gt; s) {
+<span class="fc bfc" id="L453" title="All 2 branches covered.">        for (Map.Entry&lt;Integer, Double&gt; me : s.entrySet()) {</span>
+<span class="fc" id="L454">            Double old = total.get(me.getKey());</span>
+<span class="fc bfc" id="L455" title="All 2 branches covered.">            total.put(me.getKey(), Double.valueOf((old == null ? 0 : old.doubleValue()) + me.getValue().doubleValue()));</span>
+<span class="fc" id="L456">            Integer m = matched.get(me.getKey());</span>
+<span class="fc bfc" id="L457" title="All 2 branches covered.">            matched.put(me.getKey(), Integer.valueOf(m == null ? 1 : m.intValue() + 1));</span>
+<span class="fc" id="L458">        }</span>
+<span class="fc" id="L459">    }</span>
+
+    private static int phraseCount(String[] stems, String[] ph) {
+<span class="fc" id="L462">        int count = 0;</span>
+<span class="fc bfc" id="L463" title="All 2 branches covered.">        for (int i = 0; i + ph.length &lt;= stems.length; i++) {</span>
+<span class="fc" id="L464">            int j = 0;</span>
+<span class="fc bfc" id="L465" title="All 4 branches covered.">            while (j &lt; ph.length &amp;&amp; stems[i + j].equals(ph[j])) {</span>
+<span class="fc" id="L466">                j++;</span>
+            }
+<span class="fc bfc" id="L468" title="All 2 branches covered.">            if (j == ph.length) {</span>
+<span class="fc" id="L469">                count++;</span>
+            }
+        }
+<span class="fc" id="L472">        return count;</span>
+    }
+
+    private static double cosine(float[] a, float[] b) {
+<span class="fc" id="L476">        int n = Math.min(a.length, b.length);</span>
+<span class="fc" id="L477">        double dot = 0;</span>
+<span class="fc" id="L478">        double na = 0;</span>
+<span class="fc" id="L479">        double nb = 0;</span>
+<span class="fc bfc" id="L480" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L481">            dot += a[i] * b[i];</span>
+<span class="fc" id="L482">            na += a[i] * a[i];</span>
+<span class="fc" id="L483">            nb += b[i] * b[i];</span>
+        }
+<span class="pc bpc" id="L485" title="2 of 4 branches missed.">        return na == 0 || nb == 0 ? 0 : dot / Math.sqrt(na * nb);</span>
+    }
+
+    private static Query parse(String query) {
+<span class="fc" id="L489">        Query q = new Query();</span>
+<span class="pc bpc" id="L490" title="1 of 2 branches missed.">        if (query == null) {</span>
+<span class="nc" id="L491">            return q;</span>
+        }
+<span class="fc" id="L493">        int n = query.length();</span>
+<span class="fc" id="L494">        int i = 0;</span>
+<span class="fc bfc" id="L495" title="All 2 branches covered.">        while (i &lt; n) {</span>
+<span class="fc" id="L496">            char c = query.charAt(i);</span>
+<span class="fc bfc" id="L497" title="All 2 branches covered.">            if (c == '&quot;') {</span>
+<span class="fc" id="L498">                int close = query.indexOf('&quot;', i + 1);</span>
+<span class="pc bpc" id="L499" title="1 of 2 branches missed.">                int end = close &lt; 0 ? n : close;</span>
+<span class="fc" id="L500">                List&lt;TextAnalyzer.Token&gt; t = TextAnalyzer.tokenize(query.substring(i + 1, end));</span>
+<span class="pc bpc" id="L501" title="1 of 2 branches missed.">                if (!t.isEmpty()) {</span>
+<span class="fc" id="L502">                    String[] ph = new String[t.size()];</span>
+<span class="fc bfc" id="L503" title="All 2 branches covered.">                    for (int k = 0; k &lt; ph.length; k++) {</span>
+<span class="fc" id="L504">                        ph[k] = t.get(k).term;</span>
+                    }
+<span class="fc" id="L506">                    q.phrases.add(ph);</span>
+                }
+<span class="fc" id="L508">                i = end + 1;</span>
+<span class="fc bfc" id="L509" title="All 2 branches covered.">            } else if (TextAnalyzer.isWordChar(c)) {</span>
+<span class="fc" id="L510">                int start = i;</span>
+<span class="fc bfc" id="L511" title="All 4 branches covered.">                while (i &lt; n &amp;&amp; TextAnalyzer.isWordChar(query.charAt(i))) {</span>
+<span class="fc" id="L512">                    i++;</span>
+                }
+<span class="fc bfc" id="L514" title="All 4 branches covered.">                boolean star = i &lt; n &amp;&amp; query.charAt(i) == '*';</span>
+<span class="fc" id="L515">                String w = TextAnalyzer.fold(query.substring(start, i));</span>
+<span class="fc bfc" id="L516" title="All 2 branches covered.">                if (w.length() &gt; 0) {</span>
+                    // accents alone fold to nothing, which every word starts with
+<span class="fc" id="L518">                    q.words.add(w);</span>
+<span class="fc bfc" id="L519" title="All 4 branches covered.">                    q.prefix.add(star || i == n ? Boolean.TRUE : Boolean.FALSE);</span>
+                }
+<span class="fc" id="L521">            } else {</span>
+<span class="fc" id="L522">                i++;</span>
+            }
+<span class="fc" id="L524">        }</span>
+<span class="fc" id="L525">        return q;</span>
+    }
+
+    private boolean matches(Query q, Entry e, int i) {
+<span class="fc bfc" id="L529" title="All 2 branches covered.">        for (int k = 0; k &lt; q.words.size(); k++) {</span>
+<span class="fc" id="L530">            String w = q.words.get(k);</span>
+<span class="fc bfc" id="L531" title="All 2 branches covered.">            if (e.stems[i].equals(TextAnalyzer.stem(w))</span>
+<span class="fc bfc" id="L532" title="All 4 branches covered.">                    || (q.prefix.get(k).booleanValue() &amp;&amp; e.surfaces[i].startsWith(w))) {</span>
+<span class="fc" id="L533">                return true;</span>
+            }
+        }
+<span class="fc bfc" id="L536" title="All 2 branches covered.">        for (int k = 0; k &lt; q.phrases.size(); k++) {</span>
+<span class="fc" id="L537">            String[] ph = q.phrases.get(k);</span>
+<span class="fc bfc" id="L538" title="All 2 branches covered.">            for (int j = 0; j &lt; ph.length; j++) { // NOPMD ForLoopCanBeForeach - no iterator per word</span>
+<span class="fc bfc" id="L539" title="All 2 branches covered.">                if (e.stems[i].equals(ph[j])) {</span>
+<span class="fc" id="L540">                    return true;</span>
+                }
+            }
+        }
+<span class="fc" id="L544">        return false;</span>
+    }
+
+    private SearchHit hit(Query q, int slot, double score) {
+<span class="fc" id="L548">        Entry e = entries.get(slot);</span>
+<span class="fc" id="L549">        int n = e.stems.length;</span>
+<span class="fc" id="L550">        String text = e.passage.getText();</span>
+<span class="fc" id="L551">        int first = -1;</span>
+<span class="fc bfc" id="L552" title="All 4 branches covered.">        for (int i = 0; i &lt; n &amp;&amp; first &lt; 0; i++) {</span>
+<span class="fc bfc" id="L553" title="All 2 branches covered.">            if (matches(q, e, i)) {</span>
+<span class="fc" id="L554">                first = i;</span>
+            }
+        }
+<span class="pc bpc" id="L557" title="1 of 2 branches missed.">        int from = first &lt;= SNIPPET_BEFORE ? 0 : first - SNIPPET_BEFORE;</span>
+<span class="fc" id="L558">        int to = Math.min(n, from + SNIPPET_WORDS);</span>
+        String snippet;
+<span class="fc" id="L560">        List&lt;Integer&gt; marks = new ArrayList&lt;Integer&gt;();</span>
+<span class="pc bpc" id="L561" title="1 of 2 branches missed.">        if (n == 0) {</span>
+<span class="nc" id="L562">            snippet = text;</span>
+        } else {
+<span class="pc bpc" id="L564" title="1 of 2 branches missed.">            String lead = from &gt; 0 ? &quot;...&quot; : &quot;&quot;;</span>
+<span class="fc" id="L565">            int base = e.starts[from] - lead.length();</span>
+<span class="pc bpc" id="L566" title="1 of 2 branches missed.">            snippet = lead + text.substring(e.starts[from], e.ends[to - 1]) + (to &lt; n ? &quot;...&quot; : &quot;&quot;);</span>
+<span class="fc bfc" id="L567" title="All 2 branches covered.">            for (int i = from; i &lt; to; i++) {</span>
+<span class="fc bfc" id="L568" title="All 2 branches covered.">                if (matches(q, e, i)) {</span>
+<span class="fc" id="L569">                    marks.add(Integer.valueOf(e.starts[i] - base));</span>
+<span class="fc" id="L570">                    marks.add(Integer.valueOf(e.ends[i] - base));</span>
+                }
+            }
+        }
+<span class="fc" id="L574">        int[] h = new int[marks.size()];</span>
+<span class="fc bfc" id="L575" title="All 2 branches covered.">        for (int i = 0; i &lt; h.length; i++) {</span>
+<span class="fc" id="L576">            h[i] = marks.get(i).intValue();</span>
+        }
+<span class="fc" id="L578">        SearchDocument d = docs.get(e.docId);</span>
+<span class="fc" id="L579">        return new SearchHit(e.docId, d.getTitle(), e.passage.getLocation(), e.passage.getField(), text,</span>
+<span class="fc" id="L580">                snippet, h, score, d.isConfidential());</span>
+    }
+
+    private double[] stats(String field) {
+<span class="fc" id="L584">        double[] st = fieldStats.get(field);</span>
+<span class="fc bfc" id="L585" title="All 2 branches covered.">        if (st == null) {</span>
+<span class="fc" id="L586">            st = new double[2];</span>
+<span class="fc" id="L587">            fieldStats.put(field, st);</span>
+        }
+<span class="fc" id="L589">        return st;</span>
+    }
+
+    private static void post(Map&lt;String, Map&lt;Integer, Integer&gt;&gt; map, String[] words, int slot, int delta) {
+<span class="fc" id="L593">        Integer key = Integer.valueOf(slot);</span>
+<span class="fc bfc" id="L594" title="All 2 branches covered.">        Set&lt;String&gt; seen = delta &lt; 0 ? new HashSet&lt;String&gt;() : null;</span>
+<span class="fc bfc" id="L595" title="All 2 branches covered.">        for (int i = 0; i &lt; words.length; i++) { // NOPMD ForLoopCanBeForeach - no iterator per word</span>
+<span class="fc" id="L596">            Map&lt;Integer, Integer&gt; p = map.get(words[i]);</span>
+<span class="fc bfc" id="L597" title="All 2 branches covered.">            if (delta &gt; 0) {</span>
+<span class="fc bfc" id="L598" title="All 2 branches covered.">                if (p == null) {</span>
+<span class="fc" id="L599">                    p = new HashMap&lt;Integer, Integer&gt;();</span>
+<span class="fc" id="L600">                    map.put(words[i], p);</span>
+                }
+<span class="fc" id="L602">                Integer old = p.get(key);</span>
+<span class="pc bpc" id="L603" title="1 of 2 branches missed.">                p.put(key, Integer.valueOf(old == null ? 1 : old.intValue() + 1));</span>
+<span class="pc bpc" id="L604" title="2 of 4 branches missed.">            } else if (p != null &amp;&amp; seen.add(words[i])) {</span>
+<span class="fc" id="L605">                p.remove(key);</span>
+<span class="fc bfc" id="L606" title="All 2 branches covered.">                if (p.isEmpty()) {</span>
+<span class="fc" id="L607">                    map.remove(words[i]);</span>
+                }
+            }
+        }
+<span class="fc" id="L611">    }</span>
+
+    private static List&lt;SearchDocument.Passage&gt; indexed(SearchDocument doc) {
+<span class="fc" id="L614">        List&lt;SearchDocument.Passage&gt; list = new ArrayList&lt;SearchDocument.Passage&gt;();</span>
+<span class="fc bfc" id="L615" title="All 2 branches covered.">        if (doc.getTitle().length() &gt; 0) {</span>
+<span class="fc" id="L616">            list.add(new SearchDocument.Passage(SearchDocument.FIELD_TITLE, &quot;&quot;, doc.getTitle()));</span>
+        }
+<span class="fc" id="L618">        list.addAll(doc.getPassages());</span>
+<span class="fc" id="L619">        return list;</span>
+    }
+
+    /// Serializes and seals the index with AES-GCM.
+    ///
+    /// #### Parameters
+    ///
+    /// - `key`: a 16, 24 or 32 byte AES key
+    ///
+    /// #### Returns
+    ///
+    /// the sealed bytes: a magic number, a random nonce and the cipher text with its tag
+    public byte[] toEncryptedBytes(byte[] key) {
+<span class="fc" id="L632">        ByteArrayOutputStream bo = new ByteArrayOutputStream();</span>
+<span class="fc" id="L633">        DataOutputStream out = new DataOutputStream(bo);</span>
+        try {
+<span class="fc" id="L635">            out.writeInt(docs.size());</span>
+<span class="fc bfc" id="L636" title="All 2 branches covered.">            for (SearchDocument d : docs.values()) {</span>
+<span class="fc" id="L637">                writeString(out, d.getId());</span>
+<span class="fc" id="L638">                writeString(out, d.getTitle());</span>
+<span class="fc" id="L639">                out.writeBoolean(d.isConfidential());</span>
+<span class="fc" id="L640">                List&lt;SearchDocument.Passage&gt; ps = d.getPassages();</span>
+<span class="fc" id="L641">                out.writeInt(ps.size());</span>
+<span class="fc bfc" id="L642" title="All 2 branches covered.">                for (SearchDocument.Passage p : ps) {</span>
+<span class="fc" id="L643">                    writeString(out, p.getField());</span>
+<span class="fc" id="L644">                    writeString(out, p.getLocation());</span>
+<span class="fc" id="L645">                    writeString(out, p.getText());</span>
+<span class="fc" id="L646">                }</span>
+<span class="fc" id="L647">                List&lt;Integer&gt; slots = docSlots.get(d.getId());</span>
+<span class="fc" id="L648">                out.writeInt(slots.size());</span>
+<span class="fc bfc" id="L649" title="All 2 branches covered.">                for (int i = 0; i &lt; slots.size(); i++) { // NOPMD ForLoopCanBeForeach - no iterator per word</span>
+<span class="fc" id="L650">                    float[] v = entries.get(slots.get(i).intValue()).vector;</span>
+<span class="fc bfc" id="L651" title="All 2 branches covered.">                    out.writeInt(v == null ? -1 : v.length);</span>
+<span class="fc bfc" id="L652" title="All 4 branches covered.">                    for (int k = 0; v != null &amp;&amp; k &lt; v.length; k++) {</span>
+<span class="fc" id="L653">                        out.writeFloat(v[k]);</span>
+                    }
+                }
+<span class="fc" id="L656">            }</span>
+<span class="fc" id="L657">            out.flush();</span>
+<span class="nc" id="L658">        } catch (IOException ex) {</span>
+            // a ByteArrayOutputStream does not fail
+<span class="nc" id="L660">            throw new IllegalStateException(ex.toString()); //NOPMD PreserveStackTrace - CLDC has no cause constructor</span>
+<span class="fc" id="L661">        }</span>
+<span class="fc" id="L662">        byte[] iv = SecureRandom.bytes(12);</span>
+<span class="fc" id="L663">        byte[] ct = Cipher.aesEncrypt(Cipher.AES_GCM, new SecretKey(&quot;AES&quot;, key), iv, AAD, bo.toByteArray());</span>
+<span class="fc" id="L664">        byte[] sealed = new byte[MAGIC.length + iv.length + ct.length];</span>
+<span class="fc" id="L665">        System.arraycopy(MAGIC, 0, sealed, 0, MAGIC.length);</span>
+<span class="fc" id="L666">        System.arraycopy(iv, 0, sealed, MAGIC.length, iv.length);</span>
+<span class="fc" id="L667">        System.arraycopy(ct, 0, sealed, MAGIC.length + iv.length, ct.length);</span>
+<span class="fc" id="L668">        return sealed;</span>
+    }
+
+    /// Opens an index sealed by [#toEncryptedBytes(byte\[\])].
+    ///
+    /// #### Parameters
+    ///
+    /// - `sealed`: the sealed bytes
+    /// - `key`: the key it was sealed with
+    ///
+    /// #### Returns
+    ///
+    /// the index
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the bytes are not an index or the key is wrong
+    public static SearchIndex fromEncryptedBytes(byte[] sealed, byte[] key) throws IOException {
+<span class="fc" id="L686">        int head = MAGIC.length + 12;</span>
+<span class="pc bpc" id="L687" title="2 of 4 branches missed.">        if (sealed == null || sealed.length &lt; head + 16) {</span>
+<span class="nc" id="L688">            throw new IOException(&quot;Not a search index&quot;);</span>
+        }
+<span class="fc bfc" id="L690" title="All 2 branches covered.">        for (int i = 0; i &lt; MAGIC.length; i++) {</span>
+<span class="pc bpc" id="L691" title="1 of 2 branches missed.">            if (sealed[i] != MAGIC[i]) {</span>
+<span class="nc" id="L692">                throw new IOException(&quot;Not a search index&quot;);</span>
+            }
+        }
+<span class="fc" id="L695">        byte[] iv = new byte[12];</span>
+<span class="fc" id="L696">        System.arraycopy(sealed, MAGIC.length, iv, 0, 12);</span>
+<span class="fc" id="L697">        byte[] ct = new byte[sealed.length - head];</span>
+<span class="fc" id="L698">        System.arraycopy(sealed, head, ct, 0, ct.length);</span>
+        byte[] plain;
+<span class="fc" id="L700">        SecretKey sk = new SecretKey(&quot;AES&quot;, key);</span>
+        try {
+<span class="fc" id="L702">            plain = Cipher.aesDecrypt(Cipher.AES_GCM, sk, iv, AAD, ct);</span>
+<span class="fc" id="L703">        } catch (CryptoException wrongKey) {</span>
+            // a platform without AES-GCM fails here too, and that is not a wrong key: one that
+            // cannot seal throws its own error from this, whose output is discarded
+<span class="fc" id="L706">            Cipher.aesEncrypt(Cipher.AES_GCM, sk, iv, AAD, new byte[1]);</span>
+            // the tag did not match: a different key, or bytes changed since they were sealed
+<span class="fc" id="L708">            throw new IOException(&quot;The search index cannot be opened with this key&quot;); //NOPMD PreserveStackTrace - CLDC has no cause constructor</span>
+<span class="fc" id="L709">        }</span>
+<span class="fc" id="L710">        DataInputStream in = new DataInputStream(new ByteArrayInputStream(plain));</span>
+<span class="fc" id="L711">        SearchIndex index = new SearchIndex();</span>
+<span class="fc" id="L712">        int count = in.readInt();</span>
+<span class="fc bfc" id="L713" title="All 2 branches covered.">        for (int d = 0; d &lt; count; d++) {</span>
+<span class="fc" id="L714">            SearchDocument doc = new SearchDocument(readString(in), readString(in));</span>
+<span class="fc" id="L715">            doc.setConfidential(in.readBoolean());</span>
+<span class="fc" id="L716">            int ps = in.readInt();</span>
+<span class="fc bfc" id="L717" title="All 2 branches covered.">            for (int i = 0; i &lt; ps; i++) {</span>
+<span class="fc" id="L718">                doc.add(readString(in), readString(in), readString(in));</span>
+            }
+<span class="fc" id="L720">            index.put(doc);</span>
+            // every vector costs at least its length and every float four bytes: a count
+            // the rest of the file cannot hold is damage, not a size to allocate
+<span class="fc" id="L723">            int vs = in.readInt();</span>
+<span class="pc bpc" id="L724" title="2 of 4 branches missed.">            if (vs &lt; 0 || vs &gt; in.available() / 4) {</span>
+<span class="nc" id="L725">                throw new IOException(&quot;Damaged search index&quot;);</span>
+            }
+<span class="fc" id="L727">            float[][] vectors = new float[vs][];</span>
+<span class="fc bfc" id="L728" title="All 2 branches covered.">            for (int i = 0; i &lt; vs; i++) {</span>
+<span class="fc" id="L729">                int len = in.readInt();</span>
+<span class="pc bpc" id="L730" title="1 of 2 branches missed.">                if (len &gt; in.available() / 4) {</span>
+<span class="nc" id="L731">                    throw new IOException(&quot;Damaged search index&quot;);</span>
+                }
+<span class="fc bfc" id="L733" title="All 2 branches covered.">                if (len &gt;= 0) {</span>
+<span class="fc" id="L734">                    vectors[i] = new float[len];</span>
+<span class="fc bfc" id="L735" title="All 2 branches covered.">                    for (int k = 0; k &lt; len; k++) {</span>
+<span class="fc" id="L736">                        vectors[i][k] = in.readFloat();</span>
+                    }
+                }
+            }
+<span class="fc" id="L740">            index.setVectors(doc.getId(), vectors);</span>
+        }
+<span class="fc" id="L742">        return index;</span>
+    }
+
+    /// Writes the sealed index to [Storage].
+    ///
+    /// #### Parameters
+    ///
+    /// - `storageName`: the storage entry
+    /// - `key`: the AES key
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the storage cannot be written
+    public void save(String storageName, byte[] key) throws IOException {
+        // sealed before the entry is opened, which empties it: a key the cipher refuses
+        // leaves the index saved before in place
+<span class="fc" id="L758">        byte[] sealed = toEncryptedBytes(key);</span>
+<span class="fc" id="L759">        OutputStream out = Storage.getInstance().createOutputStream(storageName);</span>
+        try {
+<span class="fc" id="L761">            out.write(sealed);</span>
+        } finally {
+<span class="fc" id="L763">            out.close();</span>
+        }
+<span class="fc" id="L765">    }</span>
+
+    /// Reads a sealed index from [Storage].
+    ///
+    /// #### Parameters
+    ///
+    /// - `storageName`: the storage entry
+    /// - `key`: the AES key
+    ///
+    /// #### Returns
+    ///
+    /// the index, or an empty one when there is no entry or it cannot be opened with the key
+    public static SearchIndex load(String storageName, byte[] key) {
+<span class="pc bpc" id="L778" title="1 of 2 branches missed.">        if (!Storage.getInstance().exists(storageName)) {</span>
+<span class="nc" id="L779">            return new SearchIndex();</span>
+        }
+        try {
+<span class="fc" id="L782">            InputStream in = Storage.getInstance().createInputStream(storageName);</span>
+            try {
+<span class="fc" id="L784">                return fromEncryptedBytes(Util.readInputStream(in), key);</span>
+            } finally {
+<span class="fc" id="L786">                in.close();</span>
+            }
+<span class="fc" id="L788">        } catch (IOException ex) {</span>
+            // an index is a cache of the documents: when it cannot be read it is rebuilt
+<span class="fc" id="L790">            return new SearchIndex();</span>
+        }
+    }
+
+    /// The device key an index is sealed with, created on first use and kept in
+    /// [SecureStorage].
+    ///
+    /// #### Parameters
+    ///
+    /// - `account`: the secure storage entry
+    ///
+    /// #### Returns
+    ///
+    /// a 32 byte key, or null when the platform has no secure storage; the caller should then
+    /// keep the index in memory only
+    public static byte[] deviceKey(String account) {
+<span class="nc" id="L806">        SecureStorage s = SecureStorage.getInstance();</span>
+<span class="nc" id="L807">        String stored = s.get(account);</span>
+<span class="nc bnc" id="L808" title="All 2 branches missed.">        if (stored == null) {</span>
+<span class="nc" id="L809">            String fresh = Base64.encodeNoNewline(SecureRandom.bytes(32));</span>
+<span class="nc" id="L810">            stored = s.setIfAbsent(account, fresh);</span>
+        }
+<span class="nc bnc" id="L812" title="All 2 branches missed.">        if (stored == null) {</span>
+<span class="nc" id="L813">            return null;</span>
+        }
+        try {
+<span class="nc" id="L816">            byte[] key = Base64.decode(stored.getBytes(&quot;UTF-8&quot;));</span>
+<span class="nc bnc" id="L817" title="All 4 branches missed.">            return key != null &amp;&amp; key.length == 32 ? key : null;</span>
+<span class="nc" id="L818">        } catch (IOException ex) {</span>
+<span class="nc" id="L819">            return null;</span>
+        }
+    }
+
+    private static void writeString(DataOutputStream out, String s) throws IOException {
+<span class="fc" id="L824">        byte[] b = s.getBytes(&quot;UTF-8&quot;);</span>
+<span class="fc" id="L825">        out.writeInt(b.length);</span>
+<span class="fc" id="L826">        out.write(b);</span>
+<span class="fc" id="L827">    }</span>
+
+    private static String readString(DataInputStream in) throws IOException {
+<span class="fc" id="L830">        int len = in.readInt();</span>
+<span class="pc bpc" id="L831" title="2 of 4 branches missed.">        if (len &lt; 0 || len &gt; in.available()) {</span>
+<span class="nc" id="L832">            throw new IOException(&quot;Damaged search index&quot;);</span>
+        }
+<span class="fc" id="L834">        byte[] b = new byte[len];</span>
+<span class="fc" id="L835">        in.readFully(b);</span>
+<span class="fc" id="L836">        return new String(b, &quot;UTF-8&quot;);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

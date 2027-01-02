@@ -1,0 +1,629 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Extension.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.extension</a> &gt; <span class="el_source">Extension.java</span></div><h1>Extension.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.extension;
+
+import com.codename1.impl.ExtensionTransport;
+import com.codename1.io.JSONParser;
+import com.codename1.io.Log;
+import com.codename1.system.Lifecycle;
+import com.codename1.ui.Display;
+import com.codename1.ui.Form;
+import com.codename1.ui.Label;
+import com.codename1.ui.layouts.BoxLayout;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/// The browser's extension APIs, for code running in an `ExtensionApplication`: storage, alarms,
+/// the toolbar badge, notifications, context menus, tabs, host permissions and messaging. The
+/// same calls work in Chrome, Edge and Firefox.
+///
+/// Every call blocks the calling thread until the browser answers, which takes a few
+/// milliseconds; on the JavaScript port only the calling Java thread waits. Outside an extension
+/// every call is a safe no-op: reads answer null, false or an empty list.
+public final class Extension {
+<span class="nc" id="L48">    private static final java.util.Random RANDOM = new java.util.Random();</span>
+    /// The background: no display, started for an event.
+    public static final String CONTEXT_BACKGROUND = &quot;background&quot;;
+
+    /// The toolbar popup.
+    public static final String CONTEXT_POPUP = &quot;popup&quot;;
+
+    /// The options page.
+    public static final String CONTEXT_OPTIONS = &quot;options&quot;;
+
+    /// The side panel, or Firefox's sidebar.
+    public static final String CONTEXT_SIDE_PANEL = &quot;sidepanel&quot;;
+
+    /// A web application tab paired with the extension; see `BrowserExtension`.
+    public static final String CONTEXT_APP = &quot;app&quot;;
+
+<span class="nc" id="L64">    private static final ExtensionStorage LOCAL = new ExtensionStorage(&quot;local&quot;);</span>
+<span class="nc" id="L65">    private static final ExtensionStorage SYNC = new ExtensionStorage(&quot;sync&quot;);</span>
+    private static String context;
+    private static boolean contextKnown;
+
+    private Extension() {
+    }
+
+    /// Returns where this code runs: one of the `CONTEXT_` constants, or null outside an
+    /// extension.
+    ///
+    /// #### Returns
+    ///
+    /// the context, or null
+    public static String getContext() {
+<span class="nc" id="L79">        synchronized (LOCAL) {</span>
+<span class="nc bnc" id="L80" title="All 2 branches missed.">            if (!contextKnown) {</span>
+<span class="nc" id="L81">                ExtensionTransport t = ExtensionTransport.get();</span>
+<span class="nc bnc" id="L82" title="All 2 branches missed.">                context = t == null ? null : t.call(&quot;context&quot;, null);</span>
+<span class="nc bnc" id="L83" title="All 2 branches missed.">                contextKnown = t != null;</span>
+            }
+<span class="nc" id="L85">            return context;</span>
+        }
+    }
+
+    /// Returns true when this code runs inside the extension itself: the background or one of
+    /// its pages.
+    ///
+    /// #### Returns
+    ///
+    /// true inside the extension
+    public static boolean isExtension() {
+<span class="nc" id="L96">        String c = getContext();</span>
+<span class="nc bnc" id="L97" title="All 4 branches missed.">        return c != null &amp;&amp; !CONTEXT_APP.equals(c);</span>
+    }
+
+    /// Returns the storage kept on this device.
+    ///
+    /// #### Returns
+    ///
+    /// local storage
+    public static ExtensionStorage storage() {
+<span class="nc" id="L106">        return LOCAL;</span>
+    }
+
+    /// Returns the storage the browser syncs across the user's devices.
+    ///
+    /// #### Returns
+    ///
+    /// sync storage
+    public static ExtensionStorage syncStorage() {
+<span class="nc" id="L115">        return SYNC;</span>
+    }
+
+    /// Schedules `ExtensionApplication.onAlarm(String)`. Alarms survive the background being
+    /// stopped; that is what they are for. Browsers enforce a minimum of about 30 seconds.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the alarm's name; setting an existing name replaces it
+    /// - `delayMinutes`: minutes until it first goes off
+    /// - `periodMinutes`: minutes between later firings, or 0 for once
+    public static void setAlarm(String name, double delayMinutes, double periodMinutes) {
+<span class="nc" id="L127">        Map&lt;String, Object&gt; a = args();</span>
+<span class="nc" id="L128">        a.put(&quot;name&quot;, name);</span>
+<span class="nc" id="L129">        a.put(&quot;delay&quot;, Double.valueOf(delayMinutes));</span>
+<span class="nc" id="L130">        a.put(&quot;period&quot;, Double.valueOf(periodMinutes));</span>
+<span class="nc" id="L131">        api(&quot;alarm.set&quot;, a);</span>
+<span class="nc" id="L132">    }</span>
+
+    /// Cancels an alarm.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the alarm's name
+    public static void cancelAlarm(String name) {
+<span class="nc" id="L140">        Map&lt;String, Object&gt; a = args();</span>
+<span class="nc" id="L141">        a.put(&quot;name&quot;, name);</span>
+<span class="nc" id="L142">        api(&quot;alarm.cancel&quot;, a);</span>
+<span class="nc" id="L143">    }</span>
+
+    /// Sets the toolbar badge.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: a few characters, or null or empty to clear it
+    /// - `color`: the background, as `0xRRGGBB`
+    public static void setBadge(String text, int color) {
+<span class="nc" id="L152">        Map&lt;String, Object&gt; a = args();</span>
+<span class="nc bnc" id="L153" title="All 2 branches missed.">        a.put(&quot;text&quot;, text == null ? &quot;&quot; : text);</span>
+<span class="nc" id="L154">        a.put(&quot;color&quot;, BrowserExtension.hexColor(color));</span>
+<span class="nc" id="L155">        api(&quot;badge&quot;, a);</span>
+<span class="nc" id="L156">    }</span>
+
+    /// Shows a system notification. A click calls
+    /// `ExtensionApplication.onNotificationClicked(String)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the notification's id; reusing one replaces it
+    /// - `title`: the title
+    /// - `message`: the body
+    public static void notify(String id, String title, String message) {
+<span class="nc" id="L167">        Map&lt;String, Object&gt; a = args();</span>
+<span class="nc" id="L168">        a.put(&quot;id&quot;, id);</span>
+<span class="nc" id="L169">        a.put(&quot;title&quot;, title);</span>
+<span class="nc" id="L170">        a.put(&quot;message&quot;, message);</span>
+<span class="nc" id="L171">        api(&quot;notify&quot;, a);</span>
+<span class="nc" id="L172">    }</span>
+
+    /// Adds an item to the browser's context menu. Menus persist until removed, so add them from
+    /// `ExtensionApplication.onInstalled(String)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the item's id, passed to `ExtensionApplication.onContextMenu(String, BrowserTab, String)`
+    /// - `title`: the label; `%s` is replaced with the selected text
+    /// - `contexts`: where it shows, comma separated: `page`, `selection`, `link`, `image`,
+    ///   `editable` or `all`
+    public static void addContextMenu(String id, String title, String contexts) {
+<span class="nc" id="L184">        Map&lt;String, Object&gt; a = args();</span>
+<span class="nc" id="L185">        a.put(&quot;id&quot;, id);</span>
+<span class="nc" id="L186">        a.put(&quot;title&quot;, title);</span>
+<span class="nc bnc" id="L187" title="All 2 branches missed.">        a.put(&quot;contexts&quot;, contexts == null ? &quot;page&quot; : contexts);</span>
+<span class="nc" id="L188">        api(&quot;menu.add&quot;, a);</span>
+<span class="nc" id="L189">    }</span>
+
+    /// Removes a context menu item.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the item's id
+    public static void removeContextMenu(String id) {
+<span class="nc" id="L197">        Map&lt;String, Object&gt; a = args();</span>
+<span class="nc" id="L198">        a.put(&quot;id&quot;, id);</span>
+<span class="nc" id="L199">        api(&quot;menu.remove&quot;, a);</span>
+<span class="nc" id="L200">    }</span>
+
+    /// Returns the selected tab of the focused window.
+    ///
+    /// #### Returns
+    ///
+    /// the tab, or null
+    public static BrowserTab getActiveTab() {
+<span class="nc" id="L208">        return BrowserTab.fromMap(api(&quot;tabs.active&quot;, args()));</span>
+    }
+
+    /// Returns every open tab.
+    ///
+    /// #### Returns
+    ///
+    /// the tabs
+    public static List&lt;BrowserTab&gt; getTabs() {
+<span class="nc" id="L217">        Object o = api(&quot;tabs.all&quot;, args());</span>
+<span class="nc bnc" id="L218" title="All 2 branches missed.">        if (!(o instanceof List)) {</span>
+<span class="nc" id="L219">            return Collections.emptyList();</span>
+        }
+<span class="nc" id="L221">        List&lt;BrowserTab&gt; out = new ArrayList&lt;BrowserTab&gt;();</span>
+<span class="nc bnc" id="L222" title="All 2 branches missed.">        for (Object t : (List&lt;?&gt;) o) {</span>
+<span class="nc" id="L223">            BrowserTab tab = BrowserTab.fromMap(t);</span>
+<span class="nc bnc" id="L224" title="All 2 branches missed.">            if (tab != null) {</span>
+<span class="nc" id="L225">                out.add(tab);</span>
+            }
+<span class="nc" id="L227">        }</span>
+<span class="nc" id="L228">        return out;</span>
+    }
+
+    /// Opens a tab.
+    ///
+    /// #### Parameters
+    ///
+    /// - `url`: the address
+    /// - `active`: true to select it
+    ///
+    /// #### Returns
+    ///
+    /// the new tab, or null
+    public static BrowserTab openTab(String url, boolean active) {
+<span class="nc" id="L242">        Map&lt;String, Object&gt; a = args();</span>
+<span class="nc" id="L243">        a.put(&quot;url&quot;, url);</span>
+<span class="nc" id="L244">        a.put(&quot;active&quot;, Boolean.valueOf(active));</span>
+<span class="nc" id="L245">        return BrowserTab.fromMap(api(&quot;tabs.open&quot;, a));</span>
+    }
+
+    /// Selects a tab and focuses its window.
+    ///
+    /// #### Parameters
+    ///
+    /// - `tabId`: the tab
+    public static void focusTab(int tabId) {
+<span class="nc" id="L254">        Map&lt;String, Object&gt; a = args();</span>
+<span class="nc" id="L255">        a.put(&quot;tabId&quot;, Integer.valueOf(tabId));</span>
+<span class="nc" id="L256">        api(&quot;tabs.focus&quot;, a);</span>
+<span class="nc" id="L257">    }</span>
+
+    /// Closes a tab.
+    ///
+    /// #### Parameters
+    ///
+    /// - `tabId`: the tab
+    public static void closeTab(int tabId) {
+<span class="nc" id="L265">        Map&lt;String, Object&gt; a = args();</span>
+<span class="nc" id="L266">        a.put(&quot;tabId&quot;, Integer.valueOf(tabId));</span>
+<span class="nc" id="L267">        api(&quot;tabs.close&quot;, a);</span>
+<span class="nc" id="L268">    }</span>
+
+    /// Returns true when the extension may run on sites matching a pattern.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pattern`: a match pattern, such as `https://example.com/*`
+    ///
+    /// #### Returns
+    ///
+    /// true when granted
+    public static boolean hasHostPermission(String pattern) {
+<span class="nc" id="L280">        Map&lt;String, Object&gt; a = args();</span>
+<span class="nc" id="L281">        a.put(&quot;origin&quot;, pattern);</span>
+<span class="nc" id="L282">        return Boolean.TRUE.equals(api(&quot;permissions.has&quot;, a));</span>
+    }
+
+    /// Asks the user to let the extension run on sites matching a pattern. The pattern must be
+    /// declared in `@WebExtension(optionalHosts=...)`. Browsers accept this only while handling a
+    /// user action in one of the extension's pages, such as a button press in the popup.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pattern`: a match pattern
+    ///
+    /// #### Returns
+    ///
+    /// true when the user granted it
+    public static boolean requestHostPermission(String pattern) {
+<span class="nc" id="L297">        Map&lt;String, Object&gt; a = args();</span>
+<span class="nc" id="L298">        a.put(&quot;origin&quot;, pattern);</span>
+<span class="nc" id="L299">        return Boolean.TRUE.equals(api(&quot;permissions.request&quot;, a));</span>
+    }
+
+    /// Sends a message to the other parts of the extension: from a page to the background, or
+    /// from the background to the open pages. The receiver gets
+    /// `ExtensionApplication.onMessage(ExtensionMessage)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `type`: the message type
+    /// - `data`: a JSON-shaped payload, or null
+    ///
+    /// #### Returns
+    ///
+    /// the receiver's reply, or null when nobody answered within 10 seconds
+    ///
+    /// The call waits for the reply. A handler that sends to a side whose own handler sends back
+    /// and waits would hold both until the deadline; use `post(String, Map)` for a notification
+    /// that needs no answer.
+    public static Object send(String type, Map&lt;String, Object&gt; data) {
+<span class="nc" id="L319">        Map&lt;String, Object&gt; a = args();</span>
+<span class="nc" id="L320">        a.put(&quot;type&quot;, type);</span>
+<span class="nc" id="L321">        a.put(&quot;data&quot;, data);</span>
+<span class="nc" id="L322">        return api(&quot;send&quot;, a);</span>
+    }
+
+    /// Sends a message like `send(String, Map)` without waiting for a reply, so it is safe from
+    /// inside `ExtensionApplication.onMessage(ExtensionMessage)`. The receiver's reply, if any,
+    /// is discarded.
+    ///
+    /// #### Parameters
+    ///
+    /// - `type`: the message type
+    /// - `data`: a JSON-shaped payload, or null
+    public static void post(String type, Map&lt;String, Object&gt; data) {
+<span class="nc" id="L334">        Map&lt;String, Object&gt; a = args();</span>
+<span class="nc" id="L335">        a.put(&quot;type&quot;, type);</span>
+<span class="nc" id="L336">        a.put(&quot;data&quot;, data);</span>
+<span class="nc" id="L337">        api(&quot;post&quot;, a);</span>
+<span class="nc" id="L338">    }</span>
+
+    /// Sends a message to the paired web application's open tabs, where it reaches the listener
+    /// set with `BrowserExtension.setMessageListener(BrowserExtension.MessageListener)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `type`: the message type
+    /// - `data`: a JSON-shaped payload, or null
+    ///
+    /// #### Returns
+    ///
+    /// true when an application tab received it
+    public static boolean sendToApp(String type, Map&lt;String, Object&gt; data) {
+<span class="nc" id="L352">        Map&lt;String, Object&gt; a = args();</span>
+<span class="nc" id="L353">        a.put(&quot;type&quot;, type);</span>
+<span class="nc" id="L354">        a.put(&quot;data&quot;, data);</span>
+<span class="nc" id="L355">        return Boolean.TRUE.equals(api(&quot;sendToApp&quot;, a));</span>
+    }
+
+    /// Opens the extension's options page.
+    public static void openOptionsPage() {
+<span class="nc" id="L360">        api(&quot;openOptions&quot;, args());</span>
+<span class="nc" id="L361">    }</span>
+
+    /// Closes the popup, the page this is called from. Does nothing elsewhere.
+    public static void closePopup() {
+<span class="nc" id="L365">        api(&quot;closePopup&quot;, args());</span>
+<span class="nc" id="L366">    }</span>
+
+    /// Runs the background: delivers browser events to the application until there are none
+    /// left. Called by the platform's launcher, never by application code.
+    ///
+    /// #### Parameters
+    ///
+    /// - `app`: the application
+    public static void runBackground(ExtensionApplication app) {
+<span class="nc" id="L375">        ExtensionTransport t = ExtensionTransport.get();</span>
+<span class="nc bnc" id="L376" title="All 2 branches missed.">        if (t == null) {</span>
+<span class="nc" id="L377">            return;</span>
+        }
+        while (true) {
+<span class="nc" id="L380">            String event = t.call(&quot;next&quot;, null);</span>
+<span class="nc bnc" id="L381" title="All 2 branches missed.">            if (event == null) {</span>
+<span class="nc" id="L382">                return;</span>
+            }
+<span class="nc" id="L384">            dispatch(app, event);</span>
+<span class="nc" id="L385">        }</span>
+    }
+
+    /// Returns the lifecycle a page of the extension runs: it shows the form the matching
+    /// factory creates and delivers browser events on the EDT. Called by the platform's launcher.
+    ///
+    /// #### Parameters
+    ///
+    /// - `app`: the application
+    ///
+    /// #### Returns
+    ///
+    /// the page lifecycle
+    public static Lifecycle createPageLifecycle(ExtensionApplication app) {
+<span class="nc" id="L399">        return new PageLifecycle(app);</span>
+    }
+
+    static Object api(String method, Map&lt;String, Object&gt; args) {
+<span class="nc" id="L403">        ExtensionTransport t = ExtensionTransport.get();</span>
+<span class="nc bnc" id="L404" title="All 2 branches missed.">        if (t == null) {</span>
+<span class="nc" id="L405">            return null;</span>
+        }
+<span class="nc" id="L407">        args.put(&quot;method&quot;, method);</span>
+<span class="nc" id="L408">        String answer = t.call(&quot;api&quot;, JSONParser.toJson(args));</span>
+<span class="nc bnc" id="L409" title="All 2 branches missed.">        if (answer == null) {</span>
+<span class="nc" id="L410">            return null;</span>
+        }
+        Object parsed;
+        try {
+<span class="nc" id="L414">            parsed = JSONParser.parseStrict(answer);</span>
+<span class="nc" id="L415">        } catch (Exception e) {</span>
+<span class="nc" id="L416">            return null;</span>
+<span class="nc" id="L417">        }</span>
+<span class="nc" id="L418">        Map&lt;?, ?&gt; m = Json.map(parsed);</span>
+<span class="nc bnc" id="L419" title="All 2 branches missed.">        if (m == null) {</span>
+<span class="nc" id="L420">            return null;</span>
+        }
+<span class="nc" id="L422">        Object error = m.get(&quot;error&quot;);</span>
+<span class="nc bnc" id="L423" title="All 2 branches missed.">        if (error instanceof String) {</span>
+<span class="nc" id="L424">            throw new ExtensionException((String) error);</span>
+        }
+<span class="nc" id="L426">        return m.get(&quot;value&quot;);</span>
+    }
+
+    private static Map&lt;String, Object&gt; args() {
+<span class="nc" id="L430">        return new LinkedHashMap&lt;String, Object&gt;();</span>
+    }
+
+    /// Hands one browser event to the application. Package visible for the tests.
+    static void dispatch(ExtensionApplication app, String json) {
+        Map&lt;?, ?&gt; m;
+        try {
+<span class="nc" id="L437">            m = Json.map(JSONParser.parseStrict(json));</span>
+<span class="nc" id="L438">        } catch (Exception e) {</span>
+            // The runtime writes these events itself; one that does not parse is dropped,
+            // never allowed to stop the events after it.
+<span class="nc" id="L441">            Log.e(e);</span>
+<span class="nc" id="L442">            return;</span>
+<span class="nc" id="L443">        }</span>
+<span class="nc bnc" id="L444" title="All 2 branches missed.">        if (m == null) {</span>
+<span class="nc" id="L445">            return;</span>
+        }
+<span class="nc" id="L447">        String event = Json.string(m.get(&quot;event&quot;));</span>
+<span class="nc bnc" id="L448" title="All 2 branches missed.">        if (event == null) {</span>
+<span class="nc" id="L449">            return;</span>
+        }
+<span class="nc" id="L451">        ExtensionMessage message = null;</span>
+        try {
+<span class="nc bnc" id="L453" title="All 2 branches missed.">            if (&quot;installed&quot;.equals(event)) {</span>
+<span class="nc" id="L454">                app.onInstalled(Json.string(m.get(&quot;reason&quot;)));</span>
+<span class="nc bnc" id="L455" title="All 2 branches missed.">            } else if (&quot;startup&quot;.equals(event)) {</span>
+<span class="nc" id="L456">                app.onStartup();</span>
+<span class="nc bnc" id="L457" title="All 2 branches missed.">            } else if (&quot;alarm&quot;.equals(event)) {</span>
+<span class="nc" id="L458">                app.onAlarm(Json.string(m.get(&quot;name&quot;)));</span>
+<span class="nc bnc" id="L459" title="All 2 branches missed.">            } else if (&quot;command&quot;.equals(event)) {</span>
+<span class="nc" id="L460">                app.onCommand(Json.string(m.get(&quot;name&quot;)));</span>
+<span class="nc bnc" id="L461" title="All 2 branches missed.">            } else if (&quot;menu&quot;.equals(event)) {</span>
+<span class="nc" id="L462">                app.onContextMenu(Json.string(m.get(&quot;id&quot;)), BrowserTab.fromMap(m.get(&quot;tab&quot;)),</span>
+<span class="nc" id="L463">                        Json.string(m.get(&quot;selection&quot;)));</span>
+<span class="nc bnc" id="L464" title="All 2 branches missed.">            } else if (&quot;notificationClicked&quot;.equals(event)) {</span>
+<span class="nc" id="L465">                app.onNotificationClicked(Json.string(m.get(&quot;id&quot;)));</span>
+<span class="nc bnc" id="L466" title="All 2 branches missed.">            } else if (&quot;message&quot;.equals(event)) {</span>
+<span class="nc" id="L467">                message = new ExtensionMessage(Json.string(m.get(&quot;type&quot;)), copy(m.get(&quot;data&quot;)),</span>
+<span class="nc" id="L468">                        Json.string(m.get(&quot;source&quot;)), BrowserTab.fromMap(m.get(&quot;tab&quot;)),</span>
+<span class="nc" id="L469">                        Json.string(m.get(&quot;replyId&quot;)));</span>
+<span class="nc" id="L470">                app.onMessage(message);</span>
+<span class="nc bnc" id="L471" title="All 2 branches missed.">            } else if (&quot;page&quot;.equals(event)) {</span>
+<span class="nc" id="L472">                PageEvent pe = PageEvent.fromMap(m);</span>
+<span class="nc bnc" id="L473" title="All 2 branches missed.">                if (pe != null) {</span>
+<span class="nc" id="L474">                    app.onPageEvent(pe);</span>
+                }
+<span class="nc bnc" id="L476" title="All 2 branches missed.">            } else if (&quot;guide&quot;.equals(event)) {</span>
+<span class="nc" id="L477">                dispatchGuide(app, m);</span>
+            }
+<span class="nc" id="L479">        } catch (Throwable t) {</span>
+            // One failing callback must not end the event loop, which would leave the
+            // background deaf until the browser restarts it. No Log here: the background has
+            // no display, and Log reaches for one.
+<span class="nc" id="L483">            System.out.println(&quot;Extension callback for &quot; + event + &quot; failed: &quot; + t);</span>
+<span class="nc" id="L484">            t.printStackTrace();</span>
+        } finally {
+<span class="nc bnc" id="L486" title="All 2 branches missed.">            if (message != null) {</span>
+<span class="nc" id="L487">                message.finish();</span>
+            }
+        }
+<span class="nc" id="L490">    }</span>
+
+    private static void dispatchGuide(ExtensionApplication app, Map&lt;?, ?&gt; m) {
+<span class="nc" id="L493">        String type = Json.string(m.get(&quot;type&quot;));</span>
+<span class="nc" id="L494">        String session = Json.string(m.get(&quot;session&quot;));</span>
+<span class="nc bnc" id="L495" title="All 4 branches missed.">        if (type == null || session == null) {</span>
+<span class="nc" id="L496">            return;</span>
+        }
+<span class="nc bnc" id="L498" title="All 2 branches missed.">        if (&quot;guide.step&quot;.equals(type)) {</span>
+<span class="nc" id="L499">            app.onGuideStep(session, Json.integer(m.get(&quot;step&quot;), 0));</span>
+<span class="nc bnc" id="L500" title="All 2 branches missed.">        } else if (&quot;guide.complete&quot;.equals(type)) {</span>
+<span class="nc" id="L501">            Map&lt;String, String&gt; values = new LinkedHashMap&lt;String, String&gt;();</span>
+<span class="nc" id="L502">            Object v = m.get(&quot;values&quot;);</span>
+<span class="nc bnc" id="L503" title="All 2 branches missed.">            if (v instanceof Map) {</span>
+<span class="nc bnc" id="L504" title="All 2 branches missed.">                for (Object e : ((Map&lt;?, ?&gt;) v).entrySet()) {</span>
+<span class="nc" id="L505">                    Map.Entry&lt;?, ?&gt; en = (Map.Entry&lt;?, ?&gt;) e;</span>
+<span class="nc bnc" id="L506" title="All 4 branches missed.">                    if (en.getKey() instanceof String &amp;&amp; en.getValue() instanceof String) {</span>
+<span class="nc" id="L507">                        values.put((String) en.getKey(), (String) en.getValue());</span>
+                    }
+<span class="nc" id="L509">                }</span>
+            }
+<span class="nc" id="L511">            app.onGuideComplete(session, values);</span>
+<span class="nc bnc" id="L512" title="All 2 branches missed.">        } else if (&quot;guide.cancelled&quot;.equals(type)) {</span>
+<span class="nc" id="L513">            String reason = Json.string(m.get(&quot;reason&quot;));</span>
+<span class="nc bnc" id="L514" title="All 2 branches missed.">            app.onGuideCancelled(session, reason == null ? &quot;cancelled&quot; : reason);</span>
+        }
+<span class="nc" id="L516">    }</span>
+
+    /// Starts a guide from the extension itself: it opens the guide's start page in a new tab
+    /// and walks the user through its steps there. Progress and the outcome arrive as
+    /// `ExtensionApplication.onGuideStep`, `onGuideComplete` and `onGuideCancelled`, which keep
+    /// working across a restart of the background, so keep what the outcome is for in
+    /// `storage()` under the session id rather than in a field. The guide's start page must
+    /// match the `hosts` (or `guideHosts`) build hint.
+    ///
+    /// #### Parameters
+    ///
+    /// - `guide`: the guide to run
+    ///
+    /// #### Returns
+    ///
+    /// the session id the callbacks name
+    public static String startGuide(Guide guide) {
+<span class="nc bnc" id="L533" title="All 2 branches missed.">        if (guide == null) {</span>
+<span class="nc" id="L534">            throw new IllegalArgumentException(&quot;A guide is required&quot;);</span>
+        }
+<span class="nc" id="L536">        String session = &quot;x&quot; + Long.toString(System.currentTimeMillis(), 36) + &quot;-&quot;</span>
+<span class="nc" id="L537">                + Long.toString(RANDOM.nextLong() &amp; Long.MAX_VALUE, 36);</span>
+<span class="nc" id="L538">        Map&lt;String, Object&gt; a = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="nc" id="L539">        a.put(&quot;session&quot;, session);</span>
+<span class="nc" id="L540">        a.put(&quot;guide&quot;, guide.toMap());</span>
+<span class="nc" id="L541">        api(&quot;guide.start&quot;, a);</span>
+<span class="nc" id="L542">        return session;</span>
+    }
+
+    /// Ends a guide started with `startGuide`; `onGuideCancelled` follows with reason `app`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `session`: the session id `startGuide` answered
+    public static void cancelGuide(String session) {
+<span class="nc" id="L551">        Map&lt;String, Object&gt; a = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="nc" id="L552">        a.put(&quot;session&quot;, session);</span>
+<span class="nc" id="L553">        api(&quot;guide.cancel&quot;, a);</span>
+<span class="nc" id="L554">    }</span>
+
+    @SuppressWarnings(&quot;unchecked&quot;)
+    static Map&lt;String, Object&gt; copy(Object o) {
+<span class="nc" id="L558">        Map&lt;String, Object&gt; out = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="nc" id="L559">        Map&lt;?, ?&gt; m = Json.map(o);</span>
+<span class="nc bnc" id="L560" title="All 2 branches missed.">        if (m != null) {</span>
+<span class="nc bnc" id="L561" title="All 2 branches missed.">            for (Map.Entry&lt;?, ?&gt; e : m.entrySet()) {</span>
+<span class="nc bnc" id="L562" title="All 2 branches missed.">                if (e.getKey() instanceof String) {</span>
+<span class="nc" id="L563">                    out.put((String) e.getKey(), e.getValue());</span>
+                }
+<span class="nc" id="L565">            }</span>
+        }
+<span class="nc" id="L567">        return out;</span>
+    }
+
+    /// The lifecycle of one of the extension's pages.
+    static final class PageLifecycle extends Lifecycle {
+        private final ExtensionApplication app;
+
+<span class="nc" id="L574">        PageLifecycle(ExtensionApplication app) {</span>
+<span class="nc" id="L575">            this.app = app;</span>
+<span class="nc" id="L576">        }</span>
+
+        @Override
+        protected String getThemeName() {
+<span class="nc" id="L580">            return app.themeName();</span>
+        }
+
+        @Override
+        public void runApp() {
+<span class="nc" id="L585">            String c = getContext();</span>
+<span class="nc" id="L586">            Form f = null;</span>
+<span class="nc bnc" id="L587" title="All 2 branches missed.">            if (CONTEXT_POPUP.equals(c)) {</span>
+<span class="nc" id="L588">                f = app.createPopup();</span>
+<span class="nc bnc" id="L589" title="All 2 branches missed.">            } else if (CONTEXT_OPTIONS.equals(c)) {</span>
+<span class="nc" id="L590">                f = app.createOptions();</span>
+<span class="nc bnc" id="L591" title="All 2 branches missed.">            } else if (CONTEXT_SIDE_PANEL.equals(c)) {</span>
+<span class="nc" id="L592">                f = app.createSidePanel();</span>
+            }
+<span class="nc bnc" id="L594" title="All 2 branches missed.">            if (f == null) {</span>
+<span class="nc" id="L595">                f = new Form(BoxLayout.y());</span>
+<span class="nc" id="L596">                f.add(new Label(&quot;This extension has no &quot; + c + &quot; page.&quot;));</span>
+            }
+<span class="nc" id="L598">            f.show();</span>
+<span class="nc" id="L599">            startEvents();</span>
+<span class="nc" id="L600">        }</span>
+
+        private void startEvents() {
+<span class="nc" id="L603">            final ExtensionTransport t = ExtensionTransport.get();</span>
+<span class="nc bnc" id="L604" title="All 2 branches missed.">            if (t == null) {</span>
+<span class="nc" id="L605">                return;</span>
+            }
+<span class="nc" id="L607">            Thread th = new Thread(new Runnable() {</span>
+                @Override
+                public void run() {
+                    while (true) {
+<span class="nc" id="L611">                        final String event = t.call(&quot;next&quot;, null);</span>
+<span class="nc bnc" id="L612" title="All 2 branches missed.">                        if (event == null) {</span>
+<span class="nc" id="L613">                            return;</span>
+                        }
+<span class="nc" id="L615">                        Display.getInstance().callSerially(new Runnable() {</span>
+                            @Override
+                            public void run() {
+<span class="nc" id="L618">                                dispatch(app, event);</span>
+<span class="nc" id="L619">                            }</span>
+                        });
+<span class="nc" id="L621">                    }</span>
+                }
+            }, &quot;cn1-extension-events&quot;);
+<span class="nc" id="L624">            th.setDaemon(true);</span>
+<span class="nc" id="L625">            th.start();</span>
+<span class="nc" id="L626">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>StoreConnection.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.mail.store</a> &gt; <span class="el_source">StoreConnection.java</span></div><h1>StoreConnection.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.mail.store;
+
+import com.codename1.io.ByteSink;
+import com.codename1.io.StreamConnection;
+import com.codename1.mail.MailServerSettings;
+import com.codename1.mail.MailAuthenticationException;
+import com.codename1.mail.MailException;
+import com.codename1.impl.backend.WireBuffer;
+import java.io.IOException;
+
+/// What POP3 and IMAP share: the settings, the socket, CR LF lines, the
+/// STARTTLS upgrade and the refusal to sign in over a connection that is not
+/// encrypted.
+@com.codename1.impl.SharedWithBackend
+abstract class StoreConnection {
+    final StreamConnection tcp;
+    WireBuffer wire;
+    final String host;
+    final boolean allowInsecureAuth;
+    final int maxMessageSize;
+    boolean closed;
+
+    StoreConnection(StreamConnection tcp, String host, boolean allowInsecureAuth,
+<span class="fc" id="L46">            int maxMessageSize) {</span>
+<span class="fc" id="L47">        this.tcp = tcp;</span>
+<span class="fc" id="L48">        this.wire = new WireBuffer(tcp);</span>
+<span class="fc" id="L49">        this.host = host;</span>
+<span class="fc" id="L50">        this.allowInsecureAuth = allowInsecureAuth;</span>
+<span class="fc" id="L51">        this.maxMessageSize = maxMessageSize;</span>
+<span class="fc" id="L52">    }</span>
+
+    /// Opens the connection the settings describe, encrypted from the start
+    /// when they ask for [MailServerSettings.Security#TLS].
+    static StreamConnection connect(MailServerSettings settings, int port) throws IOException {
+<span class="fc" id="L57">        StreamConnection tcp = settings.getConnector().connect(settings.getHost(), port,</span>
+<span class="fc" id="L58">                settings.getConnectTimeout());</span>
+        try {
+<span class="pc bpc" id="L60" title="1 of 2 branches missed.">            if (settings.getReadTimeout() &gt; 0) {</span>
+<span class="fc" id="L61">                tcp.setReadTimeout(settings.getReadTimeout());</span>
+            }
+<span class="pc bpc" id="L63" title="1 of 2 branches missed.">            if (settings.getSecurity() == MailServerSettings.Security.TLS) {</span>
+<span class="nc" id="L64">                tcp.startTls(settings.getHost());</span>
+            }
+<span class="fc" id="L66">            return tcp;</span>
+<span class="nc" id="L67">        } catch (IOException err) {</span>
+<span class="nc" id="L68">            tcp.close();</span>
+<span class="nc" id="L69">            throw err;</span>
+        }
+    }
+
+    final void upgrade() throws IOException {
+<span class="nc bnc" id="L74" title="All 2 branches missed.">        if (wire.hasBuffered()) {</span>
+<span class="nc" id="L75">            throw new MailException(&quot;The mail server sent data after agreeing to STARTTLS &quot;</span>
+                    + &quot;and before the handshake; that is a response injected in the clear, &quot;
+                    + &quot;and the connection was dropped&quot;);
+        }
+<span class="nc" id="L79">        tcp.startTls(host);</span>
+<span class="nc" id="L80">        wire = new WireBuffer(tcp);</span>
+<span class="nc" id="L81">    }</span>
+
+    /// Refuses to send credentials in the clear unless configured to.
+    final void checkAuthAllowed() throws IOException {
+<span class="pc bpc" id="L85" title="2 of 4 branches missed.">        if (!tcp.isSecure() &amp;&amp; !allowInsecureAuth) {</span>
+<span class="nc" id="L86">            throw new MailAuthenticationException(&quot;The connection to the mail server is not &quot;</span>
+                    + &quot;encrypted, and credentials are not sent over one that is not. Use TLS or &quot;
+                    + &quot;STARTTLS, or allow insecure authentication explicitly&quot;, 0);
+        }
+<span class="fc" id="L90">    }</span>
+
+    final void command(String line) throws IOException {
+<span class="fc" id="L93">        wire.writeBytes(WireBuffer.utf8(line));</span>
+<span class="fc" id="L94">        wire.writeByte('\r');</span>
+<span class="fc" id="L95">        wire.writeByte('\n');</span>
+<span class="fc" id="L96">        wire.flush();</span>
+<span class="fc" id="L97">    }</span>
+
+    /// Writes `data` as it is, as a literal is sent.
+    final void writeRaw(byte[] data) throws IOException {
+<span class="fc" id="L101">        wire.writeBytes(data);</span>
+<span class="fc" id="L102">        wire.flush();</span>
+<span class="fc" id="L103">    }</span>
+
+    final String readLine() throws IOException {
+<span class="fc" id="L106">        return wire.readLine();</span>
+    }
+
+    /// Reads one line as bytes, without its CR LF, into `out` (emptied first).
+    final void readRawLine(ByteSink out) throws IOException {
+<span class="nc" id="L111">        out.reset();</span>
+<span class="nc" id="L112">        boolean cr = false;</span>
+        while (true) {
+<span class="nc" id="L114">            int b = wire.read();</span>
+<span class="nc bnc" id="L115" title="All 2 branches missed.">            if (b == '\n') {</span>
+<span class="nc" id="L116">                return;</span>
+            }
+<span class="nc bnc" id="L118" title="All 2 branches missed.">            if (cr) {</span>
+<span class="nc" id="L119">                out.put('\r');</span>
+            }
+<span class="nc bnc" id="L121" title="All 2 branches missed.">            cr = b == '\r';</span>
+<span class="nc bnc" id="L122" title="All 2 branches missed.">            if (cr) {</span>
+<span class="nc" id="L123">                continue;</span>
+            }
+<span class="nc bnc" id="L125" title="All 2 branches missed.">            if (out.length() &gt; maxMessageSize) {</span>
+<span class="nc" id="L126">                throw new MailException(&quot;A line from the mail server is longer than &quot;</span>
+                        + &quot;the maximum message size&quot;);
+            }
+<span class="nc" id="L129">            out.put(b);</span>
+<span class="nc" id="L130">        }</span>
+    }
+
+    /// Server text quoted in an exception, capped so it cannot fill a log.
+    static String quote(String text) {
+<span class="nc bnc" id="L135" title="All 2 branches missed.">        return text.length() &gt; 200 ? text.substring(0, 200) : text;</span>
+    }
+
+    final void closeSocket() {
+<span class="fc" id="L139">        closed = true;</span>
+<span class="fc" id="L140">        tcp.close();</span>
+<span class="fc" id="L141">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

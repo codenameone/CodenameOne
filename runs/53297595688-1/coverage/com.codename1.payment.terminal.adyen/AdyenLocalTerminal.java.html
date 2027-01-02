@@ -1,0 +1,307 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AdyenLocalTerminal.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.payment.terminal.adyen</a> &gt; <span class="el_source">AdyenLocalTerminal.java</span></div><h1>AdyenLocalTerminal.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.payment.terminal.adyen;
+
+import com.codename1.io.JSONParser;
+import com.codename1.payment.terminal.HttpTerminalTransport;
+import com.codename1.payment.terminal.TerminalTransport;
+import com.codename1.security.Aes;
+import com.codename1.security.Hash;
+import com.codename1.security.Hmac;
+import com.codename1.security.Pbkdf2;
+import com.codename1.security.SecureRandom;
+import com.codename1.util.Base64;
+import java.io.IOException;
+import java.io.UnsupportedEncodingException;
+import java.util.Map;
+import com.codename1.io.JSONWriter;
+
+/// Any Adyen payment terminal, reached directly over the shop's network
+/// with Adyen's local Terminal API -- no internet round trip, so a sale
+/// keeps working when the till's connection to Adyen is slow.
+///
+/// It speaks the same messages as [AdyenCloudTerminal] and does everything
+/// it does. The difference is the transport: each message is encrypted
+/// and authenticated with a key shared with the terminal, configured in
+/// the Customer Area under the terminal's *Integrations* settings (key
+/// identifier, passphrase and version).
+///
+/// ```java
+/// String passphrase = null; // load from secure storage, never ship it in code
+/// AdyenLocalTerminal terminal = new AdyenLocalTerminal(&quot;192.168.1.40&quot;, &quot;POS-1&quot;, &quot;V400m-346403161&quot;,
+///         &quot;mykey&quot;, passphrase, 1);
+/// terminal.collect(new TerminalPaymentRequest(1099, &quot;EUR&quot;).setReference(&quot;order-7&quot;))
+///         .ready(result -&gt; System.out.println(result));
+/// ```
+///
+/// #### Trust
+///
+/// The terminal answers HTTPS on port 8443 with a certificate issued by
+/// Adyen's own authority to a name no device can resolve, so the platform's
+/// certificate check is skipped. What proves that an answer came from the
+/// terminal is the message itself: every answer must carry an HMAC made
+/// with the shared key, and one that does not is rejected. Keep the
+/// passphrase out of the app's code and storage a customer can read.
+public class AdyenLocalTerminal extends AdyenCloudTerminal {
+<span class="fc" id="L66">    private static final byte[] SALT = ascii(&quot;AdyenNexoV1Salt&quot;);</span>
+    private static final int ITERATIONS = 4000;
+
+    private final String keyIdentifier;
+    private final int keyVersion;
+    private final byte[] hmacKey;
+    private final byte[] cipherKey;
+    private final byte[] ivBase;
+
+    /// #### Parameters
+    ///
+    /// - `host`: the terminal's IP address or host name on the shop network
+    ///
+    /// - `saleId`: your identifier for this point of sale, such as a till
+    ///   number
+    ///
+    /// - `poiId`: the terminal's ID, `[model]-[serial number]`
+    ///
+    /// - `keyIdentifier`: the shared key's identifier
+    ///
+    /// - `passphrase`: the shared key's passphrase
+    ///
+    /// - `keyVersion`: the shared key's version
+    public AdyenLocalTerminal(String host, String saleId, String poiId, String keyIdentifier, String passphrase,
+            int keyVersion) {
+<span class="fc" id="L91">        super(null, saleId, poiId);</span>
+<span class="pc bpc" id="L92" title="2 of 4 branches missed.">        if (host == null || host.length() == 0) {</span>
+<span class="nc" id="L93">            throw new IllegalArgumentException(&quot;host&quot;);</span>
+        }
+<span class="pc bpc" id="L95" title="2 of 4 branches missed.">        if (keyIdentifier == null || passphrase == null) {</span>
+<span class="nc" id="L96">            throw new IllegalArgumentException(&quot;keyIdentifier and passphrase are required&quot;);</span>
+        }
+<span class="fc" id="L98">        this.keyIdentifier = keyIdentifier;</span>
+<span class="fc" id="L99">        this.keyVersion = keyVersion;</span>
+        // PBKDF2-HMAC-SHA1, 80 bytes: HMAC key, AES-256 key, IV base.
+<span class="fc" id="L101">        byte[] dk = Pbkdf2.derive(Hash.SHA1, utf8(passphrase), SALT, ITERATIONS, 80);</span>
+<span class="fc" id="L102">        hmacKey = slice(dk, 0, 32);</span>
+<span class="fc" id="L103">        cipherKey = slice(dk, 32, 32);</span>
+<span class="fc" id="L104">        ivBase = slice(dk, 64, 16);</span>
+<span class="fc" id="L105">        HttpTerminalTransport http = new HttpTerminalTransport();</span>
+<span class="fc" id="L106">        http.setInsecure(true);</span>
+<span class="fc" id="L107">        super.setTransport(new Encrypting(http));</span>
+<span class="fc" id="L108">        super.setEndpoint(&quot;https://&quot; + host + &quot;:8443&quot;);</span>
+<span class="fc" id="L109">    }</span>
+
+    /// Replaces the transport underneath the encryption; every message
+    /// still goes through it encrypted.
+    ///
+    /// #### Parameters
+    ///
+    /// - `transport`: the transport
+    @Override
+    public void setTransport(TerminalTransport transport) {
+<span class="fc" id="L119">        super.setTransport(new Encrypting(transport));</span>
+<span class="fc" id="L120">    }</span>
+
+    /// Encrypts one message as `{&quot;SaleToPOIRequest&quot;: {&quot;MessageHeader&quot;,
+    /// &quot;NexoBlob&quot;, &quot;SecurityTrailer&quot;}}`. Package-private for the tests.
+    String encrypt(String message) throws IOException {
+<span class="fc" id="L125">        byte[] plain = utf8(message);</span>
+<span class="fc" id="L126">        byte[] nonce = SecureRandom.bytes(16);</span>
+<span class="fc" id="L127">        byte[] cipher = Aes.cbcEncrypt(cipherKey, iv(nonce), pad(plain));</span>
+<span class="fc" id="L128">        byte[] mac = Hmac.sha256(hmacKey, plain);</span>
+<span class="fc" id="L129">        Map&lt;String, Object&gt; root = JSONParser.parseJSON(message);</span>
+<span class="pc bpc" id="L130" title="1 of 2 branches missed.">        String category = root.containsKey(&quot;SaleToPOIResponse&quot;) ? &quot;SaleToPOIResponse&quot; : &quot;SaleToPOIRequest&quot;;</span>
+<span class="fc" id="L131">        return &quot;{&quot; + JSONWriter.toJson(category) + &quot;:{\&quot;MessageHeader\&quot;:&quot; + headerOf(message)</span>
+<span class="fc" id="L132">                + &quot;,\&quot;NexoBlob\&quot;:&quot; + JSONWriter.toJson(Base64.encodeNoNewline(cipher))</span>
+<span class="fc" id="L133">                + &quot;,\&quot;SecurityTrailer\&quot;:{\&quot;AdyenCryptoVersion\&quot;:1,\&quot;KeyIdentifier\&quot;:&quot; + JSONWriter.toJson(keyIdentifier)</span>
+                + &quot;,\&quot;KeyVersion\&quot;:&quot; + keyVersion
+<span class="fc" id="L135">                + &quot;,\&quot;Nonce\&quot;:&quot; + JSONWriter.toJson(Base64.encodeNoNewline(nonce))</span>
+<span class="fc" id="L136">                + &quot;,\&quot;Hmac\&quot;:&quot; + JSONWriter.toJson(Base64.encodeNoNewline(mac)) + &quot;}}}&quot;;</span>
+    }
+
+    /// Decrypts and authenticates one message; throws when the HMAC does not
+    /// match. Package-private for the tests.
+    String decrypt(String envelope) throws IOException {
+<span class="fc" id="L142">        Map&lt;String, Object&gt; root = JSONParser.parseJSON(envelope);</span>
+<span class="fc" id="L143">        Object inner = root.get(&quot;SaleToPOIResponse&quot;);</span>
+<span class="pc bpc" id="L144" title="1 of 2 branches missed.">        if (!(inner instanceof Map)) {</span>
+<span class="nc" id="L145">            inner = root.get(&quot;SaleToPOIRequest&quot;);</span>
+        }
+<span class="pc bpc" id="L147" title="1 of 2 branches missed.">        if (!(inner instanceof Map)) {</span>
+<span class="nc" id="L148">            throw new IOException(&quot;The terminal answered no Terminal API message&quot;);</span>
+        }
+<span class="fc" id="L150">        Map&lt;?, ?&gt; msg = (Map&lt;?, ?&gt;) inner;</span>
+<span class="fc" id="L151">        Object blob = msg.get(&quot;NexoBlob&quot;);</span>
+<span class="fc" id="L152">        Object trailer = msg.get(&quot;SecurityTrailer&quot;);</span>
+<span class="pc bpc" id="L153" title="2 of 4 branches missed.">        if (!(blob instanceof String) || !(trailer instanceof Map)) {</span>
+<span class="nc" id="L154">            throw new IOException(&quot;The terminal answered an unencrypted message&quot;);</span>
+        }
+<span class="fc" id="L156">        Object nonceText = ((Map&lt;?, ?&gt;) trailer).get(&quot;Nonce&quot;);</span>
+<span class="fc" id="L157">        Object macText = ((Map&lt;?, ?&gt;) trailer).get(&quot;Hmac&quot;);</span>
+<span class="pc bpc" id="L158" title="2 of 4 branches missed.">        if (!(nonceText instanceof String) || !(macText instanceof String)) {</span>
+<span class="nc" id="L159">            throw new IOException(&quot;The terminal's message has no nonce or HMAC&quot;);</span>
+        }
+<span class="fc" id="L161">        byte[] nonce = Base64.decode(ascii((String) nonceText));</span>
+<span class="fc" id="L162">        byte[] cipher = Base64.decode(ascii((String) blob));</span>
+<span class="pc bpc" id="L163" title="5 of 10 branches missed.">        if (nonce == null || nonce.length != 16 || cipher == null || cipher.length == 0 || cipher.length % 16 != 0) {</span>
+<span class="nc" id="L164">            throw new IOException(&quot;The terminal's message is malformed&quot;);</span>
+        }
+<span class="fc" id="L166">        byte[] plain = unpad(Aes.cbcDecrypt(cipherKey, iv(nonce), cipher));</span>
+<span class="fc" id="L167">        byte[] mac = Base64.decode(ascii((String) macText));</span>
+<span class="pc bpc" id="L168" title="1 of 4 branches missed.">        if (mac == null || !Hmac.constantTimeEquals(mac, Hmac.sha256(hmacKey, plain))) {</span>
+<span class="fc" id="L169">            throw new IOException(&quot;The terminal's message failed authentication; check the shared key&quot;);</span>
+        }
+<span class="fc" id="L171">        return new String(plain, &quot;UTF-8&quot;);</span>
+    }
+
+    private byte[] iv(byte[] nonce) {
+<span class="fc" id="L175">        byte[] iv = new byte[16];</span>
+<span class="fc bfc" id="L176" title="All 2 branches covered.">        for (int i = 0; i &lt; 16; i++) {</span>
+<span class="fc" id="L177">            iv[i] = (byte) (ivBase[i] ^ nonce[i]);</span>
+        }
+<span class="fc" id="L179">        return iv;</span>
+    }
+
+    /// The MessageHeader object of a message this class built: it holds no
+    /// nested object, so it ends at the first closing brace.
+    private static String headerOf(String message) throws IOException {
+<span class="fc" id="L185">        String key = &quot;\&quot;MessageHeader\&quot;:&quot;;</span>
+<span class="fc" id="L186">        int start = message.indexOf(key);</span>
+<span class="pc bpc" id="L187" title="1 of 2 branches missed.">        int end = start &lt; 0 ? -1 : message.indexOf('}', start);</span>
+<span class="pc bpc" id="L188" title="1 of 2 branches missed.">        if (end &lt; 0) {</span>
+<span class="nc" id="L189">            throw new IOException(&quot;The message has no MessageHeader&quot;);</span>
+        }
+<span class="fc" id="L191">        return message.substring(start + key.length(), end + 1);</span>
+    }
+
+    private static byte[] pad(byte[] data) {
+<span class="fc" id="L195">        int n = 16 - data.length % 16;</span>
+<span class="fc" id="L196">        byte[] out = new byte[data.length + n];</span>
+<span class="fc" id="L197">        System.arraycopy(data, 0, out, 0, data.length);</span>
+<span class="fc bfc" id="L198" title="All 2 branches covered.">        for (int i = data.length; i &lt; out.length; i++) {</span>
+<span class="fc" id="L199">            out[i] = (byte) n;</span>
+        }
+<span class="fc" id="L201">        return out;</span>
+    }
+
+    private static byte[] unpad(byte[] data) throws IOException {
+<span class="fc" id="L205">        int n = data[data.length - 1] &amp; 0xff;</span>
+<span class="pc bpc" id="L206" title="3 of 6 branches missed.">        if (n &lt; 1 || n &gt; 16 || n &gt; data.length) {</span>
+<span class="nc" id="L207">            throw new IOException(&quot;The terminal's message failed authentication; check the shared key&quot;);</span>
+        }
+<span class="fc" id="L209">        return slice(data, 0, data.length - n);</span>
+    }
+
+    private static byte[] slice(byte[] a, int from, int len) {
+<span class="fc" id="L213">        byte[] out = new byte[len];</span>
+<span class="fc" id="L214">        System.arraycopy(a, from, out, 0, len);</span>
+<span class="fc" id="L215">        return out;</span>
+    }
+
+    private static byte[] utf8(String s) {
+        try {
+<span class="fc" id="L220">            return s.getBytes(&quot;UTF-8&quot;);</span>
+<span class="nc" id="L221">        } catch (UnsupportedEncodingException e) {</span>
+<span class="nc" id="L222">            throw new IllegalStateException(&quot;UTF-8&quot;); //NOPMD PreserveStackTrace - UTF-8 always exists</span>
+        }
+    }
+
+    private static byte[] ascii(String s) {
+<span class="fc" id="L227">        byte[] b = new byte[s.length()];</span>
+<span class="fc bfc" id="L228" title="All 2 branches covered.">        for (int i = 0; i &lt; b.length; i++) {</span>
+<span class="fc" id="L229">            b[i] = (byte) s.charAt(i);</span>
+        }
+<span class="fc" id="L231">        return b;</span>
+    }
+
+    /// Encrypts every request body, sends it to `/nexo`, and hands the
+    /// callback the decrypted, authenticated answer. An answer that fails
+    /// authentication reaches the callback as a lost answer, so a payment in
+    /// flight is looked up rather than trusted.
+    private final class Encrypting implements TerminalTransport {
+        private final TerminalTransport inner;
+
+<span class="fc" id="L241">        Encrypting(TerminalTransport inner) {</span>
+<span class="fc" id="L242">            this.inner = inner;</span>
+<span class="fc" id="L243">        }</span>
+
+        @Override
+        public void send(String method, String url, Map&lt;String, String&gt; headers, String contentType, String body,
+                final Callback callback) {
+<span class="fc" id="L248">            String target = url;</span>
+<span class="fc" id="L249">            int slash = url.lastIndexOf('/');</span>
+<span class="pc bpc" id="L250" title="1 of 2 branches missed.">            if (slash &gt; url.indexOf(&quot;//&quot;) + 1) {</span>
+<span class="fc" id="L251">                target = url.substring(0, slash) + &quot;/nexo&quot;;</span>
+            }
+            String wire;
+            try {
+<span class="pc bpc" id="L255" title="1 of 2 branches missed.">                wire = body == null ? null : encrypt(body);</span>
+<span class="nc" id="L256">            } catch (IOException e) {</span>
+<span class="nc" id="L257">                callback.onError(e);</span>
+<span class="nc" id="L258">                return;</span>
+<span class="fc" id="L259">            }</span>
+<span class="fc" id="L260">            inner.send(method, target, headers, contentType, wire, new Callback() {</span>
+                @Override
+                public void onResponse(int status, String responseBody) {
+<span class="pc bpc" id="L263" title="4 of 8 branches missed.">                    if (responseBody == null || responseBody.trim().length() == 0</span>
+                            || status &lt; 200 || status &gt;= 300) {
+<span class="nc" id="L265">                        callback.onResponse(status, responseBody);</span>
+<span class="nc" id="L266">                        return;</span>
+                    }
+                    String plain;
+                    try {
+<span class="fc" id="L270">                        plain = decrypt(responseBody);</span>
+<span class="nc" id="L271">                    } catch (IOException e) {</span>
+<span class="nc" id="L272">                        callback.onError(e);</span>
+<span class="nc" id="L273">                        return;</span>
+<span class="fc" id="L274">                    }</span>
+<span class="fc" id="L275">                    callback.onResponse(status, plain);</span>
+<span class="fc" id="L276">                }</span>
+
+                @Override
+                public void onError(Throwable error) {
+<span class="fc" id="L280">                    callback.onError(error);</span>
+<span class="fc" id="L281">                }</span>
+            });
+<span class="fc" id="L283">        }</span>
+    }
+
+    /// Registers this provider with [com.codename1.payment.terminal.TerminalRegistry] as &quot;adyen-local&quot;.
+    /// Its settings:
+    ///
+    /// - `host`: the terminal's address on the shop network (required)
+    /// - `saleId`: this POS's ID (required)
+    /// - `poiId`: the terminal (required)
+    /// - `keyIdentifier`: the shared key's identifier (required)
+    /// - `passphrase`: the shared key's passphrase (required)
+    /// - `keyVersion`: the shared key's version, default 1
+    public static void register() {
+<span class="nc" id="L296">        com.codename1.payment.terminal.TerminalRegistry.register(&quot;adyen-local&quot;, new Factory());</span>
+<span class="nc" id="L297">    }</span>
+
+    private static final class Factory implements com.codename1.payment.terminal.TerminalFactory {
+        @Override
+        public com.codename1.payment.terminal.PaymentTerminal create(com.codename1.payment.terminal.TerminalSettings s) {
+<span class="nc" id="L302">            return new AdyenLocalTerminal(s.require(&quot;host&quot;), s.require(&quot;saleId&quot;), s.require(&quot;poiId&quot;),</span>
+<span class="nc" id="L303">                    s.require(&quot;keyIdentifier&quot;), s.require(&quot;passphrase&quot;), s.getInt(&quot;keyVersion&quot;, 1));</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

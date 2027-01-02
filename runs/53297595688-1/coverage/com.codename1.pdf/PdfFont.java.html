@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PdfFont.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.pdf</a> &gt; <span class="el_source">PdfFont.java</span></div><h1>PdfFont.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.pdf;
+
+import com.codename1.impl.pdf.FontState;
+import com.codename1.impl.pdf.StandardFont;
+import com.codename1.impl.pdf.TrueTypeFont;
+import java.io.IOException;
+import java.text.Normalizer;
+
+/// A font text is drawn and measured with.
+///
+/// The 14 standard PDF fonts ([#HELVETICA], [#TIMES_ROMAN], [#COURIER] and
+/// their styles, plus [#SYMBOL] and [#ZAPF_DINGBATS]) are built into every
+/// reader and add nothing to the file, but they cover only the Western
+/// European characters of WinAnsiEncoding; any other character is drawn as
+/// `?`, and [#canDisplay(char)] tells. [#SYMBOL] and [#ZAPF_DINGBATS] take
+/// codes of their own instead of Unicode. For any other text, load a TrueType
+/// font with [#loadTrueType(byte[])]: only the glyphs a document uses are
+/// embedded. A letter and an accent that is a character of its own, as in text
+/// from a Mac, are drawn as the one letter where the font has it.
+///
+/// ```java
+/// PdfDocument doc = new PdfDocument();
+/// PdfCanvas canvas = doc.addPage(PdfPageSize.A4).getCanvas();
+/// PdfFont body = PdfFont.loadTrueType(Util.readInputStream(
+///         CN.getResourceAsStream(&quot;/NotoSans-Regular.ttf&quot;)));
+/// canvas.setFont(body, 12);
+/// canvas.drawText(&quot;Grusse, Jalapeno&quot;, 72, 72);
+/// ```
+///
+/// A font object holds no per-document state and may be shared by any
+/// number of documents, including from different threads on a server.
+@com.codename1.impl.SharedWithBackend
+public abstract class PdfFont {
+    /// Helvetica, the standard sans serif.
+<span class="fc" id="L57">    public static final PdfFont HELVETICA = new StandardFont(0);</span>
+    /// Helvetica Bold.
+<span class="fc" id="L59">    public static final PdfFont HELVETICA_BOLD = new StandardFont(1);</span>
+    /// Helvetica Oblique.
+<span class="fc" id="L61">    public static final PdfFont HELVETICA_OBLIQUE = new StandardFont(2);</span>
+    /// Helvetica Bold Oblique.
+<span class="fc" id="L63">    public static final PdfFont HELVETICA_BOLD_OBLIQUE = new StandardFont(3);</span>
+    /// Times Roman, the standard serif.
+<span class="fc" id="L65">    public static final PdfFont TIMES_ROMAN = new StandardFont(4);</span>
+    /// Times Bold.
+<span class="fc" id="L67">    public static final PdfFont TIMES_BOLD = new StandardFont(5);</span>
+    /// Times Italic.
+<span class="fc" id="L69">    public static final PdfFont TIMES_ITALIC = new StandardFont(6);</span>
+    /// Times Bold Italic.
+<span class="fc" id="L71">    public static final PdfFont TIMES_BOLD_ITALIC = new StandardFont(7);</span>
+    /// Courier, the standard monospaced font.
+<span class="fc" id="L73">    public static final PdfFont COURIER = new StandardFont(8);</span>
+    /// Courier Bold.
+<span class="fc" id="L75">    public static final PdfFont COURIER_BOLD = new StandardFont(9);</span>
+    /// Courier Oblique.
+<span class="fc" id="L77">    public static final PdfFont COURIER_OBLIQUE = new StandardFont(10);</span>
+    /// Courier Bold Oblique.
+<span class="fc" id="L79">    public static final PdfFont COURIER_BOLD_OBLIQUE = new StandardFont(11);</span>
+    /// Symbol: Greek letters and mathematical signs, by their code in the
+    /// font's own encoding (a char `'a'` draws alpha).
+<span class="fc" id="L82">    public static final PdfFont SYMBOL = new StandardFont(12);</span>
+    /// ZapfDingbats: ornaments and arrows, by their code in the font's own
+    /// encoding.
+<span class="fc" id="L85">    public static final PdfFont ZAPF_DINGBATS = new StandardFont(13);</span>
+
+    /// Subclassed only inside Codename One.
+<span class="fc" id="L88">    protected PdfFont() {</span>
+<span class="fc" id="L89">    }</span>
+
+    /// Loads a TrueType (`.ttf`) font, or the TrueType outlines of an
+    /// OpenType font. Fonts whose outlines are CFF (`.otf` with a `CFF `
+    /// table) and collections (`.ttc`) are rejected with an
+    /// [IOException], as is a font whose license bits forbid embedding.
+    public static PdfFont loadTrueType(byte[] data) throws IOException {
+<span class="nc" id="L96">        return new TrueTypeFont(data);</span>
+    }
+
+    /// The PostScript name of the font.
+    public abstract String getName();
+
+    /// The advance width of `text` at `size` points, in points.
+    public abstract float getStringWidth(String text, float size);
+
+    /// The height above the baseline of the font's tallest letters at
+    /// `size` points, in points.
+    public abstract float getAscent(float size);
+
+    /// The depth below the baseline at `size` points, as a positive number
+    /// of points.
+    public abstract float getDescent(float size);
+
+    /// The recommended distance between two baselines at `size` points.
+    public float getLineHeight(float size) {
+<span class="fc" id="L115">        return (getAscent(size) + getDescent(size)) * 1.15f;</span>
+    }
+
+    /// True when the font can draw `c` with a glyph of its own.
+    public abstract boolean canDisplay(char c);
+
+    /// `text` with each letter and the accents after it as one character, where
+    /// this font has it. Text is drawn and measured this way. Each letter is
+    /// decided by itself, so a part of a text comes out as it does in the whole.
+    /// Internal.
+    protected final String composed(String text) {
+<span class="fc bfc" id="L126" title="All 2 branches covered.">        if (hasOwnCodes()) {</span>
+<span class="fc" id="L127">            return text;</span>
+        }
+<span class="fc" id="L129">        int length = text.length();</span>
+<span class="fc" id="L130">        StringBuilder out = null;</span>
+<span class="fc" id="L131">        int from = 0;</span>
+<span class="fc bfc" id="L132" title="All 2 branches covered.">        while (from &lt; length) {</span>
+<span class="fc" id="L133">            int end = from + 1;</span>
+<span class="fc bfc" id="L134" title="All 4 branches covered.">            while (end &lt; length &amp;&amp; isAccent(text.charAt(end))) {</span>
+<span class="fc" id="L135">                end++;</span>
+            }
+<span class="fc" id="L137">            char base = text.charAt(from);</span>
+<span class="pc bpc" id="L138" title="4 of 8 branches missed.">            boolean letter = end &gt; from + 1 &amp;&amp; !isAccent(base) &amp;&amp; (base &lt; 0xd800 || base &gt; 0xdfff);</span>
+<span class="fc bfc" id="L139" title="All 4 branches covered.">            if (letter &amp;&amp; out == null) {</span>
+<span class="fc" id="L140">                out = new StringBuilder(length).append(text, 0, from);</span>
+            }
+<span class="fc bfc" id="L142" title="All 2 branches covered.">            if (letter) {</span>
+<span class="fc" id="L143">                out.append(composedLetter(text.substring(from, end)));</span>
+<span class="fc bfc" id="L144" title="All 2 branches covered.">            } else if (out != null) {</span>
+<span class="fc" id="L145">                out.append(text, from, end);</span>
+            }
+<span class="fc" id="L147">            from = end;</span>
+<span class="fc" id="L148">        }</span>
+<span class="fc bfc" id="L149" title="All 2 branches covered.">        return out == null ? text : out.toString();</span>
+    }
+
+    /// True when the characters of a text are codes of this font and not Unicode.
+    final boolean hasOwnCodes() {
+<span class="pc bpc" id="L154" title="1 of 4 branches missed.">        return this instanceof StandardFont &amp;&amp; ((StandardFont) this).isSymbolic();</span>
+    }
+
+    private static boolean isAccent(char c) {
+<span class="fc bfc" id="L158" title="All 4 branches covered.">        return c &gt;= 0x300 &amp;&amp; c &lt; 0x370;</span>
+    }
+
+    private String composedLetter(String letter) {
+<span class="fc" id="L162">        String one = Normalizer.normalize(letter, Normalizer.Form.NFC);</span>
+<span class="fc bfc" id="L163" title="All 2 branches covered.">        for (int i = 0; i &lt; one.length(); i++) {</span>
+<span class="fc" id="L164">            char c = one.charAt(i);</span>
+            // the accents that are left were in the text before
+<span class="pc bpc" id="L166" title="1 of 6 branches missed.">            if (!isAccent(c) &amp;&amp; letter.indexOf(c) &lt; 0 &amp;&amp; !canDisplay(c)) {</span>
+<span class="nc" id="L167">                return letter;</span>
+            }
+        }
+<span class="fc" id="L170">        return one;</span>
+    }
+
+    /// Creates the per-document state that tracks which glyphs a document
+    /// uses and writes the font objects. Internal.
+    protected abstract FontState createState();
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Abilities.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gaming.platformer</a> &gt; <span class="el_source">Abilities.java</span></div><h1>Abilities.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.gaming.platformer;
+
+/// Creates the stock abilities by name, as level files, power-ups and the editor
+/// refer to them.
+@com.codename1.impl.SharedWithBackend
+public final class Abilities {
+<span class="fc" id="L30">    private static final String[] HERO_ORDER = {</span>
+        &quot;move&quot;, &quot;ladder&quot;, &quot;swim&quot;, &quot;walljump&quot;, &quot;grip&quot;, &quot;jump&quot;, &quot;glide&quot;, &quot;jetpack&quot;, &quot;crouch&quot;, &quot;dash&quot;, &quot;look&quot;, &quot;weapon&quot;
+    };
+
+    /// Every stock ability name, in a sensible processing order for a hero.
+    ///
+    /// #### Returns
+    ///
+    /// a new array
+    public static String[] heroOrder() {
+<span class="nc" id="L40">        String[] copy = new String[HERO_ORDER.length];</span>
+<span class="nc" id="L41">        System.arraycopy(HERO_ORDER, 0, copy, 0, copy.length);</span>
+<span class="nc" id="L42">        return copy;</span>
+    }
+
+    private Abilities() {
+    }
+
+    /// Creates an ability.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: `move`, `jump`, `crouch`, `ladder`, `walljump`, `dash`, `jetpack`,
+    ///   `glide`, `swim`, `fly`, `look`, `weapon`, `sword` or `grip`
+    /// - `tileSize`: the level's tile size, fixed point, for size-relative tuning
+    ///
+    /// #### Returns
+    ///
+    /// the ability, or null for an unknown name
+    public static Ability create(String name, int tileSize) {
+<span class="fc bfc" id="L60" title="All 2 branches covered.">        if (&quot;move&quot;.equals(name)) {</span>
+<span class="fc" id="L61">            return new MoveAbility();</span>
+        }
+<span class="fc bfc" id="L63" title="All 2 branches covered.">        if (&quot;jump&quot;.equals(name)) {</span>
+<span class="fc" id="L64">            return new JumpAbility();</span>
+        }
+<span class="fc bfc" id="L66" title="All 2 branches covered.">        if (&quot;crouch&quot;.equals(name)) {</span>
+<span class="fc" id="L67">            CrouchAbility a = new CrouchAbility();</span>
+<span class="fc" id="L68">            a.crouchHeight = tileSize - Fx.of(2);</span>
+<span class="fc" id="L69">            return a;</span>
+        }
+<span class="fc bfc" id="L71" title="All 2 branches covered.">        if (&quot;ladder&quot;.equals(name)) {</span>
+<span class="fc" id="L72">            return new LadderAbility();</span>
+        }
+<span class="fc bfc" id="L74" title="All 2 branches covered.">        if (&quot;walljump&quot;.equals(name)) {</span>
+<span class="fc" id="L75">            return new WallJumpAbility();</span>
+        }
+<span class="fc bfc" id="L77" title="All 2 branches covered.">        if (&quot;grip&quot;.equals(name)) {</span>
+<span class="fc" id="L78">            return new GripAbility();</span>
+        }
+<span class="fc bfc" id="L80" title="All 2 branches covered.">        if (&quot;dash&quot;.equals(name)) {</span>
+<span class="fc" id="L81">            return new DashAbility();</span>
+        }
+<span class="fc bfc" id="L83" title="All 2 branches covered.">        if (&quot;jetpack&quot;.equals(name)) {</span>
+<span class="fc" id="L84">            return new JetpackAbility();</span>
+        }
+<span class="pc bpc" id="L86" title="1 of 2 branches missed.">        if (&quot;glide&quot;.equals(name)) {</span>
+<span class="nc" id="L87">            return new GlideAbility();</span>
+        }
+<span class="fc bfc" id="L89" title="All 2 branches covered.">        if (&quot;swim&quot;.equals(name)) {</span>
+<span class="fc" id="L90">            return new SwimAbility();</span>
+        }
+<span class="pc bpc" id="L92" title="1 of 2 branches missed.">        if (&quot;fly&quot;.equals(name)) {</span>
+<span class="nc" id="L93">            return new FlyAbility();</span>
+        }
+<span class="pc bpc" id="L95" title="1 of 2 branches missed.">        if (&quot;look&quot;.equals(name)) {</span>
+<span class="nc" id="L96">            return new LookAbility();</span>
+        }
+<span class="pc bpc" id="L98" title="1 of 2 branches missed.">        if (&quot;weapon&quot;.equals(name)) {</span>
+<span class="fc" id="L99">            return new WeaponAbility();</span>
+        }
+<span class="nc bnc" id="L101" title="All 2 branches missed.">        if (&quot;sword&quot;.equals(name)) {</span>
+<span class="nc" id="L102">            WeaponAbility w = new WeaponAbility();</span>
+<span class="nc" id="L103">            w.projectileType = &quot;slash&quot;;</span>
+<span class="nc" id="L104">            w.speed = 0;</span>
+<span class="nc" id="L105">            w.size = tileSize;</span>
+<span class="nc" id="L106">            w.lifeTicks = 8;</span>
+<span class="nc" id="L107">            w.cooldownTicks = 20;</span>
+<span class="nc" id="L108">            w.eightWay = false;</span>
+<span class="nc" id="L109">            return w;</span>
+        }
+<span class="nc" id="L111">        return null;</span>
+    }
+
+    /// The class of the ability a name creates, for `Actor#getAbility`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: an ability name
+    ///
+    /// #### Returns
+    ///
+    /// the class, or null
+    public static Class&lt;? extends Ability&gt; typeOf(String name) {
+<span class="fc" id="L124">        Ability a = create(name, Fx.of(16));</span>
+<span class="pc bpc" id="L125" title="1 of 2 branches missed.">        return a == null ? null : a.getClass();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

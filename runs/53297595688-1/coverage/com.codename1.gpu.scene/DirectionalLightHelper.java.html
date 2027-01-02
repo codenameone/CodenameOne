@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DirectionalLightHelper.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">DirectionalLightHelper.java</span></div><h1>DirectionalLightHelper.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+/// A square at a directional light and a line to its target, as three.js
+/// `DirectionalLightHelper`. It follows the light every frame.
+public class DirectionalLightHelper extends Group {
+    private final DirectionalLight light;
+    private final float size;
+    private final LineSegments lines;
+<span class="fc" id="L31">    private final float[] p = new float[5 * 6];</span>
+<span class="fc" id="L32">    private final Vector3 at = new Vector3();</span>
+
+    /// Creates a helper of size 1 in the light's colour.
+    ///
+    /// #### Parameters
+    ///
+    /// - `light`: the light
+    public DirectionalLightHelper(DirectionalLight light) {
+<span class="fc" id="L40">        this(light, 1f, light.color);</span>
+<span class="fc" id="L41">    }</span>
+
+    /// Creates a helper.
+    ///
+    /// #### Parameters
+    ///
+    /// - `light`: the light
+    ///
+    /// - `size`: the square's side
+    ///
+    /// - `color`: the line colour
+<span class="fc" id="L52">    public DirectionalLightHelper(DirectionalLight light, float size, int color) {</span>
+<span class="fc" id="L53">        this.light = light;</span>
+<span class="fc" id="L54">        this.size = size;</span>
+<span class="fc" id="L55">        lines = new LineSegments(new BufferGeometry(), new LineBasicMaterial(color));</span>
+<span class="fc" id="L56">        lines.frustumCulled = false;</span>
+<span class="fc" id="L57">        add(lines);</span>
+<span class="fc" id="L58">        update();</span>
+<span class="fc" id="L59">    }</span>
+
+    /// Re-reads the light.
+    public void update() {
+<span class="fc" id="L63">        light.updateMatrixWorld();</span>
+<span class="fc" id="L64">        light.getWorldPosition(at);</span>
+<span class="fc" id="L65">        Vector3 dir = light.target.copy().sub(at);</span>
+<span class="pc bpc" id="L66" title="1 of 2 branches missed.">        if (dir.length() == 0f) {</span>
+<span class="nc" id="L67">            dir.set(0f, -1f, 0f);</span>
+        }
+<span class="fc" id="L69">        dir.normalize();</span>
+<span class="pc bpc" id="L70" title="1 of 2 branches missed.">        Vector3 up = Math.abs(dir.y) &gt; 0.99f ? new Vector3(1f, 0f, 0f) : new Vector3(0f, 1f, 0f);</span>
+<span class="fc" id="L71">        Vector3 u = dir.copy().cross(up).normalize().multiplyScalar(size / 2f);</span>
+<span class="fc" id="L72">        Vector3 v = u.copy().cross(dir).normalize().multiplyScalar(size / 2f);</span>
+<span class="fc" id="L73">        Vector3[] c = {</span>
+<span class="fc" id="L74">            at.copy().add(u).add(v), at.copy().sub(u).add(v), at.copy().sub(u).sub(v), at.copy().add(u).sub(v),</span>
+        };
+<span class="fc" id="L76">        int k = 0;</span>
+<span class="fc bfc" id="L77" title="All 2 branches covered.">        for (int i = 0; i &lt; 4; i++) {</span>
+<span class="fc" id="L78">            k = put(k, c[i], c[(i + 1) % 4]);</span>
+        }
+<span class="fc" id="L80">        put(k, at, light.target);</span>
+<span class="fc" id="L81">        lines.geometry.updatePositions(p);</span>
+<span class="fc" id="L82">    }</span>
+
+    private int put(int k, Vector3 a, Vector3 b) {
+<span class="fc" id="L85">        p[k] = a.x;</span>
+<span class="fc" id="L86">        p[k + 1] = a.y;</span>
+<span class="fc" id="L87">        p[k + 2] = a.z;</span>
+<span class="fc" id="L88">        p[k + 3] = b.x;</span>
+<span class="fc" id="L89">        p[k + 4] = b.y;</span>
+<span class="fc" id="L90">        p[k + 5] = b.z;</span>
+<span class="fc" id="L91">        return k + 6;</span>
+    }
+
+    @Override
+    void beforeRender(SceneCamera camera) {
+<span class="nc" id="L96">        update();</span>
+<span class="nc" id="L97">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

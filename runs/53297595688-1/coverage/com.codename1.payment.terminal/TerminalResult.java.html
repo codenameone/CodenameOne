@@ -1,0 +1,232 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TerminalResult.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.payment.terminal</a> &gt; <span class="el_source">TerminalResult.java</span></div><h1>TerminalResult.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.payment.terminal;
+
+/// The outcome of one operation on a [PaymentTerminal]: a sale, a
+/// pre-authorization, a capture, a reversal, a refund or a lookup.
+///
+/// Only [Status#APPROVED] means money moved (or, for a pre-authorization,
+/// was reserved). The transaction ID is the provider's own -- a Stripe
+/// PaymentIntent ID, an Adyen PSP reference, a ZVT receipt number -- and is
+/// what the app's server should look the payment up by before it fulfills
+/// an order: a result on a device is a report, not proof.
+///
+/// When a terminal cannot tell whether the card was charged, the request
+/// completes with a [TerminalOutcomeUnknownException] instead of a result,
+/// so a FAILED result always means no money moved.
+public final class TerminalResult {
+    /// How an operation ended.
+<span class="fc" id="L39">    public enum Status {</span>
+        /// The card was charged (or authorized, for a pre-authorization),
+        /// or the refund, capture or reversal went through.
+<span class="fc" id="L42">        APPROVED,</span>
+        /// The card or its issuer refused the payment.
+<span class="fc" id="L44">        DECLINED,</span>
+        /// The customer or the app abandoned the operation.
+<span class="fc" id="L46">        CANCELED,</span>
+        /// The terminal reported an error that is neither a decline nor a
+        /// cancel, such as a timeout reading the card. No money moved.
+<span class="fc" id="L49">        FAILED</span>
+    }
+
+    private final Status status;
+    private final String transactionId;
+    private final String message;
+    private final long approvedAmount;
+    private final long tipAmount;
+    private final String currency;
+    private final String reference;
+    private final CardReceipt receipt;
+
+    /// #### Parameters
+    ///
+    /// - `status`: how the operation ended; never null
+    ///
+    /// - `transactionId`: the provider's ID for the payment, or null
+    ///
+    /// - `message`: the provider's explanation, or null
+    public TerminalResult(Status status, String transactionId, String message) {
+<span class="fc" id="L69">        this(new Builder(status).transactionId(transactionId).message(message));</span>
+<span class="fc" id="L70">    }</span>
+
+<span class="fc" id="L72">    private TerminalResult(Builder b) {</span>
+<span class="pc bpc" id="L73" title="1 of 2 branches missed.">        if (b.status == null) {</span>
+<span class="nc" id="L74">            throw new IllegalArgumentException(&quot;status&quot;);</span>
+        }
+<span class="fc" id="L76">        this.status = b.status;</span>
+<span class="fc" id="L77">        this.transactionId = b.transactionId;</span>
+<span class="fc" id="L78">        this.message = b.message;</span>
+<span class="fc" id="L79">        this.approvedAmount = b.approvedAmount;</span>
+<span class="fc" id="L80">        this.tipAmount = b.tipAmount;</span>
+<span class="fc" id="L81">        this.currency = b.currency;</span>
+<span class="fc" id="L82">        this.reference = b.reference;</span>
+<span class="fc" id="L83">        this.receipt = b.receipt;</span>
+<span class="fc" id="L84">    }</span>
+
+    /// How the operation ended.
+    public Status getStatus() {
+<span class="fc" id="L88">        return status;</span>
+    }
+
+    /// True for [Status#APPROVED].
+    public boolean isApproved() {
+<span class="fc bfc" id="L93" title="All 2 branches covered.">        return status == Status.APPROVED;</span>
+    }
+
+    /// The provider's identifier for the payment, or null when the provider
+    /// gave none. Pass it to capture, reverse or refund the payment later.
+    public String getTransactionId() {
+<span class="fc" id="L99">        return transactionId;</span>
+    }
+
+    /// The provider's explanation (a decline code, an error message), or
+    /// null.
+    public String getMessage() {
+<span class="fc" id="L105">        return message;</span>
+    }
+
+    /// The amount the terminal reported approved, in the minor unit, tip
+    /// and cashback included; -1 when it did not report one. Can be less
+    /// than requested when the issuer approved part of it.
+    public long getApprovedAmount() {
+<span class="fc" id="L112">        return approvedAmount;</span>
+    }
+
+    /// The tip included in [#getApprovedAmount()], in the minor unit; 0 for
+    /// none.
+    public long getTipAmount() {
+<span class="fc" id="L118">        return tipAmount;</span>
+    }
+
+    /// The ISO 4217 code of the amounts, or null when not reported.
+    public String getCurrency() {
+<span class="fc" id="L123">        return currency;</span>
+    }
+
+    /// The app's reference for the operation, as the request carried it or
+    /// a lookup found it; may be null.
+    public String getReference() {
+<span class="fc" id="L129">        return reference;</span>
+    }
+
+    /// The data a card receipt must show, or null when the terminal
+    /// reported none.
+    public CardReceipt getReceipt() {
+<span class="fc" id="L135">        return receipt;</span>
+    }
+
+    @Override
+    public String toString() {
+<span class="fc" id="L140">        return &quot;TerminalResult[&quot; + status + &quot;, &quot; + transactionId + &quot;, &quot; + message + &quot;]&quot;;</span>
+    }
+
+    /// Assembles a [TerminalResult]; what each terminal implementation uses.
+    public static final class Builder {
+        private final Status status;
+        private String transactionId;
+        private String message;
+<span class="fc" id="L148">        private long approvedAmount = -1;</span>
+        private long tipAmount;
+        private String currency;
+        private String reference;
+        private CardReceipt receipt;
+
+        /// #### Parameters
+        ///
+        /// - `status`: how the operation ended; never null
+<span class="fc" id="L157">        public Builder(Status status) {</span>
+<span class="pc bpc" id="L158" title="1 of 2 branches missed.">            if (status == null) {</span>
+<span class="nc" id="L159">                throw new IllegalArgumentException(&quot;status&quot;);</span>
+            }
+<span class="fc" id="L161">            this.status = status;</span>
+<span class="fc" id="L162">        }</span>
+
+        /// Sets [TerminalResult#getTransactionId()].
+        ///
+        /// #### Returns
+        ///
+        /// this builder
+        public Builder transactionId(String transactionId) {
+<span class="fc" id="L170">            this.transactionId = transactionId;</span>
+<span class="fc" id="L171">            return this;</span>
+        }
+
+        /// Sets [TerminalResult#getMessage()].
+        ///
+        /// #### Returns
+        ///
+        /// this builder
+        public Builder message(String message) {
+<span class="fc" id="L180">            this.message = message;</span>
+<span class="fc" id="L181">            return this;</span>
+        }
+
+        /// Sets [TerminalResult#getApprovedAmount()] and
+        /// [TerminalResult#getCurrency()].
+        ///
+        /// #### Returns
+        ///
+        /// this builder
+        public Builder amount(long approvedAmount, String currency) {
+<span class="fc" id="L191">            this.approvedAmount = approvedAmount;</span>
+<span class="fc" id="L192">            this.currency = currency;</span>
+<span class="fc" id="L193">            return this;</span>
+        }
+
+        /// Sets [TerminalResult#getTipAmount()].
+        ///
+        /// #### Returns
+        ///
+        /// this builder
+        public Builder tip(long tipAmount) {
+<span class="fc" id="L202">            this.tipAmount = tipAmount;</span>
+<span class="fc" id="L203">            return this;</span>
+        }
+
+        /// Sets [TerminalResult#getReference()].
+        ///
+        /// #### Returns
+        ///
+        /// this builder
+        public Builder reference(String reference) {
+<span class="fc" id="L212">            this.reference = reference;</span>
+<span class="fc" id="L213">            return this;</span>
+        }
+
+        /// Sets [TerminalResult#getReceipt()].
+        ///
+        /// #### Returns
+        ///
+        /// this builder
+        public Builder receipt(CardReceipt receipt) {
+<span class="fc" id="L222">            this.receipt = receipt;</span>
+<span class="fc" id="L223">            return this;</span>
+        }
+
+        /// The result.
+        public TerminalResult build() {
+<span class="fc" id="L228">            return new TerminalResult(this);</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

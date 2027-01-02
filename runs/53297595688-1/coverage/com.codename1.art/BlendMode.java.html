@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BlendMode.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art</a> &gt; <span class="el_source">BlendMode.java</span></div><h1>BlendMode.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art;
+
+/// How a layer's colors combine with what is already painted below it.
+///
+/// The first sixteen are the modes of the W3C Compositing and Blending specification, which
+/// PSD, Sketch, Figma and SVG's `mix-blend-mode` all share. The rest are Photoshop's
+/// additional modes and the additive modes of CSS, Sketch and Figma.
+<span class="fc" id="L30">public enum BlendMode {</span>
+    /// The layer covers what is below it.
+<span class="fc" id="L32">    NORMAL(false),</span>
+    /// Multiplies the two colors, so the result is always darker.
+<span class="fc" id="L34">    MULTIPLY(false),</span>
+    /// Inverts, multiplies and inverts again, so the result is always lighter.
+<span class="fc" id="L36">    SCREEN(false),</span>
+    /// Multiply or screen, depending on the color below.
+<span class="fc" id="L38">    OVERLAY(false),</span>
+    /// Keeps the darker of the two colors.
+<span class="fc" id="L40">    DARKEN(false),</span>
+    /// Keeps the lighter of the two colors.
+<span class="fc" id="L42">    LIGHTEN(false),</span>
+    /// Brightens what is below to reflect the layer.
+<span class="fc" id="L44">    COLOR_DODGE(false),</span>
+    /// Darkens what is below to reflect the layer.
+<span class="fc" id="L46">    COLOR_BURN(false),</span>
+    /// Multiply or screen, depending on the layer's color.
+<span class="fc" id="L48">    HARD_LIGHT(false),</span>
+    /// A softer form of hard light.
+<span class="fc" id="L50">    SOFT_LIGHT(false),</span>
+    /// The absolute difference of the two colors.
+<span class="fc" id="L52">    DIFFERENCE(false),</span>
+    /// Like difference, with lower contrast.
+<span class="fc" id="L54">    EXCLUSION(false),</span>
+    /// The layer's hue, with the saturation and luminosity below.
+<span class="fc" id="L56">    HUE(true),</span>
+    /// The layer's saturation, with the hue and luminosity below.
+<span class="fc" id="L58">    SATURATION(true),</span>
+    /// The layer's hue and saturation, with the luminosity below.
+<span class="fc" id="L60">    COLOR(true),</span>
+    /// The layer's luminosity, with the hue and saturation below.
+<span class="fc" id="L62">    LUMINOSITY(true),</span>
+    /// Adds the two colors and subtracts white: darker than multiply.
+<span class="fc" id="L64">    LINEAR_BURN(false),</span>
+    /// Adds the two colors: brighter than screen (Photoshop's &quot;add&quot;).
+<span class="fc" id="L66">    LINEAR_DODGE(false),</span>
+    /// Color burn or color dodge, depending on the layer's color.
+<span class="fc" id="L68">    VIVID_LIGHT(false),</span>
+    /// Linear burn or linear dodge, depending on the layer's color.
+<span class="fc" id="L70">    LINEAR_LIGHT(false),</span>
+    /// Darken or lighten, depending on the layer's color.
+<span class="fc" id="L72">    PIN_LIGHT(false),</span>
+    /// Each channel goes to 0 or 1: the threshold of vivid light.
+<span class="fc" id="L74">    HARD_MIX(false),</span>
+    /// Subtracts the layer from what is below.
+<span class="fc" id="L76">    SUBTRACT(false),</span>
+    /// Divides what is below by the layer.
+<span class="fc" id="L78">    DIVIDE(false),</span>
+    /// Keeps whichever whole color, the layer's or the one below, has the lower luminosity.
+<span class="fc" id="L80">    DARKER_COLOR(true),</span>
+    /// Keeps whichever whole color has the higher luminosity.
+<span class="fc" id="L82">    LIGHTER_COLOR(true),</span>
+    /// Shows each pixel of the layer fully or not at all, at random, in proportion to its
+    /// opacity.
+<span class="fc" id="L85">    DISSOLVE(false),</span>
+    /// Adds colors and opacities, clamped: the `plus-lighter` of CSS, Sketch and Figma.
+<span class="fc" id="L87">    PLUS_LIGHTER(false),</span>
+    /// Subtracts the inverses of the colors from white, adding opacities: Sketch's
+    /// `plus-darker`.
+<span class="fc" id="L90">    PLUS_DARKER(false);</span>
+
+    private final boolean nonSeparable;
+
+<span class="fc" id="L94">    BlendMode(boolean nonSeparable) {</span>
+<span class="fc" id="L95">        this.nonSeparable = nonSeparable;</span>
+<span class="fc" id="L96">    }</span>
+
+    /// Returns true when this mode looks at all three color channels together, rather than
+    /// blending each channel by itself.
+    public boolean isNonSeparable() {
+<span class="fc" id="L101">        return nonSeparable;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

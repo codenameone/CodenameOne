@@ -1,0 +1,470 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BarcodeImage.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.qrcode</a> &gt; <span class="el_source">BarcodeImage.java</span></div><h1>BarcodeImage.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.qrcode;
+
+import com.codename1.ui.Image;
+import com.codename1.util.StringUtil;
+
+/// Generates 1D and 2D barcodes in pure Java and draws them as an [Image].
+///
+/// [#encode(int, String)] returns the module grid, `true` for a dark module,
+/// without a quiet zone. A 1D code is a grid of one row.
+/// [#create(int, String, int, int)] draws that grid centered in an image of
+/// the requested size, with the quiet zone the format needs, at a whole number
+/// of pixels per module so a scanner sees clean edges.
+///
+/// ```java
+/// Image ean = BarcodeImage.create(BarcodeImage.EAN_13, &quot;400638133393&quot;, 600, 200);
+/// Image box = BarcodeImage.create(BarcodeImage.DATA_MATRIX, &quot;PART-0042&quot;, 300, 300);
+/// Form f = new Form(&quot;Labels&quot;, BoxLayout.y());
+/// f.add(new Label(ean)).add(new Label(box));
+/// f.show();
+/// ```
+///
+/// Invalid data, such as a letter in an EAN or a wrong check digit, throws
+/// `IllegalArgumentException`.
+public final class BarcodeImage {
+    /// Code 128, switching between code sets A, B and C to keep the symbol
+    /// short. Takes ASCII 0 to 127.
+    public static final int CODE_128 = 0;
+    /// EAN-13: 12 digits, or 13 with a correct check digit.
+    public static final int EAN_13 = 1;
+    /// EAN-8: 7 digits, or 8 with a correct check digit.
+    public static final int EAN_8 = 2;
+    /// UPC-A: 11 digits, or 12 with a correct check digit.
+    public static final int UPC_A = 3;
+    /// Code 39: digits, upper case letters, space and `- . $ / + %`.
+    public static final int CODE_39 = 4;
+    /// Interleaved 2 of 5: an even number of digits.
+    public static final int ITF = 5;
+    /// Data Matrix ECC 200, the smallest square symbol that fits the data.
+    public static final int DATA_MATRIX = 6;
+    /// QR code at the medium error correction level, through [QrCode].
+    public static final int QR_CODE = 7;
+    /// PDF417, the stacked code on boarding passes and identity cards. Text is
+    /// encoded as UTF-8 bytes in byte compaction mode; each row is three
+    /// modules tall in the grid [#encode(int, String)] returns.
+    public static final int PDF417 = 8;
+    /// Aztec, the smallest compact or full symbol that fits the text as
+    /// UTF-8 bytes, with about a third of the symbol spent on error correction.
+    public static final int AZTEC = 9;
+
+    private static final int WIDE = 3;
+
+    // Code 128 module widths (bar, space, bar, space, bar, space) for values
+    // 0 to 106; 106 is the stop, which has a final 2 module bar.
+<span class="fc" id="L76">    static final String[] C128 = {</span>
+        &quot;212222&quot;, &quot;222122&quot;, &quot;222221&quot;, &quot;121223&quot;, &quot;121322&quot;, &quot;131222&quot;, &quot;122213&quot;, &quot;122312&quot;, &quot;132212&quot;, &quot;221213&quot;,
+        &quot;221312&quot;, &quot;231212&quot;, &quot;112232&quot;, &quot;122132&quot;, &quot;122231&quot;, &quot;113222&quot;, &quot;123122&quot;, &quot;123221&quot;, &quot;223211&quot;, &quot;221132&quot;,
+        &quot;221231&quot;, &quot;213212&quot;, &quot;223112&quot;, &quot;312131&quot;, &quot;311222&quot;, &quot;321122&quot;, &quot;321221&quot;, &quot;312212&quot;, &quot;322112&quot;, &quot;322211&quot;,
+        &quot;212123&quot;, &quot;212321&quot;, &quot;232121&quot;, &quot;111323&quot;, &quot;131123&quot;, &quot;131321&quot;, &quot;112313&quot;, &quot;132113&quot;, &quot;132311&quot;, &quot;211313&quot;,
+        &quot;231113&quot;, &quot;231311&quot;, &quot;112133&quot;, &quot;112331&quot;, &quot;132131&quot;, &quot;113123&quot;, &quot;113321&quot;, &quot;133121&quot;, &quot;313121&quot;, &quot;211331&quot;,
+        &quot;231131&quot;, &quot;213113&quot;, &quot;213311&quot;, &quot;213131&quot;, &quot;311123&quot;, &quot;311321&quot;, &quot;331121&quot;, &quot;312113&quot;, &quot;312311&quot;, &quot;332111&quot;,
+        &quot;314111&quot;, &quot;221411&quot;, &quot;431111&quot;, &quot;111224&quot;, &quot;111422&quot;, &quot;121124&quot;, &quot;121421&quot;, &quot;141122&quot;, &quot;141221&quot;, &quot;112214&quot;,
+        &quot;112412&quot;, &quot;122114&quot;, &quot;122411&quot;, &quot;142112&quot;, &quot;142211&quot;, &quot;241211&quot;, &quot;221114&quot;, &quot;413111&quot;, &quot;241112&quot;, &quot;134111&quot;,
+        &quot;111242&quot;, &quot;121142&quot;, &quot;121241&quot;, &quot;114212&quot;, &quot;124112&quot;, &quot;124211&quot;, &quot;411212&quot;, &quot;421112&quot;, &quot;421211&quot;, &quot;212141&quot;,
+        &quot;214121&quot;, &quot;412121&quot;, &quot;111143&quot;, &quot;111341&quot;, &quot;131141&quot;, &quot;114113&quot;, &quot;114311&quot;, &quot;411113&quot;, &quot;411311&quot;, &quot;113141&quot;,
+        &quot;114131&quot;, &quot;311141&quot;, &quot;411131&quot;, &quot;211412&quot;, &quot;211214&quot;, &quot;211232&quot;, &quot;2331112&quot;
+    };
+
+    // EAN &quot;L&quot; patterns; &quot;R&quot; is the complement and &quot;G&quot; the reverse of &quot;R&quot;.
+<span class="fc" id="L91">    private static final String[] EAN_L = {</span>
+        &quot;0001101&quot;, &quot;0011001&quot;, &quot;0010011&quot;, &quot;0111101&quot;, &quot;0100011&quot;,
+        &quot;0110001&quot;, &quot;0101111&quot;, &quot;0111011&quot;, &quot;0110111&quot;, &quot;0001011&quot;
+    };
+    // EAN-13 parity of digits 2 to 7 by the first digit, a set bit meaning &quot;G&quot;.
+<span class="fc" id="L96">    private static final int[] EAN_PARITY = {0x00, 0x0b, 0x0d, 0x0e, 0x13, 0x19, 0x1c, 0x15, 0x16, 0x1a};</span>
+
+    private static final String C39_CHARS = &quot;0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. $/+%*&quot;;
+    // Nine elements each, bar first, a set bit (most significant first) meaning wide.
+<span class="fc" id="L100">    static final int[] C39 = {</span>
+        0x034, 0x121, 0x061, 0x160, 0x031, 0x130, 0x070, 0x025, 0x124, 0x064,
+        0x109, 0x049, 0x148, 0x019, 0x118, 0x058, 0x00D, 0x10C, 0x04C, 0x01C,
+        0x103, 0x043, 0x142, 0x013, 0x112, 0x052, 0x007, 0x106, 0x046, 0x016,
+        0x181, 0x0C1, 0x1C0, 0x091, 0x190, 0x0D0, 0x085, 0x184, 0x0C4,
+        0x0A8, 0x0A2, 0x08A, 0x02A, 0x094
+    };
+
+    // Interleaved 2 of 5 digit patterns, five elements, a set bit (most
+    // significant first) meaning wide.
+<span class="fc" id="L110">    private static final int[] ITF_DIGITS = {0x06, 0x11, 0x09, 0x18, 0x05, 0x14, 0x0c, 0x03, 0x12, 0x0a};</span>
+
+    private BarcodeImage() {
+    }
+
+    /// Encodes `data` into its module grid, indexed `[row][column]`, without a
+    /// quiet zone. A 1D format answers a single row.
+    ///
+    /// #### Parameters
+    ///
+    /// - `format`: one of the format constants, such as [#CODE_128]
+    ///
+    /// - `data`: the text to encode
+    ///
+    /// #### Returns
+    ///
+    /// the grid, `true` for a dark module
+    public static boolean[][] encode(int format, String data) {
+<span class="pc bpc" id="L128" title="2 of 4 branches missed.">        if (data == null || data.length() == 0) {</span>
+<span class="nc" id="L129">            throw new IllegalArgumentException(&quot;no data to encode&quot;);</span>
+        }
+<span class="fc bfc" id="L131" title="All 11 branches covered.">        switch (format) {</span>
+            case CODE_128:
+<span class="fc" id="L133">                return row(code128Modules(code128Codewords(data)));</span>
+            case EAN_13:
+<span class="fc" id="L135">                return row(ean(digits(data, 12, &quot;EAN-13&quot;)));</span>
+            case EAN_8:
+<span class="fc" id="L137">                return row(ean(digits(data, 7, &quot;EAN-8&quot;)));</span>
+            case UPC_A:
+<span class="fc" id="L139">                return row(ean(&quot;0&quot; + digits(data, 11, &quot;UPC-A&quot;)));</span>
+            case CODE_39:
+<span class="fc" id="L141">                return row(code39(data));</span>
+            case ITF:
+<span class="fc" id="L143">                return row(itf(data));</span>
+            case DATA_MATRIX:
+<span class="fc" id="L145">                return DataMatrixEncoder.encode(data);</span>
+            case QR_CODE:
+<span class="fc" id="L147">                return qr(data);</span>
+            case PDF417:
+<span class="fc" id="L149">                return Pdf417Encoder.encode(StringUtil.getBytes(data));</span>
+            case AZTEC:
+<span class="fc" id="L151">                return AztecEncoder.encode(StringUtil.getBytes(data));</span>
+            default:
+<span class="fc" id="L153">                throw new IllegalArgumentException(&quot;unknown barcode format &quot; + format);</span>
+        }
+    }
+
+    /// Draws `data` black on white, centered in a `width` by `height` image.
+    /// A 1D code fills the height; a 2D code stays square.
+    ///
+    /// #### Parameters
+    ///
+    /// - `format`: one of the format constants, such as [#EAN_13]
+    ///
+    /// - `data`: the text to encode
+    ///
+    /// - `width`: image width in pixels
+    ///
+    /// - `height`: image height in pixels
+    ///
+    /// #### Returns
+    ///
+    /// the barcode image
+    public static Image create(int format, String data, int width, int height) {
+<span class="nc" id="L174">        return create(format, data, width, height, 0xff000000, 0xffffffff);</span>
+    }
+
+    /// Like [#create(int, String, int, int)] with ARGB colors. Keep the
+    /// contrast high and the dark modules darker than the ground.
+    ///
+    /// #### Parameters
+    ///
+    /// - `format`: one of the format constants
+    ///
+    /// - `data`: the text to encode
+    ///
+    /// - `width`: image width in pixels
+    ///
+    /// - `height`: image height in pixels
+    ///
+    /// - `dark`: ARGB color of the dark modules
+    ///
+    /// - `light`: ARGB color of the ground
+    ///
+    /// #### Returns
+    ///
+    /// the barcode image
+    public static Image create(int format, String data, int width, int height, int dark, int light) {
+<span class="nc" id="L198">        boolean[][] m = encode(format, data);</span>
+<span class="nc" id="L199">        int quiet = quietZone(format);</span>
+<span class="nc" id="L200">        int rows = m.length;</span>
+<span class="nc" id="L201">        int cols = m[0].length;</span>
+<span class="nc bnc" id="L202" title="All 8 branches missed.">        boolean linear = format != DATA_MATRIX &amp;&amp; format != QR_CODE &amp;&amp; format != PDF417 &amp;&amp; format != AZTEC;</span>
+<span class="nc" id="L203">        int scale = width / (cols + 2 * quiet);</span>
+<span class="nc bnc" id="L204" title="All 2 branches missed.">        if (!linear) {</span>
+<span class="nc" id="L205">            scale = Math.min(scale, height / (rows + 2 * quiet));</span>
+        }
+<span class="nc bnc" id="L207" title="All 4 branches missed.">        if (scale &lt; 1 || height &lt; 1) {</span>
+<span class="nc" id="L208">            throw new IllegalArgumentException(&quot;the image is too small for this barcode&quot;);</span>
+        }
+<span class="nc" id="L210">        return ModuleRenderer.render(m, width, height, scale, linear, dark, light);</span>
+    }
+
+    /// The modulo 10 check digit of EAN-13, EAN-8 and UPC-A: weight 3 on the
+    /// rightmost data digit, alternating with 1 to the left.
+    ///
+    /// #### Parameters
+    ///
+    /// - `digits`: the data digits without a check digit
+    ///
+    /// #### Returns
+    ///
+    /// the check digit, 0 to 9
+    public static int checkDigit(String digits) {
+<span class="fc" id="L224">        int sum = 0;</span>
+<span class="fc" id="L225">        int weight = 3;</span>
+<span class="fc bfc" id="L226" title="All 2 branches covered.">        for (int i = digits.length() - 1; i &gt;= 0; i--) {</span>
+<span class="fc" id="L227">            char c = digits.charAt(i);</span>
+<span class="pc bpc" id="L228" title="2 of 4 branches missed.">            if (c &lt; '0' || c &gt; '9') {</span>
+<span class="nc" id="L229">                throw new IllegalArgumentException(&quot;not a digit: &quot; + c);</span>
+            }
+<span class="fc" id="L231">            sum += (c - '0') * weight;</span>
+<span class="fc" id="L232">            weight = 4 - weight;</span>
+        }
+<span class="fc" id="L234">        return (10 - sum % 10) % 10;</span>
+    }
+
+    /// The Code 128 symbol values for `data`: the start code, the data, the
+    /// modulo 103 checksum and the stop code (106).
+    ///
+    /// #### Parameters
+    ///
+    /// - `data`: ASCII 0 to 127
+    ///
+    /// #### Returns
+    ///
+    /// the symbol values, each 0 to 106
+    public static int[] code128Codewords(String data) {
+<span class="fc" id="L248">        int len = data.length();</span>
+<span class="fc" id="L249">        int[] out = new int[len * 2 + 4];</span>
+<span class="fc" id="L250">        int n = 0;</span>
+<span class="fc" id="L251">        int set = -1; // 0 = A, 1 = B, 2 = C</span>
+<span class="fc" id="L252">        int i = 0;</span>
+<span class="fc bfc" id="L253" title="All 2 branches covered.">        while (i &lt; len) {</span>
+<span class="fc" id="L254">            int c = data.charAt(i);</span>
+<span class="fc bfc" id="L255" title="All 2 branches covered.">            if (c &gt; 127) {</span>
+<span class="fc" id="L256">                throw new IllegalArgumentException(&quot;Code 128 takes ASCII only&quot;);</span>
+            }
+<span class="fc" id="L258">            int run = digitRun(data, i);</span>
+<span class="pc bpc" id="L259" title="5 of 10 branches missed.">            boolean useC = run &gt;= 2 &amp;&amp; (set == 2 || run &gt;= 4 || (set == -1 &amp;&amp; run == len));</span>
+<span class="fc bfc" id="L260" title="All 6 branches covered.">            if (useC &amp;&amp; set != 2 &amp;&amp; run % 2 != 0) {</span>
+                // encode one digit in A or B first, the rest pairs in C
+<span class="fc" id="L262">                useC = false;</span>
+            }
+<span class="fc bfc" id="L264" title="All 2 branches covered.">            if (useC) {</span>
+<span class="fc bfc" id="L265" title="All 2 branches covered.">                if (set != 2) {</span>
+<span class="fc bfc" id="L266" title="All 2 branches covered.">                    out[n++] = set == -1 ? 105 : 99;</span>
+<span class="fc" id="L267">                    set = 2;</span>
+                }
+<span class="fc" id="L269">                out[n++] = (c - '0') * 10 + (data.charAt(i + 1) - '0');</span>
+<span class="fc" id="L270">                i += 2;</span>
+<span class="fc" id="L271">                continue;</span>
+            }
+            int want;
+<span class="fc bfc" id="L274" title="All 2 branches covered.">            if (c &lt; 32) {</span>
+<span class="fc" id="L275">                want = 0;</span>
+<span class="pc bpc" id="L276" title="1 of 2 branches missed.">            } else if (c &gt;= 96) {</span>
+<span class="nc" id="L277">                want = 1;</span>
+            } else {
+<span class="pc bpc" id="L279" title="1 of 2 branches missed.">                want = set == 0 ? 0 : 1;</span>
+            }
+<span class="fc bfc" id="L281" title="All 2 branches covered.">            if (set != want) {</span>
+<span class="pc bpc" id="L282" title="1 of 2 branches missed.">                if (set == -1) {</span>
+<span class="fc bfc" id="L283" title="All 2 branches covered.">                    out[n++] = want == 0 ? 103 : 104;</span>
+                } else {
+<span class="nc bnc" id="L285" title="All 2 branches missed.">                    out[n++] = want == 0 ? 101 : 100;</span>
+                }
+<span class="fc" id="L287">                set = want;</span>
+            }
+<span class="fc bfc" id="L289" title="All 2 branches covered.">            out[n++] = c &lt; 32 ? c + 64 : c - 32;</span>
+<span class="fc" id="L290">            i++;</span>
+<span class="fc" id="L291">        }</span>
+<span class="fc" id="L292">        int sum = out[0];</span>
+<span class="fc bfc" id="L293" title="All 2 branches covered.">        for (int k = 1; k &lt; n; k++) {</span>
+<span class="fc" id="L294">            sum += out[k] * k;</span>
+        }
+<span class="fc" id="L296">        out[n++] = sum % 103;</span>
+<span class="fc" id="L297">        out[n++] = 106;</span>
+<span class="fc" id="L298">        int[] r = new int[n];</span>
+<span class="fc" id="L299">        System.arraycopy(out, 0, r, 0, n);</span>
+<span class="fc" id="L300">        return r;</span>
+    }
+
+    private static int digitRun(String s, int from) {
+<span class="fc" id="L304">        int i = from;</span>
+<span class="fc bfc" id="L305" title="All 6 branches covered.">        while (i &lt; s.length() &amp;&amp; s.charAt(i) &gt;= '0' &amp;&amp; s.charAt(i) &lt;= '9') {</span>
+<span class="fc" id="L306">            i++;</span>
+        }
+<span class="fc" id="L308">        return i - from;</span>
+    }
+
+    private static boolean[][] qr(String data) {
+<span class="fc" id="L312">        QrCode q = QrCode.encode(data, QrCode.ECC_MEDIUM);</span>
+<span class="fc" id="L313">        int n = q.getSize();</span>
+<span class="fc" id="L314">        boolean[][] m = new boolean[n][n];</span>
+<span class="fc bfc" id="L315" title="All 2 branches covered.">        for (int y = 0; y &lt; n; y++) {</span>
+<span class="fc bfc" id="L316" title="All 2 branches covered.">            for (int x = 0; x &lt; n; x++) {</span>
+<span class="fc" id="L317">                m[y][x] = q.isDark(x, y);</span>
+            }
+        }
+<span class="fc" id="L320">        return m;</span>
+    }
+
+    private static boolean[] code128Modules(int[] values) {
+<span class="fc" id="L324">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc bfc" id="L325" title="All 2 branches covered.">        for (int e : values) {</span>
+<span class="fc" id="L326">            String w = C128[e];</span>
+<span class="fc bfc" id="L327" title="All 2 branches covered.">            for (int k = 0; k &lt; w.length(); k++) {</span>
+<span class="fc bfc" id="L328" title="All 2 branches covered.">                appendRun(sb, k % 2 == 0 ? '1' : '0', w.charAt(k) - '0');</span>
+            }
+        }
+<span class="fc" id="L331">        return bits(sb.toString());</span>
+    }
+
+    private static String digits(String data, int dataLen, String name) {
+<span class="fc bfc" id="L335" title="All 2 branches covered.">        for (int i = 0; i &lt; data.length(); i++) {</span>
+<span class="fc" id="L336">            char c = data.charAt(i);</span>
+<span class="pc bpc" id="L337" title="1 of 4 branches missed.">            if (c &lt; '0' || c &gt; '9') {</span>
+<span class="fc" id="L338">                throw new IllegalArgumentException(name + &quot; takes digits only&quot;);</span>
+            }
+        }
+<span class="fc bfc" id="L341" title="All 2 branches covered.">        if (data.length() == dataLen) {</span>
+<span class="fc" id="L342">            return data + checkDigit(data);</span>
+        }
+<span class="pc bpc" id="L344" title="1 of 2 branches missed.">        if (data.length() == dataLen + 1) {</span>
+<span class="fc" id="L345">            String body = data.substring(0, dataLen);</span>
+<span class="fc bfc" id="L346" title="All 2 branches covered.">            if (checkDigit(body) != data.charAt(dataLen) - '0') {</span>
+<span class="fc" id="L347">                throw new IllegalArgumentException(name + &quot; check digit is wrong&quot;);</span>
+            }
+<span class="fc" id="L349">            return data;</span>
+        }
+<span class="nc" id="L351">        throw new IllegalArgumentException(name + &quot; needs &quot; + dataLen + &quot; or &quot; + (dataLen + 1) + &quot; digits&quot;);</span>
+    }
+
+    // Takes 13 digits (EAN-13, UPC-A with a leading zero) or 8 (EAN-8).
+    private static boolean[] ean(String d) {
+<span class="fc" id="L356">        StringBuilder sb = new StringBuilder(&quot;101&quot;);</span>
+<span class="fc bfc" id="L357" title="All 2 branches covered.">        boolean thirteen = d.length() == 13;</span>
+<span class="fc bfc" id="L358" title="All 2 branches covered.">        int parity = thirteen ? EAN_PARITY[d.charAt(0) - '0'] : 0;</span>
+<span class="fc bfc" id="L359" title="All 2 branches covered.">        int start = thirteen ? 1 : 0;</span>
+<span class="fc bfc" id="L360" title="All 2 branches covered.">        int half = thirteen ? 6 : 4;</span>
+<span class="fc bfc" id="L361" title="All 2 branches covered.">        for (int i = 0; i &lt; half; i++) {</span>
+<span class="fc" id="L362">            String l = EAN_L[d.charAt(start + i) - '0'];</span>
+<span class="fc bfc" id="L363" title="All 2 branches covered.">            boolean g = ((parity &gt;&gt; (half - 1 - i)) &amp; 1) != 0;</span>
+<span class="fc bfc" id="L364" title="All 2 branches covered.">            sb.append(g ? reverse(complement(l)) : l);</span>
+        }
+<span class="fc" id="L366">        sb.append(&quot;01010&quot;);</span>
+<span class="fc bfc" id="L367" title="All 2 branches covered.">        for (int i = 0; i &lt; half; i++) {</span>
+<span class="fc" id="L368">            sb.append(complement(EAN_L[d.charAt(start + half + i) - '0']));</span>
+        }
+<span class="fc" id="L370">        sb.append(&quot;101&quot;);</span>
+<span class="fc" id="L371">        return bits(sb.toString());</span>
+    }
+
+    private static boolean[] code39(String data) {
+<span class="fc" id="L375">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc" id="L376">        String full = &quot;*&quot; + data + &quot;*&quot;;</span>
+<span class="fc" id="L377">        int last = full.length() - 1;</span>
+<span class="fc bfc" id="L378" title="All 2 branches covered.">        for (int i = 0; i &lt;= last; i++) {</span>
+<span class="fc" id="L379">            char c = full.charAt(i);</span>
+<span class="fc" id="L380">            int idx = C39_CHARS.indexOf(c);</span>
+<span class="pc bpc" id="L381" title="1 of 8 branches missed.">            if (idx &lt; 0 || (c == '*' &amp;&amp; i &gt; 0 &amp;&amp; i &lt; last)) {</span>
+<span class="fc" id="L382">                throw new IllegalArgumentException(&quot;Code 39 cannot encode '&quot; + c + &quot;'&quot;);</span>
+            }
+<span class="fc bfc" id="L384" title="All 2 branches covered.">            if (i &gt; 0) {</span>
+<span class="fc" id="L385">                sb.append('0');</span>
+            }
+<span class="fc bfc" id="L387" title="All 2 branches covered.">            for (int k = 8; k &gt;= 0; k--) {</span>
+<span class="fc bfc" id="L388" title="All 4 branches covered.">                appendRun(sb, (8 - k) % 2 == 0 ? '1' : '0', ((C39[idx] &gt;&gt; k) &amp; 1) != 0 ? WIDE : 1);</span>
+            }
+        }
+<span class="fc" id="L391">        return bits(sb.toString());</span>
+    }
+
+    private static boolean[] itf(String data) {
+<span class="fc bfc" id="L395" title="All 2 branches covered.">        if (data.length() % 2 != 0) {</span>
+<span class="fc" id="L396">            throw new IllegalArgumentException(&quot;ITF needs an even number of digits&quot;);</span>
+        }
+<span class="fc bfc" id="L398" title="All 2 branches covered.">        for (int i = 0; i &lt; data.length(); i++) {</span>
+<span class="fc" id="L399">            char c = data.charAt(i);</span>
+<span class="pc bpc" id="L400" title="2 of 4 branches missed.">            if (c &lt; '0' || c &gt; '9') {</span>
+<span class="nc" id="L401">                throw new IllegalArgumentException(&quot;ITF takes digits only&quot;);</span>
+            }
+        }
+<span class="fc" id="L404">        StringBuilder sb = new StringBuilder(&quot;1010&quot;);</span>
+<span class="fc bfc" id="L405" title="All 2 branches covered.">        for (int i = 0; i &lt; data.length(); i += 2) {</span>
+<span class="fc" id="L406">            int bars = ITF_DIGITS[data.charAt(i) - '0'];</span>
+<span class="fc" id="L407">            int spaces = ITF_DIGITS[data.charAt(i + 1) - '0'];</span>
+<span class="fc bfc" id="L408" title="All 2 branches covered.">            for (int k = 4; k &gt;= 0; k--) {</span>
+<span class="fc bfc" id="L409" title="All 2 branches covered.">                appendRun(sb, '1', ((bars &gt;&gt; k) &amp; 1) != 0 ? WIDE : 1);</span>
+<span class="fc bfc" id="L410" title="All 2 branches covered.">                appendRun(sb, '0', ((spaces &gt;&gt; k) &amp; 1) != 0 ? WIDE : 1);</span>
+            }
+        }
+<span class="fc" id="L413">        appendRun(sb, '1', WIDE);</span>
+<span class="fc" id="L414">        sb.append(&quot;01&quot;);</span>
+<span class="fc" id="L415">        return bits(sb.toString());</span>
+    }
+
+    private static void appendRun(StringBuilder sb, char bit, int n) {
+<span class="fc bfc" id="L419" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L420">            sb.append(bit);</span>
+        }
+<span class="fc" id="L422">    }</span>
+
+    private static String complement(String s) {
+<span class="fc" id="L425">        StringBuilder sb = new StringBuilder(s.length());</span>
+<span class="fc bfc" id="L426" title="All 2 branches covered.">        for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="fc bfc" id="L427" title="All 2 branches covered.">            sb.append(s.charAt(i) == '0' ? '1' : '0');</span>
+        }
+<span class="fc" id="L429">        return sb.toString();</span>
+    }
+
+    private static String reverse(String s) {
+<span class="fc" id="L433">        StringBuilder sb = new StringBuilder(s.length());</span>
+<span class="fc bfc" id="L434" title="All 2 branches covered.">        for (int i = s.length() - 1; i &gt;= 0; i--) {</span>
+<span class="fc" id="L435">            sb.append(s.charAt(i));</span>
+        }
+<span class="fc" id="L437">        return sb.toString();</span>
+    }
+
+    private static boolean[] bits(String s) {
+<span class="fc" id="L441">        boolean[] b = new boolean[s.length()];</span>
+<span class="fc bfc" id="L442" title="All 2 branches covered.">        for (int i = 0; i &lt; b.length; i++) {</span>
+<span class="fc bfc" id="L443" title="All 2 branches covered.">            b[i] = s.charAt(i) == '1';</span>
+        }
+<span class="fc" id="L445">        return b;</span>
+    }
+
+    private static boolean[][] row(boolean[] r) {
+<span class="fc" id="L449">        return new boolean[][] {r};</span>
+    }
+
+    private static int quietZone(int format) {
+<span class="nc bnc" id="L453" title="All 5 branches missed.">        switch (format) {</span>
+            case DATA_MATRIX:
+            case AZTEC:
+<span class="nc" id="L456">                return 1;</span>
+            case PDF417:
+<span class="nc" id="L458">                return 2;</span>
+            case QR_CODE:
+<span class="nc" id="L460">                return 4;</span>
+            case EAN_13:
+            case EAN_8:
+            case UPC_A:
+<span class="nc" id="L464">                return 9;</span>
+            default:
+<span class="nc" id="L466">                return 10;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

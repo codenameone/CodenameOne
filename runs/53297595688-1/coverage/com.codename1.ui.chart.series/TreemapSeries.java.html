@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TreemapSeries.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart.series</a> &gt; <span class="el_source">TreemapSeries.java</span></div><h1>TreemapSeries.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart.series;
+
+import com.codename1.ui.Font;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.chart.ChartContext;
+import com.codename1.ui.chart.TreeNode;
+import com.codename1.ui.chart.layout.LabelLayout;
+import com.codename1.ui.chart.layout.Squarify;
+
+/// A squarified treemap: every node is a rectangle whose area is proportional to its value,
+/// nested inside its parent. Branches large enough get a header with their name; leaves show
+/// their name and value when the text fits, and the tooltip always does.
+///
+/// ```java
+/// Chart chart = new Chart();
+/// TreeNode root = new TreeNode(&quot;All&quot;);
+/// root.add(new TreeNode(&quot;Photos&quot;, 40));
+/// TreeNode apps = root.add(new TreeNode(&quot;Apps&quot;));
+/// apps.add(new TreeNode(&quot;Games&quot;, 15));
+/// apps.add(new TreeNode(&quot;Tools&quot;, 10));
+/// root.add(new TreeNode(&quot;Music&quot;, 20));
+/// chart.addSeries(new TreemapSeries(&quot;Portfolio&quot;, root));
+/// ```
+///
+/// ![A treemap](https://www.codenameone.com/developer-guide/img/generated/chart-treemap.png)
+public class TreemapSeries extends HierarchySeries {
+    /// Creates a treemap.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the series name
+    ///
+    /// - `root`: the tree's root
+    public TreemapSeries(String name, TreeNode root) {
+<span class="fc" id="L57">        super(name, root);</span>
+<span class="fc" id="L58">    }</span>
+
+    @Override
+    public void paint(ChartContext ctx) {
+<span class="fc" id="L62">        nodes.clear();</span>
+<span class="fc" id="L63">        cells.clear();</span>
+<span class="fc" id="L64">        getCurrent();</span>
+<span class="pc bpc" id="L65" title="1 of 2 branches missed.">        if (current == null) {</span>
+<span class="nc" id="L66">            return;</span>
+        }
+<span class="fc" id="L68">        int top = paintBreadcrumb(ctx);</span>
+<span class="fc" id="L69">        float t = growth(ctx);</span>
+<span class="fc" id="L70">        float x = ctx.getPlotX();</span>
+<span class="fc" id="L71">        float y = ctx.getPlotY() + top;</span>
+<span class="fc" id="L72">        float w = ctx.getPlotWidth();</span>
+<span class="fc" id="L73">        float h = ctx.getPlotHeight() - top;</span>
+        // grow from the centre while entering or zooming
+<span class="fc" id="L75">        x += w * (1 - t) / 2;</span>
+<span class="fc" id="L76">        y += h * (1 - t) / 2;</span>
+<span class="fc" id="L77">        w *= t;</span>
+<span class="fc" id="L78">        h *= t;</span>
+<span class="fc" id="L79">        Graphics g = ctx.getGraphics();</span>
+<span class="fc" id="L80">        int alpha = g.getAlpha();</span>
+<span class="fc" id="L81">        g.setAlpha((int) (alpha * getVisibilityFraction()));</span>
+<span class="fc bfc" id="L82" title="All 2 branches covered.">        paintChildren(ctx, current, x, y, w, h, 1, t &gt;= 1);</span>
+<span class="fc" id="L83">        g.setAlpha(alpha);</span>
+<span class="fc" id="L84">    }</span>
+
+    private void paintChildren(ChartContext ctx, TreeNode parent, float x, float y, float w, float h, int depth, boolean labels) {
+<span class="fc" id="L87">        int n = parent.getChildCount();</span>
+<span class="pc bpc" id="L88" title="1 of 2 branches missed.">        if (n == 0) {</span>
+<span class="nc" id="L89">            return;</span>
+        }
+<span class="fc bfc" id="L91" title="All 2 branches covered.">        if (valueBuf.length &lt; n) {</span>
+<span class="fc" id="L92">            valueBuf = new double[n];</span>
+        }
+<span class="fc" id="L94">        double[] v = valueBuf;</span>
+<span class="fc bfc" id="L95" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+            // a branch whose children overflowed the sum is infinite: it counts as the largest
+            // finite value so it keeps its place, where Squarify would count it as nothing
+<span class="fc" id="L98">            double cv = parent.getChild(i).getValue();</span>
+<span class="fc bfc" id="L99" title="All 2 branches covered.">            v[i] = cv == Double.POSITIVE_INFINITY ? Double.MAX_VALUE : cv;</span>
+        }
+<span class="fc" id="L101">        float[][] rects = layoutOf(parent, v, n, x, y, w, h);</span>
+<span class="fc" id="L102">        Graphics g = ctx.getGraphics();</span>
+<span class="fc" id="L103">        Font f = ctx.getFont();</span>
+<span class="fc" id="L104">        int fh = f.getHeight();</span>
+<span class="fc" id="L105">        int gap = Math.max(1, ctx.mm(0.3f));</span>
+<span class="fc" id="L106">        int pad = ctx.mm(0.8f);</span>
+<span class="fc bfc" id="L107" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L108">            TreeNode c = parent.getChild(i);</span>
+<span class="fc" id="L109">            float[] r = rects[i];</span>
+<span class="fc" id="L110">            float rx = r[0] + gap / 2f;</span>
+<span class="fc" id="L111">            float ry = r[1] + gap / 2f;</span>
+<span class="fc" id="L112">            float rw = r[2] - gap;</span>
+<span class="fc" id="L113">            float rh = r[3] - gap;</span>
+<span class="pc bpc" id="L114" title="1 of 4 branches missed.">            if (rw &lt; 1 || rh &lt; 1) {</span>
+<span class="nc" id="L115">                continue;</span>
+            }
+<span class="fc" id="L117">            float[] cell = nextCell(4);</span>
+<span class="fc" id="L118">            cell[0] = rx;</span>
+<span class="fc" id="L119">            cell[1] = ry;</span>
+<span class="fc" id="L120">            cell[2] = rw;</span>
+<span class="fc" id="L121">            cell[3] = rh;</span>
+            // a data change moves every cell from where it was to where it now belongs
+<span class="fc" id="L123">            tween(ctx, c, cell);</span>
+<span class="fc" id="L124">            rx = cell[0];</span>
+<span class="fc" id="L125">            ry = cell[1];</span>
+<span class="fc" id="L126">            rw = cell[2];</span>
+<span class="fc" id="L127">            rh = cell[3];</span>
+<span class="fc" id="L128">            int color = colorOf(ctx, c);</span>
+<span class="fc" id="L129">            g.setColor(color);</span>
+<span class="fc" id="L130">            g.fillRect(Math.round(rx), Math.round(ry), Math.round(rw), Math.round(rh));</span>
+<span class="fc" id="L131">            record(c, cell);</span>
+<span class="pc bpc" id="L132" title="2 of 8 branches missed.">            boolean nest = c.getChildCount() &gt; 0 &amp;&amp; depth &lt; getMaxDepth() &amp;&amp; rw &gt; fh * 4 &amp;&amp; rh &gt; fh * 3;</span>
+<span class="pc bpc" id="L133" title="3 of 6 branches missed.">            if (labels &amp;&amp; rw &gt; pad * 2 + fh &amp;&amp; rh &gt; fh + pad) {</span>
+<span class="fc" id="L134">                g.setColor(BarSeries.contrast(color));</span>
+<span class="fc" id="L135">                g.setFont(f);</span>
+<span class="fc" id="L136">                String name = LabelLayout.ellipsize(f, c.getLabel(), (int) (rw - pad * 2));</span>
+<span class="pc bpc" id="L137" title="1 of 4 branches missed.">                if (name.length() &gt; 0 &amp;&amp; !&quot;...&quot;.equals(name)) {</span>
+<span class="fc" id="L138">                    g.drawString(name, Math.round(rx + pad), Math.round(ry + pad / 2f));</span>
+<span class="fc bfc" id="L139" title="All 4 branches covered.">                    if (!nest &amp;&amp; rh &gt; fh * 2 + pad) {</span>
+<span class="fc" id="L140">                        String val = LabelLayout.ellipsize(f, formatValue(ctx, c.getValue()), (int) (rw - pad * 2));</span>
+<span class="fc" id="L141">                        g.drawString(val, Math.round(rx + pad), Math.round(ry + pad / 2f + fh));</span>
+                    }
+                }
+            }
+<span class="fc bfc" id="L145" title="All 2 branches covered.">            if (nest) {</span>
+<span class="fc" id="L146">                float head = fh + pad;</span>
+<span class="fc" id="L147">                paintChildren(ctx, c, rx + pad / 2f, ry + head, rw - pad, rh - head - pad / 2f, depth + 1, labels);</span>
+            }
+        }
+<span class="fc" id="L150">    }</span>
+
+    // Squarify's answer for a node, kept until the tree changes or the node's box moves, so a
+    // still treemap lays nothing out and allocates nothing while it repaints
+    private float[][] layoutOf(TreeNode parent, double[] v, int n, float x, float y, float w, float h) {
+<span class="fc bfc" id="L155" title="All 2 branches covered.">        if (layoutVersion != treeVersion) {</span>
+<span class="fc" id="L156">            layouts.clear();</span>
+<span class="fc" id="L157">            layoutVersion = treeVersion;</span>
+        }
+<span class="fc" id="L159">        CachedLayout e = layouts.get(parent);</span>
+<span class="pc bpc" id="L160" title="2 of 8 branches missed.">        if (e != null &amp;&amp; e.rects.length == n &amp;&amp; Float.compare(e.x, x) == 0 &amp;&amp; Float.compare(e.y, y) == 0</span>
+<span class="pc bpc" id="L161" title="2 of 4 branches missed.">                &amp;&amp; Float.compare(e.w, w) == 0 &amp;&amp; Float.compare(e.h, h) == 0) {</span>
+<span class="fc" id="L162">            return e.rects;</span>
+        }
+<span class="fc" id="L164">        double[] exact = new double[n];</span>
+<span class="fc" id="L165">        System.arraycopy(v, 0, exact, 0, n);</span>
+<span class="fc bfc" id="L166" title="All 2 branches covered.">        if (e == null) {</span>
+<span class="fc" id="L167">            e = new CachedLayout();</span>
+<span class="fc" id="L168">            layouts.put(parent, e);</span>
+        }
+<span class="fc" id="L170">        e.rects = Squarify.layout(exact, x, y, w, h);</span>
+<span class="fc" id="L171">        e.x = x;</span>
+<span class="fc" id="L172">        e.y = y;</span>
+<span class="fc" id="L173">        e.w = w;</span>
+<span class="fc" id="L174">        e.h = h;</span>
+<span class="fc" id="L175">        return e.rects;</span>
+    }
+
+    private static final class CachedLayout {
+        float x;
+        float y;
+        float w;
+        float h;
+        float[][] rects;
+    }
+
+<span class="fc" id="L186">    private final java.util.HashMap&lt;TreeNode, CachedLayout&gt; layouts = new java.util.HashMap&lt;TreeNode, CachedLayout&gt;();</span>
+<span class="fc" id="L187">    private int layoutVersion = -1;</span>
+<span class="fc" id="L188">    private double[] valueBuf = new double[0];</span>
+
+    @Override
+    protected float[] collapsed(float[] r) {
+<span class="nc" id="L192">        return new float[]{r[0] + r[2] / 2, r[1] + r[3] / 2, 0, 0};</span>
+    }
+
+    @Override
+    protected boolean contains(float[] r, float x, float y) {
+<span class="nc bnc" id="L197" title="All 8 branches missed.">        return x &gt;= r[0] &amp;&amp; x &lt;= r[0] + r[2] &amp;&amp; y &gt;= r[1] &amp;&amp; y &lt;= r[1] + r[3];</span>
+    }
+
+    @Override
+    protected float[] anchor(float[] r) {
+<span class="fc" id="L202">        return new float[]{r[0] + r[2] / 2, r[1] + r[3] / 2};</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

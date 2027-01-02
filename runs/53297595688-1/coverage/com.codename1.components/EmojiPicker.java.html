@@ -1,0 +1,448 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>EmojiPicker.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.components</a> &gt; <span class="el_source">EmojiPicker.java</span></div><h1>EmojiPicker.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.io.Preferences;
+import com.codename1.ui.Button;
+import com.codename1.ui.ButtonGroup;
+import com.codename1.ui.CN;
+import com.codename1.ui.Container;
+import com.codename1.ui.Font;
+import com.codename1.ui.FontImage;
+import com.codename1.ui.Label;
+import com.codename1.ui.RadioButton;
+import com.codename1.ui.TextArea;
+import com.codename1.ui.TextField;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.events.DataChangedListener;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.layouts.GridLayout;
+import com.codename1.ui.plaf.Style;
+import com.codename1.ui.util.EventDispatcher;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// An emoji keyboard: a grid of emoji by category, with a search field and a
+/// row of recently used ones.
+///
+/// ![The emoji picker with its search field and category tabs](https://www.codenameone.com/developer-guide/img/generated/components-emoji-picker.png)
+///
+/// ```java
+/// Form form = new Form(&quot;Message&quot;, new BorderLayout());
+/// TextField message = new TextField();
+/// EmojiPicker emoji = new EmojiPicker();
+/// emoji.bindTo(message);                 // inserts at the cursor
+/// form.add(BorderLayout.NORTH, message);
+/// form.add(BorderLayout.SOUTH, emoji);
+/// form.show();
+///
+/// // or handle the choice yourself
+/// emoji.addActionListener(e -&gt; Log.p(&quot;Picked &quot; + emoji.getSelectedEmoji()));
+/// ```
+///
+/// Tabs along the top switch category; the search field matches emoji names.
+/// The recent row remembers the last emoji picked across launches, in
+/// `Preferences`; turn it off with `setRecentsEnabled(false)`.
+///
+/// The emoji themselves are drawn by the platform's emoji font, so they look
+/// like the emoji the user's keyboard shows.
+///
+/// UIIDs: `EmojiPicker` for the container, `EmojiPickerItem` for an emoji,
+/// `EmojiPickerTab` for a category tab and `EmojiPickerSearch` for the search
+/// field, falling back to `Label`, `Button` and `TextField`.
+public class EmojiPicker extends Container {
+    private static final String RECENTS_KEY = &quot;cn1.emojiPicker.recent&quot;;
+    private static final int MAX_RECENTS = 24;
+<span class="fc" id="L78">    private static final String[][] CATEGORIES = {</span>
+        EmojiData.SMILEYS, EmojiData.ANIMALS, EmojiData.FOODS, EmojiData.ACTIVITIES,
+        EmojiData.TRAVEL, EmojiData.OBJECTS, EmojiData.SYMBOLS, EmojiData.FLAGS
+    };
+<span class="fc" id="L82">    private static final char[] CATEGORY_ICONS = {</span>
+        FontImage.MATERIAL_EMOJI_EMOTIONS, FontImage.MATERIAL_PETS, FontImage.MATERIAL_RESTAURANT,
+        FontImage.MATERIAL_SPORTS_SOCCER, FontImage.MATERIAL_DIRECTIONS_CAR,
+        FontImage.MATERIAL_LIGHTBULB, FontImage.MATERIAL_FAVORITE, FontImage.MATERIAL_FLAG
+    };
+<span class="fc" id="L87">    private static final String[] CATEGORY_NAMES = {</span>
+        &quot;Smileys&quot;, &quot;Animals&quot;, &quot;Food&quot;, &quot;Activities&quot;, &quot;Travel&quot;, &quot;Objects&quot;, &quot;Symbols&quot;, &quot;Flags&quot;
+    };
+
+<span class="fc" id="L91">    private final TextField search = new TextField();</span>
+<span class="fc" id="L92">    private final Container tabs = new Container(new GridLayout(1, CATEGORIES.length + 1));</span>
+<span class="fc" id="L93">    private final Container grid = new Container(new GridLayout(8));</span>
+<span class="fc" id="L94">    private final ButtonGroup tabGroup = new ButtonGroup();</span>
+<span class="fc" id="L95">    private final RadioButton recentTab = new RadioButton();</span>
+<span class="fc" id="L96">    private final RadioButton[] categoryTabs = new RadioButton[CATEGORIES.length];</span>
+<span class="fc" id="L97">    private final EventDispatcher listeners = new EventDispatcher();</span>
+<span class="fc" id="L98">    private int columns = 8;</span>
+    private int category;
+<span class="fc" id="L100">    private boolean recentsEnabled = true;</span>
+    private String selected;
+    private Font emojiFont;
+
+    /// A picker showing the first category.
+    public EmojiPicker() {
+<span class="fc" id="L106">        super(new BorderLayout());</span>
+<span class="fc" id="L107">        setUIID(&quot;EmojiPicker&quot;);</span>
+<span class="fc" id="L108">        search.setUIID(themed(&quot;EmojiPickerSearch&quot;, &quot;TextField&quot;));</span>
+<span class="fc" id="L109">        search.setHint(&quot;Search emoji&quot;);</span>
+<span class="fc" id="L110">        search.addDataChangedListener(new DataChangedListener() {</span>
+            @Override
+            public void dataChanged(int type, int index) {
+<span class="nc" id="L113">                refresh();</span>
+<span class="nc" id="L114">            }</span>
+        });
+<span class="fc" id="L116">        tabs.setUIID(&quot;Container&quot;);</span>
+<span class="fc" id="L117">        addTab(recentTab, FontImage.MATERIAL_HISTORY, &quot;Recent&quot;, -1);</span>
+<span class="fc bfc" id="L118" title="All 2 branches covered.">        for (int i = 0; i &lt; CATEGORIES.length; i++) {</span>
+<span class="fc" id="L119">            categoryTabs[i] = new RadioButton();</span>
+<span class="fc" id="L120">            addTab(categoryTabs[i], CATEGORY_ICONS[i], CATEGORY_NAMES[i], i);</span>
+        }
+<span class="fc" id="L122">        grid.setUIID(&quot;Container&quot;);</span>
+<span class="fc" id="L123">        grid.setScrollableY(true);</span>
+<span class="fc" id="L124">        Container north = BorderLayout.center(search).add(BorderLayout.SOUTH, tabs);</span>
+<span class="fc" id="L125">        add(BorderLayout.NORTH, north).add(BorderLayout.CENTER, grid);</span>
+<span class="fc" id="L126">        category = 0;</span>
+<span class="fc" id="L127">        categoryTabs[0].setSelected(true);</span>
+<span class="fc" id="L128">        refresh();</span>
+<span class="fc" id="L129">    }</span>
+
+    @Override
+    protected void initUnselectedStyle(Style unselectedStyle) {
+<span class="fc" id="L133">        super.initUnselectedStyle(unselectedStyle);</span>
+<span class="pc bpc" id="L134" title="2 of 4 branches missed.">        if (unselectedStyle != null &amp;&amp; !getUIManager().isThemeStyleDefined(getUIID())) {</span>
+<span class="fc" id="L135">            unselectedStyle.setBgTransparency(0);</span>
+        }
+<span class="fc" id="L137">    }</span>
+
+    private String themed(String uiid, String fallback) {
+<span class="pc bpc" id="L140" title="1 of 2 branches missed.">        return getUIManager().isThemeStyleDefined(uiid) ? uiid : fallback;</span>
+    }
+
+    private void addTab(RadioButton tab, char icon, String name, final int index) {
+<span class="fc" id="L144">        tab.setToggle(true);</span>
+<span class="fc" id="L145">        tab.setUIID(themed(&quot;EmojiPickerTab&quot;, &quot;Label&quot;));</span>
+<span class="fc" id="L146">        FontImage.setMaterialIcon(tab, icon, 3.5f);</span>
+<span class="fc" id="L147">        tab.setAccessibilityText(name);</span>
+<span class="fc" id="L148">        tabGroup.add(tab);</span>
+<span class="fc" id="L149">        tab.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L152">                showCategory(index);</span>
+<span class="nc" id="L153">            }</span>
+        });
+<span class="fc" id="L155">        tabs.add(tab);</span>
+<span class="fc" id="L156">    }</span>
+
+    /// The number of category tabs, not counting the recent one.
+    ///
+    /// #### Returns
+    ///
+    /// the category count
+    public static int getCategoryCount() {
+<span class="fc" id="L164">        return CATEGORIES.length;</span>
+    }
+
+    /// The emoji of a category, in display order.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the category, 0 to `getCategoryCount() - 1`
+    ///
+    /// #### Returns
+    ///
+    /// the emoji
+    public static String[] getEmoji(int index) {
+<span class="fc" id="L177">        String[] pairs = CATEGORIES[index];</span>
+<span class="fc" id="L178">        String[] out = new String[pairs.length / 2];</span>
+<span class="fc bfc" id="L179" title="All 2 branches covered.">        for (int i = 0; i &lt; out.length; i++) {</span>
+<span class="fc" id="L180">            out[i] = pairs[i * 2];</span>
+        }
+<span class="fc" id="L182">        return out;</span>
+    }
+
+    /// The emoji whose name contains `query`, ignoring case.
+    ///
+    /// #### Parameters
+    ///
+    /// - `query`: part of a name, such as &quot;heart&quot;
+    ///
+    /// #### Returns
+    ///
+    /// the matching emoji
+    public static List&lt;String&gt; search(String query) {
+<span class="fc" id="L195">        List&lt;String&gt; out = new ArrayList&lt;String&gt;();</span>
+<span class="pc bpc" id="L196" title="1 of 4 branches missed.">        if (query == null || query.trim().length() == 0) {</span>
+<span class="fc" id="L197">            return out;</span>
+        }
+<span class="fc" id="L199">        String q = query.trim();</span>
+<span class="fc bfc" id="L200" title="All 2 branches covered.">        for (String[] pairs : CATEGORIES) {</span>
+<span class="fc bfc" id="L201" title="All 2 branches covered.">            for (int i = 0; i + 1 &lt; pairs.length; i += 2) {</span>
+<span class="fc bfc" id="L202" title="All 2 branches covered.">                if (containsIgnoreCase(pairs[i + 1], q)) {</span>
+<span class="fc" id="L203">                    out.add(pairs[i]);</span>
+                }
+            }
+        }
+<span class="fc" id="L207">        return out;</span>
+    }
+
+    private static boolean containsIgnoreCase(String text, String part) {
+<span class="fc" id="L211">        int max = text.length() - part.length();</span>
+<span class="fc bfc" id="L212" title="All 2 branches covered.">        for (int i = 0; i &lt;= max; i++) {</span>
+<span class="fc bfc" id="L213" title="All 2 branches covered.">            if (text.regionMatches(true, i, part, 0, part.length())) {</span>
+<span class="fc" id="L214">                return true;</span>
+            }
+        }
+<span class="fc" id="L217">        return false;</span>
+    }
+
+    /// Shows a category, clearing the search.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the category, or -1 for the recent emoji
+    public void showCategory(int index) {
+<span class="nc" id="L226">        category = index;</span>
+<span class="nc bnc" id="L227" title="All 2 branches missed.">        if (index &lt; 0) {</span>
+<span class="nc" id="L228">            recentTab.setSelected(true);</span>
+        } else {
+<span class="nc" id="L230">            categoryTabs[index].setSelected(true);</span>
+        }
+<span class="nc bnc" id="L232" title="All 2 branches missed.">        if (search.getText().length() &gt; 0) {</span>
+<span class="nc" id="L233">            search.setText(&quot;&quot;);</span>
+        }
+<span class="nc" id="L235">        refresh();</span>
+<span class="nc" id="L236">    }</span>
+
+    /// The category showing, -1 for the recent emoji.
+    ///
+    /// #### Returns
+    ///
+    /// the category index
+    public int getCategory() {
+<span class="nc" id="L244">        return category;</span>
+    }
+
+    /// The search field.
+    ///
+    /// #### Returns
+    ///
+    /// the field
+    public TextField getSearchField() {
+<span class="nc" id="L253">        return search;</span>
+    }
+
+    /// Whether the picker keeps a row of recently used emoji.
+    ///
+    /// #### Returns
+    ///
+    /// true by default
+    public boolean isRecentsEnabled() {
+<span class="nc" id="L262">        return recentsEnabled;</span>
+    }
+
+    /// Turns the recently used tab on or off.
+    ///
+    /// #### Parameters
+    ///
+    /// - `enabled`: false to hide it and stop recording picks
+    public void setRecentsEnabled(boolean enabled) {
+<span class="fc" id="L271">        recentsEnabled = enabled;</span>
+<span class="pc bpc" id="L272" title="1 of 2 branches missed.">        recentTab.setHidden(!enabled);</span>
+<span class="pc bpc" id="L273" title="1 of 2 branches missed.">        tabs.setLayout(new GridLayout(1, CATEGORIES.length + (enabled ? 1 : 0)));</span>
+<span class="pc bpc" id="L274" title="2 of 4 branches missed.">        if (!enabled &amp;&amp; category &lt; 0) {</span>
+<span class="nc" id="L275">            showCategory(0);</span>
+        }
+<span class="fc" id="L277">        revalidateLater();</span>
+<span class="fc" id="L278">    }</span>
+
+    /// Sets how many emoji a row holds.
+    ///
+    /// #### Parameters
+    ///
+    /// - `columns`: the column count, 8 by default
+    public void setColumns(int columns) {
+<span class="nc" id="L286">        this.columns = Math.max(1, columns);</span>
+<span class="nc" id="L287">        refresh();</span>
+<span class="nc" id="L288">    }</span>
+
+    /// The emoji the user picked last.
+    ///
+    /// #### Returns
+    ///
+    /// the emoji, or null before the first pick
+    public String getSelectedEmoji() {
+<span class="fc" id="L296">        return selected;</span>
+    }
+
+    /// The emoji most recently picked, newest first.
+    ///
+    /// #### Returns
+    ///
+    /// the recent emoji
+    public static List&lt;String&gt; getRecents() {
+<span class="fc" id="L305">        List&lt;String&gt; out = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L306">        String stored = Preferences.get(RECENTS_KEY, &quot;&quot;);</span>
+<span class="fc" id="L307">        int start = 0;</span>
+<span class="fc bfc" id="L308" title="All 2 branches covered.">        for (int i = 0; i &lt;= stored.length(); i++) {</span>
+<span class="pc bpc" id="L309" title="1 of 4 branches missed.">            if (i == stored.length() || stored.charAt(i) == '\n') {</span>
+<span class="fc bfc" id="L310" title="All 2 branches covered.">                if (i &gt; start) {</span>
+<span class="fc" id="L311">                    out.add(stored.substring(start, i));</span>
+                }
+<span class="fc" id="L313">                start = i + 1;</span>
+            }
+        }
+<span class="fc" id="L316">        return out;</span>
+    }
+
+    /// Adds a listener called when the user picks an emoji; read it with
+    /// `#getSelectedEmoji()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addActionListener(ActionListener l) {
+<span class="fc" id="L326">        listeners.addListener(l);</span>
+<span class="fc" id="L327">    }</span>
+
+    /// Removes a listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeActionListener(ActionListener l) {
+<span class="nc" id="L335">        listeners.removeListener(l);</span>
+<span class="nc" id="L336">    }</span>
+
+    /// Inserts every picked emoji into a text field at its cursor.
+    ///
+    /// #### Parameters
+    ///
+    /// - `field`: the field to type into
+    public void bindTo(final TextArea field) {
+<span class="fc" id="L344">        addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="fc" id="L347">                insert(field, selected);</span>
+<span class="fc" id="L348">            }</span>
+        });
+<span class="fc" id="L350">    }</span>
+
+    static void insert(TextArea field, String emoji) {
+<span class="pc bpc" id="L353" title="1 of 2 branches missed.">        String text = field.getText() == null ? &quot;&quot; : field.getText();</span>
+<span class="fc" id="L354">        int pos = field.getCursorPosition();</span>
+<span class="pc bpc" id="L355" title="2 of 4 branches missed.">        if (pos &lt; 0 || pos &gt; text.length()) {</span>
+<span class="nc" id="L356">            pos = text.length();</span>
+        }
+<span class="fc" id="L358">        field.setText(text.substring(0, pos) + emoji + text.substring(pos));</span>
+<span class="pc bpc" id="L359" title="1 of 2 branches missed.">        if (field instanceof TextField) {</span>
+<span class="fc" id="L360">            ((TextField) field).setCursorPosition(pos + emoji.length());</span>
+        }
+<span class="fc" id="L362">    }</span>
+
+    /// Picks an emoji as a tap would: records it as recent and fires the listeners.
+    ///
+    /// #### Parameters
+    ///
+    /// - `emoji`: the emoji
+    public void pick(String emoji) {
+<span class="fc" id="L370">        selected = emoji;</span>
+<span class="fc bfc" id="L371" title="All 2 branches covered.">        if (recentsEnabled) {</span>
+<span class="fc" id="L372">            remember(emoji);</span>
+        }
+<span class="fc" id="L374">        listeners.fireActionEvent(new ActionEvent(this, ActionEvent.Type.Other));</span>
+<span class="fc" id="L375">    }</span>
+
+    private static void remember(String emoji) {
+<span class="fc" id="L378">        List&lt;String&gt; recent = getRecents();</span>
+<span class="fc" id="L379">        recent.remove(emoji);</span>
+<span class="fc" id="L380">        recent.add(0, emoji);</span>
+<span class="fc" id="L381">        StringBuilder sb = new StringBuilder();</span>
+<span class="pc bpc" id="L382" title="1 of 4 branches missed.">        for (int i = 0; i &lt; recent.size() &amp;&amp; i &lt; MAX_RECENTS; i++) {</span>
+<span class="pc bpc" id="L383" title="1 of 2 branches missed.">            if (i &gt; 0) {</span>
+<span class="nc" id="L384">                sb.append('\n');</span>
+            }
+<span class="fc" id="L386">            sb.append(recent.get(i));</span>
+        }
+<span class="fc" id="L388">        Preferences.set(RECENTS_KEY, sb.toString());</span>
+<span class="fc" id="L389">    }</span>
+
+    private Font emojiFont() {
+<span class="fc bfc" id="L392" title="All 2 branches covered.">        if (emojiFont == null) {</span>
+<span class="fc" id="L393">            Font base = getUIManager().getComponentStyle(&quot;Label&quot;).getFont();</span>
+<span class="fc" id="L394">            int size = CN.convertToPixels(5.5f);</span>
+<span class="pc bpc" id="L395" title="1 of 2 branches missed.">            if (Font.isNativeFontSchemeSupported()) {</span>
+<span class="fc" id="L396">                emojiFont = Font.createTrueTypeFont(&quot;native:MainRegular&quot;).derive(size, Font.STYLE_PLAIN);</span>
+            } else {
+<span class="nc" id="L398">                emojiFont = base;</span>
+            }
+        }
+<span class="fc" id="L401">        return emojiFont;</span>
+    }
+
+    private void refresh() {
+        List&lt;String&gt; items;
+<span class="fc" id="L406">        String q = search.getText();</span>
+<span class="pc bpc" id="L407" title="2 of 4 branches missed.">        if (q != null &amp;&amp; q.trim().length() &gt; 0) {</span>
+<span class="nc" id="L408">            items = search(q);</span>
+<span class="pc bpc" id="L409" title="1 of 2 branches missed.">        } else if (category &lt; 0) {</span>
+<span class="nc" id="L410">            items = getRecents();</span>
+        } else {
+<span class="fc" id="L412">            items = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L413">            String[] pairs = CATEGORIES[category];</span>
+<span class="fc bfc" id="L414" title="All 2 branches covered.">            for (int i = 0; i &lt; pairs.length; i += 2) {</span>
+<span class="fc" id="L415">                items.add(pairs[i]);</span>
+            }
+        }
+<span class="fc" id="L418">        grid.removeAll();</span>
+<span class="fc" id="L419">        grid.setLayout(new GridLayout(Math.max(1, (items.size() + columns - 1) / columns), columns));</span>
+<span class="fc" id="L420">        String uiid = themed(&quot;EmojiPickerItem&quot;, &quot;Label&quot;);</span>
+<span class="fc" id="L421">        boolean themedItem = getUIManager().isThemeStyleDefined(&quot;EmojiPickerItem&quot;);</span>
+<span class="fc bfc" id="L422" title="All 2 branches covered.">        for (final String e : items) {</span>
+<span class="fc" id="L423">            Button b = new Button(e);</span>
+<span class="fc" id="L424">            b.setUIID(uiid);</span>
+<span class="pc bpc" id="L425" title="1 of 2 branches missed.">            if (!themedItem) {</span>
+<span class="fc" id="L426">                Style s = b.getAllStyles();</span>
+<span class="fc" id="L427">                s.setFont(emojiFont());</span>
+<span class="fc" id="L428">                s.setAlignment(CENTER);</span>
+<span class="fc" id="L429">                s.setPaddingUnit(Style.UNIT_TYPE_DIPS);</span>
+<span class="fc" id="L430">                s.setPadding(1, 1, 0, 0);</span>
+            }
+<span class="fc" id="L432">            b.addActionListener(new ActionListener() {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="fc" id="L435">                    pick(e);</span>
+<span class="fc" id="L436">                }</span>
+            });
+<span class="fc" id="L438">            grid.add(b);</span>
+<span class="fc" id="L439">        }</span>
+<span class="pc bpc" id="L440" title="1 of 2 branches missed.">        if (items.isEmpty()) {</span>
+<span class="nc" id="L441">            grid.setLayout(new BorderLayout());</span>
+<span class="nc bnc" id="L442" title="All 6 branches missed.">            grid.add(BorderLayout.CENTER, new Label(category &lt; 0 &amp;&amp; (q == null || q.length() == 0)</span>
+                    ? &quot;No recent emoji&quot; : &quot;No emoji found&quot;, &quot;Label&quot;));
+        }
+<span class="fc" id="L445">        revalidateLater();</span>
+<span class="fc" id="L446">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

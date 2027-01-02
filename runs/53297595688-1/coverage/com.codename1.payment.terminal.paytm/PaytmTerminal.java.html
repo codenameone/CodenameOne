@@ -1,0 +1,514 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PaytmTerminal.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.payment.terminal.paytm</a> &gt; <span class="el_source">PaytmTerminal.java</span></div><h1>PaytmTerminal.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.payment.terminal.paytm;
+
+import com.codename1.io.JSONParser;
+import com.codename1.io.Util;
+import com.codename1.payment.terminal.CardReceipt;
+import com.codename1.payment.terminal.HttpTerminalTransport;
+import com.codename1.payment.terminal.PaymentTerminal;
+import com.codename1.payment.terminal.TerminalFactory;
+import com.codename1.payment.terminal.TerminalOperation;
+import com.codename1.payment.terminal.TerminalOutcomeUnknownException;
+import com.codename1.payment.terminal.TerminalPaymentRequest;
+import com.codename1.payment.terminal.TerminalRegistry;
+import com.codename1.payment.terminal.TerminalResult;
+import com.codename1.payment.terminal.TerminalSettings;
+import com.codename1.payment.terminal.TerminalTransport;
+import com.codename1.ui.CN;
+import com.codename1.util.AsyncResource;
+import java.io.IOException;
+import java.util.Calendar;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import com.codename1.io.JSONWriter;
+import static com.codename1.payment.terminal.ProviderSupport.string;
+import static com.codename1.payment.terminal.ProviderSupport.map;
+
+/// A Paytm EDC terminal, driven through Paytm's cloud &quot;payment request&quot;
+/// integration.
+///
+/// A sale sends a payment request to Paytm (`/edc-integration-service/payment/request`),
+/// which queues it for the merchant's EDC terminal and answers with a
+/// payment request ID (`cpayId`). The terminal then polls
+/// `/edc-integration-service/txn/status` until Paytm reports the sale
+/// completed, failed, expired or canceled.
+///
+/// #### Credentials and the request hash
+///
+/// Every request carries a `reqHash` that the merchant computes with a key
+/// Paytm issues, which must not ship in an app a customer can install. Point
+/// the terminal at your own server, which adds `head.reqHash` and forwards
+/// the same paths to Paytm. Alternatively install a [Signer] that obtains
+/// the hash (for example from your server) for the fields it is given.
+///
+/// ```java
+/// PaytmTerminal terminal = new PaytmTerminal(&quot;YOUR_MID&quot;, &quot;abcd&quot;, &quot;https://pos.example.com/paytm&quot;);
+/// terminal.collect(new TerminalPaymentRequest(50000, &quot;INR&quot;).setReference(&quot;INV-1007&quot;))
+///         .ready(result -&gt; System.out.println(result));
+/// ```
+///
+/// #### What it does
+///
+/// - Sales, in INR, with amounts in paise. The request's reference becomes
+///   the `merchantTxnId`; without one a unique ID is generated.
+///
+/// Paytm's documentation does not define the status values it lists, so
+/// they are read conservatively: `COMPLETED` is approved, `FAILED` is
+/// declined, `EXPIRED` and `CANCELLED` (requests that never reached a
+/// payment) are canceled, and anything else keeps the sale polling until
+/// the deadline, after which it is an unknown outcome. A payment request
+/// whose answer is lost is never repeated. The cancel, void and refund APIs
+/// are not described in the pages this integration follows, so
+/// [#cancel()] does nothing and refunds, lookups and tips are not offered.
+public class PaytmTerminal extends PaymentTerminal {
+    private static int keyCounter;
+
+    private final String mid;
+    private final String clientId;
+    private final String apiBase;
+    private Signer signer;
+<span class="fc" id="L92">    private TerminalTransport transport = new HttpTerminalTransport();</span>
+<span class="fc" id="L93">    private int pollInterval = 3000;</span>
+<span class="fc" id="L94">    private long maxWait = 5 * 60 * 1000L;</span>
+    private Sale current;
+
+    /// Computes Paytm's `reqHash` for a request. Paytm documents the hash as
+    /// built from specific fields in a specific order with a key it issues;
+    /// an implementation typically asks your server for it.
+    public interface Signer {
+        /// Returns the `reqHash` for a request.
+        ///
+        /// #### Parameters
+        ///
+        /// - `api`: `payment/request` or `txn/status`
+        ///
+        /// - `fields`: the request's fields by Paytm's names (`mid`,
+        ///   `merchantTxnId`, `txnAmount`, `txnDate`, and `cpayId` for a
+        ///   status request)
+        ///
+        /// #### Returns
+        ///
+        /// the hash, or null to send none and let a proxy add it
+        String sign(String api, Map&lt;String, String&gt; fields);
+    }
+
+    /// #### Parameters
+    ///
+    /// - `mid`: the Paytm merchant ID
+    ///
+    /// - `clientId`: the `clientId` Paytm issued for the integration
+    ///
+    /// - `apiBase`: the base URL, with no trailing slash: your server that
+    ///   adds the request hash, or the Paytm host from your dashboard
+<span class="fc" id="L125">    public PaytmTerminal(String mid, String clientId, String apiBase) {</span>
+<span class="pc bpc" id="L126" title="2 of 4 branches missed.">        if (mid == null || mid.length() == 0) {</span>
+<span class="nc" id="L127">            throw new IllegalArgumentException(&quot;mid&quot;);</span>
+        }
+<span class="pc bpc" id="L129" title="2 of 4 branches missed.">        if (apiBase == null || apiBase.length() == 0) {</span>
+            // Paytm's pages show staging hosts only; no production host is
+            // assumed.
+<span class="nc" id="L132">            throw new IllegalArgumentException(&quot;apiBase&quot;);</span>
+        }
+<span class="fc" id="L134">        this.mid = mid;</span>
+<span class="fc" id="L135">        this.clientId = clientId;</span>
+<span class="fc" id="L136">        this.apiBase = apiBase;</span>
+<span class="fc" id="L137">    }</span>
+
+    /// Installs the signer that supplies each request's `reqHash`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `signer`: the signer, or null when a proxy adds the hash
+    public void setSigner(Signer signer) {
+<span class="fc" id="L145">        this.signer = signer;</span>
+<span class="fc" id="L146">    }</span>
+
+    /// Replaces the HTTP transport.
+    ///
+    /// #### Parameters
+    ///
+    /// - `transport`: the transport
+    public void setTransport(TerminalTransport transport) {
+<span class="fc" id="L154">        this.transport = transport;</span>
+<span class="fc" id="L155">    }</span>
+
+    /// How often the sale's status is polled, in milliseconds. Defaults to
+    /// three seconds.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pollInterval`: the interval in milliseconds
+    public void setPollInterval(int pollInterval) {
+<span class="nc" id="L164">        this.pollInterval = pollInterval;</span>
+<span class="nc" id="L165">    }</span>
+
+    /// How long a sale may wait for its result before it is reported as an
+    /// unknown outcome. Defaults to five minutes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `maxWait`: the limit in milliseconds
+    public void setMaxWait(long maxWait) {
+<span class="fc" id="L174">        this.maxWait = maxWait;</span>
+<span class="fc" id="L175">    }</span>
+
+    @Override
+    public boolean supports(TerminalOperation operation) {
+<span class="fc bfc" id="L179" title="All 2 branches covered.">        switch (operation) {</span>
+            case SALE:
+            case RECEIPT_DATA:
+<span class="fc" id="L182">                return true;</span>
+            default:
+<span class="fc" id="L184">                return false;</span>
+        }
+    }
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; collect(TerminalPaymentRequest request) {
+<span class="fc" id="L190">        TerminalOperation missing = missingCapability(request);</span>
+<span class="pc bpc" id="L191" title="1 of 2 branches missed.">        if (missing != null) {</span>
+<span class="nc" id="L192">            return unsupported(missing);</span>
+        }
+<span class="fc" id="L194">        AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="pc bpc" id="L195" title="1 of 2 branches missed.">        if (request.getTipAmount() &gt; 0) {</span>
+<span class="nc" id="L196">            out.error(new UnsupportedOperationException(&quot;This terminal does not support &quot; + TerminalOperation.TIPPING));</span>
+<span class="nc" id="L197">            return out;</span>
+        }
+<span class="fc bfc" id="L199" title="All 2 branches covered.">        if (!&quot;INR&quot;.equalsIgnoreCase(request.getCurrency())) {</span>
+<span class="fc" id="L200">            out.error(new IllegalArgumentException(&quot;Paytm EDC takes INR only, not &quot; + request.getCurrency()));</span>
+<span class="fc" id="L201">            return out;</span>
+        }
+<span class="fc bfc" id="L203" title="All 2 branches covered.">        if (current != null) {</span>
+<span class="fc" id="L204">            out.error(new IllegalStateException(&quot;A payment is already in progress&quot;));</span>
+<span class="fc" id="L205">            return out;</span>
+        }
+<span class="fc bfc" id="L207" title="All 2 branches covered.">        String txnId = request.getReference() != null ? request.getReference() : nextKey();</span>
+<span class="fc" id="L208">        final Sale s = new Sale(out, txnId, formatDate(Calendar.getInstance()));</span>
+<span class="fc" id="L209">        current = s;</span>
+<span class="fc" id="L210">        Map&lt;String, String&gt; fields = new HashMap&lt;String, String&gt;();</span>
+<span class="fc" id="L211">        fields.put(&quot;mid&quot;, mid);</span>
+<span class="fc" id="L212">        fields.put(&quot;merchantTxnId&quot;, txnId);</span>
+<span class="fc" id="L213">        fields.put(&quot;txnAmount&quot;, Long.toString(request.getAmount()));</span>
+<span class="fc" id="L214">        fields.put(&quot;txnDate&quot;, s.txnDate);</span>
+<span class="fc" id="L215">        String body = &quot;{\&quot;head\&quot;:&quot; + head(&quot;payment/request&quot;, fields) + &quot;,\&quot;body\&quot;:{\&quot;txnDate\&quot;:&quot;</span>
+<span class="fc" id="L216">                + JSONWriter.toJson(s.txnDate) + &quot;,\&quot;merchantTxnId\&quot;:&quot; + JSONWriter.toJson(txnId) + &quot;,\&quot;txnAmount\&quot;:&quot;</span>
+<span class="fc" id="L217">                + JSONWriter.toJson(Long.toString(request.getAmount())) + &quot;,\&quot;mid\&quot;:&quot; + JSONWriter.toJson(mid) + &quot;}}&quot;;</span>
+<span class="fc" id="L218">        transport.send(&quot;POST&quot;, apiBase + &quot;/edc-integration-service/payment/request&quot;, headers(),</span>
+<span class="fc" id="L219">                &quot;application/json&quot;, body, new TerminalTransport.Callback() {</span>
+                    @Override
+                    public void onResponse(int status, String text) {
+<span class="fc" id="L222">                        requested(s, status, text);</span>
+<span class="fc" id="L223">                    }</span>
+
+                    @Override
+                    public void onError(Throwable error) {
+<span class="fc" id="L227">                        fail(s, new TerminalOutcomeUnknownException(&quot;Paytm's answer was lost; the request may be&quot;</span>
+                                + &quot; queued on the terminal. Check &quot; + s.txnId + &quot; before charging again&quot;, s.txnId));
+<span class="fc" id="L229">                    }</span>
+                });
+<span class="fc" id="L231">        return out;</span>
+    }
+
+    void requested(Sale s, int status, String text) {
+<span class="fc" id="L235">        Map&lt;String, Object&gt; b = body(parseAny(text));</span>
+<span class="fc bfc" id="L236" title="All 2 branches covered.">        String cpayId = b == null ? null : text(b.get(&quot;cpayId&quot;));</span>
+<span class="fc bfc" id="L237" title="All 4 branches covered.">        boolean ok = b != null &amp;&amp; &quot;SUCCESS&quot;.equals(string(b.get(&quot;resultStatus&quot;)));</span>
+<span class="pc bpc" id="L238" title="2 of 8 branches missed.">        if (status &gt;= 200 &amp;&amp; status &lt; 300 &amp;&amp; ok &amp;&amp; cpayId != null) {</span>
+<span class="fc" id="L239">            s.cpayId = cpayId;</span>
+<span class="fc" id="L240">            s.giveUpAt = System.currentTimeMillis() + maxWait;</span>
+<span class="fc" id="L241">            schedulePoll(s);</span>
+<span class="pc bpc" id="L242" title="3 of 8 branches missed.">        } else if (status &gt;= 500 || (status &gt;= 200 &amp;&amp; status &lt; 300 &amp;&amp; b == null)) {</span>
+<span class="fc" id="L243">            fail(s, new TerminalOutcomeUnknownException(&quot;Paytm answered HTTP &quot; + status + &quot;; check &quot; + s.txnId</span>
+                    + &quot; before charging again&quot;, s.txnId));
+        } else {
+            // A FAIL result (merchant not configured, invalid parameters,
+            // authentication) means no request was queued.
+<span class="pc bpc" id="L248" title="1 of 2 branches missed.">            String msg = b == null ? null : string(b.get(&quot;resultMsg&quot;));</span>
+<span class="pc bpc" id="L249" title="1 of 2 branches missed.">            fail(s, new IOException(msg != null ? msg : &quot;Paytm answered HTTP &quot; + status));</span>
+        }
+<span class="fc" id="L251">    }</span>
+
+    /// Does nothing: the payment request pages document no cancel request.
+    /// The cashier cancels on the terminal, which ends the sale as canceled
+    /// when Paytm reports it.
+    @Override
+    public void cancel() {
+        // Not documented for this integration; see the method comment.
+<span class="fc" id="L259">    }</span>
+
+    private void schedulePoll(final Sale s) {
+<span class="fc" id="L262">        schedule(pollInterval, new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="fc" id="L265">                poll(s);</span>
+<span class="fc" id="L266">            }</span>
+        });
+<span class="fc" id="L268">    }</span>
+
+    private void poll(final Sale s) {
+<span class="pc bpc" id="L271" title="1 of 2 branches missed.">        if (s.done) {</span>
+<span class="nc" id="L272">            return;</span>
+        }
+<span class="fc bfc" id="L274" title="All 2 branches covered.">        if (System.currentTimeMillis() &gt; s.giveUpAt) {</span>
+<span class="fc" id="L275">            fail(s, new TerminalOutcomeUnknownException(&quot;Paytm has not reported payment request &quot; + s.cpayId</span>
+                    + &quot;; check it before charging again&quot;, s.cpayId));
+<span class="fc" id="L277">            return;</span>
+        }
+<span class="fc" id="L279">        Map&lt;String, String&gt; fields = new HashMap&lt;String, String&gt;();</span>
+<span class="fc" id="L280">        fields.put(&quot;cpayId&quot;, s.cpayId);</span>
+<span class="fc" id="L281">        fields.put(&quot;mid&quot;, mid);</span>
+<span class="fc" id="L282">        fields.put(&quot;txnDate&quot;, s.txnDate);</span>
+        // The guide lists the status call as GET, while the API reference's
+        // example posts the head (clientId, reqHash) as a JSON body; a GET
+        // cannot carry that body, so it is posted.
+<span class="fc" id="L286">        String url = apiBase + &quot;/edc-integration-service/txn/status?cpayId=&quot; + Util.encodeUrl(s.cpayId) + &quot;&amp;mid=&quot;</span>
+<span class="fc" id="L287">                + Util.encodeUrl(mid) + &quot;&amp;txnDate=&quot; + Util.encodeUrl(s.txnDate);</span>
+<span class="fc" id="L288">        transport.send(&quot;POST&quot;, url, headers(), &quot;application/json&quot;, &quot;{\&quot;head\&quot;:&quot; + head(&quot;txn/status&quot;, fields) + &quot;}&quot;,</span>
+<span class="fc" id="L289">                new TerminalTransport.Callback() {</span>
+                    @Override
+                    public void onResponse(int status, String text) {
+<span class="pc bpc" id="L292" title="1 of 2 branches missed.">                        if (s.done) {</span>
+<span class="nc" id="L293">                            return;</span>
+                        }
+<span class="pc bpc" id="L295" title="2 of 4 branches missed.">                        TerminalResult r = status &gt;= 200 &amp;&amp; status &lt; 300</span>
+<span class="pc" id="L296">                                ? statusResult(body(parseAny(text)), s.cpayId, s.txnId) : null;</span>
+<span class="fc bfc" id="L297" title="All 2 branches covered.">                        if (r == null) {</span>
+<span class="fc" id="L298">                            schedulePoll(s);</span>
+                        } else {
+<span class="fc" id="L300">                            finish(s, r);</span>
+                        }
+<span class="fc" id="L302">                    }</span>
+
+                    @Override
+                    public void onError(Throwable error) {
+<span class="nc bnc" id="L306" title="All 2 branches missed.">                        if (!s.done) {</span>
+<span class="nc" id="L307">                            schedulePoll(s);</span>
+                        }
+<span class="nc" id="L309">                    }</span>
+                });
+<span class="fc" id="L311">    }</span>
+
+    /// Runs `task` on the EDT after `delay` milliseconds. Overridable so a
+    /// subclass can drive the polling from its own clock.
+    ///
+    /// #### Parameters
+    ///
+    /// - `delay`: the delay in milliseconds
+    ///
+    /// - `task`: what to run
+    protected void schedule(int delay, Runnable task) {
+<span class="nc" id="L322">        CN.setTimeout(delay, task);</span>
+<span class="nc" id="L323">    }</span>
+
+    /// Maps a status response body; null while the request is still queued
+    /// or pending, or when the status is not one this class knows.
+    /// Package-private for the tests.
+    static TerminalResult statusResult(Map&lt;String, Object&gt; b, String cpayId, String txnId) {
+<span class="pc bpc" id="L329" title="1 of 2 branches missed.">        if (b == null) {</span>
+<span class="nc" id="L330">            return null;</span>
+        }
+<span class="fc" id="L332">        Map&lt;String, Object&gt; order = null;</span>
+<span class="fc" id="L333">        Object orders = b.get(&quot;Orders&quot;);</span>
+<span class="pc bpc" id="L334" title="1 of 2 branches missed.">        if (orders == null) {</span>
+<span class="nc" id="L335">            orders = b.get(&quot;orders&quot;);</span>
+        }
+<span class="pc bpc" id="L337" title="2 of 4 branches missed.">        if (orders instanceof List &amp;&amp; !((List&lt;?&gt;) orders).isEmpty()) {</span>
+<span class="fc" id="L338">            order = map(((List&lt;?&gt;) orders).get(0));</span>
+        }
+<span class="fc" id="L340">        String st = string(b.get(&quot;txnStatus&quot;));</span>
+<span class="pc bpc" id="L341" title="3 of 4 branches missed.">        if (st == null &amp;&amp; order != null) {</span>
+<span class="nc" id="L342">            st = string(order.get(&quot;status&quot;));</span>
+        }
+        TerminalResult.Status s;
+<span class="fc bfc" id="L345" title="All 2 branches covered.">        if (&quot;COMPLETED&quot;.equals(st)) {</span>
+<span class="fc" id="L346">            s = TerminalResult.Status.APPROVED;</span>
+<span class="fc bfc" id="L347" title="All 2 branches covered.">        } else if (&quot;FAILED&quot;.equals(st)) {</span>
+<span class="fc" id="L348">            s = TerminalResult.Status.DECLINED;</span>
+<span class="pc bpc" id="L349" title="1 of 4 branches missed.">        } else if (&quot;EXPIRED&quot;.equals(st) || &quot;CANCELLED&quot;.equals(st)) {</span>
+<span class="fc" id="L350">            s = TerminalResult.Status.CANCELED;</span>
+        } else {
+<span class="fc" id="L352">            return null;</span>
+        }
+<span class="fc" id="L354">        TerminalResult.Builder r = new TerminalResult.Builder(s).transactionId(cpayId).reference(txnId).message(st);</span>
+<span class="pc bpc" id="L355" title="1 of 2 branches missed.">        if (order != null) {</span>
+<span class="fc" id="L356">            Object amount = order.get(&quot;amount&quot;);</span>
+<span class="pc bpc" id="L357" title="1 of 4 branches missed.">            if (s == TerminalResult.Status.APPROVED &amp;&amp; amount instanceof Number) {</span>
+<span class="fc" id="L358">                r.amount(((Number) amount).longValue(), &quot;INR&quot;);</span>
+<span class="pc bpc" id="L359" title="3 of 4 branches missed.">            } else if (s == TerminalResult.Status.APPROVED &amp;&amp; amount instanceof String) {</span>
+                try {
+<span class="nc" id="L361">                    r.amount(Long.parseLong((String) amount), &quot;INR&quot;);</span>
+<span class="nc" id="L362">                } catch (NumberFormatException e) {</span>
+                    // Leave the amount unset.
+<span class="nc" id="L364">                }</span>
+            }
+<span class="fc" id="L366">            CardReceipt c = new CardReceipt();</span>
+<span class="fc" id="L367">            c.setBrand(string(order.get(&quot;cardScheme&quot;)));</span>
+<span class="fc" id="L368">            c.setMaskedPan(string(order.get(&quot;cardNo&quot;)));</span>
+<span class="fc" id="L369">            c.setAuthorizationCode(text(order.get(&quot;authCode&quot;)));</span>
+<span class="fc" id="L370">            c.setApplicationId(string(order.get(&quot;aid&quot;)));</span>
+<span class="fc" id="L371">            c.setTerminalId(text(order.get(&quot;tid&quot;)));</span>
+<span class="fc" id="L372">            c.setMerchantId(text(order.get(&quot;merchantId&quot;)));</span>
+<span class="fc" id="L373">            r.receipt(c);</span>
+        }
+<span class="fc" id="L375">        return r.build();</span>
+    }
+
+    private String head(String api, Map&lt;String, String&gt; fields) {
+<span class="fc" id="L379">        StringBuilder b = new StringBuilder(&quot;{&quot;);</span>
+<span class="fc bfc" id="L380" title="All 2 branches covered.">        if (clientId != null) {</span>
+<span class="fc" id="L381">            b.append(&quot;\&quot;clientId\&quot;:&quot;).append(JSONWriter.toJson(clientId));</span>
+        }
+<span class="fc bfc" id="L383" title="All 2 branches covered.">        String hash = signer == null ? null : signer.sign(api, fields);</span>
+<span class="fc bfc" id="L384" title="All 2 branches covered.">        if (hash != null) {</span>
+<span class="pc bpc" id="L385" title="1 of 2 branches missed.">            if (clientId != null) {</span>
+<span class="fc" id="L386">                b.append(',');</span>
+            }
+<span class="fc" id="L388">            b.append(&quot;\&quot;reqHash\&quot;:&quot;).append(JSONWriter.toJson(hash));</span>
+        }
+<span class="fc" id="L390">        return b.append('}').toString();</span>
+    }
+
+    private static Map&lt;String, String&gt; headers() {
+<span class="fc" id="L394">        Map&lt;String, String&gt; h = new HashMap&lt;String, String&gt;();</span>
+<span class="fc" id="L395">        h.put(&quot;accept&quot;, &quot;application/json&quot;);</span>
+<span class="fc" id="L396">        return h;</span>
+    }
+
+    private void finish(Sale s, TerminalResult r) {
+<span class="pc bpc" id="L400" title="1 of 2 branches missed.">        if (s.done) {</span>
+<span class="nc" id="L401">            return;</span>
+        }
+<span class="fc" id="L403">        s.done = true;</span>
+<span class="pc bpc" id="L404" title="1 of 2 branches missed.">        if (current == s) { //NOPMD CompareObjectsWithEquals - identity: is this still the sale in flight</span>
+<span class="fc" id="L405">            current = null;</span>
+        }
+<span class="fc" id="L407">        s.out.complete(r);</span>
+<span class="fc" id="L408">    }</span>
+
+    void fail(Sale s, Throwable t) {
+<span class="pc bpc" id="L411" title="1 of 2 branches missed.">        if (s.done) {</span>
+<span class="nc" id="L412">            return;</span>
+        }
+<span class="fc" id="L414">        s.done = true;</span>
+<span class="pc bpc" id="L415" title="1 of 2 branches missed.">        if (current == s) { //NOPMD CompareObjectsWithEquals - identity: is this still the sale in flight</span>
+<span class="fc" id="L416">            current = null;</span>
+        }
+<span class="fc" id="L418">        s.out.error(t);</span>
+<span class="fc" id="L419">    }</span>
+
+    /// Formats a time as Paytm's `yyyy-MM-dd HH:mm:ss`. Package-private for
+    /// the tests.
+    static String formatDate(Calendar c) {
+<span class="fc" id="L424">        StringBuilder b = new StringBuilder(19);</span>
+<span class="fc" id="L425">        b.append(c.get(Calendar.YEAR)).append('-');</span>
+<span class="fc" id="L426">        two(b, c.get(Calendar.MONTH) + 1).append('-');</span>
+<span class="fc" id="L427">        two(b, c.get(Calendar.DAY_OF_MONTH)).append(' ');</span>
+<span class="fc" id="L428">        two(b, c.get(Calendar.HOUR_OF_DAY)).append(':');</span>
+<span class="fc" id="L429">        two(b, c.get(Calendar.MINUTE)).append(':');</span>
+<span class="fc" id="L430">        return two(b, c.get(Calendar.SECOND)).toString();</span>
+    }
+
+    private static StringBuilder two(StringBuilder b, int v) {
+<span class="fc bfc" id="L434" title="All 2 branches covered.">        if (v &lt; 10) {</span>
+<span class="fc" id="L435">            b.append('0');</span>
+        }
+<span class="fc" id="L437">        return b.append(v);</span>
+    }
+
+    /// A unique merchant transaction ID for a sale with no reference.
+    private static String nextKey() {
+<span class="fc" id="L442">        keyCounter++;</span>
+<span class="fc" id="L443">        return &quot;cn1&quot; + Long.toString(System.currentTimeMillis(), 36) + keyCounter;</span>
+    }
+
+    /// The `body` object of a Paytm response.
+    private static Map&lt;String, Object&gt; body(Object json) {
+<span class="fc" id="L448">        Map&lt;String, Object&gt; m = map(json);</span>
+<span class="fc bfc" id="L449" title="All 2 branches covered.">        return m == null ? null : map(m.get(&quot;body&quot;));</span>
+    }
+
+    /// Parses a JSON object; null when unreadable. Package-private for the
+    /// tests.
+    static Object parseAny(String text) {
+<span class="pc bpc" id="L455" title="1 of 4 branches missed.">        if (text == null || text.length() == 0) {</span>
+<span class="fc" id="L456">            return null;</span>
+        }
+        try {
+<span class="fc" id="L459">            return JSONParser.parseJSON(text);</span>
+<span class="nc" id="L460">        } catch (IOException e) {</span>
+<span class="nc" id="L461">            return null;</span>
+        }
+    }
+
+
+
+
+    /// A string or a whole number as text.
+    private static String text(Object o) {
+<span class="fc bfc" id="L470" title="All 2 branches covered.">        if (o instanceof String) {</span>
+<span class="fc" id="L471">            return (String) o;</span>
+        }
+<span class="fc bfc" id="L473" title="All 2 branches covered.">        if (o instanceof Number) {</span>
+<span class="fc" id="L474">            return Long.toString(((Number) o).longValue());</span>
+        }
+<span class="fc" id="L476">        return null;</span>
+    }
+
+    /// One sale's state.
+    static final class Sale {
+        final AsyncResource&lt;TerminalResult&gt; out;
+        final String txnId;
+        final String txnDate;
+        String cpayId;
+        long giveUpAt;
+        boolean done;
+
+<span class="fc" id="L488">        Sale(AsyncResource&lt;TerminalResult&gt; out, String txnId, String txnDate) {</span>
+<span class="fc" id="L489">            this.out = out;</span>
+<span class="fc" id="L490">            this.txnId = txnId;</span>
+<span class="fc" id="L491">            this.txnDate = txnDate;</span>
+<span class="fc" id="L492">        }</span>
+    }
+
+    /// Registers this provider with [TerminalRegistry] as &quot;paytm&quot;. Its
+    /// settings:
+    ///
+    /// - `mid`: the Paytm merchant ID (required)
+    /// - `apiBase`: your server that adds the request hash, or the Paytm
+    ///   host (required)
+    /// - `clientId`: the integration's client ID, or absent when your server
+    ///   adds it
+    public static void register() {
+<span class="fc" id="L504">        TerminalRegistry.register(&quot;paytm&quot;, new Factory());</span>
+<span class="fc" id="L505">    }</span>
+
+    private static final class Factory implements TerminalFactory {
+        @Override
+        public PaymentTerminal create(TerminalSettings s) {
+<span class="fc" id="L510">            return new PaytmTerminal(s.require(&quot;mid&quot;), s.get(&quot;clientId&quot;), s.require(&quot;apiBase&quot;));</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

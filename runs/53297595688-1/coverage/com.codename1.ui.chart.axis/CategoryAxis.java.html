@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CategoryAxis.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart.axis</a> &gt; <span class="el_source">CategoryAxis.java</span></div><h1>CategoryAxis.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart.axis;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// An axis of named, evenly spaced categories. Category `i` sits at value `i`, in the
+/// middle of its band, so bars and points line up with their label.
+///
+/// When labels do not fit side by side the chart first rotates them, then shows every
+/// n-th one, and finally truncates with an ellipsis; it never draws them over each other.
+///
+/// ![Long category names, rotated to fit](https://www.codenameone.com/developer-guide/img/generated/chart-dense-labels.png)
+public class CategoryAxis extends Axis {
+<span class="fc" id="L36">    private final List&lt;String&gt; categories = new ArrayList&lt;String&gt;();</span>
+
+    /// Creates a category axis.
+    ///
+    /// #### Parameters
+    ///
+    /// - `position`: one of `Axis.BOTTOM`, `Axis.LEFT`, `Axis.RIGHT` or `Axis.TOP`
+    ///
+    /// - `labels`: the category names, in order
+    public CategoryAxis(int position, String... labels) {
+<span class="fc" id="L46">        super(position);</span>
+<span class="fc" id="L47">        setGridVisible(false);</span>
+<span class="fc" id="L48">        setCategories(labels);</span>
+<span class="fc" id="L49">    }</span>
+
+    /// Replaces the category names.
+    public CategoryAxis setCategories(String... labels) {
+<span class="fc" id="L53">        categories.clear();</span>
+<span class="pc bpc" id="L54" title="1 of 2 branches missed.">        if (labels != null) {</span>
+<span class="fc bfc" id="L55" title="All 2 branches covered.">            for (String l : labels) {</span>
+<span class="fc" id="L56">                categories.add(l);</span>
+            }
+        }
+<span class="fc" id="L59">        return this;</span>
+    }
+
+    /// The number of categories.
+    public int getCategoryCount() {
+<span class="fc" id="L64">        return categories.size();</span>
+    }
+
+    /// The name of category `i`, or an empty string out of range.
+    public String getCategory(int i) {
+<span class="pc bpc" id="L69" title="1 of 4 branches missed.">        return i &gt;= 0 &amp;&amp; i &lt; categories.size() ? categories.get(i) : &quot;&quot;;</span>
+    }
+
+    // the most bands a data point past the last label can open
+    // how many bands past the labels a data point may add before it is taken as an outlier
+    private static final int MAX_EXTRA_BANDS = 10000;
+
+    // the most bands an axis with no category labels takes from its data
+    private static final int MAX_DATA_BANDS = 1 &lt;&lt; 20;
+
+    @Override
+    public void setDataBounds(double min, double max) {
+        // series may pad their extent by half a band (bars do), so count by floor, not round.
+        // A point a little past the labels gets its band rather than falling off the axis; one
+        // further than MAX_EXTRA_BANDS past them (1e9, infinity, NaN) is an outlier and is ignored,
+        // so a single bad value cannot squeeze the real categories into slivers.
+        // With no labels at all the data alone says how many bands there are, so 20000 points
+        // get 20000 bands; a max needing more than MAX_DATA_BANDS (or not finite) is an outlier
+        // and is ignored the same way, never clamped to the cap. The chart passes the largest x
+        // within getDataLimit() instead when one point is that far out.
+<span class="fc" id="L89">        int fromData = 1;</span>
+<span class="fc" id="L90">        double last = Math.floor(max + 1e-9) + 1;</span>
+<span class="pc bpc" id="L91" title="1 of 4 branches missed.">        if (last &gt; 0 &amp;&amp; last &lt;= getDataLimit() + 1) {</span>
+<span class="fc" id="L92">            fromData = (int) last;</span>
+        }
+<span class="fc" id="L94">        int n = Math.max(categories.size(), fromData);</span>
+<span class="fc" id="L95">        super.setDataBounds(-0.5, n - 0.5);</span>
+<span class="fc" id="L96">    }</span>
+
+    /// The largest x a data point may have and still open its own band; a point further out is
+    /// an outlier the axis ignores.
+    ///
+    /// #### Returns
+    ///
+    /// the largest x that counts
+    public double getDataLimit() {
+<span class="fc bfc" id="L105" title="All 2 branches covered.">        return (categories.isEmpty() ? MAX_DATA_BANDS : categories.size() + MAX_EXTRA_BANDS) - 1;</span>
+    }
+
+    @Override
+    protected double[] adjustBounds(double min, double max) {
+<span class="fc" id="L110">        return new double[]{min, max};</span>
+    }
+
+    @Override
+    public double[] ticks(int maxCount) {
+<span class="fc" id="L115">        int lo = (int) Math.ceil(getVisibleMin());</span>
+<span class="fc" id="L116">        int hi = (int) Math.floor(getVisibleMax());</span>
+<span class="fc" id="L117">        int n = hi - lo + 1;</span>
+<span class="pc bpc" id="L118" title="1 of 2 branches missed.">        if (n &lt;= 0) {</span>
+<span class="nc" id="L119">            return new double[0];</span>
+        }
+<span class="fc" id="L121">        int every = Math.max(1, (int) Math.ceil(n / (double) Math.max(1, maxCount)));</span>
+        // labels sit on multiples of the step, so panning never changes WHICH categories are
+        // labelled; starting at the visible edge made them jump at every integer crossed.
+        // Category indices are never negative.
+<span class="fc" id="L125">        int first = (Math.max(0, lo) + every - 1) / every * every;</span>
+<span class="pc bpc" id="L126" title="1 of 2 branches missed.">        int count = first &gt; hi ? 0 : (hi - first) / every + 1;</span>
+<span class="fc" id="L127">        double[] out = new double[count];</span>
+<span class="fc bfc" id="L128" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L129">            out[i] = first + i * every;</span>
+        }
+<span class="fc" id="L131">        return out;</span>
+    }
+
+    @Override
+    protected String defaultFormat(double value, double step) {
+<span class="fc" id="L136">        return getCategory((int) Math.rint(value));</span>
+    }
+
+    /// The width of one category band in normalized units, used to size bars.
+    public double getBandWidth() {
+<span class="nc" id="L141">        double span = getVisibleMax() - getVisibleMin();</span>
+<span class="nc bnc" id="L142" title="All 2 branches missed.">        return span == 0 ? 1 : 1 / span;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SharedList.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.collab</a> &gt; <span class="el_source">SharedList.java</span></div><h1>SharedList.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.collab;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// An ordered list of string values that several replicas edit at once: the
+/// slides of a deck, the rows of a sheet, the layers of a drawing.
+///
+/// Elements are inserted and removed, never changed in place. A value that has
+/// properties of its own is usually the name of a `SharedMap` that holds them,
+/// so two people editing the same slide change different entries rather than
+/// racing to replace one element.
+@com.codename1.impl.SharedWithBackend
+public final class SharedList extends SharedSequence {
+    SharedList(CollabDocument document, String name) {
+<span class="fc" id="L38">        super(document, name);</span>
+<span class="fc" id="L39">    }</span>
+
+    @Override
+    String kind() {
+<span class="fc" id="L43">        return &quot;list&quot;;</span>
+    }
+
+    /// Inserts one value.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the index to insert at, 0 to `size()`
+    ///
+    /// - `value`: the value; never null
+    public void insert(int index, String value) {
+<span class="pc bpc" id="L54" title="1 of 2 branches missed.">        if (value == null) {</span>
+<span class="nc" id="L55">            throw new IllegalArgumentException(&quot;value is null&quot;);</span>
+        }
+<span class="fc" id="L57">        List&lt;String&gt; values = new ArrayList&lt;String&gt;(1);</span>
+<span class="fc" id="L58">        values.add(value);</span>
+<span class="fc" id="L59">        insertValues(index, values);</span>
+<span class="fc" id="L60">    }</span>
+
+    /// Appends one value.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the value; never null
+    public void add(String value) {
+<span class="fc" id="L68">        insert(size(), value);</span>
+<span class="fc" id="L69">    }</span>
+
+    /// Moves an element, as one undoable step. Concurrent moves of the same
+    /// element can leave a copy at each destination; callers that care
+    /// deduplicate by value.
+    ///
+    /// #### Parameters
+    ///
+    /// - `from`: the element's index
+    ///
+    /// - `to`: its index once moved
+    public void move(int from, int to) {
+<span class="pc bpc" id="L81" title="1 of 2 branches missed.">        if (from == to) {</span>
+<span class="nc" id="L82">            return;</span>
+        }
+<span class="fc" id="L84">        String value = get(from);</span>
+        // checked before anything is removed: once the element is gone the move cannot be
+        // refused without leaving the list one element short
+<span class="pc bpc" id="L87" title="1 of 4 branches missed.">        if (to &lt; 0 || to &gt;= size()) {</span>
+<span class="fc" id="L88">            throw new IndexOutOfBoundsException(&quot;Index &quot; + to + &quot;, size &quot; + size());</span>
+        }
+<span class="fc" id="L90">        CollabDocument doc = getDocument();</span>
+<span class="fc" id="L91">        doc.beginGroupInternal();</span>
+        try {
+<span class="fc" id="L93">            remove(from, 1);</span>
+<span class="fc" id="L94">            insert(to, value);</span>
+        } finally {
+<span class="fc" id="L96">            doc.endGroupInternal();</span>
+        }
+<span class="fc" id="L98">    }</span>
+
+    /// The value at an index.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the index
+    ///
+    /// #### Returns
+    ///
+    /// the value
+    public String get(int index) {
+<span class="fc" id="L110">        return rga.at(index).value;</span>
+    }
+
+    /// A copy of the visible values in order.
+    ///
+    /// #### Returns
+    ///
+    /// the values
+    public List&lt;String&gt; toList() {
+<span class="fc" id="L119">        List&lt;String&gt; out = new ArrayList&lt;String&gt;(size());</span>
+<span class="fc bfc" id="L120" title="All 2 branches covered.">        for (Rga.Node n = rga.first(); n != null; n = n.next) {</span>
+<span class="fc bfc" id="L121" title="All 2 branches covered.">            if (n.shown()) {</span>
+<span class="fc" id="L122">                out.add(n.value);</span>
+            }
+        }
+<span class="fc" id="L125">        return out;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

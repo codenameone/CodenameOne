@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MeshDepthMaterial.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">MeshDepthMaterial.java</span></div><h1>MeshDepthMaterial.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import com.codename1.gpu.Camera;
+import com.codename1.gpu.Light;
+import com.codename1.gpu.Material;
+import com.codename1.gpu.shader.ShaderMaterial;
+import com.codename1.gpu.shader.ShaderNode;
+import com.codename1.gpu.shader.ShaderType;
+
+/// Shades by distance from the camera, white at the near plane fading to
+/// black at the far plane, as three.js `MeshDepthMaterial`.
+public class MeshDepthMaterial extends NodeMaterial {
+    private static final String RANGE = &quot;cn1DepthRange&quot;;
+
+    /// Creates the material.
+    public MeshDepthMaterial() {
+<span class="fc" id="L39">        super(Material.Type.UNLIT);</span>
+<span class="fc" id="L40">        fog = false;</span>
+<span class="fc" id="L41">    }</span>
+
+    @Override
+    ShaderMaterial build() {
+<span class="fc" id="L45">        ShaderMaterial s = withCameraBasis(new ShaderMaterial()).declareUniform(RANGE, ShaderType.VEC2);</span>
+<span class="fc" id="L46">        ShaderNode back = ShaderNode.uniform(BACK, ShaderType.VEC3);</span>
+<span class="fc" id="L47">        ShaderNode range = ShaderNode.uniform(RANGE, ShaderType.VEC2);</span>
+<span class="fc" id="L48">        ShaderNode depth = ShaderNode.dot(ShaderNode.cameraPos().sub(ShaderNode.worldPos()), back);</span>
+<span class="fc" id="L49">        ShaderNode v = ShaderNode.saturate(depth.sub(range.x()).div(range.y().sub(range.x()))).oneMinus();</span>
+<span class="fc" id="L50">        return s.set(ShaderMaterial.Hook.BASE_COLOR, ShaderNode.vec(v, v, v, ShaderNode.baseColor().w()));</span>
+    }
+
+    @Override
+    void update(ShaderMaterial s, SceneCamera camera, Camera engineCamera, Light light) {
+<span class="pc bpc" id="L55" title="1 of 2 branches missed.">        if (engineCamera != null) {</span>
+<span class="fc" id="L56">            s.setUniform(RANGE, engineCamera.getNear(), Math.max(engineCamera.getNear() + 1e-4f,</span>
+<span class="fc" id="L57">                    engineCamera.getFar()));</span>
+        }
+<span class="fc" id="L59">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,821 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>FilterGraph.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art.effects</a> &gt; <span class="el_source">FilterGraph.java</span></div><h1>FilterGraph.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art.effects;
+
+import com.codename1.art.BlendMode;
+import com.codename1.art.Raster;
+import com.codename1.util.MathUtil;
+
+import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/// Runs an SVG filter: every filter primitive of SVG 1.1 plus `feDropShadow`.
+///
+/// Each primitive is a `Map` holding `type` (the element name) and its attributes as
+/// strings, exactly as written in the SVG; `children` holds the nested elements of
+/// `feMerge`, `feComponentTransfer` and the lighting primitives. Lengths are in user units.
+final class FilterGraph {
+    private final Raster source;
+    private final EffectContext ctx;
+    private final double s;
+<span class="fc" id="L43">    private final Map&lt;String, Raster&gt; results = new HashMap&lt;String, Raster&gt;();</span>
+    private Raster last;
+    private final boolean linearRgb;
+
+<span class="fc" id="L47">    private FilterGraph(Raster source, EffectContext ctx, boolean linearRgb) {</span>
+<span class="fc" id="L48">        this.source = source;</span>
+<span class="fc" id="L49">        this.ctx = ctx;</span>
+<span class="fc" id="L50">        this.s = ctx.getScale();</span>
+<span class="fc" id="L51">        this.last = source;</span>
+<span class="fc" id="L52">        this.linearRgb = linearRgb;</span>
+<span class="fc" id="L53">    }</span>
+
+    static Raster run(Effect e, Raster layer, EffectContext ctx) {
+<span class="fc" id="L56">        int pad = Effects.padding(e, ctx.getScale());</span>
+<span class="fc" id="L57">        Raster src = Pixels.expand(layer, pad);</span>
+<span class="pc bpc" id="L58" title="1 of 2 branches missed.">        boolean lin = !&quot;sRGB&quot;.equals(e.getString(&quot;colorInterpolation&quot;, &quot;linearRGB&quot;));</span>
+<span class="fc" id="L59">        FilterGraph g = new FilterGraph(src, ctx, lin);</span>
+<span class="fc" id="L60">        List&lt;Map&lt;String, Object&gt;&gt; prims = e.getPrimitives();</span>
+<span class="fc" id="L61">        int max = Math.min(prims.size(), 256);</span>
+<span class="fc bfc" id="L62" title="All 2 branches covered.">        for (int i = 0; i &lt; max; i++) {</span>
+<span class="fc" id="L63">            Map&lt;String, Object&gt; p = prims.get(i);</span>
+<span class="fc" id="L64">            Raster r = g.primitive(p);</span>
+<span class="fc" id="L65">            g.last = r;</span>
+<span class="fc" id="L66">            String res = str(p, &quot;result&quot;, null);</span>
+<span class="pc bpc" id="L67" title="1 of 2 branches missed.">            if (res != null) {</span>
+<span class="nc" id="L68">                g.results.put(res, r);</span>
+            }
+        }
+<span class="fc" id="L71">        return g.last;</span>
+    }
+
+    static String str(Map&lt;String, Object&gt; p, String k, String def) {
+<span class="fc" id="L75">        Object o = p.get(k);</span>
+<span class="fc bfc" id="L76" title="All 2 branches covered.">        return o == null ? def : o.toString();</span>
+    }
+
+    static double num(Map&lt;String, Object&gt; p, String k, double def) {
+<span class="nc" id="L80">        Object o = p.get(k);</span>
+<span class="nc bnc" id="L81" title="All 2 branches missed.">        if (o instanceof Number) {</span>
+<span class="nc" id="L82">            return ((Number) o).doubleValue();</span>
+        }
+<span class="nc bnc" id="L84" title="All 2 branches missed.">        if (o == null) {</span>
+<span class="nc" id="L85">            return def;</span>
+        }
+        try {
+<span class="nc" id="L88">            String v = o.toString().trim();</span>
+<span class="nc" id="L89">            int sp = v.indexOf(' ');</span>
+<span class="nc bnc" id="L90" title="All 2 branches missed.">            if (sp &gt; 0) {</span>
+<span class="nc" id="L91">                v = v.substring(0, sp);</span>
+            }
+<span class="nc" id="L93">            return Double.parseDouble(v);</span>
+<span class="nc" id="L94">        } catch (NumberFormatException ex) {</span>
+<span class="nc" id="L95">            return def;</span>
+        }
+    }
+
+    static double[] nums(Map&lt;String, Object&gt; p, String k) {
+<span class="fc" id="L100">        Object o = p.get(k);</span>
+<span class="pc bpc" id="L101" title="1 of 2 branches missed.">        if (o == null) {</span>
+<span class="nc" id="L102">            return new double[0];</span>
+        }
+<span class="fc" id="L104">        String v = o.toString().replace(',', ' ').trim();</span>
+<span class="pc bpc" id="L105" title="1 of 2 branches missed.">        if (v.length() == 0) {</span>
+<span class="nc" id="L106">            return new double[0];</span>
+        }
+<span class="fc" id="L108">        List&lt;Double&gt; out = new ArrayList&lt;Double&gt;();</span>
+<span class="fc" id="L109">        int i = 0;</span>
+<span class="fc bfc" id="L110" title="All 2 branches covered.">        while (i &lt; v.length()) {</span>
+<span class="pc bpc" id="L111" title="2 of 4 branches missed.">            while (i &lt; v.length() &amp;&amp; v.charAt(i) &lt;= ' ') {</span>
+<span class="nc" id="L112">                i++;</span>
+            }
+<span class="fc" id="L114">            int st = i;</span>
+<span class="pc bpc" id="L115" title="1 of 4 branches missed.">            while (i &lt; v.length() &amp;&amp; v.charAt(i) &gt; ' ') {</span>
+<span class="fc" id="L116">                i++;</span>
+            }
+<span class="pc bpc" id="L118" title="1 of 2 branches missed.">            if (i &gt; st) {</span>
+                try {
+<span class="fc" id="L120">                    out.add(Double.valueOf(v.substring(st, i)));</span>
+<span class="nc" id="L121">                } catch (NumberFormatException ex) {</span>
+<span class="nc" id="L122">                    return new double[0];</span>
+<span class="fc" id="L123">                }</span>
+            }
+<span class="fc" id="L125">        }</span>
+<span class="fc" id="L126">        double[] r = new double[out.size()];</span>
+<span class="fc bfc" id="L127" title="All 2 branches covered.">        for (int j = 0; j &lt; r.length; j++) {</span>
+<span class="fc" id="L128">            r[j] = out.get(j).doubleValue();</span>
+        }
+<span class="fc" id="L130">        return r;</span>
+    }
+
+    private Raster input(Map&lt;String, Object&gt; p, String key) {
+<span class="fc" id="L134">        String in = str(p, key, null);</span>
+<span class="pc bpc" id="L135" title="1 of 2 branches missed.">        if (in == null) {</span>
+<span class="fc" id="L136">            return last;</span>
+        }
+<span class="nc bnc" id="L138" title="All 2 branches missed.">        if (&quot;SourceGraphic&quot;.equals(in)) {</span>
+<span class="nc" id="L139">            return source;</span>
+        }
+<span class="nc bnc" id="L141" title="All 2 branches missed.">        if (&quot;SourceAlpha&quot;.equals(in)) {</span>
+<span class="nc" id="L142">            Raster r = source.copy();</span>
+<span class="nc" id="L143">            int[] px = r.getPixels();</span>
+<span class="nc bnc" id="L144" title="All 2 branches missed.">            for (int i = 0; i &lt; px.length; i++) {</span>
+<span class="nc" id="L145">                px[i] = px[i] &amp; 0xff000000;</span>
+            }
+<span class="nc" id="L147">            return r;</span>
+        }
+<span class="nc bnc" id="L149" title="All 4 branches missed.">        if (&quot;BackgroundImage&quot;.equals(in) || &quot;BackgroundAlpha&quot;.equals(in)) {</span>
+<span class="nc" id="L150">            Raster bd = ctx.getBackdrop();</span>
+<span class="nc bnc" id="L151" title="All 2 branches missed.">            Raster r = bd == null ? blank() : bd.resize(source.getX(), source.getY(), source.getWidth(), source.getHeight());</span>
+<span class="nc bnc" id="L152" title="All 2 branches missed.">            if (&quot;BackgroundAlpha&quot;.equals(in)) {</span>
+<span class="nc" id="L153">                int[] px = r.getPixels();</span>
+<span class="nc bnc" id="L154" title="All 2 branches missed.">                for (int i = 0; i &lt; px.length; i++) {</span>
+<span class="nc" id="L155">                    px[i] = px[i] &amp; 0xff000000;</span>
+                }
+            }
+<span class="nc" id="L158">            return r;</span>
+        }
+<span class="nc bnc" id="L160" title="All 4 branches missed.">        if (&quot;FillPaint&quot;.equals(in) || &quot;StrokePaint&quot;.equals(in)) {</span>
+<span class="nc" id="L161">            return blank();</span>
+        }
+<span class="nc" id="L163">        Raster r = results.get(in);</span>
+<span class="nc bnc" id="L164" title="All 2 branches missed.">        return r == null ? last : r;</span>
+    }
+
+    private Raster blank() {
+<span class="fc" id="L168">        return new Raster(source.getX(), source.getY(), source.getWidth(), source.getHeight());</span>
+    }
+
+    @SuppressWarnings(&quot;unchecked&quot;)
+    private List&lt;Map&lt;String, Object&gt;&gt; children(Map&lt;String, Object&gt; p) {
+<span class="nc" id="L173">        Object o = p.get(&quot;children&quot;);</span>
+<span class="nc bnc" id="L174" title="All 2 branches missed.">        return o instanceof List ? (List&lt;Map&lt;String, Object&gt;&gt;) o : new ArrayList&lt;Map&lt;String, Object&gt;&gt;();</span>
+    }
+
+    private Raster primitive(Map&lt;String, Object&gt; p) {
+<span class="fc" id="L178">        String t = str(p, &quot;type&quot;, &quot;&quot;);</span>
+<span class="pc bpc" id="L179" title="1 of 2 branches missed.">        if (&quot;feGaussianBlur&quot;.equals(t)) {</span>
+<span class="nc" id="L180">            double[] sd = nums(p, &quot;stdDeviation&quot;);</span>
+<span class="nc bnc" id="L181" title="All 2 branches missed.">            double sx = sd.length &gt; 0 ? sd[0] : 0;</span>
+<span class="nc bnc" id="L182" title="All 2 branches missed.">            double sy = sd.length &gt; 1 ? sd[1] : sx;</span>
+<span class="nc" id="L183">            Raster in = input(p, &quot;in&quot;);</span>
+<span class="nc bnc" id="L184" title="All 4 branches missed.">            if (sx &lt;= 0 &amp;&amp; sy &lt;= 0) {</span>
+<span class="nc" id="L185">                return in.copy();</span>
+            }
+<span class="nc" id="L187">            return Pixels.blurRaster(in, sx * s, sy * s).resize(in.getX(), in.getY(), in.getWidth(), in.getHeight());</span>
+        }
+<span class="pc bpc" id="L189" title="1 of 2 branches missed.">        if (&quot;feOffset&quot;.equals(t)) {</span>
+<span class="nc" id="L190">            Raster in = input(p, &quot;in&quot;);</span>
+<span class="nc" id="L191">            Raster out = blank();</span>
+<span class="nc" id="L192">            int dx = (int) Math.round(num(p, &quot;dx&quot;, 0) * s);</span>
+<span class="nc" id="L193">            int dy = (int) Math.round(num(p, &quot;dy&quot;, 0) * s);</span>
+<span class="nc" id="L194">            Raster moved = new Raster(in.getX() + dx, in.getY() + dy, in.getWidth(), in.getHeight(), in.getPixels());</span>
+<span class="nc" id="L195">            out.composite(moved, BlendMode.NORMAL, 1);</span>
+<span class="nc" id="L196">            return out;</span>
+        }
+<span class="pc bpc" id="L198" title="1 of 2 branches missed.">        if (&quot;feFlood&quot;.equals(t)) {</span>
+<span class="nc" id="L199">            Raster out = blank();</span>
+<span class="nc" id="L200">            int c = color(str(p, &quot;flood-color&quot;, &quot;black&quot;), num(p, &quot;flood-opacity&quot;, 1));</span>
+<span class="nc" id="L201">            java.util.Arrays.fill(out.getPixels(), c);</span>
+<span class="nc" id="L202">            return out;</span>
+        }
+<span class="pc bpc" id="L204" title="1 of 2 branches missed.">        if (&quot;feMerge&quot;.equals(t)) {</span>
+<span class="nc" id="L205">            Raster out = blank();</span>
+<span class="nc" id="L206">            List&lt;Map&lt;String, Object&gt;&gt; ch = children(p);</span>
+<span class="nc bnc" id="L207" title="All 2 branches missed.">            for (int i = 0; i &lt; ch.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="nc" id="L208">                out.composite(input(ch.get(i), &quot;in&quot;), BlendMode.NORMAL, 1);</span>
+            }
+<span class="nc" id="L210">            return out;</span>
+        }
+<span class="pc bpc" id="L212" title="1 of 2 branches missed.">        if (&quot;feBlend&quot;.equals(t)) {</span>
+<span class="nc" id="L213">            Raster out = input(p, &quot;in2&quot;).copy();</span>
+<span class="nc" id="L214">            out.composite(input(p, &quot;in&quot;), blendMode(str(p, &quot;mode&quot;, &quot;normal&quot;)), 1);</span>
+<span class="nc" id="L215">            return out;</span>
+        }
+<span class="pc bpc" id="L217" title="1 of 2 branches missed.">        if (&quot;feComposite&quot;.equals(t)) {</span>
+<span class="nc" id="L218">            return composite(input(p, &quot;in&quot;), input(p, &quot;in2&quot;), str(p, &quot;operator&quot;, &quot;over&quot;), p);</span>
+        }
+<span class="pc bpc" id="L220" title="1 of 2 branches missed.">        if (&quot;feColorMatrix&quot;.equals(t)) {</span>
+<span class="nc" id="L221">            return colorMatrix(input(p, &quot;in&quot;), str(p, &quot;matrixType&quot;, &quot;matrix&quot;), p);</span>
+        }
+<span class="pc bpc" id="L223" title="1 of 2 branches missed.">        if (&quot;feComponentTransfer&quot;.equals(t)) {</span>
+<span class="nc" id="L224">            return transfer(input(p, &quot;in&quot;), children(p));</span>
+        }
+<span class="pc bpc" id="L226" title="1 of 2 branches missed.">        if (&quot;feMorphology&quot;.equals(t)) {</span>
+<span class="fc" id="L227">            Raster in = input(p, &quot;in&quot;);</span>
+<span class="fc" id="L228">            double[] rad = nums(p, &quot;radius&quot;);</span>
+<span class="pc bpc" id="L229" title="1 of 2 branches missed.">            double rxd = (rad.length &gt; 0 ? rad[0] : 0) * s;</span>
+<span class="pc bpc" id="L230" title="2 of 4 branches missed.">            double ryd = (rad.length &gt; 1 ? rad[1] : (rad.length &gt; 0 ? rad[0] : 0)) * s;</span>
+            // Clamped to the raster: a wider window sees nothing more, and the int stays sane.
+<span class="fc bfc" id="L232" title="All 2 branches covered.">            int rx = rxd &gt;= in.getWidth() ? in.getWidth() : (int) Math.round(rxd);</span>
+<span class="fc bfc" id="L233" title="All 2 branches covered.">            int ry = ryd &gt;= in.getHeight() ? in.getHeight() : (int) Math.round(ryd);</span>
+<span class="fc" id="L234">            boolean dilate = &quot;dilate&quot;.equals(str(p, &quot;operator&quot;, &quot;erode&quot;));</span>
+<span class="pc bpc" id="L235" title="1 of 4 branches missed.">            if (rx &lt;= 0 || ry &lt;= 0) {</span>
+                // A zero or negative radius disables the primitive: its result is its input.
+<span class="fc" id="L237">                return in;</span>
+            }
+<span class="fc" id="L239">            float[][] c = Pixels.premul(in);</span>
+<span class="fc bfc" id="L240" title="All 2 branches covered.">            for (int k = 0; k &lt; 4; k++) {</span>
+<span class="fc" id="L241">                c[k] = Pixels.morph(c[k], in.getWidth(), in.getHeight(), rx, ry, dilate);</span>
+            }
+<span class="fc" id="L243">            Raster out = blank();</span>
+<span class="fc" id="L244">            Pixels.unpremul(c, out);</span>
+<span class="fc" id="L245">            return out;</span>
+        }
+<span class="nc bnc" id="L247" title="All 2 branches missed.">        if (&quot;feConvolveMatrix&quot;.equals(t)) {</span>
+<span class="nc" id="L248">            return convolve(input(p, &quot;in&quot;), p);</span>
+        }
+<span class="nc bnc" id="L250" title="All 2 branches missed.">        if (&quot;feDisplacementMap&quot;.equals(t)) {</span>
+<span class="nc" id="L251">            return displace(input(p, &quot;in&quot;), input(p, &quot;in2&quot;), p);</span>
+        }
+<span class="nc bnc" id="L253" title="All 2 branches missed.">        if (&quot;feTile&quot;.equals(t)) {</span>
+<span class="nc" id="L254">            Raster in = input(p, &quot;in&quot;);</span>
+<span class="nc" id="L255">            Raster out = blank();</span>
+<span class="nc" id="L256">            double[] b = contentBounds(in);</span>
+<span class="nc bnc" id="L257" title="All 2 branches missed.">            if (b == null) {</span>
+<span class="nc" id="L258">                return out;</span>
+            }
+<span class="nc" id="L260">            int bx = (int) b[0];</span>
+<span class="nc" id="L261">            int by = (int) b[1];</span>
+<span class="nc" id="L262">            int bw = Math.max(1, (int) b[2]);</span>
+<span class="nc" id="L263">            int bh = Math.max(1, (int) b[3]);</span>
+<span class="nc" id="L264">            int[] op = out.getPixels();</span>
+<span class="nc" id="L265">            int i = 0;</span>
+<span class="nc bnc" id="L266" title="All 2 branches missed.">            for (int y = 0; y &lt; out.getHeight(); y++) {</span>
+<span class="nc bnc" id="L267" title="All 2 branches missed.">                for (int x = 0; x &lt; out.getWidth(); x++) {</span>
+<span class="nc" id="L268">                    int ax = out.getX() + x - bx;</span>
+<span class="nc" id="L269">                    int ay = out.getY() + y - by;</span>
+<span class="nc" id="L270">                    ax = ((ax % bw) + bw) % bw;</span>
+<span class="nc" id="L271">                    ay = ((ay % bh) + bh) % bh;</span>
+<span class="nc" id="L272">                    op[i++] = in.get(bx + ax, by + ay);</span>
+                }
+            }
+<span class="nc" id="L275">            return out;</span>
+        }
+<span class="nc bnc" id="L277" title="All 2 branches missed.">        if (&quot;feImage&quot;.equals(t)) {</span>
+<span class="nc" id="L278">            Object img = p.get(&quot;image&quot;);</span>
+<span class="nc" id="L279">            Raster out = blank();</span>
+<span class="nc bnc" id="L280" title="All 2 branches missed.">            if (img instanceof Raster) {</span>
+<span class="nc" id="L281">                Raster ri = (Raster) img;</span>
+<span class="nc" id="L282">                double x = num(p, &quot;x&quot;, 0) * s;</span>
+<span class="nc" id="L283">                double y = num(p, &quot;y&quot;, 0) * s;</span>
+<span class="nc" id="L284">                double w = num(p, &quot;width&quot;, ri.getWidth()) * s;</span>
+<span class="nc" id="L285">                double h = num(p, &quot;height&quot;, ri.getHeight()) * s;</span>
+<span class="nc" id="L286">                com.codename1.art.Matrix m = new com.codename1.art.Matrix(w / Math.max(1, ri.getWidth()), 0, 0,</span>
+<span class="nc" id="L287">                        h / Math.max(1, ri.getHeight()), x - ri.getX() * w / Math.max(1, ri.getWidth()),</span>
+<span class="nc" id="L288">                        y - ri.getY() * h / Math.max(1, ri.getHeight()));</span>
+<span class="nc" id="L289">                out.composite(ri.transform(m, new int[]{out.getX(), out.getY(), out.getWidth(), out.getHeight()}),</span>
+                        BlendMode.NORMAL, 1);
+            }
+<span class="nc" id="L292">            return out;</span>
+        }
+<span class="nc bnc" id="L294" title="All 2 branches missed.">        if (&quot;feTurbulence&quot;.equals(t)) {</span>
+<span class="nc" id="L295">            return turbulence(p);</span>
+        }
+<span class="nc bnc" id="L297" title="All 4 branches missed.">        if (&quot;feDiffuseLighting&quot;.equals(t) || &quot;feSpecularLighting&quot;.equals(t)) {</span>
+<span class="nc" id="L298">            return lighting(input(p, &quot;in&quot;), p, &quot;feSpecularLighting&quot;.equals(t));</span>
+        }
+<span class="nc bnc" id="L300" title="All 2 branches missed.">        if (&quot;feDropShadow&quot;.equals(t)) {</span>
+<span class="nc" id="L301">            Raster in = input(p, &quot;in&quot;);</span>
+<span class="nc" id="L302">            double[] sd = nums(p, &quot;stdDeviation&quot;);</span>
+<span class="nc bnc" id="L303" title="All 2 branches missed.">            double sx = sd.length &gt; 0 ? sd[0] : 2;</span>
+<span class="nc" id="L304">            float[] a = Pixels.alpha(in);</span>
+<span class="nc" id="L305">            int w = in.getWidth();</span>
+<span class="nc" id="L306">            int h = in.getHeight();</span>
+<span class="nc" id="L307">            a = Pixels.shift(a, w, h, (int) Math.round(num(p, &quot;dx&quot;, 2) * s), (int) Math.round(num(p, &quot;dy&quot;, 2) * s), 0);</span>
+<span class="nc bnc" id="L308" title="All 2 branches missed.">            Pixels.blur(a, w, h, sx * s, (sd.length &gt; 1 ? sd[1] : sx) * s);</span>
+<span class="nc" id="L309">            Raster out = Pixels.fromAlpha(a, color(str(p, &quot;flood-color&quot;, &quot;black&quot;), num(p, &quot;flood-opacity&quot;, 1)),</span>
+<span class="nc" id="L310">                    in.getX(), in.getY(), w, h, 1);</span>
+<span class="nc" id="L311">            out.composite(in, BlendMode.NORMAL, 1);</span>
+<span class="nc" id="L312">            return out;</span>
+        }
+<span class="nc" id="L314">        return input(p, &quot;in&quot;).copy();</span>
+    }
+
+    private static int color(String c, double opacity) {
+<span class="nc" id="L318">        int v = com.codename1.art.Colors.parse(c, 0xff000000);</span>
+<span class="nc" id="L319">        int a = (int) ((v &gt;&gt;&gt; 24) * Math.max(0, Math.min(1, opacity)) + 0.5);</span>
+<span class="nc" id="L320">        return (a &lt;&lt; 24) | (v &amp; 0xffffff);</span>
+    }
+
+    static BlendMode blendMode(String m) {
+<span class="nc" id="L324">        String[] names = {&quot;multiply&quot;, &quot;screen&quot;, &quot;overlay&quot;, &quot;darken&quot;, &quot;lighten&quot;, &quot;color-dodge&quot;, &quot;color-burn&quot;,</span>
+            &quot;hard-light&quot;, &quot;soft-light&quot;, &quot;difference&quot;, &quot;exclusion&quot;, &quot;hue&quot;, &quot;saturation&quot;, &quot;color&quot;, &quot;luminosity&quot;};
+<span class="nc" id="L326">        BlendMode[] modes = {BlendMode.MULTIPLY, BlendMode.SCREEN, BlendMode.OVERLAY, BlendMode.DARKEN,</span>
+            BlendMode.LIGHTEN, BlendMode.COLOR_DODGE, BlendMode.COLOR_BURN, BlendMode.HARD_LIGHT,
+            BlendMode.SOFT_LIGHT, BlendMode.DIFFERENCE, BlendMode.EXCLUSION, BlendMode.HUE,
+            BlendMode.SATURATION, BlendMode.COLOR, BlendMode.LUMINOSITY};
+<span class="nc bnc" id="L330" title="All 2 branches missed.">        for (int i = 0; i &lt; names.length; i++) {</span>
+<span class="nc bnc" id="L331" title="All 2 branches missed.">            if (names[i].equalsIgnoreCase(m)) {</span>
+<span class="nc" id="L332">                return modes[i];</span>
+            }
+        }
+<span class="nc" id="L335">        return BlendMode.NORMAL;</span>
+    }
+
+    private Raster composite(Raster a, Raster b, String op, Map&lt;String, Object&gt; p) {
+<span class="nc" id="L339">        Raster out = blank();</span>
+<span class="nc" id="L340">        int[] o = out.getPixels();</span>
+<span class="nc" id="L341">        double k1 = num(p, &quot;k1&quot;, 0);</span>
+<span class="nc" id="L342">        double k2 = num(p, &quot;k2&quot;, 0);</span>
+<span class="nc" id="L343">        double k3 = num(p, &quot;k3&quot;, 0);</span>
+<span class="nc" id="L344">        double k4 = num(p, &quot;k4&quot;, 0);</span>
+<span class="nc" id="L345">        int i = 0;</span>
+<span class="nc bnc" id="L346" title="All 2 branches missed.">        for (int y = 0; y &lt; out.getHeight(); y++) {</span>
+<span class="nc bnc" id="L347" title="All 2 branches missed.">            for (int x = 0; x &lt; out.getWidth(); x++) {</span>
+<span class="nc" id="L348">                int ax = out.getX() + x;</span>
+<span class="nc" id="L349">                int ay = out.getY() + y;</span>
+<span class="nc" id="L350">                int pa = a.get(ax, ay);</span>
+<span class="nc" id="L351">                int pb = b.get(ax, ay);</span>
+<span class="nc" id="L352">                double aa = (pa &gt;&gt;&gt; 24) / 255.0;</span>
+<span class="nc" id="L353">                double ab = (pb &gt;&gt;&gt; 24) / 255.0;</span>
+                double fa;
+                double fb;
+<span class="nc bnc" id="L356" title="All 2 branches missed.">                if (&quot;in&quot;.equals(op)) {</span>
+<span class="nc" id="L357">                    fa = ab;</span>
+<span class="nc" id="L358">                    fb = 0;</span>
+<span class="nc bnc" id="L359" title="All 2 branches missed.">                } else if (&quot;out&quot;.equals(op)) {</span>
+<span class="nc" id="L360">                    fa = 1 - ab;</span>
+<span class="nc" id="L361">                    fb = 0;</span>
+<span class="nc bnc" id="L362" title="All 2 branches missed.">                } else if (&quot;atop&quot;.equals(op)) {</span>
+<span class="nc" id="L363">                    fa = ab;</span>
+<span class="nc" id="L364">                    fb = 1 - aa;</span>
+<span class="nc bnc" id="L365" title="All 2 branches missed.">                } else if (&quot;xor&quot;.equals(op)) {</span>
+<span class="nc" id="L366">                    fa = 1 - ab;</span>
+<span class="nc" id="L367">                    fb = 1 - aa;</span>
+<span class="nc bnc" id="L368" title="All 2 branches missed.">                } else if (&quot;arithmetic&quot;.equals(op)) {</span>
+<span class="nc" id="L369">                    double[] res = new double[4];</span>
+<span class="nc bnc" id="L370" title="All 2 branches missed.">                    for (int c = 0; c &lt; 4; c++) {</span>
+<span class="nc bnc" id="L371" title="All 2 branches missed.">                        int sh = c == 0 ? 24 : 24 - c * 8;</span>
+<span class="nc bnc" id="L372" title="All 2 branches missed.">                        double ca = c == 0 ? aa : ((pa &gt;&gt; sh) &amp; 0xff) / 255.0 * aa;</span>
+<span class="nc bnc" id="L373" title="All 2 branches missed.">                        double cb = c == 0 ? ab : ((pb &gt;&gt; sh) &amp; 0xff) / 255.0 * ab;</span>
+<span class="nc" id="L374">                        res[c] = Math.max(0, Math.min(1, k1 * ca * cb + k2 * ca + k3 * cb + k4));</span>
+                    }
+<span class="nc" id="L376">                    double ra = res[0];</span>
+<span class="nc bnc" id="L377" title="All 2 branches missed.">                    if (ra &lt;= 0) {</span>
+<span class="nc" id="L378">                        o[i++] = 0;</span>
+<span class="nc" id="L379">                        continue;</span>
+                    }
+<span class="nc" id="L381">                    o[i++] = Pixels.pack(Pixels.to8((float) ra), (float) Math.min(1, res[1] / ra),</span>
+<span class="nc" id="L382">                            (float) Math.min(1, res[2] / ra), (float) Math.min(1, res[3] / ra));</span>
+<span class="nc" id="L383">                    continue;</span>
+                } else {
+<span class="nc" id="L385">                    fa = 1;</span>
+<span class="nc" id="L386">                    fb = 1 - aa;</span>
+                }
+<span class="nc" id="L388">                double ao = aa * fa + ab * fb;</span>
+<span class="nc bnc" id="L389" title="All 2 branches missed.">                if (ao &lt;= 0) {</span>
+<span class="nc" id="L390">                    o[i++] = 0;</span>
+<span class="nc" id="L391">                    continue;</span>
+                }
+<span class="nc" id="L393">                float[] ch = new float[3];</span>
+<span class="nc bnc" id="L394" title="All 2 branches missed.">                for (int c = 0; c &lt; 3; c++) {</span>
+<span class="nc" id="L395">                    int sh = 16 - c * 8;</span>
+<span class="nc" id="L396">                    double ca = ((pa &gt;&gt; sh) &amp; 0xff) / 255.0 * aa;</span>
+<span class="nc" id="L397">                    double cb = ((pb &gt;&gt; sh) &amp; 0xff) / 255.0 * ab;</span>
+<span class="nc" id="L398">                    ch[c] = (float) ((ca * fa + cb * fb) / ao);</span>
+                }
+<span class="nc" id="L400">                o[i++] = Pixels.pack(Pixels.to8((float) ao), ch[0], ch[1], ch[2]);</span>
+            }
+        }
+<span class="nc" id="L403">        return out;</span>
+    }
+
+    private Raster colorMatrix(Raster in, String type, Map&lt;String, Object&gt; p) {
+        float[] m;
+<span class="nc" id="L408">        double[] v = nums(p, &quot;values&quot;);</span>
+<span class="nc bnc" id="L409" title="All 2 branches missed.">        if (&quot;saturate&quot;.equals(type)) {</span>
+<span class="nc bnc" id="L410" title="All 2 branches missed.">            float sv = (float) (v.length &gt; 0 ? v[0] : 1);</span>
+<span class="nc" id="L411">            m = new float[]{</span>
+                0.213f + 0.787f * sv, 0.715f - 0.715f * sv, 0.072f - 0.072f * sv, 0, 0,
+                0.213f - 0.213f * sv, 0.715f + 0.285f * sv, 0.072f - 0.072f * sv, 0, 0,
+                0.213f - 0.213f * sv, 0.715f - 0.715f * sv, 0.072f + 0.928f * sv, 0, 0,
+                0, 0, 0, 1, 0};
+<span class="nc bnc" id="L416" title="All 2 branches missed.">        } else if (&quot;hueRotate&quot;.equals(type)) {</span>
+<span class="nc bnc" id="L417" title="All 2 branches missed.">            double a = v.length &gt; 0 ? Math.toRadians(v[0]) : 0;</span>
+<span class="nc" id="L418">            float c = (float) Math.cos(a);</span>
+<span class="nc" id="L419">            float sn = (float) Math.sin(a);</span>
+<span class="nc" id="L420">            m = new float[]{</span>
+                0.213f + c * 0.787f - sn * 0.213f, 0.715f - c * 0.715f - sn * 0.715f, 0.072f - c * 0.072f + sn * 0.928f, 0, 0,
+                0.213f - c * 0.213f + sn * 0.143f, 0.715f + c * 0.285f + sn * 0.140f, 0.072f - c * 0.072f - sn * 0.283f, 0, 0,
+                0.213f - c * 0.213f - sn * 0.787f, 0.715f - c * 0.715f + sn * 0.715f, 0.072f + c * 0.928f + sn * 0.072f, 0, 0,
+                0, 0, 0, 1, 0};
+<span class="nc bnc" id="L425" title="All 2 branches missed.">        } else if (&quot;luminanceToAlpha&quot;.equals(type)) {</span>
+<span class="nc" id="L426">            m = new float[]{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.2125f, 0.7154f, 0.0721f, 0, 0};</span>
+        } else {
+<span class="nc bnc" id="L428" title="All 2 branches missed.">            if (v.length &lt; 20) {</span>
+<span class="nc" id="L429">                return in.copy();</span>
+            }
+<span class="nc" id="L431">            m = new float[20];</span>
+<span class="nc bnc" id="L432" title="All 2 branches missed.">            for (int i = 0; i &lt; 20; i++) {</span>
+<span class="nc" id="L433">                m[i] = (float) v[i];</span>
+            }
+        }
+<span class="nc" id="L436">        Raster out = in.copy();</span>
+<span class="nc bnc" id="L437" title="All 2 branches missed.">        if (linearRgb) {</span>
+<span class="nc" id="L438">            toLinear(out.getPixels());</span>
+        }
+<span class="nc" id="L440">        Adjust.apply(new Effect(Effect.COLOR_MATRIX).set(&quot;matrix&quot;, m), out.getPixels());</span>
+<span class="nc bnc" id="L441" title="All 2 branches missed.">        if (&quot;luminanceToAlpha&quot;.equals(type)) {</span>
+<span class="nc" id="L442">            int[] px = out.getPixels();</span>
+<span class="nc" id="L443">            int[] ip = in.getPixels();</span>
+<span class="nc bnc" id="L444" title="All 2 branches missed.">            for (int i = 0; i &lt; px.length; i++) {</span>
+<span class="nc bnc" id="L445" title="All 2 branches missed.">                if ((ip[i] &gt;&gt;&gt; 24) == 0) {</span>
+<span class="nc" id="L446">                    px[i] = 0;</span>
+                }
+            }
+        }
+<span class="nc bnc" id="L450" title="All 2 branches missed.">        if (linearRgb) {</span>
+<span class="nc" id="L451">            toSrgb(out.getPixels());</span>
+        }
+<span class="nc" id="L453">        return out;</span>
+    }
+
+<span class="fc" id="L456">    private static final float[] TO_LINEAR = new float[256];</span>
+
+    static {
+<span class="fc bfc" id="L459" title="All 2 branches covered.">        for (int i = 0; i &lt; 256; i++) {</span>
+<span class="fc" id="L460">            double c = i / 255.0;</span>
+<span class="fc bfc" id="L461" title="All 2 branches covered.">            TO_LINEAR[i] = (float) (c &lt;= 0.04045 ? c / 12.92 : MathUtil.pow((c + 0.055) / 1.055, 2.4));</span>
+        }
+<span class="fc" id="L463">    }</span>
+
+    static void toLinear(int[] px) {
+<span class="nc bnc" id="L466" title="All 2 branches missed.">        for (int i = 0; i &lt; px.length; i++) {</span>
+<span class="nc" id="L467">            int p = px[i];</span>
+<span class="nc" id="L468">            px[i] = Pixels.pack(p &gt;&gt;&gt; 24, TO_LINEAR[(p &gt;&gt; 16) &amp; 0xff], TO_LINEAR[(p &gt;&gt; 8) &amp; 0xff], TO_LINEAR[p &amp; 0xff]);</span>
+        }
+<span class="nc" id="L470">    }</span>
+
+    static void toSrgb(int[] px) {
+<span class="nc bnc" id="L473" title="All 2 branches missed.">        for (int i = 0; i &lt; px.length; i++) {</span>
+<span class="nc" id="L474">            int p = px[i];</span>
+<span class="nc" id="L475">            px[i] = Pixels.pack(p &gt;&gt;&gt; 24, srgb(((p &gt;&gt; 16) &amp; 0xff) / 255f), srgb(((p &gt;&gt; 8) &amp; 0xff) / 255f),</span>
+<span class="nc" id="L476">                    srgb((p &amp; 0xff) / 255f));</span>
+        }
+<span class="nc" id="L478">    }</span>
+
+    private static float srgb(float c) {
+<span class="nc bnc" id="L481" title="All 2 branches missed.">        return (float) (c &lt;= 0.0031308 ? c * 12.92 : 1.055 * MathUtil.pow(c, 1 / 2.4) - 0.055);</span>
+    }
+
+    private Raster transfer(Raster in, List&lt;Map&lt;String, Object&gt;&gt; funcs) {
+<span class="nc" id="L485">        int[][] lut = new int[4][256];</span>
+<span class="nc" id="L486">        String[] names = {&quot;feFuncA&quot;, &quot;feFuncR&quot;, &quot;feFuncG&quot;, &quot;feFuncB&quot;};</span>
+<span class="nc bnc" id="L487" title="All 2 branches missed.">        for (int c = 0; c &lt; 4; c++) {</span>
+<span class="nc" id="L488">            Map&lt;String, Object&gt; f = null;</span>
+<span class="nc bnc" id="L489" title="All 2 branches missed.">            for (int i = 0; i &lt; funcs.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="nc bnc" id="L490" title="All 2 branches missed.">                if (names[c].equals(str(funcs.get(i), &quot;type&quot;, &quot;&quot;))) {</span>
+<span class="nc" id="L491">                    f = funcs.get(i);</span>
+                }
+            }
+<span class="nc bnc" id="L494" title="All 2 branches missed.">            for (int i = 0; i &lt; 256; i++) {</span>
+<span class="nc" id="L495">                double v = i / 255.0;</span>
+<span class="nc bnc" id="L496" title="All 2 branches missed.">                if (f != null) {</span>
+<span class="nc" id="L497">                    v = func(f, v);</span>
+                }
+<span class="nc" id="L499">                lut[c][i] = Pixels.to8((float) v);</span>
+            }
+        }
+<span class="nc" id="L502">        Raster out = in.copy();</span>
+<span class="nc" id="L503">        int[] px = out.getPixels();</span>
+<span class="nc bnc" id="L504" title="All 2 branches missed.">        if (linearRgb) {</span>
+<span class="nc" id="L505">            toLinear(px);</span>
+        }
+<span class="nc bnc" id="L507" title="All 2 branches missed.">        for (int i = 0; i &lt; px.length; i++) {</span>
+<span class="nc" id="L508">            int p = px[i];</span>
+<span class="nc" id="L509">            px[i] = (lut[0][p &gt;&gt;&gt; 24] &lt;&lt; 24) | (lut[1][(p &gt;&gt; 16) &amp; 0xff] &lt;&lt; 16)</span>
+                    | (lut[2][(p &gt;&gt; 8) &amp; 0xff] &lt;&lt; 8) | lut[3][p &amp; 0xff];
+        }
+<span class="nc bnc" id="L512" title="All 2 branches missed.">        if (linearRgb) {</span>
+<span class="nc" id="L513">            toSrgb(px);</span>
+        }
+<span class="nc" id="L515">        return out;</span>
+    }
+
+    private static double func(Map&lt;String, Object&gt; f, double c) {
+<span class="nc" id="L519">        String ft = str(f, &quot;funcType&quot;, &quot;identity&quot;);</span>
+<span class="nc" id="L520">        double[] tv = nums(f, &quot;tableValues&quot;);</span>
+<span class="nc bnc" id="L521" title="All 4 branches missed.">        if (&quot;table&quot;.equals(ft) &amp;&amp; tv.length &gt; 0) {</span>
+<span class="nc" id="L522">            int n = tv.length - 1;</span>
+<span class="nc bnc" id="L523" title="All 2 branches missed.">            if (n == 0) {</span>
+<span class="nc" id="L524">                return tv[0];</span>
+            }
+<span class="nc" id="L526">            int k = (int) Math.min(n - 1, Math.floor(c * n));</span>
+<span class="nc" id="L527">            return tv[k] + (c - (double) k / n) * n * (tv[k + 1] - tv[k]);</span>
+        }
+<span class="nc bnc" id="L529" title="All 4 branches missed.">        if (&quot;discrete&quot;.equals(ft) &amp;&amp; tv.length &gt; 0) {</span>
+<span class="nc" id="L530">            int n = tv.length;</span>
+<span class="nc" id="L531">            int k = (int) Math.min(n - 1, Math.floor(c * n));</span>
+<span class="nc" id="L532">            return tv[k];</span>
+        }
+<span class="nc bnc" id="L534" title="All 2 branches missed.">        if (&quot;linear&quot;.equals(ft)) {</span>
+<span class="nc" id="L535">            return num(f, &quot;slope&quot;, 1) * c + num(f, &quot;intercept&quot;, 0);</span>
+        }
+<span class="nc bnc" id="L537" title="All 2 branches missed.">        if (&quot;gamma&quot;.equals(ft)) {</span>
+<span class="nc" id="L538">            return num(f, &quot;amplitude&quot;, 1) * MathUtil.pow(c, num(f, &quot;exponent&quot;, 1)) + num(f, &quot;offset&quot;, 0);</span>
+        }
+<span class="nc" id="L540">        return c;</span>
+    }
+
+    private Raster convolve(Raster in, Map&lt;String, Object&gt; p) {
+<span class="nc" id="L544">        double[] order = nums(p, &quot;order&quot;);</span>
+<span class="nc bnc" id="L545" title="All 2 branches missed.">        int ox = order.length &gt; 0 ? (int) order[0] : 3;</span>
+<span class="nc bnc" id="L546" title="All 2 branches missed.">        int oy = order.length &gt; 1 ? (int) order[1] : ox;</span>
+<span class="nc bnc" id="L547" title="All 8 branches missed.">        if (ox &lt; 1 || oy &lt; 1 || ox &gt; 32 || oy &gt; 32) {</span>
+<span class="nc" id="L548">            return in.copy();</span>
+        }
+<span class="nc" id="L550">        double[] k = nums(p, &quot;kernelMatrix&quot;);</span>
+<span class="nc bnc" id="L551" title="All 2 branches missed.">        if (k.length != ox * oy) {</span>
+<span class="nc" id="L552">            return in.copy();</span>
+        }
+<span class="nc" id="L554">        double sum = 0;</span>
+<span class="nc bnc" id="L555" title="All 2 branches missed.">        for (int i = 0; i &lt; k.length; i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="nc" id="L556">            sum += k[i];</span>
+        }
+<span class="nc bnc" id="L558" title="All 2 branches missed.">        double div = num(p, &quot;divisor&quot;, sum == 0 ? 1 : sum);</span>
+<span class="nc bnc" id="L559" title="All 2 branches missed.">        if (div == 0) {</span>
+<span class="nc" id="L560">            div = 1;</span>
+        }
+<span class="nc" id="L562">        double bias = num(p, &quot;bias&quot;, 0);</span>
+<span class="nc" id="L563">        int tx = (int) num(p, &quot;targetX&quot;, Math.floor(ox / 2.0));</span>
+<span class="nc" id="L564">        int ty = (int) num(p, &quot;targetY&quot;, Math.floor(oy / 2.0));</span>
+<span class="nc" id="L565">        boolean keepAlpha = &quot;true&quot;.equals(str(p, &quot;preserveAlpha&quot;, &quot;false&quot;));</span>
+<span class="nc" id="L566">        String edge = str(p, &quot;edgeMode&quot;, &quot;duplicate&quot;);</span>
+<span class="nc" id="L567">        float[][] c = Pixels.premul(in);</span>
+<span class="nc" id="L568">        int w = in.getWidth();</span>
+<span class="nc" id="L569">        int h = in.getHeight();</span>
+<span class="nc bnc" id="L570" title="All 2 branches missed.">        if (keepAlpha) {</span>
+            // With preserveAlpha the specification convolves the colors unpremultiplied.
+<span class="nc bnc" id="L572" title="All 2 branches missed.">            for (int i = 0; i &lt; c[0].length; i++) {</span>
+<span class="nc" id="L573">                float a = c[0][i];</span>
+<span class="nc bnc" id="L574" title="All 2 branches missed.">                for (int ch = 1; ch &lt; 4; ch++) {</span>
+<span class="nc bnc" id="L575" title="All 2 branches missed.">                    c[ch][i] = a &lt;= 0 ? 0 : c[ch][i] / a;</span>
+                }
+            }
+        }
+<span class="nc" id="L579">        float[][] o = new float[4][c[0].length];</span>
+<span class="nc bnc" id="L580" title="All 2 branches missed.">        for (int y = 0; y &lt; h; y++) {</span>
+<span class="nc bnc" id="L581" title="All 2 branches missed.">            for (int x = 0; x &lt; w; x++) {</span>
+<span class="nc bnc" id="L582" title="All 2 branches missed.">                for (int ch = 0; ch &lt; 4; ch++) {</span>
+<span class="nc bnc" id="L583" title="All 4 branches missed.">                    if (ch == 0 &amp;&amp; keepAlpha) {</span>
+<span class="nc" id="L584">                        o[0][y * w + x] = c[0][y * w + x];</span>
+<span class="nc" id="L585">                        continue;</span>
+                    }
+<span class="nc" id="L587">                    double acc = 0;</span>
+<span class="nc bnc" id="L588" title="All 2 branches missed.">                    for (int j = 0; j &lt; oy; j++) {</span>
+<span class="nc bnc" id="L589" title="All 2 branches missed.">                        for (int i = 0; i &lt; ox; i++) {</span>
+<span class="nc" id="L590">                            int sx = x - tx + i;</span>
+<span class="nc" id="L591">                            int sy = y - ty + j;</span>
+                            float v;
+<span class="nc bnc" id="L593" title="All 8 branches missed.">                            if (sx &lt; 0 || sy &lt; 0 || sx &gt;= w || sy &gt;= h) {</span>
+<span class="nc bnc" id="L594" title="All 2 branches missed.">                                if (&quot;wrap&quot;.equals(edge)) {</span>
+<span class="nc" id="L595">                                    sx = ((sx % w) + w) % w;</span>
+<span class="nc" id="L596">                                    sy = ((sy % h) + h) % h;</span>
+<span class="nc" id="L597">                                    v = c[ch][sy * w + sx];</span>
+<span class="nc bnc" id="L598" title="All 2 branches missed.">                                } else if (&quot;none&quot;.equals(edge)) {</span>
+<span class="nc" id="L599">                                    v = 0;</span>
+                                } else {
+<span class="nc" id="L601">                                    sx = Math.max(0, Math.min(w - 1, sx));</span>
+<span class="nc" id="L602">                                    sy = Math.max(0, Math.min(h - 1, sy));</span>
+<span class="nc" id="L603">                                    v = c[ch][sy * w + sx];</span>
+                                }
+                            } else {
+<span class="nc" id="L606">                                v = c[ch][sy * w + sx];</span>
+                            }
+<span class="nc" id="L608">                            acc += v * k[(oy - 1 - j) * ox + (ox - 1 - i)];</span>
+                        }
+                    }
+                    // The bias is premultiplied like the colors: scaled by the result's alpha.
+<span class="nc bnc" id="L612" title="All 4 branches missed.">                    double b = ch == 0 || keepAlpha ? bias : bias * o[0][y * w + x];</span>
+<span class="nc" id="L613">                    o[ch][y * w + x] = (float) (acc / div + b);</span>
+                }
+            }
+        }
+<span class="nc bnc" id="L617" title="All 2 branches missed.">        for (int i = 0; i &lt; o[0].length; i++) {</span>
+<span class="nc" id="L618">            o[0][i] = Pixels.clamp01(o[0][i]);</span>
+<span class="nc bnc" id="L619" title="All 2 branches missed.">            for (int ch = 1; ch &lt; 4; ch++) {</span>
+<span class="nc bnc" id="L620" title="All 2 branches missed.">                float v = keepAlpha ? Pixels.clamp01(o[ch][i]) * o[0][i] : o[ch][i];</span>
+<span class="nc" id="L621">                o[ch][i] = Math.max(0, Math.min(o[0][i], v));</span>
+            }
+        }
+<span class="nc" id="L624">        Raster out = blank();</span>
+<span class="nc" id="L625">        Pixels.unpremul(o, out);</span>
+<span class="nc" id="L626">        return out;</span>
+    }
+
+    private Raster displace(Raster in, Raster map, Map&lt;String, Object&gt; p) {
+<span class="nc" id="L630">        double scale = num(p, &quot;scale&quot;, 0) * s;</span>
+<span class="nc" id="L631">        int xc = channel(str(p, &quot;xChannelSelector&quot;, &quot;A&quot;));</span>
+<span class="nc" id="L632">        int yc = channel(str(p, &quot;yChannelSelector&quot;, &quot;A&quot;));</span>
+<span class="nc" id="L633">        Raster out = blank();</span>
+<span class="nc" id="L634">        int[] o = out.getPixels();</span>
+<span class="nc" id="L635">        int i = 0;</span>
+<span class="nc bnc" id="L636" title="All 2 branches missed.">        for (int y = 0; y &lt; out.getHeight(); y++) {</span>
+<span class="nc bnc" id="L637" title="All 2 branches missed.">            for (int x = 0; x &lt; out.getWidth(); x++) {</span>
+<span class="nc" id="L638">                int ax = out.getX() + x;</span>
+<span class="nc" id="L639">                int ay = out.getY() + y;</span>
+<span class="nc" id="L640">                int m = map.get(ax, ay);</span>
+<span class="nc" id="L641">                double dx = scale * (((m &gt;&gt;&gt; xc) &amp; 0xff) / 255.0 - 0.5);</span>
+<span class="nc" id="L642">                double dy = scale * (((m &gt;&gt;&gt; yc) &amp; 0xff) / 255.0 - 0.5);</span>
+<span class="nc" id="L643">                o[i++] = in.get((int) Math.round(ax + dx), (int) Math.round(ay + dy));</span>
+            }
+        }
+<span class="nc" id="L646">        return out;</span>
+    }
+
+    private static int channel(String c) {
+<span class="nc bnc" id="L650" title="All 2 branches missed.">        if (&quot;R&quot;.equals(c)) {</span>
+<span class="nc" id="L651">            return 16;</span>
+        }
+<span class="nc bnc" id="L653" title="All 2 branches missed.">        if (&quot;G&quot;.equals(c)) {</span>
+<span class="nc" id="L654">            return 8;</span>
+        }
+<span class="nc bnc" id="L656" title="All 2 branches missed.">        if (&quot;B&quot;.equals(c)) {</span>
+<span class="nc" id="L657">            return 0;</span>
+        }
+<span class="nc" id="L659">        return 24;</span>
+    }
+
+    private static double[] contentBounds(Raster r) {
+<span class="nc" id="L663">        int minX = Integer.MAX_VALUE;</span>
+<span class="nc" id="L664">        int minY = Integer.MAX_VALUE;</span>
+<span class="nc" id="L665">        int maxX = -1;</span>
+<span class="nc" id="L666">        int maxY = -1;</span>
+<span class="nc" id="L667">        int[] px = r.getPixels();</span>
+<span class="nc bnc" id="L668" title="All 2 branches missed.">        for (int y = 0; y &lt; r.getHeight(); y++) {</span>
+<span class="nc bnc" id="L669" title="All 2 branches missed.">            for (int x = 0; x &lt; r.getWidth(); x++) {</span>
+<span class="nc bnc" id="L670" title="All 2 branches missed.">                if ((px[y * r.getWidth() + x] &gt;&gt;&gt; 24) != 0) {</span>
+<span class="nc" id="L671">                    minX = Math.min(minX, x);</span>
+<span class="nc" id="L672">                    minY = Math.min(minY, y);</span>
+<span class="nc" id="L673">                    maxX = Math.max(maxX, x);</span>
+<span class="nc" id="L674">                    maxY = Math.max(maxY, y);</span>
+                }
+            }
+        }
+<span class="nc bnc" id="L678" title="All 2 branches missed.">        if (maxX &lt; 0) {</span>
+<span class="nc" id="L679">            return null;</span>
+        }
+<span class="nc" id="L681">        return new double[]{r.getX() + minX, r.getY() + minY, maxX - minX + 1, maxY - minY + 1};</span>
+    }
+
+    private Raster turbulence(Map&lt;String, Object&gt; p) {
+<span class="nc" id="L685">        double[] bf = nums(p, &quot;baseFrequency&quot;);</span>
+<span class="nc bnc" id="L686" title="All 2 branches missed.">        double fx = bf.length &gt; 0 ? bf[0] : 0;</span>
+<span class="nc bnc" id="L687" title="All 2 branches missed.">        double fy = bf.length &gt; 1 ? bf[1] : fx;</span>
+<span class="nc" id="L688">        int oct = Math.max(1, Math.min(10, (int) num(p, &quot;numOctaves&quot;, 1)));</span>
+<span class="nc" id="L689">        boolean fractal = &quot;fractalNoise&quot;.equals(str(p, &quot;noiseType&quot;, &quot;turbulence&quot;));</span>
+<span class="nc" id="L690">        Turbulence t = new Turbulence((int) num(p, &quot;seed&quot;, 0));</span>
+<span class="nc" id="L691">        Raster out = blank();</span>
+<span class="nc" id="L692">        int[] o = out.getPixels();</span>
+<span class="nc" id="L693">        int i = 0;</span>
+<span class="nc" id="L694">        double[] pt = new double[2];</span>
+<span class="nc bnc" id="L695" title="All 2 branches missed.">        for (int y = 0; y &lt; out.getHeight(); y++) {</span>
+<span class="nc bnc" id="L696" title="All 2 branches missed.">            for (int x = 0; x &lt; out.getWidth(); x++) {</span>
+<span class="nc" id="L697">                pt[0] = (out.getX() + x + 0.5) / s;</span>
+<span class="nc" id="L698">                pt[1] = (out.getY() + y + 0.5) / s;</span>
+<span class="nc" id="L699">                float[] c = new float[4];</span>
+<span class="nc bnc" id="L700" title="All 2 branches missed.">                for (int ch = 0; ch &lt; 4; ch++) {</span>
+<span class="nc" id="L701">                    double v = t.turbulence(ch, pt, fx, fy, oct, fractal);</span>
+<span class="nc bnc" id="L702" title="All 2 branches missed.">                    c[ch] = (float) (fractal ? (v + 1) / 2 : v);</span>
+                }
+<span class="nc" id="L704">                float a = Pixels.clamp01(c[3]);</span>
+<span class="nc" id="L705">                o[i++] = Pixels.pack(Pixels.to8(a), Pixels.clamp01(c[0]), Pixels.clamp01(c[1]), Pixels.clamp01(c[2]));</span>
+            }
+        }
+<span class="nc bnc" id="L708" title="All 2 branches missed.">        if (linearRgb) {</span>
+<span class="nc" id="L709">            toSrgb(o);</span>
+        }
+<span class="nc" id="L711">        return out;</span>
+    }
+
+    private Raster lighting(Raster in, Map&lt;String, Object&gt; p, boolean specular) {
+<span class="nc" id="L715">        double surface = num(p, &quot;surfaceScale&quot;, 1);</span>
+<span class="nc bnc" id="L716" title="All 2 branches missed.">        double kd = num(p, specular ? &quot;specularConstant&quot; : &quot;diffuseConstant&quot;, 1);</span>
+<span class="nc" id="L717">        double exp = num(p, &quot;specularExponent&quot;, 1);</span>
+<span class="nc" id="L718">        int lc = color(str(p, &quot;lighting-color&quot;, &quot;white&quot;), 1);</span>
+<span class="nc" id="L719">        List&lt;Map&lt;String, Object&gt;&gt; ch = children(p);</span>
+<span class="nc bnc" id="L720" title="All 2 branches missed.">        Map&lt;String, Object&gt; light = ch.isEmpty() ? null : ch.get(0);</span>
+<span class="nc bnc" id="L721" title="All 2 branches missed.">        String lt = light == null ? &quot;feDistantLight&quot; : str(light, &quot;type&quot;, &quot;feDistantLight&quot;);</span>
+<span class="nc" id="L722">        int w = in.getWidth();</span>
+<span class="nc" id="L723">        int h = in.getHeight();</span>
+<span class="nc" id="L724">        float[] a = Pixels.alpha(in);</span>
+<span class="nc" id="L725">        Raster out = blank();</span>
+<span class="nc" id="L726">        int[] o = out.getPixels();</span>
+<span class="nc" id="L727">        double lr = ((lc &gt;&gt; 16) &amp; 0xff) / 255.0;</span>
+<span class="nc" id="L728">        double lg = ((lc &gt;&gt; 8) &amp; 0xff) / 255.0;</span>
+<span class="nc" id="L729">        double lb = (lc &amp; 0xff) / 255.0;</span>
+<span class="nc bnc" id="L730" title="All 2 branches missed.">        for (int y = 0; y &lt; h; y++) {</span>
+<span class="nc bnc" id="L731" title="All 2 branches missed.">            for (int x = 0; x &lt; w; x++) {</span>
+<span class="nc" id="L732">                double nx = -surface * sobelX(a, w, h, x, y);</span>
+<span class="nc" id="L733">                double ny = -surface * sobelY(a, w, h, x, y);</span>
+<span class="nc" id="L734">                double nl = Math.sqrt(nx * nx + ny * ny + 1);</span>
+<span class="nc" id="L735">                nx /= nl;</span>
+<span class="nc" id="L736">                ny /= nl;</span>
+<span class="nc" id="L737">                double nz = 1 / nl;</span>
+                double lx;
+                double ly;
+                double lz;
+<span class="nc" id="L741">                double factor = 1;</span>
+<span class="nc bnc" id="L742" title="All 2 branches missed.">                if (&quot;feDistantLight&quot;.equals(lt)) {</span>
+<span class="nc bnc" id="L743" title="All 2 branches missed.">                    double az = Math.toRadians(light == null ? 0 : num(light, &quot;azimuth&quot;, 0));</span>
+<span class="nc bnc" id="L744" title="All 2 branches missed.">                    double el = Math.toRadians(light == null ? 0 : num(light, &quot;elevation&quot;, 0));</span>
+<span class="nc" id="L745">                    lx = Math.cos(az) * Math.cos(el);</span>
+<span class="nc" id="L746">                    ly = Math.sin(az) * Math.cos(el);</span>
+<span class="nc" id="L747">                    lz = Math.sin(el);</span>
+<span class="nc" id="L748">                } else {</span>
+<span class="nc" id="L749">                    double px = num(light, &quot;x&quot;, 0) * s;</span>
+<span class="nc" id="L750">                    double py = num(light, &quot;y&quot;, 0) * s;</span>
+<span class="nc" id="L751">                    double pz = num(light, &quot;z&quot;, 0) * s;</span>
+<span class="nc" id="L752">                    double sx = in.getX() + x;</span>
+<span class="nc" id="L753">                    double sy = in.getY() + y;</span>
+<span class="nc" id="L754">                    double sz = surface * a[y * w + x] * s;</span>
+<span class="nc" id="L755">                    lx = px - sx;</span>
+<span class="nc" id="L756">                    ly = py - sy;</span>
+<span class="nc" id="L757">                    lz = pz - sz;</span>
+<span class="nc" id="L758">                    double ll = Math.sqrt(lx * lx + ly * ly + lz * lz);</span>
+<span class="nc bnc" id="L759" title="All 2 branches missed.">                    if (ll &gt; 0) {</span>
+<span class="nc" id="L760">                        lx /= ll;</span>
+<span class="nc" id="L761">                        ly /= ll;</span>
+<span class="nc" id="L762">                        lz /= ll;</span>
+                    }
+<span class="nc bnc" id="L764" title="All 2 branches missed.">                    if (&quot;feSpotLight&quot;.equals(lt)) {</span>
+<span class="nc" id="L765">                        double tx = num(light, &quot;pointsAtX&quot;, 0) * s - px;</span>
+<span class="nc" id="L766">                        double ty = num(light, &quot;pointsAtY&quot;, 0) * s - py;</span>
+<span class="nc" id="L767">                        double tz = num(light, &quot;pointsAtZ&quot;, 0) * s - pz;</span>
+<span class="nc" id="L768">                        double tl = Math.sqrt(tx * tx + ty * ty + tz * tz);</span>
+<span class="nc bnc" id="L769" title="All 2 branches missed.">                        if (tl &gt; 0) {</span>
+<span class="nc" id="L770">                            double minusLS = -(lx * tx + ly * ty + lz * tz) / tl;</span>
+<span class="nc" id="L771">                            double cone = num(light, &quot;limitingConeAngle&quot;, 90);</span>
+<span class="nc bnc" id="L772" title="All 4 branches missed.">                            if (minusLS &lt;= 0 || minusLS &lt; Math.cos(Math.toRadians(cone))) {</span>
+<span class="nc" id="L773">                                factor = 0;</span>
+                            } else {
+<span class="nc" id="L775">                                factor = MathUtil.pow(minusLS, num(light, &quot;specularExponent&quot;, 1));</span>
+                            }
+                        }
+                    }
+                }
+                double v;
+<span class="nc bnc" id="L781" title="All 2 branches missed.">                if (specular) {</span>
+<span class="nc" id="L782">                    double hx = lx;</span>
+<span class="nc" id="L783">                    double hy = ly;</span>
+<span class="nc" id="L784">                    double hz = lz + 1;</span>
+<span class="nc" id="L785">                    double hl = Math.sqrt(hx * hx + hy * hy + hz * hz);</span>
+<span class="nc bnc" id="L786" title="All 2 branches missed.">                    double ndoth = hl == 0 ? 0 : (nx * hx + ny * hy + nz * hz) / hl;</span>
+<span class="nc" id="L787">                    v = kd * MathUtil.pow(Math.max(0, ndoth), exp);</span>
+<span class="nc" id="L788">                } else {</span>
+<span class="nc" id="L789">                    v = kd * Math.max(0, nx * lx + ny * ly + nz * lz);</span>
+                }
+<span class="nc" id="L791">                v *= factor;</span>
+<span class="nc" id="L792">                float r = (float) (v * lr);</span>
+<span class="nc" id="L793">                float g = (float) (v * lg);</span>
+<span class="nc" id="L794">                float b = (float) (v * lb);</span>
+<span class="nc bnc" id="L795" title="All 2 branches missed.">                int alpha = specular ? Pixels.to8(Math.max(r, Math.max(g, b))) : 255;</span>
+<span class="nc" id="L796">                o[y * w + x] = Pixels.pack(alpha, Math.min(1, r), Math.min(1, g), Math.min(1, b));</span>
+            }
+        }
+<span class="nc bnc" id="L799" title="All 2 branches missed.">        if (linearRgb) {</span>
+<span class="nc" id="L800">            toSrgb(o);</span>
+        }
+<span class="nc" id="L802">        return out;</span>
+    }
+
+    private static float px(float[] a, int w, int h, int x, int y) {
+<span class="nc" id="L806">        x = Math.max(0, Math.min(w - 1, x));</span>
+<span class="nc" id="L807">        y = Math.max(0, Math.min(h - 1, y));</span>
+<span class="nc" id="L808">        return a[y * w + x];</span>
+    }
+
+    private static double sobelX(float[] a, int w, int h, int x, int y) {
+<span class="nc" id="L812">        return (px(a, w, h, x + 1, y - 1) + 2 * px(a, w, h, x + 1, y) + px(a, w, h, x + 1, y + 1)</span>
+<span class="nc" id="L813">                - px(a, w, h, x - 1, y - 1) - 2 * px(a, w, h, x - 1, y) - px(a, w, h, x - 1, y + 1)) / 4.0;</span>
+    }
+
+    private static double sobelY(float[] a, int w, int h, int x, int y) {
+<span class="nc" id="L817">        return (px(a, w, h, x - 1, y + 1) + 2 * px(a, w, h, x, y + 1) + px(a, w, h, x + 1, y + 1)</span>
+<span class="nc" id="L818">                - px(a, w, h, x - 1, y - 1) - 2 * px(a, w, h, x, y - 1) - px(a, w, h, x + 1, y - 1)) / 4.0;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

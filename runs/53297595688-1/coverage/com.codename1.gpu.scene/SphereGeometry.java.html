@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SphereGeometry.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">SphereGeometry.java</span></div><h1>SphereGeometry.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+/// A UV sphere centred on the origin, as three.js `SphereGeometry`.
+public class SphereGeometry extends BufferGeometry {
+    /// Creates a unit sphere with 32 by 16 segments.
+    public SphereGeometry() {
+<span class="fc" id="L29">        this(1f, 32, 16);</span>
+<span class="fc" id="L30">    }</span>
+
+    /// Creates a sphere.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radius`: the radius
+    public SphereGeometry(float radius) {
+<span class="nc" id="L38">        this(radius, 32, 16);</span>
+<span class="nc" id="L39">    }</span>
+
+    /// Creates a sphere with 16 height segments.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radius`: the radius
+    ///
+    /// - `widthSegments`: segments around
+    public SphereGeometry(float radius, int widthSegments) {
+<span class="nc" id="L49">        this(radius, widthSegments, 16);</span>
+<span class="nc" id="L50">    }</span>
+
+    /// Creates a sphere.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radius`: the radius
+    ///
+    /// - `widthSegments`: segments around the equator, at least 3
+    ///
+    /// - `heightSegments`: segments pole to pole, at least 2
+    public SphereGeometry(float radius, int widthSegments, int heightSegments) {
+<span class="fc" id="L62">        this(radius, widthSegments, heightSegments, 0f, (float) (Math.PI * 2), 0f, (float) Math.PI);</span>
+<span class="fc" id="L63">    }</span>
+
+    /// Creates a sphere or a slice of one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radius`: the radius
+    ///
+    /// - `widthSegments`: segments around, at least 3
+    ///
+    /// - `heightSegments`: segments top to bottom, at least 2
+    ///
+    /// - `phiStart`: start angle around Y
+    ///
+    /// - `phiLength`: sweep around Y
+    ///
+    /// - `thetaStart`: start angle from the top pole
+    ///
+    /// - `thetaLength`: sweep from the top pole
+    public SphereGeometry(final float radius, int widthSegments, int heightSegments,
+                          final float phiStart, final float phiLength,
+<span class="fc" id="L84">                          final float thetaStart, final float thetaLength) {</span>
+<span class="fc" id="L85">        fromSurface(Math.max(3, widthSegments), Math.max(2, heightSegments), (u, v, out) -&gt; {</span>
+<span class="fc" id="L86">            double phi = phiStart + u * phiLength;</span>
+<span class="fc" id="L87">            double theta = thetaStart + v * thetaLength;</span>
+<span class="fc" id="L88">            float nx = (float) (Math.sin(theta) * Math.sin(phi));</span>
+<span class="fc" id="L89">            float ny = (float) Math.cos(theta);</span>
+<span class="fc" id="L90">            float nz = (float) (Math.sin(theta) * Math.cos(phi));</span>
+<span class="fc" id="L91">            out[0] = nx * radius;</span>
+<span class="fc" id="L92">            out[1] = ny * radius;</span>
+<span class="fc" id="L93">            out[2] = nz * radius;</span>
+<span class="fc" id="L94">            out[3] = nx;</span>
+<span class="fc" id="L95">            out[4] = ny;</span>
+<span class="fc" id="L96">            out[5] = nz;</span>
+<span class="fc" id="L97">        });</span>
+<span class="fc" id="L98">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

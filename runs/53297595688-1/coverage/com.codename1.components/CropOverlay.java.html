@@ -1,0 +1,405 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CropOverlay.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.components</a> &gt; <span class="el_source">CropOverlay.java</span></div><h1>CropOverlay.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.ui.CN;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.Image;
+import com.codename1.ui.geom.GeneralPath;
+import com.codename1.ui.geom.Rectangle;
+
+/// The crop mode of `ImageViewer` (`ImageViewer#setCropMode(boolean)`): a crop
+/// rectangle the user moves and resizes over the image, and the part of the
+/// image inside it.
+///
+/// While cropping, the image is placed by this class rather than by the
+/// viewer's pan fractions: the image must keep covering the rectangle, a
+/// constraint the viewer's centre-of-view model does not express. The zoom and
+/// clamping arithmetic itself is `PinchZoom`'s, shared with `ZoomContainer`.
+final class CropOverlay {
+    private static final int NONE = 0;
+    private static final int MOVE = 1;
+    private static final int PAN = 2;
+    private static final int RESIZE = 3;
+
+    private final ImageViewer host;
+    private Image image;
+    private float aspectRatio;
+    private boolean circle;
+<span class="fc" id="L49">    private float imgScale = -1f;</span>
+    private float imgX;
+    private float imgY;
+    private float cropX;
+    private float cropY;
+    private float cropW;
+    private float cropH;
+<span class="fc" id="L56">    private int mode = NONE;</span>
+    private int corner;
+    private int lastX;
+    private int lastY;
+<span class="fc" id="L60">    private float pinchStartScale = -1f;</span>
+    private float[] keptCrop;
+    private float keptZoom;
+
+<span class="fc" id="L64">    CropOverlay(ImageViewer host, Image image) {</span>
+<span class="fc" id="L65">        this.host = host;</span>
+<span class="fc" id="L66">        this.image = image;</span>
+<span class="fc" id="L67">    }</span>
+
+    Image getImage() {
+<span class="nc" id="L70">        return image;</span>
+    }
+
+    void setImage(Image image) {
+<span class="nc" id="L74">        this.image = image;</span>
+<span class="nc" id="L75">        imgScale = -1f;</span>
+<span class="nc" id="L76">        host.repaint();</span>
+<span class="nc" id="L77">    }</span>
+
+    void setAspectRatio(float aspectRatio) {
+<span class="fc" id="L80">        this.aspectRatio = Math.max(0f, aspectRatio);</span>
+<span class="fc bfc" id="L81" title="All 2 branches covered.">        if (imgScale &gt; 0f) {</span>
+<span class="fc" id="L82">            applyAspect();</span>
+<span class="fc" id="L83">            host.repaint();</span>
+        }
+<span class="fc" id="L85">    }</span>
+
+    float getAspectRatio() {
+<span class="nc" id="L88">        return aspectRatio;</span>
+    }
+
+    void setCircle(boolean circle) {
+<span class="fc" id="L92">        this.circle = circle;</span>
+<span class="fc" id="L93">        host.repaint();</span>
+<span class="fc" id="L94">    }</span>
+
+    boolean isCircle() {
+<span class="nc" id="L97">        return circle;</span>
+    }
+
+    Rectangle getCropBounds() {
+<span class="fc" id="L101">        ensureInit();</span>
+<span class="fc" id="L102">        int x = Math.round((cropX - imgX) / imgScale);</span>
+<span class="fc" id="L103">        int y = Math.round((cropY - imgY) / imgScale);</span>
+<span class="fc" id="L104">        int w = Math.round(cropW / imgScale);</span>
+<span class="fc" id="L105">        int h = Math.round(cropH / imgScale);</span>
+<span class="fc" id="L106">        x = Math.max(0, Math.min(image.getWidth() - 1, x));</span>
+<span class="fc" id="L107">        y = Math.max(0, Math.min(image.getHeight() - 1, y));</span>
+<span class="fc" id="L108">        w = Math.max(1, Math.min(image.getWidth() - x, w));</span>
+<span class="fc" id="L109">        h = Math.max(1, Math.min(image.getHeight() - y, h));</span>
+<span class="fc" id="L110">        return new Rectangle(x, y, w, h);</span>
+    }
+
+    void setCropBounds(int x, int y, int w, int h) {
+<span class="fc" id="L114">        ensureInit();</span>
+<span class="fc" id="L115">        cropX = imgX + x * imgScale;</span>
+<span class="fc" id="L116">        cropY = imgY + y * imgScale;</span>
+<span class="fc" id="L117">        cropW = w * imgScale;</span>
+<span class="fc" id="L118">        cropH = h * imgScale;</span>
+<span class="fc" id="L119">        applyAspect();</span>
+<span class="fc" id="L120">        host.repaint();</span>
+<span class="fc" id="L121">    }</span>
+
+    Image getCroppedImage() {
+<span class="fc" id="L124">        Rectangle r = getCropBounds();</span>
+<span class="fc" id="L125">        int w = r.getWidth();</span>
+<span class="fc" id="L126">        int h = r.getHeight();</span>
+<span class="fc" id="L127">        Image sub = image.subImage(r.getX(), r.getY(), w, h, true);</span>
+<span class="fc bfc" id="L128" title="All 2 branches covered.">        if (!circle) {</span>
+<span class="fc" id="L129">            return sub;</span>
+        }
+<span class="fc" id="L131">        Image maskSource = Image.createImage(w, h, 0xff000000);</span>
+<span class="fc" id="L132">        Graphics mg = maskSource.getGraphics();</span>
+<span class="fc" id="L133">        mg.setAntiAliased(true);</span>
+<span class="fc" id="L134">        mg.setColor(0xffffff);</span>
+<span class="fc" id="L135">        mg.fillArc(0, 0, w, h, 0, 360);</span>
+<span class="fc" id="L136">        return sub.applyMask(maskSource.createMask());</span>
+    }
+
+    float getImageScale() {
+<span class="fc" id="L140">        ensureInit();</span>
+<span class="fc" id="L141">        return imgScale;</span>
+    }
+
+    void setImageScale(float s) {
+<span class="fc" id="L145">        ensureInit();</span>
+<span class="fc" id="L146">        float minS = Math.max(cropW / Math.max(1, image.getWidth()), cropH / Math.max(1, image.getHeight()));</span>
+<span class="fc" id="L147">        s = PinchZoom.clamp(s, minS, minS * 20f);</span>
+<span class="fc" id="L148">        imgX = PinchZoom.zoomAround(imgX, cropX + cropW / 2f, imgScale, s);</span>
+<span class="fc" id="L149">        imgY = PinchZoom.zoomAround(imgY, cropY + cropH / 2f, imgScale, s);</span>
+<span class="fc" id="L150">        imgScale = s;</span>
+<span class="fc" id="L151">        constrainImage();</span>
+<span class="fc" id="L152">        host.repaint();</span>
+<span class="fc" id="L153">    }</span>
+
+    private void ensureInit() {
+<span class="fc bfc" id="L156" title="All 2 branches covered.">        if (imgScale &gt; 0f) {</span>
+<span class="fc" id="L157">            return;</span>
+        }
+<span class="fc" id="L159">        int w = Math.max(1, host.getWidth());</span>
+<span class="fc" id="L160">        int h = Math.max(1, host.getHeight());</span>
+<span class="pc bpc" id="L161" title="1 of 4 branches missed.">        if (host.getWidth() &lt;= 0 || host.getHeight() &lt;= 0) {</span>
+<span class="fc" id="L162">            w = image.getWidth();</span>
+<span class="fc" id="L163">            h = image.getHeight();</span>
+        }
+<span class="fc" id="L165">        imgScale = Math.min(w / (float) Math.max(1, image.getWidth()), h / (float) Math.max(1, image.getHeight()));</span>
+<span class="fc bfc" id="L166" title="All 2 branches covered.">        if (keptCrop != null) {</span>
+<span class="fc" id="L167">            float[] k = keptCrop;</span>
+<span class="fc" id="L168">            keptCrop = null;</span>
+<span class="fc" id="L169">            imgScale *= keptZoom;</span>
+<span class="fc" id="L170">            cropW = Math.min(w, k[2] * imgScale);</span>
+<span class="fc" id="L171">            cropH = Math.min(h, k[3] * imgScale);</span>
+<span class="fc" id="L172">            cropX = (w - cropW) / 2f;</span>
+<span class="fc" id="L173">            cropY = (h - cropH) / 2f;</span>
+<span class="fc" id="L174">            imgX = cropX - k[0] * imgScale;</span>
+<span class="fc" id="L175">            imgY = cropY - k[1] * imgScale;</span>
+<span class="fc" id="L176">            constrainImage();</span>
+<span class="fc" id="L177">            constrainCrop();</span>
+<span class="fc" id="L178">            return;</span>
+        }
+<span class="fc" id="L180">        float dw = image.getWidth() * imgScale;</span>
+<span class="fc" id="L181">        float dh = image.getHeight() * imgScale;</span>
+<span class="fc" id="L182">        imgX = (w - dw) / 2f;</span>
+<span class="fc" id="L183">        imgY = (h - dh) / 2f;</span>
+<span class="fc" id="L184">        cropW = dw * 0.8f;</span>
+<span class="fc" id="L185">        cropH = dh * 0.8f;</span>
+<span class="fc" id="L186">        cropX = imgX + (dw - cropW) / 2f;</span>
+<span class="fc" id="L187">        cropY = imgY + (dh - cropH) / 2f;</span>
+<span class="fc" id="L188">        applyAspect();</span>
+<span class="fc" id="L189">    }</span>
+
+    private void applyAspect() {
+<span class="fc bfc" id="L192" title="All 2 branches covered.">        if (aspectRatio &gt; 0f) {</span>
+<span class="fc" id="L193">            float cx = cropX + cropW / 2f;</span>
+<span class="fc" id="L194">            float cy = cropY + cropH / 2f;</span>
+<span class="fc" id="L195">            float w = cropW;</span>
+<span class="fc" id="L196">            float h = w / aspectRatio;</span>
+<span class="pc bpc" id="L197" title="1 of 2 branches missed.">            if (h &gt; cropH) {</span>
+<span class="fc" id="L198">                h = cropH;</span>
+<span class="fc" id="L199">                w = h * aspectRatio;</span>
+            }
+<span class="fc" id="L201">            cropW = w;</span>
+<span class="fc" id="L202">            cropH = h;</span>
+<span class="fc" id="L203">            cropX = cx - w / 2f;</span>
+<span class="fc" id="L204">            cropY = cy - h / 2f;</span>
+        }
+<span class="fc" id="L206">        constrainCrop();</span>
+<span class="fc" id="L207">    }</span>
+
+    private void constrainCrop() {
+<span class="fc" id="L210">        float dw = image.getWidth() * imgScale;</span>
+<span class="fc" id="L211">        float dh = image.getHeight() * imgScale;</span>
+<span class="fc" id="L212">        float min = Math.max(4, CN.convertToPixels(6));</span>
+<span class="fc" id="L213">        cropW = Math.max(Math.min(min, dw), Math.min(dw, cropW));</span>
+<span class="fc" id="L214">        cropH = Math.max(Math.min(min, dh), Math.min(dh, cropH));</span>
+<span class="fc" id="L215">        cropX = Math.max(imgX, Math.min(imgX + dw - cropW, cropX));</span>
+<span class="fc" id="L216">        cropY = Math.max(imgY, Math.min(imgY + dh - cropH, cropY));</span>
+<span class="fc" id="L217">    }</span>
+
+    private void constrainImage() {
+        // the image must keep covering the rectangle
+<span class="fc" id="L221">        float dw = image.getWidth() * imgScale;</span>
+<span class="fc" id="L222">        float dh = image.getHeight() * imgScale;</span>
+<span class="fc" id="L223">        imgX = PinchZoom.clampPan(imgX, cropX, cropW, dw);</span>
+<span class="fc" id="L224">        imgY = PinchZoom.clampPan(imgY, cropY, cropH, dh);</span>
+<span class="fc" id="L225">    }</span>
+
+    private int cornerAt(float x, float y) {
+<span class="fc" id="L228">        float r = CN.convertToPixels(4);</span>
+<span class="fc" id="L229">        float[] xs = {cropX, cropX + cropW, cropX + cropW, cropX};</span>
+<span class="fc" id="L230">        float[] ys = {cropY, cropY, cropY + cropH, cropY + cropH};</span>
+<span class="fc bfc" id="L231" title="All 2 branches covered.">        for (int i = 0; i &lt; 4; i++) {</span>
+<span class="pc bpc" id="L232" title="3 of 4 branches missed.">            if (Math.abs(x - xs[i]) &lt;= r &amp;&amp; Math.abs(y - ys[i]) &lt;= r) {</span>
+<span class="nc" id="L233">                return i;</span>
+            }
+        }
+<span class="fc" id="L236">        return -1;</span>
+    }
+
+    void pointerPressed(int x, int y) {
+<span class="fc" id="L240">        ensureInit();</span>
+<span class="fc" id="L241">        float lx = x - host.getAbsoluteX();</span>
+<span class="fc" id="L242">        float ly = y - host.getAbsoluteY();</span>
+<span class="fc" id="L243">        corner = cornerAt(lx, ly);</span>
+<span class="pc bpc" id="L244" title="1 of 2 branches missed.">        if (corner &gt;= 0) {</span>
+<span class="nc" id="L245">            mode = RESIZE;</span>
+<span class="pc bpc" id="L246" title="4 of 8 branches missed.">        } else if (lx &gt;= cropX &amp;&amp; lx &lt;= cropX + cropW &amp;&amp; ly &gt;= cropY &amp;&amp; ly &lt;= cropY + cropH) {</span>
+<span class="fc" id="L247">            mode = MOVE;</span>
+        } else {
+<span class="nc" id="L249">            mode = PAN;</span>
+        }
+<span class="fc" id="L251">        lastX = x;</span>
+<span class="fc" id="L252">        lastY = y;</span>
+<span class="fc" id="L253">    }</span>
+
+    void pointerDragged(int x, int y) {
+<span class="pc bpc" id="L256" title="2 of 4 branches missed.">        if (pinchStartScale &gt; 0f || mode == NONE) {</span>
+<span class="nc" id="L257">            return;</span>
+        }
+<span class="fc" id="L259">        float dx = x - lastX;</span>
+<span class="fc" id="L260">        float dy = y - lastY;</span>
+<span class="fc" id="L261">        lastX = x;</span>
+<span class="fc" id="L262">        lastY = y;</span>
+<span class="pc bpc" id="L263" title="1 of 2 branches missed.">        if (mode == MOVE) {</span>
+<span class="fc" id="L264">            cropX += dx;</span>
+<span class="fc" id="L265">            cropY += dy;</span>
+<span class="fc" id="L266">            constrainCrop();</span>
+<span class="nc bnc" id="L267" title="All 2 branches missed.">        } else if (mode == PAN) {</span>
+<span class="nc" id="L268">            imgX += dx;</span>
+<span class="nc" id="L269">            imgY += dy;</span>
+<span class="nc" id="L270">            constrainImage();</span>
+        } else {
+<span class="nc" id="L272">            resize(dx, dy);</span>
+        }
+<span class="fc" id="L274">        host.repaint();</span>
+<span class="fc" id="L275">    }</span>
+
+    private void resize(float dx, float dy) {
+        // the corner opposite the dragged one stays put
+<span class="nc bnc" id="L279" title="All 4 branches missed.">        boolean left = corner == 0 || corner == 3;</span>
+<span class="nc bnc" id="L280" title="All 4 branches missed.">        boolean top = corner == 0 || corner == 1;</span>
+<span class="nc bnc" id="L281" title="All 2 branches missed.">        float ax = left ? cropX + cropW : cropX;</span>
+<span class="nc bnc" id="L282" title="All 2 branches missed.">        float ay = top ? cropY + cropH : cropY;</span>
+<span class="nc bnc" id="L283" title="All 2 branches missed.">        float w = cropW + (left ? -dx : dx);</span>
+<span class="nc bnc" id="L284" title="All 2 branches missed.">        float h = cropH + (top ? -dy : dy);</span>
+<span class="nc bnc" id="L285" title="All 2 branches missed.">        if (aspectRatio &gt; 0f) {</span>
+<span class="nc bnc" id="L286" title="All 2 branches missed.">            if (Math.abs(dx) &gt;= Math.abs(dy)) {</span>
+<span class="nc" id="L287">                h = w / aspectRatio;</span>
+            } else {
+<span class="nc" id="L289">                w = h * aspectRatio;</span>
+            }
+        }
+<span class="nc" id="L292">        float dw = image.getWidth() * imgScale;</span>
+<span class="nc" id="L293">        float dh = image.getHeight() * imgScale;</span>
+<span class="nc bnc" id="L294" title="All 2 branches missed.">        float maxW = left ? ax - imgX : imgX + dw - ax;</span>
+<span class="nc bnc" id="L295" title="All 2 branches missed.">        float maxH = top ? ay - imgY : imgY + dh - ay;</span>
+<span class="nc" id="L296">        float min = Math.min(Math.min(maxW, maxH), CN.convertToPixels(6));</span>
+<span class="nc" id="L297">        w = Math.max(min, Math.min(maxW, w));</span>
+<span class="nc" id="L298">        h = Math.max(min, Math.min(maxH, h));</span>
+<span class="nc bnc" id="L299" title="All 2 branches missed.">        if (aspectRatio &gt; 0f) {</span>
+<span class="nc bnc" id="L300" title="All 2 branches missed.">            if (w / aspectRatio &gt; h) {</span>
+<span class="nc" id="L301">                w = h * aspectRatio;</span>
+            } else {
+<span class="nc" id="L303">                h = w / aspectRatio;</span>
+            }
+        }
+<span class="nc" id="L306">        cropW = w;</span>
+<span class="nc" id="L307">        cropH = h;</span>
+<span class="nc bnc" id="L308" title="All 2 branches missed.">        cropX = left ? ax - w : ax;</span>
+<span class="nc bnc" id="L309" title="All 2 branches missed.">        cropY = top ? ay - h : ay;</span>
+<span class="nc" id="L310">    }</span>
+
+    void pointerReleased(int x, int y) {
+<span class="fc" id="L313">        mode = NONE;</span>
+<span class="fc" id="L314">    }</span>
+
+    boolean pinch(float s) {
+<span class="nc bnc" id="L317" title="All 2 branches missed.">        if (pinchStartScale &lt; 0f) {</span>
+<span class="nc" id="L318">            pinchStartScale = getImageScale();</span>
+        }
+<span class="nc" id="L320">        setImageScale(pinchStartScale * s);</span>
+<span class="nc" id="L321">        return true;</span>
+    }
+
+    void pinchReleased(int x, int y) {
+<span class="nc" id="L325">        pinchStartScale = -1f;</span>
+<span class="nc" id="L326">        mode = NONE;</span>
+<span class="nc" id="L327">    }</span>
+
+
+
+    void sizeChanging() {
+<span class="fc" id="L332">        keepCropForResize();</span>
+<span class="fc" id="L333">    }</span>
+
+    private void keepCropForResize() {
+<span class="pc bpc" id="L336" title="2 of 8 branches missed.">        if (imgScale &gt; 0f &amp;&amp; image != null &amp;&amp; host.getWidth() &gt; 0 &amp;&amp; host.getHeight() &gt; 0) {</span>
+<span class="fc" id="L337">            float fit = Math.min(host.getWidth() / (float) Math.max(1, image.getWidth()),</span>
+<span class="fc" id="L338">                    host.getHeight() / (float) Math.max(1, image.getHeight()));</span>
+<span class="fc" id="L339">            keptCrop = new float[]{(cropX - imgX) / imgScale, (cropY - imgY) / imgScale,</span>
+                cropW / imgScale, cropH / imgScale};
+<span class="fc" id="L341">            keptZoom = imgScale / fit;</span>
+        }
+<span class="fc" id="L343">        imgScale = -1f;</span>
+<span class="fc" id="L344">    }</span>
+
+    void paint(Graphics g) {
+<span class="fc" id="L347">        ensureInit();</span>
+<span class="fc" id="L348">        int x = host.getX();</span>
+<span class="fc" id="L349">        int y = host.getY();</span>
+<span class="fc" id="L350">        int oldColor = g.getColor();</span>
+<span class="fc" id="L351">        int oldAlpha = g.getAlpha();</span>
+<span class="fc" id="L352">        g.drawImage(image, x + Math.round(imgX), y + Math.round(imgY),</span>
+<span class="fc" id="L353">                Math.round(image.getWidth() * imgScale), Math.round(image.getHeight() * imgScale));</span>
+<span class="fc" id="L354">        int cx = x + Math.round(cropX);</span>
+<span class="fc" id="L355">        int cy = y + Math.round(cropY);</span>
+<span class="fc" id="L356">        int cw = Math.round(cropW);</span>
+<span class="fc" id="L357">        int ch = Math.round(cropH);</span>
+<span class="fc" id="L358">        g.setColor(0);</span>
+<span class="fc" id="L359">        g.setAlpha(140);</span>
+<span class="fc" id="L360">        g.fillRect(x, y, host.getWidth(), cy - y);</span>
+<span class="fc" id="L361">        g.fillRect(x, cy + ch, host.getWidth(), y + host.getHeight() - cy - ch);</span>
+<span class="fc" id="L362">        g.fillRect(x, cy, cx - x, ch);</span>
+<span class="fc" id="L363">        g.fillRect(cx + cw, cy, x + host.getWidth() - cx - cw, ch);</span>
+<span class="fc" id="L364">        boolean aa = g.isAntiAliased();</span>
+<span class="fc" id="L365">        g.setAntiAliased(true);</span>
+<span class="pc bpc" id="L366" title="1 of 4 branches missed.">        if (circle &amp;&amp; g.isShapeSupported()) {</span>
+            // Dim the corners of the rectangle too: the cropped image keeps
+            // only the circle, so the preview shows only the circle bright.
+<span class="nc" id="L369">            GeneralPath corners = new GeneralPath();</span>
+<span class="nc" id="L370">            corners.setWindingRule(GeneralPath.WIND_EVEN_ODD);</span>
+<span class="nc" id="L371">            corners.moveTo(cx, cy);</span>
+<span class="nc" id="L372">            corners.lineTo(cx + cw, cy);</span>
+<span class="nc" id="L373">            corners.lineTo(cx + cw, cy + ch);</span>
+<span class="nc" id="L374">            corners.lineTo(cx, cy + ch);</span>
+<span class="nc" id="L375">            corners.closePath();</span>
+<span class="nc" id="L376">            corners.arc(cx, cy, cw, ch, 0, Math.PI * 2);</span>
+<span class="nc" id="L377">            corners.closePath();</span>
+<span class="nc" id="L378">            g.fillShape(corners);</span>
+        }
+<span class="fc" id="L380">        g.setAlpha(255);</span>
+<span class="fc" id="L381">        g.setColor(0xffffff);</span>
+<span class="fc bfc" id="L382" title="All 2 branches covered.">        if (circle) {</span>
+<span class="fc" id="L383">            g.drawArc(cx, cy, cw, ch, 0, 360);</span>
+        }
+<span class="fc" id="L385">        g.drawRect(cx, cy, cw, ch);</span>
+<span class="fc" id="L386">        int k = Math.max(4, CN.convertToPixels(2));</span>
+<span class="fc" id="L387">        g.fillRect(cx - 2, cy - 2, k, 4);</span>
+<span class="fc" id="L388">        g.fillRect(cx - 2, cy - 2, 4, k);</span>
+<span class="fc" id="L389">        g.fillRect(cx + cw - k + 2, cy - 2, k, 4);</span>
+<span class="fc" id="L390">        g.fillRect(cx + cw - 2, cy - 2, 4, k);</span>
+<span class="fc" id="L391">        g.fillRect(cx - 2, cy + ch - 2, k, 4);</span>
+<span class="fc" id="L392">        g.fillRect(cx - 2, cy + ch - k + 2, 4, k);</span>
+<span class="fc" id="L393">        g.fillRect(cx + cw - k + 2, cy + ch - 2, k, 4);</span>
+<span class="fc" id="L394">        g.fillRect(cx + cw - 2, cy + ch - k + 2, 4, k);</span>
+<span class="fc" id="L395">        g.setAntiAliased(aa);</span>
+<span class="fc" id="L396">        g.setColor(oldColor);</span>
+<span class="fc" id="L397">        g.setAlpha(oldAlpha);</span>
+<span class="fc" id="L398">    }</span>
+
+    String getAccessibilityText() {
+<span class="fc" id="L401">        Rectangle r = getCropBounds();</span>
+<span class="fc" id="L402">        return &quot;Crop &quot; + r.getWidth() + &quot; by &quot; + r.getHeight();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

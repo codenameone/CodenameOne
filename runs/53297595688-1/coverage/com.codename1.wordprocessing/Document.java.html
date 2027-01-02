@@ -1,0 +1,756 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Document.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.wordprocessing</a> &gt; <span class="el_source">Document.java</span></div><h1>Document.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.wordprocessing;
+
+import com.codename1.util.StringUtil;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/// An immutable word-processing document: a list of `Block`s (paragraphs, tables and pictures),
+/// the page they are laid out on and a title.
+///
+/// A document never changes. Editing produces a new one, which shares every unchanged block
+/// with the old, so keeping old versions for undo costs little. `DocumentModel` holds the
+/// current version, notifies listeners when it is replaced and keeps the undo history; it is to
+/// a document what a `com.codename1.ui.table.TableModel` is to its rows.
+///
+/// Reading and writing:
+///
+/// ```java
+/// try {
+///     Document d = Document.read(new ByteArrayInputStream(&quot;# Notes\n\nSome *text*.&quot;.getBytes()),
+///             Document.Format.MARKDOWN);
+///     ByteArrayOutputStream out = new ByteArrayOutputStream();
+///     d.write(out, Document.Format.DOCX);
+///     Log.p(&quot;DOCX bytes: &quot; + out.size());
+/// } catch (IOException e) {
+///     Log.e(e);
+/// }
+/// ```
+public final class Document {
+    /// The file formats `read` and `write` understand.
+<span class="fc" id="L57">    public enum Format {</span>
+        /// Codename One's own `.cn1doc`: a ZIP holding `document.xml`. Keeps everything the
+        /// model holds, page features included: sections, columns, headers and footers,
+        /// floating pictures, tab stops, indents and table column widths. Files written by the
+        /// Codename One word processor open too; whatever they hold beyond this model is
+        /// skipped.
+<span class="fc" id="L63">        NATIVE(&quot;cn1doc&quot;),</span>
+
+        /// Plain UTF-8 text. Formatting and every page feature are lost; tables become tab
+        /// separated lines.
+<span class="fc" id="L67">        TEXT(&quot;txt&quot;),</span>
+
+        /// HTML. Reading accepts common markup, tables (with `colspan`/`rowspan`) and
+        /// `data:` URI images; writing produces a complete page. A web page has no pages:
+        /// sections, columns, headers and footers are dropped and a floating picture is
+        /// written in the flow of the text.
+<span class="fc" id="L73">        HTML(&quot;html&quot;),</span>
+
+        /// Markdown with GitHub tables. Like HTML it keeps no page features: sections,
+        /// columns, headers, footers, text wrap, tab stops and column widths are dropped.
+<span class="fc" id="L77">        MARKDOWN(&quot;md&quot;),</span>
+
+        /// Office Open XML, the format of Word 2007 and later. Reads and writes styles,
+        /// lists, tables with merged cells and column widths, pictures inline and floating
+        /// with text wrap, fields, notes, comments, tracked changes, sections with columns,
+        /// headers and footers, tab stops and indents; text boxes and charts are skipped.
+<span class="fc" id="L83">        DOCX(&quot;docx&quot;),</span>
+
+        /// OpenDocument text, the format of LibreOffice Writer. Reads and writes styles,
+        /// lists, tables with spans and column widths, pictures inline and floating with text
+        /// wrap, notes, annotations, tracked changes, sections with columns (as master pages
+        /// and text sections), headers and footers, tab stops and indents.
+<span class="fc" id="L89">        ODT(&quot;odt&quot;),</span>
+
+        /// Rich Text Format. Reads and writes character formatting, styles, lists, indents,
+        /// tab stops, tables
+        /// with merged cells, links, fields, notes, PNG and JPEG pictures, annotations and
+        /// tracked changes; nested tables are written as tab separated lines. Page features
+        /// are not written: sections, columns, headers and footers are dropped and floating
+        /// pictures are written inline.
+<span class="fc" id="L97">        RTF(&quot;rtf&quot;),</span>
+
+        /// The binary format of Word 97 to 2003. Read only: styles, lists, tables with merged
+        /// cells, pictures, fields, notes, comments and tracked changes are read; writing
+        /// throws, since files should be saved as DOCX.
+<span class="fc" id="L102">        DOC(&quot;doc&quot;),</span>
+
+        /// PDF, laid out into pages as `DocumentView` shows them. Write only: reading throws.
+<span class="fc" id="L105">        PDF(&quot;pdf&quot;);</span>
+
+        private final String extension;
+
+<span class="fc" id="L109">        Format(String extension) {</span>
+<span class="fc" id="L110">            this.extension = extension;</span>
+<span class="fc" id="L111">        }</span>
+
+        /// The usual file extension, without the dot.
+        ///
+        /// #### Returns
+        ///
+        /// the extension
+        public String extension() {
+<span class="nc" id="L119">            return extension;</span>
+        }
+
+        /// The format a file name's extension names.
+        ///
+        /// #### Parameters
+        ///
+        /// - `fileName`: a file name or path
+        ///
+        /// #### Returns
+        ///
+        /// the format, or null when the extension is not one of these
+        public static Format forFileName(String fileName) {
+<span class="pc bpc" id="L132" title="1 of 2 branches missed.">            int dot = fileName == null ? -1 : fileName.lastIndexOf('.');</span>
+<span class="pc bpc" id="L133" title="1 of 2 branches missed.">            if (dot &lt; 0) {</span>
+<span class="nc" id="L134">                return null;</span>
+            }
+<span class="fc" id="L136">            String ext = fileName.substring(dot + 1);</span>
+<span class="fc bfc" id="L137" title="All 2 branches covered.">            if (&quot;htm&quot;.equalsIgnoreCase(ext)) {</span>
+<span class="fc" id="L138">                return HTML;</span>
+            }
+<span class="pc bpc" id="L140" title="2 of 4 branches missed.">            if (&quot;docm&quot;.equalsIgnoreCase(ext) || &quot;dotx&quot;.equalsIgnoreCase(ext)) {</span>
+<span class="nc" id="L141">                return DOCX;</span>
+            }
+<span class="pc bpc" id="L143" title="1 of 2 branches missed.">            if (&quot;markdown&quot;.equalsIgnoreCase(ext)) {</span>
+<span class="nc" id="L144">                return MARKDOWN;</span>
+            }
+<span class="fc" id="L146">            Format[] all = values();</span>
+<span class="fc bfc" id="L147" title="All 2 branches covered.">            for (Format f : all) {</span>
+<span class="fc bfc" id="L148" title="All 2 branches covered.">                if (f.extension.equalsIgnoreCase(ext)) {</span>
+<span class="fc" id="L149">                    return f;</span>
+                }
+            }
+<span class="fc" id="L152">            return null;</span>
+        }
+    }
+
+    /// The body, in order.
+    public final List&lt;Block&gt; blocks;
+
+    /// The page geometry.
+    public final PageSpec page;
+
+    /// The title, which `HTML` writes as the page title.
+    public final String title;
+
+    /// The next free numeric id; see `newId`.
+    public final long nextId;
+
+    /// The review comments, in document order.
+    public final List&lt;Comment&gt; comments;
+
+    /// Whether edits made through an editor are recorded as revisions.
+    public final boolean trackChanges;
+
+    /// The blocks at the top of every page; empty for none.
+    public final List&lt;Block&gt; header;
+
+    /// The blocks at the bottom of every page; empty for none.
+    public final List&lt;Block&gt; footer;
+
+    /// The header of the first page, or null when the first page uses `header`.
+    public final List&lt;Block&gt; firstHeader;
+
+    /// The footer of the first page, or null when the first page uses `footer`.
+    public final List&lt;Block&gt; firstFooter;
+
+    /// A document with one empty paragraph, on A4.
+    public Document() {
+<span class="fc" id="L188">        this(single(new Paragraph(&quot;p1&quot;, RichText.EMPTY)), PageSpec.A4, &quot;Untitled&quot;, 2);</span>
+<span class="fc" id="L189">    }</span>
+
+    /// Creates a document.
+    ///
+    /// #### Parameters
+    ///
+    /// - `blocks`: the body; copied. An empty body gets one empty paragraph, because an editor
+    /// always needs somewhere to put the caret.
+    ///
+    /// - `page`: the page geometry, or null for A4
+    ///
+    /// - `title`: the title, or null
+    ///
+    /// - `nextId`: the next free numeric id; it is raised past any `p`/`t`/`i` + digits id in
+    /// the body so `newId` never collides
+    public Document(List&lt;Block&gt; blocks, PageSpec page, String title, long nextId) {
+<span class="fc" id="L205">        this(blocks, page, title, nextId, null, false);</span>
+<span class="fc" id="L206">    }</span>
+
+    /// Creates a document with review comments.
+    ///
+    /// #### Parameters
+    ///
+    /// - `blocks`: the body; copied. An empty body gets one empty paragraph.
+    ///
+    /// - `page`: the page geometry, or null for A4
+    ///
+    /// - `title`: the title, or null
+    ///
+    /// - `nextId`: the next free numeric id
+    ///
+    /// - `comments`: the review comments, or null for none; copied
+    ///
+    /// - `trackChanges`: whether edits are recorded as revisions
+    public Document(List&lt;Block&gt; blocks, PageSpec page, String title, long nextId,
+            List&lt;Comment&gt; comments, boolean trackChanges) {
+<span class="fc" id="L225">        this(blocks, page, title, nextId, comments, trackChanges, null, null, null, null);</span>
+<span class="fc" id="L226">    }</span>
+
+    private Document(List&lt;Block&gt; blocks, PageSpec page, String title, long nextId,
+            List&lt;Comment&gt; comments, boolean trackChanges, List&lt;Block&gt; header, List&lt;Block&gt; footer,
+<span class="fc" id="L230">            List&lt;Block&gt; firstHeader, List&lt;Block&gt; firstFooter) {</span>
+<span class="pc bpc" id="L231" title="1 of 2 branches missed.">        List&lt;Block&gt; b = new ArrayList&lt;Block&gt;(blocks == null ? Collections.&lt;Block&gt;emptyList()</span>
+                : blocks);
+<span class="fc" id="L233">        long next = Math.max(1, nextId);</span>
+<span class="fc bfc" id="L234" title="All 2 branches covered.">        if (b.isEmpty()) {</span>
+<span class="fc" id="L235">            b.add(new Paragraph(&quot;p&quot; + next, RichText.EMPTY));</span>
+<span class="fc" id="L236">            next++;</span>
+        }
+<span class="fc bfc" id="L238" title="All 2 branches covered.">        for (int i = 0; i &lt; b.size(); i++) {</span>
+<span class="pc bpc" id="L239" title="1 of 2 branches missed.">            if (b.get(i) == null) {</span>
+<span class="nc" id="L240">                throw new IllegalArgumentException(&quot;Null block at &quot; + i);</span>
+            }
+<span class="fc" id="L242">            next = Math.max(next, numericId(b.get(i).id()) + 1);</span>
+        }
+<span class="fc" id="L244">        this.blocks = Collections.unmodifiableList(b);</span>
+<span class="fc bfc" id="L245" title="All 2 branches covered.">        this.page = page == null ? PageSpec.A4 : page;</span>
+<span class="fc bfc" id="L246" title="All 2 branches covered.">        this.title = title == null ? &quot;&quot; : title;</span>
+<span class="fc" id="L247">        List&lt;Comment&gt; c = new ArrayList&lt;Comment&gt;();</span>
+<span class="fc bfc" id="L248" title="All 2 branches covered.">        if (comments != null) {</span>
+<span class="fc bfc" id="L249" title="All 2 branches covered.">            for (Comment x : comments) {</span>
+<span class="pc bpc" id="L250" title="1 of 2 branches missed.">                if (x != null) {</span>
+<span class="fc" id="L251">                    c.add(x);</span>
+<span class="fc" id="L252">                    next = Math.max(next, numericId(x.id) + 1);</span>
+                }
+<span class="fc" id="L254">            }</span>
+        }
+<span class="fc" id="L256">        this.comments = Collections.unmodifiableList(c);</span>
+<span class="fc" id="L257">        this.trackChanges = trackChanges;</span>
+<span class="fc" id="L258">        this.header = furniture(header, false);</span>
+<span class="fc" id="L259">        this.footer = furniture(footer, false);</span>
+<span class="fc" id="L260">        this.firstHeader = furniture(firstHeader, true);</span>
+<span class="fc" id="L261">        this.firstFooter = furniture(firstFooter, true);</span>
+<span class="fc" id="L262">        this.nextId = next;</span>
+<span class="fc" id="L263">    }</span>
+
+    private static List&lt;Block&gt; furniture(List&lt;Block&gt; value, boolean nullable) {
+<span class="fc bfc" id="L266" title="All 2 branches covered.">        if (value == null) {</span>
+<span class="fc bfc" id="L267" title="All 2 branches covered.">            return nullable ? null : Collections.&lt;Block&gt;emptyList();</span>
+        }
+<span class="fc" id="L269">        List&lt;Block&gt; out = new ArrayList&lt;Block&gt;();</span>
+<span class="fc bfc" id="L270" title="All 2 branches covered.">        for (Block b : value) {</span>
+<span class="pc bpc" id="L271" title="2 of 4 branches missed.">            if (b != null &amp;&amp; !(b instanceof SectionBreak)) {</span>
+<span class="fc" id="L272">                out.add(b);</span>
+            }
+<span class="fc" id="L274">        }</span>
+<span class="fc" id="L275">        return Collections.unmodifiableList(out);</span>
+    }
+
+    /// A copy with different page headers and footers. Their paragraphs may hold `PAGE` and
+    /// `NUMPAGES` fields, which show the number of the page they are drawn on.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pageHeader`: the blocks at the top of every page, or null for none
+    ///
+    /// - `pageFooter`: the blocks at the bottom of every page, or null for none
+    ///
+    /// - `firstPageHeader`: the first page's header, or null to use `pageHeader`; an empty list
+    /// leaves the first page without one
+    ///
+    /// - `firstPageFooter`: the first page's footer, or null to use `pageFooter`
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Document withHeaders(List&lt;Block&gt; pageHeader, List&lt;Block&gt; pageFooter,
+            List&lt;Block&gt; firstPageHeader, List&lt;Block&gt; firstPageFooter) {
+<span class="fc" id="L297">        return new Document(blocks, page, title, nextId, comments, trackChanges, pageHeader,</span>
+                pageFooter, firstPageHeader, firstPageFooter);
+    }
+
+    private static List&lt;Block&gt; single(Block b) {
+<span class="fc" id="L302">        List&lt;Block&gt; l = new ArrayList&lt;Block&gt;();</span>
+<span class="fc" id="L303">        l.add(b);</span>
+<span class="fc" id="L304">        return l;</span>
+    }
+
+    static long numericId(String id) {
+<span class="pc bpc" id="L308" title="1 of 4 branches missed.">        if (id.length() &lt; 2 || id.length() &gt; 18) {</span>
+<span class="fc" id="L309">            return 0;</span>
+        }
+<span class="fc" id="L311">        char k = id.charAt(0);</span>
+<span class="fc bfc" id="L312" title="All 6 branches covered.">        if (k != 'p' &amp;&amp; k != 't' &amp;&amp; k != 'i') {</span>
+<span class="fc" id="L313">            return 0;</span>
+        }
+<span class="fc" id="L315">        long v = 0;</span>
+<span class="fc bfc" id="L316" title="All 2 branches covered.">        for (int i = 1; i &lt; id.length(); i++) {</span>
+<span class="fc" id="L317">            char c = id.charAt(i);</span>
+<span class="pc bpc" id="L318" title="1 of 4 branches missed.">            if (c &lt; '0' || c &gt; '9') {</span>
+<span class="fc" id="L319">                return 0;</span>
+            }
+<span class="fc" id="L321">            v = v * 10 + (c - '0');</span>
+        }
+<span class="fc" id="L323">        return v;</span>
+    }
+
+    /// A fresh id of the form `prefix` + number that no block of this document uses. Use the
+    /// document `withNextId(nextId + 1)` returns afterwards, or `DocumentModel.newId`, which
+    /// does both.
+    ///
+    /// #### Parameters
+    ///
+    /// - `prefix`: `p` for a paragraph, `t` for a table, `i` for a picture
+    ///
+    /// #### Returns
+    ///
+    /// the id
+    public String newId(char prefix) {
+<span class="fc" id="L338">        return String.valueOf(prefix) + nextId;</span>
+    }
+
+    /// The number of blocks.
+    ///
+    /// #### Returns
+    ///
+    /// the block count
+    public int size() {
+<span class="fc" id="L347">        return blocks.size();</span>
+    }
+
+    /// One block.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: from zero
+    ///
+    /// #### Returns
+    ///
+    /// the block
+    public Block get(int index) {
+<span class="fc" id="L360">        return blocks.get(index);</span>
+    }
+
+    /// The index of the top-level block with an id.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id
+    ///
+    /// #### Returns
+    ///
+    /// the index, or -1
+    public int indexOf(String id) {
+<span class="pc bpc" id="L373" title="1 of 2 branches missed.">        for (int i = 0; i &lt; blocks.size(); i++) {</span>
+<span class="pc bpc" id="L374" title="1 of 2 branches missed.">            if (blocks.get(i).id().equals(id)) {</span>
+<span class="fc" id="L375">                return i;</span>
+            }
+        }
+<span class="nc" id="L378">        return -1;</span>
+    }
+
+    /// A copy with a different body.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the blocks
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Document withBlocks(List&lt;Block&gt; value) {
+<span class="fc" id="L391">        return new Document(value, page, title, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter);</span>
+    }
+
+    /// A copy with one block replaced.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the block to replace
+    ///
+    /// - `block`: its replacement
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Document withBlock(int index, Block block) {
+<span class="fc" id="L406">        List&lt;Block&gt; b = new ArrayList&lt;Block&gt;(blocks);</span>
+<span class="fc" id="L407">        b.set(index, block);</span>
+<span class="fc" id="L408">        return withBlocks(b);</span>
+    }
+
+    /// A copy with a block inserted.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: where, 0 to `size()`
+    ///
+    /// - `block`: the new block
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Document insert(int index, Block block) {
+<span class="fc" id="L423">        List&lt;Block&gt; b = new ArrayList&lt;Block&gt;(blocks);</span>
+<span class="fc" id="L424">        b.add(index, block);</span>
+<span class="fc" id="L425">        return withBlocks(b);</span>
+    }
+
+    /// A copy without one block. Removing the last block leaves one empty paragraph.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the block to remove
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Document remove(int index) {
+<span class="nc" id="L438">        List&lt;Block&gt; b = new ArrayList&lt;Block&gt;(blocks);</span>
+<span class="nc" id="L439">        b.remove(index);</span>
+<span class="nc" id="L440">        return withBlocks(b);</span>
+    }
+
+    /// A copy on a different page.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the page geometry
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Document withPage(PageSpec value) {
+<span class="nc" id="L453">        return new Document(blocks, value, title, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter);</span>
+    }
+
+    /// A copy with a different title.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the title
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Document withTitle(String value) {
+<span class="nc" id="L466">        return new Document(blocks, page, value, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter);</span>
+    }
+
+    /// A copy with a different next id.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the next free numeric id
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Document withNextId(long value) {
+<span class="fc" id="L479">        return new Document(blocks, page, title, value, comments, trackChanges, header, footer, firstHeader, firstFooter);</span>
+    }
+
+    /// A copy with different review comments.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the comments
+    ///
+    /// #### Returns
+    ///
+    /// the new document
+    public Document withComments(List&lt;Comment&gt; value) {
+<span class="fc" id="L492">        return new Document(blocks, page, title, nextId, value, trackChanges, header, footer, firstHeader, firstFooter);</span>
+    }
+
+    /// A copy with change tracking turned on or off.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: whether edits are tracked
+    ///
+    /// #### Returns
+    ///
+    /// the new document
+    public Document withTrackChanges(boolean value) {
+<span class="fc" id="L505">        return new Document(blocks, page, title, nextId, comments, value, header, footer, firstHeader, firstFooter);</span>
+    }
+
+    /// The comment with an id.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id
+    ///
+    /// #### Returns
+    ///
+    /// the comment, or null
+    public Comment comment(String id) {
+<span class="pc bpc" id="L518" title="1 of 2 branches missed.">        for (Comment c : comments) {</span>
+<span class="pc bpc" id="L519" title="1 of 2 branches missed.">            if (c.id.equals(id)) {</span>
+<span class="fc" id="L520">                return c;</span>
+            }
+<span class="nc" id="L522">        }</span>
+<span class="nc" id="L523">        return null;</span>
+    }
+
+    /// The whole text without formatting: paragraphs separated by newlines, table cells by tabs.
+    ///
+    /// #### Returns
+    ///
+    /// the characters
+    public String plainText() {
+<span class="fc" id="L532">        StringBuilder b = new StringBuilder();</span>
+<span class="fc bfc" id="L533" title="All 2 branches covered.">        for (int i = 0; i &lt; blocks.size(); i++) {</span>
+<span class="fc bfc" id="L534" title="All 2 branches covered.">            if (i &gt; 0) {</span>
+<span class="fc" id="L535">                b.append('\n');</span>
+            }
+<span class="fc" id="L537">            appendPlainText(b, blocks.get(i));</span>
+        }
+<span class="fc" id="L539">        return b.toString();</span>
+    }
+
+    static void appendPlainText(StringBuilder b, Block block) {
+<span class="fc bfc" id="L543" title="All 2 branches covered.">        if (block instanceof Paragraph) {</span>
+<span class="fc" id="L544">            appendReadable(b, ((Paragraph) block).text);</span>
+<span class="fc bfc" id="L545" title="All 2 branches covered.">        } else if (block instanceof Table) {</span>
+<span class="fc" id="L546">            Table t = (Table) block;</span>
+<span class="fc bfc" id="L547" title="All 2 branches covered.">            for (int r = 0; r &lt; t.rows(); r++) {</span>
+<span class="fc bfc" id="L548" title="All 2 branches covered.">                if (r &gt; 0) {</span>
+<span class="fc" id="L549">                    b.append('\n');</span>
+                }
+<span class="fc bfc" id="L551" title="All 2 branches covered.">                for (int c = 0; c &lt; t.columns(); c++) {</span>
+<span class="fc bfc" id="L552" title="All 2 branches covered.">                    if (c &gt; 0) {</span>
+<span class="fc" id="L553">                        b.append('\t');</span>
+                    }
+<span class="fc bfc" id="L555" title="All 2 branches covered.">                    if (!t.covered(r, c)) {</span>
+<span class="fc" id="L556">                        b.append(t.cellText(r, c).replace('\n', ' ').replace('\t', ' '));</span>
+                    }
+                }
+            }
+<span class="fc bfc" id="L560" title="All 2 branches covered.">        } else if (block instanceof Picture) {</span>
+<span class="fc" id="L561">            b.append(((Picture) block).description);</span>
+        }
+<span class="fc" id="L563">    }</span>
+
+    /// Appends text as a reader sees it: fields show results, deleted revisions are skipped.
+    static void appendReadable(StringBuilder b, RichText t) {
+<span class="fc bfc" id="L567" title="All 2 branches covered.">        for (int i = 0; i &lt; t.runCount(); i++) {</span>
+<span class="fc" id="L568">            TextStyle s = t.runStyle(i);</span>
+<span class="fc bfc" id="L569" title="All 4 branches covered.">            if (s.revision != null &amp;&amp; s.revision.isDeletion()) {</span>
+<span class="fc" id="L570">                continue;</span>
+            }
+<span class="fc" id="L572">            Inline o = t.runObject(i);</span>
+<span class="fc bfc" id="L573" title="All 2 branches covered.">            b.append(o == null ? t.runText(i) : o.displayText());</span>
+        }
+<span class="fc" id="L575">    }</span>
+
+    /// Reads a document.
+    ///
+    /// #### Parameters
+    ///
+    /// - `in`: the stream; it is read to the end but not closed
+    ///
+    /// - `format`: what the stream holds
+    ///
+    /// #### Returns
+    ///
+    /// the document
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the stream fails or does not hold a document of that format
+    public static Document read(InputStream in, Format format) throws IOException {
+        try {
+<span class="fc" id="L594">            return readFormat(in, format);</span>
+<span class="nc" id="L595">        } catch (OutOfMemoryError ex) {</span>
+<span class="nc" id="L596">            throw ex;</span>
+<span class="fc" id="L597">        } catch (VirtualMachineError ex) {</span>
+            // A stack overflow (StackOverflowError is not in the CLDC library the core compiles
+            // against; out of memory is rethrown above). The readers bound their nesting; this is
+            // the backstop for a thread whose stack is smaller than those bounds assume
+<span class="fc" id="L601">            IOException e = new IOException(&quot;The document is nested too deeply: &quot; + ex);</span>
+<span class="fc" id="L602">            e.initCause(ex);</span>
+<span class="fc" id="L603">            throw e;</span>
+        }
+    }
+
+    private static Document readFormat(InputStream in, Format format) throws IOException {
+<span class="fc bfc" id="L608" title="All 2 branches covered.">        if (format == Format.NATIVE) {</span>
+<span class="fc" id="L609">            return NativeFormat.read(in);</span>
+        }
+<span class="fc bfc" id="L611" title="All 2 branches covered.">        if (format == Format.DOCX) {</span>
+<span class="fc" id="L612">            return DocxReader.read(in);</span>
+        }
+<span class="fc bfc" id="L614" title="All 2 branches covered.">        if (format == Format.ODT) {</span>
+<span class="fc" id="L615">            return OdtReader.read(in);</span>
+        }
+<span class="fc bfc" id="L617" title="All 2 branches covered.">        if (format == Format.RTF) {</span>
+<span class="fc" id="L618">            return RtfReader.read(readAll(in));</span>
+        }
+<span class="pc bpc" id="L620" title="1 of 2 branches missed.">        if (format == Format.DOC) {</span>
+<span class="nc" id="L621">            return DocReader.read(readAll(in));</span>
+        }
+<span class="fc bfc" id="L623" title="All 2 branches covered.">        if (format == Format.PDF) {</span>
+<span class="fc" id="L624">            throw new IOException(&quot;Reading PDF is not supported&quot;);</span>
+        }
+<span class="fc" id="L626">        String text = StringUtil.newString(readAll(in));</span>
+<span class="pc bpc" id="L627" title="2 of 4 branches missed.">        if (text.length() &gt; 0 &amp;&amp; text.charAt(0) == 0xfeff) {</span>
+<span class="nc" id="L628">            text = text.substring(1);</span>
+        }
+<span class="pc bpc" id="L630" title="1 of 4 branches missed.">        switch (format) {</span>
+            case TEXT:
+<span class="fc" id="L632">                return TextFormat.read(text);</span>
+            case HTML:
+<span class="fc" id="L634">                return HtmlFormat.read(text);</span>
+            case MARKDOWN:
+<span class="fc" id="L636">                return MarkdownFormat.read(text);</span>
+            default:
+<span class="nc" id="L638">                throw new IOException(&quot;Unsupported format &quot; + format);</span>
+        }
+    }
+
+    /// Writes this document.
+    ///
+    /// #### Parameters
+    ///
+    /// - `out`: the stream; it is flushed but not closed
+    ///
+    /// - `format`: what to write
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the stream fails
+    public void write(OutputStream out, Format format) throws IOException {
+<span class="fc bfc" id="L654" title="All 2 branches covered.">        if (format == Format.NATIVE) {</span>
+<span class="fc" id="L655">            NativeFormat.write(this, out);</span>
+<span class="fc bfc" id="L656" title="All 2 branches covered.">        } else if (format == Format.DOCX) {</span>
+<span class="fc" id="L657">            DocxWriter.write(this, out);</span>
+<span class="fc bfc" id="L658" title="All 2 branches covered.">        } else if (format == Format.ODT) {</span>
+<span class="fc" id="L659">            OdtWriter.write(this, out);</span>
+<span class="fc bfc" id="L660" title="All 2 branches covered.">        } else if (format == Format.RTF) {</span>
+<span class="fc" id="L661">            RtfWriter.write(this, out);</span>
+<span class="fc bfc" id="L662" title="All 2 branches covered.">        } else if (format == Format.PDF) {</span>
+<span class="fc" id="L663">            PdfExport.write(this, out);</span>
+<span class="pc bpc" id="L664" title="1 of 2 branches missed.">        } else if (format == Format.DOC) {</span>
+<span class="nc" id="L665">            throw new IOException(&quot;Writing DOC is not supported; write DOCX instead&quot;);</span>
+        } else {
+            String s;
+<span class="pc bpc" id="L668" title="1 of 4 branches missed.">            switch (format) {</span>
+                case TEXT:
+<span class="fc" id="L670">                    s = TextFormat.write(this);</span>
+<span class="fc" id="L671">                    break;</span>
+                case HTML:
+<span class="fc" id="L673">                    s = HtmlFormat.write(this);</span>
+<span class="fc" id="L674">                    break;</span>
+                case MARKDOWN:
+<span class="fc" id="L676">                    s = MarkdownFormat.write(this);</span>
+<span class="fc" id="L677">                    break;</span>
+                default:
+<span class="nc" id="L679">                    throw new IOException(&quot;Unsupported format &quot; + format);</span>
+            }
+<span class="fc" id="L681">            out.write(StringUtil.getBytes(s));</span>
+        }
+<span class="fc" id="L683">        out.flush();</span>
+<span class="fc" id="L684">    }</span>
+
+    /// This document in a text format, for clipboards and previews.
+    ///
+    /// #### Parameters
+    ///
+    /// - `format`: `TEXT`, `HTML` or `MARKDOWN`
+    ///
+    /// #### Returns
+    ///
+    /// the text
+    public String toString(Format format) {
+<span class="pc bpc" id="L696" title="1 of 4 branches missed.">        switch (format) {</span>
+            case TEXT:
+<span class="fc" id="L698">                return TextFormat.write(this);</span>
+            case HTML:
+<span class="fc" id="L700">                return HtmlFormat.write(this);</span>
+            case MARKDOWN:
+<span class="fc" id="L702">                return MarkdownFormat.write(this);</span>
+            default:
+<span class="nc" id="L704">                throw new IllegalArgumentException(format + &quot; is not a text format&quot;);</span>
+        }
+    }
+
+    static byte[] readAll(InputStream in) throws IOException {
+<span class="fc" id="L709">        ByteArrayOutputStream out = new ByteArrayOutputStream();</span>
+<span class="fc" id="L710">        byte[] buf = new byte[8192];</span>
+        int n;
+<span class="fc bfc" id="L712" title="All 2 branches covered.">        while ((n = in.read(buf)) &gt; 0) {</span>
+<span class="fc" id="L713">            out.write(buf, 0, n);</span>
+        }
+<span class="fc" id="L715">        return out.toByteArray();</span>
+    }
+
+    /// Two documents are equal when their blocks, page and title are.
+    ///
+    /// #### Parameters
+    ///
+    /// - `o`: the other object
+    ///
+    /// #### Returns
+    ///
+    /// true when equal
+    @Override
+    public boolean equals(Object o) {
+<span class="pc bpc" id="L729" title="1 of 2 branches missed.">        if (this == o) {</span>
+<span class="nc" id="L730">            return true;</span>
+        }
+<span class="pc bpc" id="L732" title="1 of 2 branches missed.">        if (!(o instanceof Document)) {</span>
+<span class="nc" id="L733">            return false;</span>
+        }
+<span class="fc" id="L735">        Document d = (Document) o;</span>
+<span class="pc bpc" id="L736" title="2 of 6 branches missed.">        return blocks.equals(d.blocks) &amp;&amp; page.equals(d.page) &amp;&amp; title.equals(d.title)</span>
+<span class="fc bfc" id="L737" title="All 4 branches covered.">                &amp;&amp; comments.equals(d.comments) &amp;&amp; trackChanges == d.trackChanges</span>
+<span class="pc bpc" id="L738" title="2 of 4 branches missed.">                &amp;&amp; header.equals(d.header) &amp;&amp; footer.equals(d.footer)</span>
+<span class="pc bpc" id="L739" title="2 of 4 branches missed.">                &amp;&amp; same(firstHeader, d.firstHeader) &amp;&amp; same(firstFooter, d.firstFooter);</span>
+    }
+
+    private static boolean same(List&lt;Block&gt; a, List&lt;Block&gt; b) {
+<span class="pc bpc" id="L743" title="1 of 4 branches missed.">        return a == null ? b == null : a.equals(b);</span>
+    }
+
+    /// A hash consistent with `equals`.
+    ///
+    /// #### Returns
+    ///
+    /// the hash
+    @Override
+    public int hashCode() {
+<span class="nc" id="L753">        return blocks.hashCode() * 31 + title.hashCode();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

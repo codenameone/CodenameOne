@@ -1,0 +1,443 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MailReader.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.components</a> &gt; <span class="el_source">MailReader.java</span></div><h1>MailReader.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.l10n.SimpleDateFormat;
+import com.codename1.messaging.Attachment;
+import com.codename1.messaging.ConversationMessage;
+import com.codename1.messaging.Participant;
+import com.codename1.ui.BrowserComponent;
+import com.codename1.ui.Button;
+import com.codename1.ui.CN;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.FontImage;
+import com.codename1.ui.Label;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.events.BrowserNavigationCallback;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.layouts.FlowLayout;
+import com.codename1.ui.layouts.GridLayout;
+import com.codename1.ui.util.EventDispatcher;
+import com.codename1.util.Base64;
+
+import java.util.Date;
+import java.util.List;
+
+/// Shows one email: a header block with the sender's [Avatar], name, the
+/// recipients and the date, the body, a pill per attachment showing its
+/// kind, and, once [#addReplyListener(ActionListener)] has a listener, a bar
+/// with Reply, Reply all and Forward.
+///
+/// An HTML body is shown in a [BrowserComponent] under a content security
+/// policy that runs no script and loads nothing from the network: a remote
+/// image is how a sender learns a message was opened.
+/// [#setLoadRemoteImages(boolean)] lifts that for images once the reader
+/// asks for them. Images the message carries itself (`cid:` references) are
+/// always shown. A pressed link opens in the system browser, never inside the
+/// message. A message with no HTML, or a platform with no native browser,
+/// shows the plain text.
+///
+/// ```java
+/// void showMail(Form form, ConversationMessage message) {
+///     MailReader reader = new MailReader();
+///     reader.addAttachmentListener(e -&gt; System.out.println(reader.getSelectedAttachment().getName()));
+///     reader.setMessage(message);
+///     form.add(BorderLayout.CENTER, reader);
+/// }
+/// ```
+///
+/// UIIDs: `MailReader`, `MailHeader`, `MailSubject`, `MailFrom`, `MailRecipients`,
+/// `MailDate`, `MailBody`, `MailAttachment`, `MailActions` for the reply bar
+/// and `MailAction` for its buttons.
+public class MailReader extends Container {
+<span class="fc" id="L76">    private final EventDispatcher attachmentListeners = new EventDispatcher();</span>
+<span class="fc" id="L77">    private final EventDispatcher replyListeners = new EventDispatcher();</span>
+    private ReplyKind replyKind;
+    private ConversationMessage message;
+    private Attachment selectedAttachment;
+    private boolean loadRemoteImages;
+
+    /// Creates an empty reader.
+    public MailReader() {
+<span class="fc" id="L85">        super(new BorderLayout());</span>
+<span class="fc" id="L86">        setUIID(&quot;MailReader&quot;);</span>
+<span class="fc" id="L87">    }</span>
+
+    /// Shows `m`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `m`: the message
+    public void setMessage(ConversationMessage m) {
+<span class="fc" id="L95">        message = m;</span>
+<span class="fc" id="L96">        rebuild();</span>
+<span class="fc" id="L97">    }</span>
+
+    /// The message shown.
+    ///
+    /// #### Returns
+    ///
+    /// the message, or null
+    public ConversationMessage getMessage() {
+<span class="nc" id="L105">        return message;</span>
+    }
+
+    /// Whether an HTML body may load images from the network. Off by default.
+    ///
+    /// #### Parameters
+    ///
+    /// - `load`: true to load them
+    public void setLoadRemoteImages(boolean load) {
+<span class="nc bnc" id="L114" title="All 2 branches missed.">        if (loadRemoteImages != load) {</span>
+<span class="nc" id="L115">            loadRemoteImages = load;</span>
+<span class="nc bnc" id="L116" title="All 2 branches missed.">            if (message != null) {</span>
+<span class="nc" id="L117">                rebuild();</span>
+            }
+        }
+<span class="nc" id="L120">    }</span>
+
+    /// Whether remote images load.
+    ///
+    /// #### Returns
+    ///
+    /// true when they do
+    public boolean isLoadRemoteImages() {
+<span class="nc" id="L128">        return loadRemoteImages;</span>
+    }
+
+    /// Called when an attachment is pressed; [#getSelectedAttachment()] says which.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addAttachmentListener(ActionListener l) {
+<span class="fc" id="L137">        attachmentListeners.addListener(l);</span>
+<span class="fc" id="L138">    }</span>
+
+    /// Stops calling `l`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeAttachmentListener(ActionListener l) {
+<span class="nc" id="L146">        attachmentListeners.removeListener(l);</span>
+<span class="nc" id="L147">    }</span>
+
+    /// The attachment last pressed.
+    ///
+    /// #### Returns
+    ///
+    /// the attachment, or null
+    public Attachment getSelectedAttachment() {
+<span class="fc" id="L155">        return selectedAttachment;</span>
+    }
+
+    /// What a reply button asks for.
+<span class="fc" id="L159">    public enum ReplyKind {</span>
+        /// Reply to the sender.
+<span class="fc" id="L161">        REPLY,</span>
+        /// Reply to the sender and every other recipient.
+<span class="fc" id="L163">        REPLY_ALL,</span>
+        /// Forward the message.
+<span class="fc" id="L165">        FORWARD</span>
+    }
+
+    /// Listens for the Reply, Reply all and Forward buttons, which are shown
+    /// only while a listener is attached. [#getReplyKind()] says which was
+    /// pressed; [MailComposer#replyTo(ConversationMessage, boolean)] and
+    /// [MailComposer#forward(ConversationMessage)] fill a composer for it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener; the event's source is this reader
+    public void addReplyListener(ActionListener l) {
+<span class="fc" id="L177">        replyListeners.addListener(l);</span>
+<span class="fc" id="L178">        rebuild();</span>
+<span class="fc" id="L179">    }</span>
+
+    /// Stops listening for the reply buttons; the bar goes with the last
+    /// listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: a listener added before
+    public void removeReplyListener(ActionListener l) {
+<span class="nc" id="L188">        replyListeners.removeListener(l);</span>
+<span class="nc" id="L189">        rebuild();</span>
+<span class="nc" id="L190">    }</span>
+
+    /// The reply button pressed last.
+    ///
+    /// #### Returns
+    ///
+    /// the kind, or null before any was pressed
+    public ReplyKind getReplyKind() {
+<span class="fc" id="L198">        return replyKind;</span>
+    }
+
+    private void rebuild() {
+<span class="fc" id="L202">        removeAll();</span>
+<span class="pc bpc" id="L203" title="1 of 2 branches missed.">        if (message != null) {</span>
+<span class="fc" id="L204">            add(BorderLayout.NORTH, createHeader(message));</span>
+<span class="fc" id="L205">            add(BorderLayout.CENTER, createBody(message));</span>
+<span class="fc" id="L206">            Container south = new Container(BoxLayout.y());</span>
+<span class="fc" id="L207">            Component a = createAttachments(message);</span>
+<span class="fc bfc" id="L208" title="All 2 branches covered.">            if (a != null) {</span>
+<span class="fc" id="L209">                south.add(a);</span>
+            }
+<span class="fc bfc" id="L211" title="All 2 branches covered.">            if (replyListeners.hasListeners()) {</span>
+<span class="fc" id="L212">                south.add(createReplyBar());</span>
+            }
+<span class="fc bfc" id="L214" title="All 2 branches covered.">            if (south.getComponentCount() &gt; 0) {</span>
+<span class="fc" id="L215">                add(BorderLayout.SOUTH, south);</span>
+            }
+        }
+<span class="fc" id="L218">        revalidateLater();</span>
+<span class="fc" id="L219">    }</span>
+
+    /// Builds the header block. Override to change it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `m`: the message
+    ///
+    /// #### Returns
+    ///
+    /// the header
+    protected Component createHeader(ConversationMessage m) {
+<span class="fc" id="L231">        Container header = new Container(BoxLayout.y());</span>
+<span class="fc" id="L232">        header.setUIID(&quot;MailHeader&quot;);</span>
+<span class="fc" id="L233">        String subject = m.getSubject();</span>
+<span class="fc bfc" id="L234" title="All 2 branches covered.">        header.add(new SpanLabel(subject == null ? &quot;&quot; : subject, &quot;MailSubject&quot;));</span>
+<span class="fc" id="L235">        Participant from = m.getSender();</span>
+<span class="pc bpc" id="L236" title="1 of 2 branches missed.">        String name = from == null ? &quot;&quot; : displayName(from);</span>
+<span class="fc" id="L237">        Container who = new Container(new BorderLayout());</span>
+<span class="pc bpc" id="L238" title="1 of 2 branches missed.">        who.add(BorderLayout.WEST, new Avatar(name, from == null ? null : from.getAvatar()));</span>
+        // The date shares the sender's line only, so a long recipient list
+        // wraps across the full width instead of running under it.
+<span class="fc" id="L241">        Container fromLine = new Container(new BorderLayout());</span>
+<span class="fc" id="L242">        fromLine.add(BorderLayout.CENTER, new Label(name, &quot;MailFrom&quot;));</span>
+<span class="pc bpc" id="L243" title="1 of 2 branches missed.">        if (m.getTimestamp() &gt; 0) {</span>
+<span class="nc" id="L244">            fromLine.add(BorderLayout.EAST, new Label(new SimpleDateFormat(&quot;MMM d, HH:mm&quot;)</span>
+<span class="nc" id="L245">                    .format(new Date(m.getTimestamp())), &quot;MailDate&quot;));</span>
+        }
+<span class="fc" id="L247">        Container lines = BoxLayout.encloseY(fromLine);</span>
+<span class="fc" id="L248">        String to = recipients(&quot;To: &quot;, m.getTo());</span>
+<span class="pc bpc" id="L249" title="1 of 2 branches missed.">        if (to != null) {</span>
+<span class="nc" id="L250">            lines.add(new SpanLabel(to, &quot;MailRecipients&quot;));</span>
+        }
+<span class="fc" id="L252">        String cc = recipients(&quot;Cc: &quot;, m.getCc());</span>
+<span class="pc bpc" id="L253" title="1 of 2 branches missed.">        if (cc != null) {</span>
+<span class="nc" id="L254">            lines.add(new SpanLabel(cc, &quot;MailRecipients&quot;));</span>
+        }
+<span class="fc" id="L256">        who.add(BorderLayout.CENTER, lines);</span>
+<span class="fc" id="L257">        header.add(who);</span>
+<span class="fc" id="L258">        return header;</span>
+    }
+
+    private static String displayName(Participant p) {
+<span class="fc" id="L262">        String n = p.getDisplayName();</span>
+<span class="pc bpc" id="L263" title="2 of 4 branches missed.">        return n == null || n.length() == 0 ? p.getId() : n;</span>
+    }
+
+    static String recipients(String prefix, List&lt;Participant&gt; list) {
+<span class="pc bpc" id="L267" title="1 of 4 branches missed.">        if (list == null || list.isEmpty()) {</span>
+<span class="fc" id="L268">            return null;</span>
+        }
+<span class="fc" id="L270">        StringBuilder sb = new StringBuilder(prefix);</span>
+<span class="fc bfc" id="L271" title="All 2 branches covered.">        for (int i = 0; i &lt; list.size(); i++) {</span>
+<span class="fc bfc" id="L272" title="All 2 branches covered.">            if (i &gt; 0) {</span>
+<span class="fc" id="L273">                sb.append(&quot;, &quot;);</span>
+            }
+<span class="fc" id="L275">            sb.append(displayName(list.get(i)));</span>
+        }
+<span class="fc" id="L277">        return sb.toString();</span>
+    }
+
+    /// Builds the body. Override to render it differently.
+    ///
+    /// #### Parameters
+    ///
+    /// - `m`: the message
+    ///
+    /// #### Returns
+    ///
+    /// the body
+    protected Component createBody(ConversationMessage m) {
+<span class="fc" id="L290">        String html = m.getHtml();</span>
+<span class="pc bpc" id="L291" title="2 of 6 branches missed.">        if (html != null &amp;&amp; html.length() &gt; 0 &amp;&amp; BrowserComponent.isNativeBrowserSupported()) {</span>
+<span class="nc" id="L292">            BrowserComponent browser = new BrowserComponent();</span>
+<span class="nc" id="L293">            browser.setUIID(&quot;MailBody&quot;);</span>
+<span class="nc" id="L294">            browser.setBrowserNavigationCallback(new ExternalLinks());</span>
+<span class="nc" id="L295">            browser.setPage(page(html, m.getAttachments(), loadRemoteImages), null);</span>
+<span class="nc" id="L296">            return browser;</span>
+        }
+<span class="pc bpc" id="L298" title="1 of 2 branches missed.">        SpanLabel text = new SpanLabel(m.getText() == null ? &quot;&quot; : m.getText(), &quot;MailBody&quot;);</span>
+<span class="fc" id="L299">        Container scroll = BoxLayout.encloseY(text);</span>
+<span class="fc" id="L300">        scroll.setScrollableY(true);</span>
+<span class="fc" id="L301">        return scroll;</span>
+    }
+
+    /// The page itself loads from setPage, which is the one navigation let
+    /// through. After it, an http, https or mailto navigation is a pressed
+    /// link and opens outside the app; any other scheme (`file:`, `intent:`,
+    /// an app's own) is refused, since nothing a mail links to should reach
+    /// them from inside the app.
+<span class="fc" id="L309">    static final class ExternalLinks implements BrowserNavigationCallback {</span>
+        private boolean loaded;
+
+        @Override
+        public boolean shouldNavigate(String url) {
+<span class="fc bfc" id="L314" title="All 2 branches covered.">            if (!loaded) {</span>
+<span class="fc" id="L315">                loaded = true;</span>
+<span class="fc" id="L316">                return true;</span>
+            }
+<span class="pc bpc" id="L318" title="1 of 2 branches missed.">            if (url.regionMatches(true, 0, &quot;http:&quot;, 0, 5)</span>
+<span class="pc bpc" id="L319" title="1 of 2 branches missed.">                    || url.regionMatches(true, 0, &quot;https:&quot;, 0, 6)</span>
+<span class="pc bpc" id="L320" title="1 of 2 branches missed.">                    || url.regionMatches(true, 0, &quot;mailto:&quot;, 0, 7)) {</span>
+<span class="nc" id="L321">                CN.execute(url);</span>
+            }
+<span class="fc" id="L323">            return false;</span>
+        }
+    }
+
+    /// `html` with a policy that forbids script and remote loads, and its
+    /// `cid:` references replaced by the parts they name.
+    static String page(String html, List&lt;Attachment&gt; parts, boolean remoteImages) {
+<span class="fc bfc" id="L330" title="All 2 branches covered.">        String img = remoteImages ? &quot;img-src data: https: http:&quot; : &quot;img-src data:&quot;;</span>
+<span class="fc" id="L331">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc" id="L332">        sb.append(&quot;&lt;!doctype html&gt;&lt;html&gt;&lt;head&gt;&lt;meta charset=\&quot;utf-8\&quot;&gt;&quot;)</span>
+<span class="fc" id="L333">                .append(&quot;&lt;meta http-equiv=\&quot;Content-Security-Policy\&quot; content=\&quot;default-src 'none'; &quot;)</span>
+<span class="fc" id="L334">                .append(img).append(&quot;; style-src 'unsafe-inline'\&quot;&gt;&quot;)</span>
+<span class="fc" id="L335">                .append(&quot;&lt;meta name=\&quot;viewport\&quot; content=\&quot;width=device-width\&quot;&gt;&lt;/head&gt;&lt;body&gt;&quot;);</span>
+<span class="fc" id="L336">        sb.append(inlineParts(neutralizeHttpEquiv(html), parts));</span>
+<span class="fc" id="L337">        return sb.append(&quot;&lt;/body&gt;&lt;/html&gt;&quot;).toString();</span>
+    }
+
+    /// Renames every `http-equiv` in the sender's HTML so none takes effect.
+    /// A `refresh` would navigate with no tap, opening the browser on a page
+    /// the sender picked; the policy above is the only one the page needs.
+    static String neutralizeHttpEquiv(String html) {
+<span class="fc" id="L344">        String find = &quot;http-equiv&quot;;</span>
+<span class="fc" id="L345">        int at = indexOfIgnoreCase(html, find, 0);</span>
+<span class="fc bfc" id="L346" title="All 2 branches covered.">        if (at &lt; 0) {</span>
+<span class="fc" id="L347">            return html;</span>
+        }
+<span class="fc" id="L349">        StringBuilder sb = new StringBuilder(html.length() + 16);</span>
+<span class="fc" id="L350">        int from = 0;</span>
+<span class="fc bfc" id="L351" title="All 2 branches covered.">        while (at &gt;= 0) {</span>
+<span class="fc" id="L352">            sb.append(html, from, at).append(&quot;data-cn1-ignored&quot;);</span>
+<span class="fc" id="L353">            from = at + find.length();</span>
+<span class="fc" id="L354">            at = indexOfIgnoreCase(html, find, from);</span>
+        }
+<span class="fc" id="L356">        return sb.append(html, from, html.length()).toString();</span>
+    }
+
+    private static String inlineParts(String html, List&lt;Attachment&gt; parts) {
+<span class="fc" id="L360">        String out = html;</span>
+<span class="fc bfc" id="L361" title="All 2 branches covered.">        for (Attachment a : parts) {</span>
+<span class="fc" id="L362">            String id = a.getContentId();</span>
+<span class="fc" id="L363">            byte[] data = a.getData();</span>
+<span class="pc bpc" id="L364" title="2 of 4 branches missed.">            if (id == null || data == null) {</span>
+<span class="nc" id="L365">                continue;</span>
+            }
+<span class="fc" id="L367">            String ref = &quot;cid:&quot; + id;</span>
+<span class="pc bpc" id="L368" title="1 of 2 branches missed.">            String type = a.getMimeType() == null ? &quot;application/octet-stream&quot; : a.getMimeType();</span>
+<span class="fc" id="L369">            String uri = &quot;data:&quot; + type + &quot;;base64,&quot; + Base64.encodeNoNewline(data);</span>
+<span class="fc" id="L370">            int at = indexOfIgnoreCase(out, ref, 0);</span>
+<span class="fc bfc" id="L371" title="All 2 branches covered.">            while (at &gt;= 0) {</span>
+<span class="fc" id="L372">                out = out.substring(0, at) + uri + out.substring(at + ref.length());</span>
+<span class="fc" id="L373">                at = indexOfIgnoreCase(out, ref, at + uri.length());</span>
+            }
+<span class="fc" id="L375">        }</span>
+<span class="fc" id="L376">        return out;</span>
+    }
+
+    private static int indexOfIgnoreCase(String s, String find, int from) {
+<span class="fc bfc" id="L380" title="All 2 branches covered.">        for (int i = from; i + find.length() &lt;= s.length(); i++) {</span>
+<span class="fc bfc" id="L381" title="All 2 branches covered.">            if (s.regionMatches(true, i, find, 0, find.length())) {</span>
+<span class="fc" id="L382">                return i;</span>
+            }
+        }
+<span class="fc" id="L385">        return -1;</span>
+    }
+
+    /// Builds the attachment row, or null when there is nothing to list. Parts
+    /// shown inline in the body are left out.
+    ///
+    /// #### Parameters
+    ///
+    /// - `m`: the message
+    ///
+    /// #### Returns
+    ///
+    /// the row, or null
+    protected Component createAttachments(ConversationMessage m) {
+<span class="fc" id="L399">        Container row = new Container(new FlowLayout());</span>
+<span class="fc bfc" id="L400" title="All 2 branches covered.">        for (final Attachment a : m.getAttachments()) {</span>
+<span class="pc bpc" id="L401" title="1 of 4 branches missed.">            if (a.getContentId() != null &amp;&amp; m.getHtml() != null</span>
+<span class="pc bpc" id="L402" title="1 of 2 branches missed.">                    &amp;&amp; indexOfIgnoreCase(m.getHtml(), &quot;cid:&quot; + a.getContentId(), 0) &gt;= 0) {</span>
+<span class="fc" id="L403">                continue;</span>
+            }
+<span class="pc bpc" id="L405" title="1 of 2 branches missed.">            Button b = new Button(a.getName() == null ? &quot;attachment&quot; : a.getName(),</span>
+                    &quot;MailAttachment&quot;);
+<span class="fc" id="L407">            FontImage.setMaterialIcon(b, MailComposer.iconFor(a.getMimeType()));</span>
+<span class="fc" id="L408">            b.addActionListener(new ActionListener() {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="fc" id="L411">                    selectedAttachment = a;</span>
+<span class="fc" id="L412">                    attachmentListeners.fireActionEvent(new ActionEvent(MailReader.this));</span>
+<span class="fc" id="L413">                }</span>
+            });
+<span class="fc" id="L415">            row.add(b);</span>
+<span class="fc" id="L416">        }</span>
+<span class="fc bfc" id="L417" title="All 2 branches covered.">        return row.getComponentCount() == 0 ? null : row;</span>
+    }
+
+    private Component createReplyBar() {
+<span class="fc" id="L421">        Container bar = new Container(new GridLayout(1, 3));</span>
+<span class="fc" id="L422">        bar.setUIID(&quot;MailActions&quot;);</span>
+<span class="fc" id="L423">        bar.add(replyButton(&quot;Reply&quot;, FontImage.MATERIAL_REPLY, ReplyKind.REPLY));</span>
+<span class="fc" id="L424">        bar.add(replyButton(&quot;Reply all&quot;, FontImage.MATERIAL_REPLY_ALL, ReplyKind.REPLY_ALL));</span>
+<span class="fc" id="L425">        bar.add(replyButton(&quot;Forward&quot;, FontImage.MATERIAL_FORWARD, ReplyKind.FORWARD));</span>
+<span class="fc" id="L426">        return bar;</span>
+    }
+
+    private Button replyButton(String text, char icon, final ReplyKind kind) {
+<span class="fc" id="L430">        Button b = new Button(text, &quot;MailAction&quot;);</span>
+<span class="fc" id="L431">        FontImage.setMaterialIcon(b, icon);</span>
+<span class="fc" id="L432">        b.setTextPosition(Component.BOTTOM);</span>
+<span class="fc" id="L433">        b.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="fc" id="L436">                replyKind = kind;</span>
+<span class="fc" id="L437">                replyListeners.fireActionEvent(new ActionEvent(MailReader.this));</span>
+<span class="fc" id="L438">            }</span>
+        });
+<span class="fc" id="L440">        return b;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

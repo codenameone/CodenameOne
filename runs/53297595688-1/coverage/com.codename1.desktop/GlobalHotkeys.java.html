@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GlobalHotkeys.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.desktop</a> &gt; <span class="el_source">GlobalHotkeys.java</span></div><h1>GlobalHotkeys.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.desktop;
+
+import com.codename1.impl.CodenameOneImplementation;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+
+import java.util.HashMap;
+import java.util.Map;
+
+/// Keyboard shortcuts that fire while the application runs. Where the
+/// platform allows it the shortcut is system wide and fires while another
+/// application has the focus; `#isGlobal()` says which. The Java SE desktop
+/// build registers application wide shortcuts that fire while any of its
+/// windows has the focus. Mobile platforms answer false from
+/// `#isSupported()`.
+///
+/// ```java
+/// if (GlobalHotkeys.isSupported()) {
+///     int id = GlobalHotkeys.register('K', GlobalHotkeys.MOD_CTRL | GlobalHotkeys.MOD_SHIFT,
+///             new ActionListener() {
+///                 public void actionPerformed(ActionEvent evt) {
+///                     Log.p(&quot;Hotkey pressed&quot;);
+///                 }
+///             });
+///     Log.p(&quot;Registered &quot; + id + &quot;, global &quot; + GlobalHotkeys.isGlobal());
+/// }
+/// ```
+public final class GlobalHotkeys {
+    private static CodenameOneImplementation implInstance;
+
+    /// Invoked internally from Display, this method is for internal use only
+    ///
+    /// #### Parameters
+    ///
+    /// - `impl`: implementation instance
+    public static void setImplementation(CodenameOneImplementation impl) {
+<span class="fc" id="L59">        implInstance = impl;</span>
+<span class="fc" id="L60">    }</span>
+
+    /// The Control key.
+    public static final int MOD_CTRL = 1;
+    /// The Shift key.
+    public static final int MOD_SHIFT = 2;
+    /// The Alt (Option) key.
+    public static final int MOD_ALT = 4;
+    /// The Command (Windows, Super) key.
+    public static final int MOD_META = 8;
+
+<span class="fc" id="L71">    private static final Map&lt;Integer, ActionListener&gt; LISTENERS = new HashMap&lt;Integer, ActionListener&gt;();</span>
+<span class="fc" id="L72">    private static final int[] NEXT_ID = {1};</span>
+
+    private GlobalHotkeys() {
+    }
+
+    /// True when shortcuts can be registered.
+    ///
+    /// #### Returns
+    ///
+    /// true on a desktop platform
+    public static boolean isSupported() {
+<span class="fc" id="L83">        CodenameOneImplementation impl = implInstance;</span>
+<span class="pc bpc" id="L84" title="2 of 4 branches missed.">        return impl != null &amp;&amp; impl.getFeaturePlatforms().getDesktopIntegration().isHotkeySupported();</span>
+    }
+
+    /// True when shortcuts fire while another application has the focus.
+    ///
+    /// #### Returns
+    ///
+    /// true for system wide shortcuts
+    public static boolean isGlobal() {
+<span class="fc" id="L93">        CodenameOneImplementation impl = implInstance;</span>
+<span class="pc bpc" id="L94" title="4 of 6 branches missed.">        return impl != null &amp;&amp; impl.getFeaturePlatforms().getDesktopIntegration().isHotkeySupported() &amp;&amp; impl.getFeaturePlatforms().getDesktopIntegration().isHotkeyGlobal();</span>
+    }
+
+    /// Registers a shortcut.
+    ///
+    /// #### Parameters
+    ///
+    /// - `key`: an ASCII letter or digit; letters are matched without case
+    /// - `modifiers`: a mask of the `MOD_` constants, at least one
+    /// - `listener`: called on the EDT when the shortcut is pressed
+    ///
+    /// #### Returns
+    ///
+    /// an identifier for `#unregister(int)`, or -1 when the platform did not
+    /// register it
+    public static int register(char key, int modifiers, ActionListener listener) {
+<span class="pc bpc" id="L110" title="1 of 2 branches missed.">        if (listener == null) {</span>
+<span class="nc" id="L111">            throw new IllegalArgumentException(&quot;listener is required&quot;);</span>
+        }
+<span class="fc" id="L113">        int k = normalizeKey(key);</span>
+<span class="fc bfc" id="L114" title="All 4 branches covered.">        if (k &lt; 0 || (modifiers &amp; (MOD_CTRL | MOD_SHIFT | MOD_ALT | MOD_META)) == 0) {</span>
+<span class="fc" id="L115">            throw new IllegalArgumentException(&quot;need a letter or digit and a modifier&quot;);</span>
+        }
+<span class="fc" id="L117">        CodenameOneImplementation impl = implInstance;</span>
+<span class="pc bpc" id="L118" title="2 of 4 branches missed.">        if (impl == null || !impl.getFeaturePlatforms().getDesktopIntegration().isHotkeySupported()) {</span>
+<span class="fc" id="L119">            return -1;</span>
+        }
+<span class="nc" id="L121">        int id = NEXT_ID[0]++;</span>
+<span class="nc bnc" id="L122" title="All 2 branches missed.">        if (!impl.getFeaturePlatforms().getDesktopIntegration().registerHotkey(id, k, modifiers)) {</span>
+<span class="nc" id="L123">            return -1;</span>
+        }
+<span class="nc" id="L125">        LISTENERS.put(Integer.valueOf(id), listener);</span>
+<span class="nc" id="L126">        return id;</span>
+    }
+
+    /// Removes a shortcut.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the identifier `#register(char, int, ActionListener)` answered
+    public static void unregister(int id) {
+<span class="nc bnc" id="L135" title="All 2 branches missed.">        if (LISTENERS.remove(Integer.valueOf(id)) == null) {</span>
+<span class="nc" id="L136">            return;</span>
+        }
+<span class="nc" id="L138">        CodenameOneImplementation impl = implInstance;</span>
+<span class="nc bnc" id="L139" title="All 2 branches missed.">        if (impl != null) {</span>
+<span class="nc" id="L140">            impl.getFeaturePlatforms().getDesktopIntegration().unregisterHotkey(id);</span>
+        }
+<span class="nc" id="L142">    }</span>
+
+    /// Called by the port on the EDT when a shortcut is pressed. Not meant
+    /// for application code.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the identifier the shortcut was registered with
+    public static void fireHotkey(int id) {
+<span class="fc" id="L151">        ActionListener l = LISTENERS.get(Integer.valueOf(id));</span>
+<span class="pc bpc" id="L152" title="1 of 2 branches missed.">        if (l != null) {</span>
+<span class="nc" id="L153">            l.actionPerformed(new ActionEvent(Integer.valueOf(id)));</span>
+        }
+<span class="fc" id="L155">    }</span>
+
+    static int normalizeKey(char key) {
+<span class="pc bpc" id="L158" title="1 of 4 branches missed.">        if (key &gt;= 'a' &amp;&amp; key &lt;= 'z') {</span>
+<span class="fc" id="L159">            return key - 'a' + 'A';</span>
+        }
+<span class="pc bpc" id="L161" title="4 of 8 branches missed.">        if ((key &gt;= 'A' &amp;&amp; key &lt;= 'Z') || (key &gt;= '0' &amp;&amp; key &lt;= '9')) {</span>
+<span class="fc" id="L162">            return key;</span>
+        }
+<span class="fc" id="L164">        return -1;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

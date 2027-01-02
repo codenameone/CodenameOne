@@ -1,0 +1,261 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>EpsonEposPrinter.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.pos</a> &gt; <span class="el_source">EpsonEposPrinter.java</span></div><h1>EpsonEposPrinter.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.pos;
+
+import com.codename1.payment.terminal.HttpTerminalTransport;
+import com.codename1.payment.terminal.TerminalTransport;
+import com.codename1.ui.Image;
+import com.codename1.util.AsyncResource;
+import com.codename1.util.Base64;
+import java.util.HashMap;
+import java.util.Map;
+
+/// An Epson network receipt printer driven through ePOS-Print, the XML
+/// service built into Epson's TM-m30, TM-T88VI/VII and other ePOS-capable
+/// models. The app posts each receipt to the printer over HTTP on the shop
+/// network; no driver or SDK is involved.
+///
+/// ```java
+/// EpsonEposPrinter printer = new EpsonEposPrinter(&quot;192.168.1.61&quot;);
+/// printer.print(new com.codename1.pos.ReceiptDocument().line(&quot;Hello&quot;).cut());
+/// printer.open();
+/// ```
+///
+/// Enable ePOS-Print in the printer's web configuration first. A printer
+/// set up for HTTPS only needs `setSecure(true)`; its self-signed
+/// certificate is then accepted with `setTransport` and an
+/// [HttpTerminalTransport] marked insecure.
+public class EpsonEposPrinter implements ReceiptPrinter, CashDrawer {
+    private final String host;
+<span class="fc" id="L50">    private String deviceId = &quot;local_printer&quot;;</span>
+<span class="fc" id="L51">    private int timeout = 10000;</span>
+    private boolean secure;
+<span class="fc" id="L53">    private TerminalTransport transport = new HttpTerminalTransport();</span>
+
+    /// Creates a printer.
+    ///
+    /// #### Parameters
+    ///
+    /// - `host`: the printer's address on the shop network
+<span class="fc" id="L60">    public EpsonEposPrinter(String host) {</span>
+<span class="pc bpc" id="L61" title="2 of 4 branches missed.">        if (host == null || host.length() == 0) {</span>
+<span class="nc" id="L62">            throw new IllegalArgumentException(&quot;host&quot;);</span>
+        }
+<span class="fc" id="L64">        this.host = host;</span>
+<span class="fc" id="L65">    }</span>
+
+    /// Sets the device ID configured on the printer; &quot;local_printer&quot; by
+    /// default.
+    ///
+    /// #### Parameters
+    ///
+    /// - `deviceId`: the ID
+    public void setDeviceId(String deviceId) {
+<span class="nc" id="L74">        this.deviceId = deviceId;</span>
+<span class="nc" id="L75">    }</span>
+
+    /// Sets how long the printer may take to print, in milliseconds.
+    ///
+    /// #### Parameters
+    ///
+    /// - `timeout`: the timeout; 10000 by default
+    public void setTimeout(int timeout) {
+<span class="nc" id="L83">        this.timeout = timeout;</span>
+<span class="nc" id="L84">    }</span>
+
+    /// Uses HTTPS instead of HTTP.
+    ///
+    /// #### Parameters
+    ///
+    /// - `secure`: true for HTTPS
+    public void setSecure(boolean secure) {
+<span class="nc" id="L92">        this.secure = secure;</span>
+<span class="nc" id="L93">    }</span>
+
+    /// Replaces the HTTP transport, for tests or a custom network setup.
+    ///
+    /// #### Parameters
+    ///
+    /// - `transport`: the transport
+    public void setTransport(TerminalTransport transport) {
+<span class="fc" id="L101">        this.transport = transport;</span>
+<span class="fc" id="L102">    }</span>
+
+    @Override
+    public AsyncResource&lt;Boolean&gt; print(ReceiptDocument receipt) {
+<span class="fc" id="L106">        return send(render(receipt));</span>
+    }
+
+    /// Opens the drawer connected to the printer's drawer port.
+    @Override
+    public AsyncResource&lt;Boolean&gt; open() {
+<span class="fc" id="L112">        return send(&quot;&lt;pulse drawer=\&quot;drawer_1\&quot; time=\&quot;pulse_100\&quot;/&gt;&quot;);</span>
+    }
+
+    /// The ePOS-Print document for a receipt, without the SOAP envelope.
+    ///
+    /// #### Parameters
+    ///
+    /// - `receipt`: the receipt
+    ///
+    /// #### Returns
+    ///
+    /// the XML body of an `epos-print` element
+    public static String render(ReceiptDocument receipt) {
+<span class="fc" id="L125">        StringBuilder x = new StringBuilder();</span>
+<span class="fc bfc" id="L126" title="All 2 branches covered.">        for (ReceiptDocument.Op op : receipt.getOps()) {</span>
+<span class="pc bpc" id="L127" title="6 of 11 branches missed.">            switch (op.getType()) {</span>
+                case ReceiptDocument.Op.LINE:
+<span class="fc" id="L129">                    x.append(&quot;&lt;text&gt;&quot;);</span>
+<span class="fc" id="L130">                    escape(x, op.getText());</span>
+<span class="fc" id="L131">                    x.append(&quot;&amp;#10;&lt;/text&gt;&quot;);</span>
+<span class="fc" id="L132">                    break;</span>
+                case ReceiptDocument.Op.BOLD:
+<span class="pc bpc" id="L134" title="1 of 2 branches missed.">                    x.append(&quot;&lt;text em=\&quot;&quot;).append(op.getValue() != 0).append(&quot;\&quot;/&gt;&quot;);</span>
+<span class="fc" id="L135">                    break;</span>
+                case ReceiptDocument.Op.UNDERLINE:
+<span class="nc bnc" id="L137" title="All 2 branches missed.">                    x.append(&quot;&lt;text ul=\&quot;&quot;).append(op.getValue() != 0).append(&quot;\&quot;/&gt;&quot;);</span>
+<span class="nc" id="L138">                    break;</span>
+                case ReceiptDocument.Op.ALIGN:
+<span class="pc bpc" id="L140" title="1 of 2 branches missed.">                    x.append(&quot;&lt;text align=\&quot;&quot;).append(op.getValue() == ReceiptDocument.CENTER ? &quot;center&quot;</span>
+<span class="pc bnc" id="L141" title="All 2 branches missed.">                            : op.getValue() == ReceiptDocument.RIGHT ? &quot;right&quot; : &quot;left&quot;).append(&quot;\&quot;/&gt;&quot;);</span>
+<span class="fc" id="L142">                    break;</span>
+                case ReceiptDocument.Op.SIZE:
+<span class="nc" id="L144">                    x.append(&quot;&lt;text width=\&quot;&quot;).append(op.getValue()).append(&quot;\&quot; height=\&quot;&quot;)</span>
+<span class="nc" id="L145">                            .append(op.getValue()).append(&quot;\&quot;/&gt;&quot;);</span>
+<span class="nc" id="L146">                    break;</span>
+                case ReceiptDocument.Op.FEED:
+<span class="nc" id="L148">                    x.append(&quot;&lt;feed line=\&quot;&quot;).append(op.getValue()).append(&quot;\&quot;/&gt;&quot;);</span>
+<span class="nc" id="L149">                    break;</span>
+                case ReceiptDocument.Op.QR:
+<span class="fc" id="L151">                    x.append(&quot;&lt;symbol type=\&quot;qrcode_model_2\&quot; level=\&quot;level_m\&quot; width=\&quot;6\&quot;&gt;&quot;);</span>
+<span class="fc" id="L152">                    escape(x, op.getText());</span>
+<span class="fc" id="L153">                    x.append(&quot;&lt;/symbol&gt;&quot;);</span>
+<span class="fc" id="L154">                    break;</span>
+                case ReceiptDocument.Op.BARCODE:
+<span class="nc" id="L156">                    x.append(&quot;&lt;barcode type=\&quot;code128\&quot; hri=\&quot;below\&quot; width=\&quot;2\&quot; height=\&quot;64\&quot;&gt;{B&quot;);</span>
+<span class="nc" id="L157">                    escape(x, op.getText());</span>
+<span class="nc" id="L158">                    x.append(&quot;&lt;/barcode&gt;&quot;);</span>
+<span class="nc" id="L159">                    break;</span>
+                case ReceiptDocument.Op.IMAGE:
+<span class="nc" id="L161">                    image(x, op.getImage());</span>
+<span class="nc" id="L162">                    break;</span>
+                case ReceiptDocument.Op.CUT:
+<span class="fc" id="L164">                    x.append(&quot;&lt;cut type=\&quot;feed\&quot;/&gt;&quot;);</span>
+<span class="fc" id="L165">                    break;</span>
+                default:
+                    break;
+            }
+<span class="fc" id="L169">        }</span>
+<span class="fc" id="L170">        return x.toString();</span>
+    }
+
+    private static void image(StringBuilder x, Image img) {
+<span class="nc bnc" id="L174" title="All 2 branches missed.">        if (img == null) {</span>
+<span class="nc" id="L175">            return;</span>
+        }
+<span class="nc" id="L177">        x.append(&quot;&lt;image width=\&quot;&quot;).append(img.getWidth()).append(&quot;\&quot; height=\&quot;&quot;).append(img.getHeight())</span>
+<span class="nc" id="L178">                .append(&quot;\&quot; color=\&quot;color_1\&quot; mode=\&quot;mono\&quot;&gt;&quot;)</span>
+<span class="nc" id="L179">                .append(Base64.encodeNoNewline(EscPosPrinter.monoRaster(img)))</span>
+<span class="nc" id="L180">                .append(&quot;&lt;/image&gt;&quot;);</span>
+<span class="nc" id="L181">    }</span>
+
+    static void escape(StringBuilder x, String s) {
+<span class="pc bpc" id="L184" title="1 of 2 branches missed.">        if (s == null) {</span>
+<span class="nc" id="L185">            return;</span>
+        }
+<span class="fc bfc" id="L187" title="All 2 branches covered.">        for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="fc" id="L188">            char c = s.charAt(i);</span>
+<span class="pc bpc" id="L189" title="3 of 5 branches missed.">            switch (c) {</span>
+<span class="nc" id="L190">                case '&lt;': x.append(&quot;&amp;lt;&quot;); break;</span>
+<span class="nc" id="L191">                case '&gt;': x.append(&quot;&amp;gt;&quot;); break;</span>
+<span class="fc" id="L192">                case '&amp;': x.append(&quot;&amp;amp;&quot;); break;</span>
+<span class="nc" id="L193">                case '&quot;': x.append(&quot;&amp;quot;&quot;); break;</span>
+                default:
+<span class="pc bpc" id="L195" title="1 of 2 branches missed.">                    if (c &lt; 0x20) {</span>
+<span class="nc" id="L196">                        x.append(' ');</span>
+                    } else {
+<span class="fc" id="L198">                        x.append(c);</span>
+                    }
+            }
+        }
+<span class="fc" id="L202">    }</span>
+
+    private String url() {
+<span class="pc bpc" id="L205" title="1 of 2 branches missed.">        return (secure ? &quot;https://&quot; : &quot;http://&quot;) + host + &quot;/cgi-bin/epos/service.cgi?devid=&quot; + deviceId</span>
+                + &quot;&amp;timeout=&quot; + timeout;
+    }
+
+    private AsyncResource&lt;Boolean&gt; send(String body) {
+<span class="fc" id="L210">        final AsyncResource&lt;Boolean&gt; out = new AsyncResource&lt;Boolean&gt;();</span>
+<span class="fc" id="L211">        String soap = &quot;&lt;?xml version=\&quot;1.0\&quot; encoding=\&quot;utf-8\&quot;?&gt;&quot;</span>
+                + &quot;&lt;s:Envelope xmlns:s=\&quot;http://schemas.xmlsoap.org/soap/envelope/\&quot;&gt;&lt;s:Body&gt;&quot;
+                + &quot;&lt;epos-print xmlns=\&quot;http://www.epson-pos.com/schemas/2011/03/epos-print\&quot;&gt;&quot;
+                + body + &quot;&lt;/epos-print&gt;&lt;/s:Body&gt;&lt;/s:Envelope&gt;&quot;;
+<span class="fc" id="L215">        Map&lt;String, String&gt; headers = new HashMap&lt;String, String&gt;();</span>
+<span class="fc" id="L216">        headers.put(&quot;SOAPAction&quot;, &quot;\&quot;\&quot;&quot;);</span>
+<span class="fc" id="L217">        transport.send(&quot;POST&quot;, url(), headers, &quot;text/xml; charset=utf-8&quot;, soap, new Answer(out));</span>
+<span class="fc" id="L218">        return out;</span>
+    }
+
+    private static final class Answer implements TerminalTransport.Callback {
+        private final AsyncResource&lt;Boolean&gt; out;
+
+<span class="fc" id="L224">        Answer(AsyncResource&lt;Boolean&gt; out) {</span>
+<span class="fc" id="L225">            this.out = out;</span>
+<span class="fc" id="L226">        }</span>
+
+        @Override
+        public void onResponse(int status, String body) {
+<span class="pc bpc" id="L230" title="1 of 2 branches missed.">            if (status / 100 != 2) {</span>
+<span class="nc" id="L231">                out.error(new java.io.IOException(&quot;The printer answered HTTP &quot; + status));</span>
+<span class="nc" id="L232">                return;</span>
+            }
+<span class="pc bpc" id="L234" title="1 of 2 branches missed.">            String b = body == null ? &quot;&quot; : body;</span>
+<span class="fc bfc" id="L235" title="All 2 branches covered.">            if (b.indexOf(&quot;success=\&quot;true\&quot;&quot;) &gt;= 0) {</span>
+<span class="fc" id="L236">                out.complete(Boolean.TRUE);</span>
+<span class="fc" id="L237">                return;</span>
+            }
+<span class="fc" id="L239">            String code = attribute(b, &quot;code&quot;);</span>
+<span class="pc bpc" id="L240" title="1 of 2 branches missed.">            out.error(new java.io.IOException(&quot;The printer refused the job&quot;</span>
+<span class="pc bpc" id="L241" title="1 of 2 branches missed.">                    + (code == null || code.length() == 0 ? &quot;&quot; : &quot;: &quot; + code)));</span>
+<span class="fc" id="L242">        }</span>
+
+        @Override
+        public void onError(Throwable error) {
+<span class="nc" id="L246">            out.error(error);</span>
+<span class="nc" id="L247">        }</span>
+    }
+
+    static String attribute(String xml, String name) {
+<span class="fc" id="L251">        String key = name + &quot;=\&quot;&quot;;</span>
+<span class="fc" id="L252">        int i = xml.indexOf(key);</span>
+<span class="pc bpc" id="L253" title="1 of 2 branches missed.">        if (i &lt; 0) {</span>
+<span class="nc" id="L254">            return null;</span>
+        }
+<span class="fc" id="L256">        int start = i + key.length();</span>
+<span class="fc" id="L257">        int end = xml.indexOf('&quot;', start);</span>
+<span class="pc bpc" id="L258" title="1 of 2 branches missed.">        return end &lt; 0 ? null : xml.substring(start, end);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

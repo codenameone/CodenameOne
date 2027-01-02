@@ -1,0 +1,254 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OBJLoader.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">OBJLoader.java</span></div><h1>OBJLoader.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/// Reads Wavefront `.obj` text into a `Group`, as three.js `OBJLoader`: one
+/// `MeshNode` per object, group and material (`o`, `g`, `usemtl`), faces of
+/// any size fanned into triangles, negative indices, normals computed when
+/// the file has none. Materials are grey `MeshStandardMaterial`s named after
+/// `usemtl`; `.mtl` files are not read, so set colours and maps by name.
+public final class OBJLoader {
+    private static final int MAX_VERTICES = 65535;
+
+    private OBJLoader() {
+    }
+
+    /// Parses OBJ text.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the file's contents
+    ///
+    /// #### Returns
+    ///
+    /// a group of meshes
+    public static Group parse(String text) {
+<span class="fc" id="L51">        Parser p = new Parser();</span>
+<span class="fc" id="L52">        int start = 0;</span>
+<span class="fc" id="L53">        int len = text.length();</span>
+<span class="fc bfc" id="L54" title="All 2 branches covered.">        while (start &lt; len) {</span>
+<span class="fc" id="L55">            int end = text.indexOf('\n', start);</span>
+<span class="pc bpc" id="L56" title="1 of 2 branches missed.">            if (end &lt; 0) {</span>
+<span class="nc" id="L57">                end = len;</span>
+            }
+<span class="fc" id="L59">            p.line(text.substring(start, end).trim());</span>
+<span class="fc" id="L60">            start = end + 1;</span>
+<span class="fc" id="L61">        }</span>
+<span class="fc" id="L62">        p.flush();</span>
+<span class="fc" id="L63">        return p.root;</span>
+    }
+
+    /// The parser's state between lines.
+<span class="fc" id="L67">    private static final class Parser {</span>
+<span class="fc" id="L68">        final Group root = new Group();</span>
+<span class="fc" id="L69">        final FloatList v = new FloatList();</span>
+<span class="fc" id="L70">        final FloatList vn = new FloatList();</span>
+<span class="fc" id="L71">        final FloatList vt = new FloatList();</span>
+<span class="fc" id="L72">        final Map&lt;String, SceneMaterial&gt; materials = new HashMap&lt;String, SceneMaterial&gt;();</span>
+<span class="fc" id="L73">        String objectName = &quot;&quot;;</span>
+<span class="fc" id="L74">        String materialName = &quot;&quot;;</span>
+<span class="fc" id="L75">        FloatList pos = new FloatList();</span>
+<span class="fc" id="L76">        FloatList nrm = new FloatList();</span>
+<span class="fc" id="L77">        FloatList uv = new FloatList();</span>
+<span class="fc" id="L78">        List&lt;Integer&gt; index = new ArrayList&lt;Integer&gt;();</span>
+<span class="fc" id="L79">        Map&lt;String, Integer&gt; keys = new HashMap&lt;String, Integer&gt;();</span>
+        boolean anyNormal;
+        boolean anyUv;
+
+        void line(String l) {
+<span class="pc bpc" id="L84" title="2 of 4 branches missed.">            if (l.length() == 0 || l.charAt(0) == '#') {</span>
+<span class="nc" id="L85">                return;</span>
+            }
+<span class="fc" id="L87">            String[] t = split(l);</span>
+<span class="fc" id="L88">            String k = t[0];</span>
+<span class="pc bpc" id="L89" title="1 of 4 branches missed.">            if (&quot;v&quot;.equals(k) &amp;&amp; t.length &gt;= 4) {</span>
+<span class="fc" id="L90">                v.add(f(t[1]), f(t[2]), f(t[3]));</span>
+<span class="pc bpc" id="L91" title="3 of 4 branches missed.">            } else if (&quot;vn&quot;.equals(k) &amp;&amp; t.length &gt;= 4) {</span>
+<span class="nc" id="L92">                vn.add(f(t[1]), f(t[2]), f(t[3]));</span>
+<span class="pc bpc" id="L93" title="1 of 4 branches missed.">            } else if (&quot;vt&quot;.equals(k) &amp;&amp; t.length &gt;= 3) {</span>
+<span class="fc" id="L94">                vt.add(f(t[1]), f(t[2]));</span>
+<span class="pc bpc" id="L95" title="1 of 4 branches missed.">            } else if (&quot;f&quot;.equals(k) &amp;&amp; t.length &gt;= 4) {</span>
+<span class="pc bpc" id="L96" title="1 of 2 branches missed.">                if (pos.size() / 3 + t.length &gt; MAX_VERTICES) {</span>
+<span class="nc" id="L97">                    flush();</span>
+                }
+<span class="fc" id="L99">                int first = vertex(t[1]);</span>
+<span class="fc" id="L100">                int prev = vertex(t[2]);</span>
+<span class="fc bfc" id="L101" title="All 2 branches covered.">                for (int i = 3; i &lt; t.length; i++) {</span>
+<span class="fc" id="L102">                    int cur = vertex(t[i]);</span>
+<span class="fc" id="L103">                    index.add(first);</span>
+<span class="fc" id="L104">                    index.add(prev);</span>
+<span class="fc" id="L105">                    index.add(cur);</span>
+<span class="fc" id="L106">                    prev = cur;</span>
+                }
+<span class="pc bpc" id="L108" title="1 of 4 branches missed.">            } else if (&quot;o&quot;.equals(k) || &quot;g&quot;.equals(k)) {</span>
+<span class="fc" id="L109">                flush();</span>
+<span class="fc" id="L110">                objectName = l.substring(1).trim();</span>
+<span class="pc bpc" id="L111" title="1 of 2 branches missed.">            } else if (&quot;usemtl&quot;.equals(k)) {</span>
+<span class="fc" id="L112">                flush();</span>
+<span class="fc" id="L113">                materialName = l.substring(6).trim();</span>
+            }
+<span class="fc" id="L115">        }</span>
+
+        private int vertex(String token) {
+<span class="fc" id="L118">            Integer known = keys.get(token);</span>
+<span class="pc bpc" id="L119" title="1 of 2 branches missed.">            if (known != null) {</span>
+<span class="nc" id="L120">                return known;</span>
+            }
+<span class="fc" id="L122">            String[] parts = slashes(token);</span>
+<span class="fc" id="L123">            int vi = ref(parts[0], v.size() / 3);</span>
+<span class="fc" id="L124">            pos.add(v.get(vi * 3), v.get(vi * 3 + 1), v.get(vi * 3 + 2));</span>
+<span class="pc bpc" id="L125" title="1 of 4 branches missed.">            if (parts.length &gt; 1 &amp;&amp; parts[1].length() &gt; 0) {</span>
+<span class="fc" id="L126">                int ti = ref(parts[1], vt.size() / 2);</span>
+<span class="fc" id="L127">                uv.add(vt.get(ti * 2), vt.get(ti * 2 + 1));</span>
+<span class="fc" id="L128">                anyUv = true;</span>
+<span class="fc" id="L129">            } else {</span>
+<span class="fc" id="L130">                uv.add(0f, 0f);</span>
+            }
+<span class="pc bpc" id="L132" title="3 of 4 branches missed.">            if (parts.length &gt; 2 &amp;&amp; parts[2].length() &gt; 0) {</span>
+<span class="nc" id="L133">                int ni = ref(parts[2], vn.size() / 3);</span>
+<span class="nc" id="L134">                nrm.add(vn.get(ni * 3), vn.get(ni * 3 + 1), vn.get(ni * 3 + 2));</span>
+<span class="nc" id="L135">                anyNormal = true;</span>
+<span class="nc" id="L136">            } else {</span>
+<span class="fc" id="L137">                nrm.add(0f, 0f, 0f);</span>
+            }
+<span class="fc" id="L139">            int id = pos.size() / 3 - 1;</span>
+<span class="fc" id="L140">            keys.put(token, id);</span>
+<span class="fc" id="L141">            return id;</span>
+        }
+
+        private static String[] slashes(String token) {
+<span class="fc" id="L145">            int a = token.indexOf('/');</span>
+<span class="fc bfc" id="L146" title="All 2 branches covered.">            if (a &lt; 0) {</span>
+<span class="fc" id="L147">                return new String[] {token};</span>
+            }
+<span class="fc" id="L149">            int b = token.indexOf('/', a + 1);</span>
+<span class="pc bpc" id="L150" title="1 of 2 branches missed.">            if (b &lt; 0) {</span>
+<span class="fc" id="L151">                return new String[] {token.substring(0, a), token.substring(a + 1)};</span>
+            }
+<span class="nc" id="L153">            return new String[] {token.substring(0, a), token.substring(a + 1, b), token.substring(b + 1)};</span>
+        }
+
+        private static int ref(String s, int count) {
+<span class="fc" id="L157">            int i = Integer.parseInt(s);</span>
+<span class="fc bfc" id="L158" title="All 2 branches covered.">            int r = i &lt; 0 ? count + i : i - 1;</span>
+<span class="pc bpc" id="L159" title="2 of 4 branches missed.">            if (r &lt; 0 || r &gt;= count) {</span>
+<span class="nc" id="L160">                throw new IllegalArgumentException(&quot;OBJ index out of range: &quot; + s);</span>
+            }
+<span class="fc" id="L162">            return r;</span>
+        }
+
+        void flush() {
+<span class="fc bfc" id="L166" title="All 2 branches covered.">            if (!index.isEmpty()) {</span>
+<span class="fc" id="L167">                BufferGeometry g = new BufferGeometry().setPositions(pos.toArray());</span>
+<span class="fc" id="L168">                int[] idx = new int[index.size()];</span>
+<span class="fc bfc" id="L169" title="All 2 branches covered.">                for (int i = 0; i &lt; idx.length; i++) {</span>
+<span class="fc" id="L170">                    idx[i] = index.get(i);</span>
+                }
+<span class="fc" id="L172">                g.setIndex(idx);</span>
+<span class="fc bfc" id="L173" title="All 2 branches covered.">                if (anyUv) {</span>
+<span class="fc" id="L174">                    g.setUvs(uv.toArray());</span>
+                }
+<span class="pc bpc" id="L176" title="1 of 2 branches missed.">                if (anyNormal) {</span>
+<span class="nc" id="L177">                    g.setNormals(nrm.toArray());</span>
+                } else {
+<span class="fc" id="L179">                    g.computeVertexNormals();</span>
+                }
+<span class="fc" id="L181">                SceneMaterial m = materials.get(materialName);</span>
+<span class="pc bpc" id="L182" title="1 of 2 branches missed.">                if (m == null) {</span>
+<span class="fc" id="L183">                    m = new MeshStandardMaterial(0xcccccc);</span>
+<span class="fc" id="L184">                    m.name = materialName;</span>
+<span class="fc" id="L185">                    materials.put(materialName, m);</span>
+                }
+<span class="fc" id="L187">                MeshNode mesh = new MeshNode(g, m);</span>
+<span class="fc" id="L188">                mesh.name = objectName;</span>
+<span class="fc" id="L189">                root.add(mesh);</span>
+            }
+<span class="fc" id="L191">            pos = new FloatList();</span>
+<span class="fc" id="L192">            nrm = new FloatList();</span>
+<span class="fc" id="L193">            uv = new FloatList();</span>
+<span class="fc" id="L194">            index = new ArrayList&lt;Integer&gt;();</span>
+<span class="fc" id="L195">            keys = new HashMap&lt;String, Integer&gt;();</span>
+<span class="fc" id="L196">            anyNormal = false;</span>
+<span class="fc" id="L197">            anyUv = false;</span>
+<span class="fc" id="L198">        }</span>
+
+        private static float f(String s) {
+<span class="fc" id="L201">            return Float.parseFloat(s);</span>
+        }
+
+        private static String[] split(String l) {
+<span class="fc" id="L205">            List&lt;String&gt; out = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L206">            int i = 0;</span>
+<span class="fc" id="L207">            int n = l.length();</span>
+<span class="fc bfc" id="L208" title="All 2 branches covered.">            while (i &lt; n) {</span>
+<span class="pc bpc" id="L209" title="1 of 4 branches missed.">                while (i &lt; n &amp;&amp; l.charAt(i) &lt;= ' ') {</span>
+<span class="fc" id="L210">                    i++;</span>
+                }
+<span class="fc" id="L212">                int s = i;</span>
+<span class="fc bfc" id="L213" title="All 4 branches covered.">                while (i &lt; n &amp;&amp; l.charAt(i) &gt; ' ') {</span>
+<span class="fc" id="L214">                    i++;</span>
+                }
+<span class="pc bpc" id="L216" title="1 of 2 branches missed.">                if (i &gt; s) {</span>
+<span class="fc" id="L217">                    out.add(l.substring(s, i));</span>
+                }
+<span class="fc" id="L219">            }</span>
+<span class="fc" id="L220">            return out.toArray(new String[out.size()]);</span>
+        }
+    }
+
+    /// A growable float array.
+<span class="fc" id="L225">    private static final class FloatList {</span>
+<span class="fc" id="L226">        private float[] a = new float[256];</span>
+        private int n;
+
+        void add(float... v) {
+<span class="pc bpc" id="L230" title="1 of 2 branches missed.">            if (n + v.length &gt; a.length) {</span>
+<span class="nc" id="L231">                float[] b = new float[Math.max(a.length * 2, n + v.length)];</span>
+<span class="nc" id="L232">                System.arraycopy(a, 0, b, 0, n);</span>
+<span class="nc" id="L233">                a = b;</span>
+            }
+<span class="fc" id="L235">            System.arraycopy(v, 0, a, n, v.length);</span>
+<span class="fc" id="L236">            n += v.length;</span>
+<span class="fc" id="L237">        }</span>
+
+        float get(int i) {
+<span class="fc" id="L240">            return a[i];</span>
+        }
+
+        int size() {
+<span class="fc" id="L244">            return n;</span>
+        }
+
+        float[] toArray() {
+<span class="fc" id="L248">            float[] out = new float[n];</span>
+<span class="fc" id="L249">            System.arraycopy(a, 0, out, 0, n);</span>
+<span class="fc" id="L250">            return out;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

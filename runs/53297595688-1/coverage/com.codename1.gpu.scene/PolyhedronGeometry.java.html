@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PolyhedronGeometry.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">PolyhedronGeometry.java</span></div><h1>PolyhedronGeometry.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import com.codename1.util.MathUtil;
+
+/// A convex polyhedron projected onto a sphere, optionally subdivided, as
+/// three.js `PolyhedronGeometry`. Faces are flat shaded: every triangle has
+/// its own vertices.
+public class PolyhedronGeometry extends BufferGeometry {
+    /// Creates a polyhedron.
+    ///
+    /// #### Parameters
+    ///
+    /// - `vertices`: x, y, z triples of the base solid
+    ///
+    /// - `indices`: triangles of the base solid
+    ///
+    /// - `radius`: the radius of the circumscribed sphere
+    ///
+    /// - `detail`: subdivisions per edge minus one; 0 keeps the base faces
+<span class="fc" id="L42">    public PolyhedronGeometry(float[] vertices, int[] indices, float radius, int detail) {</span>
+<span class="fc" id="L43">        int div = Math.max(0, detail) + 1;</span>
+<span class="fc" id="L44">        int triCount = indices.length / 3 * div * div;</span>
+<span class="fc" id="L45">        float[] p = new float[triCount * 9];</span>
+<span class="fc" id="L46">        int[] o = {0};</span>
+<span class="fc bfc" id="L47" title="All 2 branches covered.">        for (int t = 0; t &lt; indices.length; t += 3) {</span>
+<span class="fc" id="L48">            subdivide(vertices, indices[t], indices[t + 1], indices[t + 2], div, radius, p, o);</span>
+        }
+<span class="fc" id="L50">        float[] n = new float[p.length];</span>
+<span class="fc" id="L51">        float[] uv = new float[p.length / 3 * 2];</span>
+<span class="fc" id="L52">        int[] idx = new int[p.length / 3];</span>
+<span class="fc bfc" id="L53" title="All 2 branches covered.">        for (int i = 0; i &lt; idx.length; i++) {</span>
+<span class="fc" id="L54">            idx[i] = i;</span>
+<span class="fc" id="L55">            float x = p[i * 3];</span>
+<span class="fc" id="L56">            float y = p[i * 3 + 1];</span>
+<span class="fc" id="L57">            float z = p[i * 3 + 2];</span>
+<span class="fc" id="L58">            uv[i * 2] = (float) (MathUtil.atan2(x, z) / (Math.PI * 2) + 0.5);</span>
+<span class="fc" id="L59">            uv[i * 2 + 1] = (float) (MathUtil.asin(Math.max(-1f, Math.min(1f, y / radius))) / Math.PI + 0.5);</span>
+        }
+        // Outward test per triangle, using the centroid as the normal.
+<span class="fc bfc" id="L62" title="All 2 branches covered.">        for (int t = 0; t &lt; idx.length; t += 3) {</span>
+<span class="fc bfc" id="L63" title="All 2 branches covered.">            for (int k = 0; k &lt; 3; k++) {</span>
+<span class="fc" id="L64">                n[(t + k) * 3] = p[t * 3] + p[(t + 1) * 3] + p[(t + 2) * 3];</span>
+<span class="fc" id="L65">                n[(t + k) * 3 + 1] = p[t * 3 + 1] + p[(t + 1) * 3 + 1] + p[(t + 2) * 3 + 1];</span>
+<span class="fc" id="L66">                n[(t + k) * 3 + 2] = p[t * 3 + 2] + p[(t + 1) * 3 + 2] + p[(t + 2) * 3 + 2];</span>
+            }
+<span class="fc" id="L68">            int[] one = {t, t + 1, t + 2};</span>
+<span class="fc" id="L69">            orientOutward(p, n, one);</span>
+<span class="fc" id="L70">            idx[t + 1] = one[1];</span>
+<span class="fc" id="L71">            idx[t + 2] = one[2];</span>
+        }
+<span class="fc" id="L73">        setPositions(p);</span>
+<span class="fc" id="L74">        setUvs(uv);</span>
+<span class="fc" id="L75">        setIndex(idx);</span>
+<span class="fc" id="L76">        computeVertexNormals();</span>
+        // computeVertexNormals averages only within a triangle here, since no
+        // vertex is shared, so the result is flat shading.
+<span class="fc" id="L79">    }</span>
+
+    private static void subdivide(float[] v, int ia, int ib, int ic, int div, float radius,
+                                  float[] out, int[] o) {
+<span class="fc" id="L83">        float[] a = {v[ia * 3], v[ia * 3 + 1], v[ia * 3 + 2]};</span>
+<span class="fc" id="L84">        float[] b = {v[ib * 3], v[ib * 3 + 1], v[ib * 3 + 2]};</span>
+<span class="fc" id="L85">        float[] c = {v[ic * 3], v[ic * 3 + 1], v[ic * 3 + 2]};</span>
+<span class="fc bfc" id="L86" title="All 2 branches covered.">        for (int i = 0; i &lt; div; i++) {</span>
+<span class="fc bfc" id="L87" title="All 2 branches covered.">            for (int j = 0; j &lt; div - i; j++) {</span>
+<span class="fc" id="L88">                emit(a, b, c, i, j, div, radius, out, o);</span>
+<span class="fc" id="L89">                emit(a, b, c, i + 1, j, div, radius, out, o);</span>
+<span class="fc" id="L90">                emit(a, b, c, i, j + 1, div, radius, out, o);</span>
+<span class="fc bfc" id="L91" title="All 2 branches covered.">                if (j &lt; div - i - 1) {</span>
+<span class="fc" id="L92">                    emit(a, b, c, i + 1, j, div, radius, out, o);</span>
+<span class="fc" id="L93">                    emit(a, b, c, i + 1, j + 1, div, radius, out, o);</span>
+<span class="fc" id="L94">                    emit(a, b, c, i, j + 1, div, radius, out, o);</span>
+                }
+            }
+        }
+<span class="fc" id="L98">    }</span>
+
+    private static void emit(float[] a, float[] b, float[] c, int i, int j, int div, float radius,
+                             float[] out, int[] o) {
+<span class="fc" id="L102">        float fi = (float) i / div;</span>
+<span class="fc" id="L103">        float fj = (float) j / div;</span>
+<span class="fc" id="L104">        float fa = 1f - fi - fj;</span>
+<span class="fc" id="L105">        float x = a[0] * fa + b[0] * fi + c[0] * fj;</span>
+<span class="fc" id="L106">        float y = a[1] * fa + b[1] * fi + c[1] * fj;</span>
+<span class="fc" id="L107">        float z = a[2] * fa + b[2] * fi + c[2] * fj;</span>
+<span class="fc" id="L108">        float l = (float) Math.sqrt(x * x + y * y + z * z);</span>
+<span class="fc" id="L109">        out[o[0]++] = x / l * radius;</span>
+<span class="fc" id="L110">        out[o[0]++] = y / l * radius;</span>
+<span class="fc" id="L111">        out[o[0]++] = z / l * radius;</span>
+<span class="fc" id="L112">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

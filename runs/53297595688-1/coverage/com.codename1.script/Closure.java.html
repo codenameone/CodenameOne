@@ -1,0 +1,180 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Closure.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.script</a> &gt; <span class="el_source">Closure.java</span></div><h1>Closure.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.script;
+
+/// A function written in the script, with the scope it was created in.
+final class Closure extends Callable {
+    final String name;
+    final String[] params;
+    /// How many leading `params` take positional arguments; the rest are keyword-only.
+    final int positional;
+    final Node[] defaults;
+    /// Python's default values, evaluated when the function was defined; null in
+    /// JavaScript, which evaluates `defaults` at each call.
+    final Object[] fixedDefaults;
+    final String rest;
+    final Node body;
+    final boolean expressionBody;
+    final boolean arrow;
+    final Scope scope;
+    final Ctx ctx;
+    final Object boundThis;
+    /// The names a Python function binds, see [Scope#locals].
+    java.util.Set&lt;String&gt; locals;
+
+    Closure(String name, String[] params, int positional, Node[] defaults, Object[] fixedDefaults, String rest,
+            Node body, boolean expressionBody, boolean arrow, Scope scope, Ctx ctx,
+<span class="fc" id="L47">            Object boundThis) {</span>
+<span class="fc" id="L48">        this.name = name;</span>
+<span class="fc" id="L49">        this.params = params;</span>
+<span class="fc" id="L50">        this.positional = positional;</span>
+<span class="fc" id="L51">        this.defaults = defaults;</span>
+<span class="fc" id="L52">        this.fixedDefaults = fixedDefaults;</span>
+<span class="fc" id="L53">        this.rest = rest;</span>
+<span class="fc" id="L54">        this.body = body;</span>
+<span class="fc" id="L55">        this.expressionBody = expressionBody;</span>
+<span class="fc" id="L56">        this.arrow = arrow;</span>
+<span class="fc" id="L57">        this.scope = scope;</span>
+<span class="fc" id="L58">        this.ctx = ctx;</span>
+<span class="fc" id="L59">        this.boundThis = boundThis;</span>
+<span class="fc" id="L60">    }</span>
+
+    @Override
+    Ctx home() {
+<span class="fc" id="L64">        return ctx;</span>
+    }
+
+    @Override
+    Object invoke(Ctx c, Object self, Object[] args, String[] kwNames, Object[] kwValues,
+            int line) {
+<span class="fc" id="L70">        c.step(line);</span>
+        // refused before the depth or the debugger's frames change, so a script that
+        // catches the error carries on with both as they were
+<span class="fc bfc" id="L73" title="All 2 branches covered.">        if (c.depth &gt;= c.maxDepth) {</span>
+<span class="fc bfc" id="L74" title="All 2 branches covered.">            throw c.error(c.py ? &quot;RecursionError&quot; : &quot;RangeError&quot;,</span>
+                    &quot;Maximum call depth &quot; + c.maxDepth + &quot; exceeded&quot;, line);
+        }
+<span class="fc bfc" id="L77" title="All 4 branches covered.">        if (c.py &amp;&amp; kwNames != null) {</span>
+<span class="fc" id="L78">            checkKeywords(c, args, kwNames, line);</span>
+        }
+<span class="fc" id="L80">        c.depth++;</span>
+<span class="fc" id="L81">        ScriptDebugger dbg = c.debugger;</span>
+<span class="fc bfc" id="L82" title="All 2 branches covered.">        if (dbg != null) {</span>
+<span class="fc" id="L83">            dbg.enter(name, line);</span>
+        }
+        try {
+<span class="fc" id="L86">            Scope s = new Scope(scope, true);</span>
+<span class="fc" id="L87">            s.locals = locals;</span>
+<span class="fc bfc" id="L88" title="All 2 branches covered.">            if (!c.py) {</span>
+<span class="fc bfc" id="L89" title="All 2 branches covered.">                s.declare(&quot;this&quot;, arrow ? boundThis : self, false);</span>
+            }
+<span class="fc bfc" id="L91" title="All 2 branches covered.">            for (int i = 0; i &lt; params.length; i++) {</span>
+                Object v;
+<span class="fc" id="L93">                Object kv = Callable.kw(kwNames, kwValues, params[i]);</span>
+<span class="fc bfc" id="L94" title="All 4 branches covered.">                if (i &lt; positional &amp;&amp; i &lt; args.length) {</span>
+<span class="fc" id="L95">                    v = args[i];</span>
+<span class="fc bfc" id="L96" title="All 6 branches covered.">                } else if (kv != null || kwNames != null &amp;&amp; has(kwNames, params[i])) {</span>
+<span class="fc" id="L97">                    v = kv;</span>
+<span class="pc bpc" id="L98" title="1 of 2 branches missed.">                } else if (defaults[i] != null) {</span>
+<span class="pc bpc" id="L99" title="1 of 2 branches missed.">                    v = fixedDefaults != null ? fixedDefaults[i] : defaults[i].eval(c, s);</span>
+<span class="nc bnc" id="L100" title="All 2 branches missed.">                } else if (c.py) {</span>
+<span class="nc bnc" id="L101" title="All 2 branches missed.">                    throw c.error(&quot;TypeError&quot;, (name == null ? &quot;&lt;lambda&gt;&quot; : name)</span>
+                            + &quot;() missing argument '&quot; + params[i] + &quot;'&quot;, line);
+                } else {
+<span class="nc" id="L104">                    v = null;</span>
+                }
+<span class="fc" id="L106">                s.declare(params[i], v, false);</span>
+            }
+<span class="fc bfc" id="L108" title="All 2 branches covered.">            if (rest != null) {</span>
+<span class="fc" id="L109">                java.util.List&lt;Object&gt; r = new java.util.ArrayList&lt;Object&gt;();</span>
+<span class="fc bfc" id="L110" title="All 2 branches covered.">                for (int i = positional; i &lt; args.length; i++) {</span>
+<span class="fc" id="L111">                    r.add(args[i]);</span>
+                }
+<span class="fc" id="L113">                s.declare(rest, r, false);</span>
+<span class="fc bfc" id="L114" title="All 4 branches covered.">            } else if (c.py &amp;&amp; args.length &gt; positional) {</span>
+<span class="pc bpc" id="L115" title="1 of 2 branches missed.">                throw c.error(&quot;TypeError&quot;, (name == null ? &quot;&lt;lambda&gt;&quot; : name) + &quot;() takes &quot;</span>
+                        + positional + &quot; positional arguments but &quot; + args.length + &quot; were given&quot;,
+                        line);
+            }
+<span class="fc bfc" id="L119" title="All 2 branches covered.">            if (expressionBody) {</span>
+<span class="fc" id="L120">                return body.eval(c, s);</span>
+            }
+<span class="fc" id="L122">            body.eval(c, s);</span>
+<span class="fc" id="L123">            Object r = null;</span>
+<span class="fc bfc" id="L124" title="All 2 branches covered.">            if (c.flow == Ctx.RETURN) {</span>
+<span class="fc" id="L125">                r = c.ret;</span>
+            }
+<span class="fc" id="L127">            c.flow = Ctx.NORMAL;</span>
+<span class="fc" id="L128">            c.ret = null;</span>
+<span class="fc" id="L129">            return r;</span>
+        } finally {
+<span class="fc" id="L131">            c.depth--;</span>
+<span class="fc bfc" id="L132" title="All 2 branches covered.">            if (dbg != null) {</span>
+<span class="fc" id="L133">                dbg.exit();</span>
+            }
+        }
+    }
+
+    /// Python's checks on keyword arguments: each names a parameter, once, that no
+    /// positional argument has already filled.
+    private void checkKeywords(Ctx c, Object[] args, String[] kwNames, int line) {
+<span class="pc bpc" id="L141" title="1 of 2 branches missed.">        String fn = (name == null ? &quot;&lt;lambda&gt;&quot; : name) + &quot;()&quot;;</span>
+<span class="fc bfc" id="L142" title="All 2 branches covered.">        for (int k = 0; k &lt; kwNames.length; k++) {</span>
+<span class="fc" id="L143">            String kw = kwNames[k];</span>
+<span class="fc" id="L144">            int p = -1;</span>
+<span class="fc bfc" id="L145" title="All 2 branches covered.">            for (int i = 0; i &lt; params.length; i++) {</span>
+<span class="fc bfc" id="L146" title="All 2 branches covered.">                if (params[i].equals(kw)) {</span>
+<span class="fc" id="L147">                    p = i;</span>
+                }
+            }
+<span class="fc bfc" id="L150" title="All 2 branches covered.">            if (p &lt; 0) {</span>
+<span class="fc" id="L151">                throw c.error(&quot;TypeError&quot;, fn + &quot; got an unexpected keyword argument '&quot; + kw + &quot;'&quot;, line);</span>
+            }
+            // only a parameter a positional argument can fill collides with one
+<span class="fc bfc" id="L154" title="All 4 branches covered.">            if (p &lt; positional &amp;&amp; p &lt; args.length) {</span>
+<span class="fc" id="L155">                throw c.error(&quot;TypeError&quot;, fn + &quot; got multiple values for argument '&quot; + kw + &quot;'&quot;, line);</span>
+            }
+<span class="fc bfc" id="L157" title="All 2 branches covered.">            for (int j = 0; j &lt; k; j++) {</span>
+<span class="pc bpc" id="L158" title="1 of 2 branches missed.">                if (kw.equals(kwNames[j])) {</span>
+<span class="nc" id="L159">                    throw c.error(&quot;TypeError&quot;, fn + &quot; got multiple values for keyword argument '&quot;</span>
+                            + kw + &quot;'&quot;, line);
+                }
+            }
+        }
+<span class="fc" id="L164">    }</span>
+
+    private static boolean has(String[] a, String n) {
+<span class="fc bfc" id="L167" title="All 2 branches covered.">        for (String s : a) {</span>
+<span class="fc bfc" id="L168" title="All 2 branches covered.">            if (n.equals(s)) {</span>
+<span class="fc" id="L169">                return true;</span>
+            }
+        }
+<span class="fc" id="L172">        return false;</span>
+    }
+
+    @Override
+    public String toString() {
+<span class="pc bpc" id="L177" title="1 of 2 branches missed.">        return &quot;function &quot; + (name == null ? &quot;&quot; : name);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

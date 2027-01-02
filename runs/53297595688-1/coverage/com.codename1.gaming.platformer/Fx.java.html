@@ -1,0 +1,270 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Fx.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gaming.platformer</a> &gt; <span class="el_source">Fx.java</span></div><h1>Fx.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.gaming.platformer;
+
+/// 16.16 fixed-point arithmetic for the platformer simulation.
+///
+/// Every position, speed and size the simulation keeps is an `int` holding a value
+/// scaled by `ONE` (65536). Integer arithmetic gives the same answer on every CPU,
+/// every runtime and on the server, which is what lets a run recorded on a phone be
+/// replayed bit for bit by the backend. Nothing in this package uses `float`,
+/// `double` or a clock.
+@com.codename1.impl.SharedWithBackend
+public final class Fx {
+    /// The value 1.0.
+    public static final int ONE = 1 &lt;&lt; 16;
+
+    /// The value 0.5.
+    public static final int HALF = 1 &lt;&lt; 15;
+
+    private Fx() {
+    }
+
+    /// Converts a whole number to fixed point.
+    ///
+    /// #### Parameters
+    ///
+    /// - `i`: the whole number
+    ///
+    /// #### Returns
+    ///
+    /// `i` scaled by `ONE`
+    public static int of(int i) {
+<span class="fc" id="L54">        return i &lt;&lt; 16;</span>
+    }
+
+    /// Builds a fixed-point value from a fraction, `num / den`, without floating point.
+    ///
+    /// #### Parameters
+    ///
+    /// - `num`: the numerator
+    /// - `den`: the denominator, never zero
+    ///
+    /// #### Returns
+    ///
+    /// the fraction in fixed point
+    public static int ratio(int num, int den) {
+<span class="fc bfc" id="L68" title="All 2 branches covered.">        if (den == 0) {</span>
+            // Thrown explicitly: a raw zero divide answers 0 on arm64 and kills
+            // the process on x86-64 under ParparVM, never ArithmeticException.
+<span class="fc" id="L71">            throw new ArithmeticException(&quot;division by zero&quot;);</span>
+        }
+<span class="fc" id="L73">        return (int) (((long) num &lt;&lt; 16) / den);</span>
+    }
+
+    /// Multiplies two fixed-point values.
+    ///
+    /// #### Parameters
+    ///
+    /// - `a`: the first factor
+    /// - `b`: the second factor
+    ///
+    /// #### Returns
+    ///
+    /// `a * b` in fixed point
+    public static int mul(int a, int b) {
+<span class="fc" id="L87">        return (int) (((long) a * b) &gt;&gt; 16);</span>
+    }
+
+    /// Divides two fixed-point values.
+    ///
+    /// #### Parameters
+    ///
+    /// - `a`: the dividend
+    /// - `b`: the divisor, never zero
+    ///
+    /// #### Returns
+    ///
+    /// `a / b` in fixed point
+    public static int div(int a, int b) {
+<span class="pc bpc" id="L101" title="1 of 2 branches missed.">        if (b == 0) {</span>
+            // Thrown explicitly: a raw zero divide answers 0 on arm64 and kills
+            // the process on x86-64 under ParparVM, never ArithmeticException.
+<span class="fc" id="L104">            throw new ArithmeticException(&quot;division by zero&quot;);</span>
+        }
+<span class="nc" id="L106">        return (int) (((long) a &lt;&lt; 16) / b);</span>
+    }
+
+    /// The largest whole number not greater than a fixed-point value.
+    ///
+    /// #### Parameters
+    ///
+    /// - `a`: a fixed-point value
+    ///
+    /// #### Returns
+    ///
+    /// the floor of `a` as a whole number
+    public static int floor(int a) {
+<span class="fc" id="L119">        return a &gt;&gt; 16;</span>
+    }
+
+    /// Integer division that rounds toward negative infinity, as a tile index needs
+    /// for a coordinate left of or above the map.
+    ///
+    /// #### Parameters
+    ///
+    /// - `a`: the dividend
+    /// - `b`: the divisor, never zero
+    ///
+    /// #### Returns
+    ///
+    /// the floor of `a / b`
+    public static int floorDiv(int a, int b) {
+<span class="fc bfc" id="L134" title="All 2 branches covered.">        if (b &lt;= 0) {</span>
+<span class="fc" id="L135">            throw new ArithmeticException(&quot;divisor must be positive&quot;);</span>
+        }
+<span class="fc" id="L137">        int q = a / b;</span>
+<span class="fc bfc" id="L138" title="All 4 branches covered.">        if (q * b != a &amp;&amp; a &lt; 0) {</span>
+<span class="fc" id="L139">            q--;</span>
+        }
+<span class="fc" id="L141">        return q;</span>
+    }
+
+    /// Clamps a value into a range.
+    ///
+    /// #### Parameters
+    ///
+    /// - `v`: the value
+    /// - `lo`: the lower bound
+    /// - `hi`: the upper bound
+    ///
+    /// #### Returns
+    ///
+    /// `v` limited to `[lo, hi]`
+    public static int clamp(int v, int lo, int hi) {
+<span class="pc bpc" id="L156" title="1 of 2 branches missed.">        if (v &lt; lo) {</span>
+<span class="nc" id="L157">            return lo;</span>
+        }
+<span class="pc bpc" id="L159" title="1 of 2 branches missed.">        return v &gt; hi ? hi : v;</span>
+    }
+
+    /// Moves a value toward a target by at most a step.
+    ///
+    /// #### Parameters
+    ///
+    /// - `v`: the current value
+    /// - `target`: the value to approach
+    /// - `step`: the largest change allowed, not negative
+    ///
+    /// #### Returns
+    ///
+    /// the new value
+    public static int approach(int v, int target, int step) {
+<span class="fc bfc" id="L174" title="All 2 branches covered.">        if (v &lt; target) {</span>
+<span class="fc bfc" id="L175" title="All 2 branches covered.">            return v + step &gt; target ? target : v + step;</span>
+        }
+<span class="fc bfc" id="L177" title="All 2 branches covered.">        return v - step &lt; target ? target : v - step;</span>
+    }
+
+    /// Parses a decimal such as `&quot;2.75&quot;` or `&quot;-0.5&quot;` into fixed point, exactly and
+    /// without floating point, so a level file reads the same everywhere.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: the decimal text
+    ///
+    /// #### Returns
+    ///
+    /// the value in fixed point
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalArgumentException`: if `s` is not a decimal number
+    public static int parse(String s) {
+<span class="fc" id="L195">        int len = s.length();</span>
+<span class="fc" id="L196">        int i = 0;</span>
+<span class="fc" id="L197">        boolean neg = false;</span>
+<span class="pc bpc" id="L198" title="2 of 6 branches missed.">        if (i &lt; len &amp;&amp; (s.charAt(i) == '-' || s.charAt(i) == '+')) {</span>
+<span class="pc bpc" id="L199" title="1 of 2 branches missed.">            neg = s.charAt(i) == '-';</span>
+<span class="fc" id="L200">            i++;</span>
+        }
+<span class="fc" id="L202">        long whole = 0;</span>
+<span class="fc" id="L203">        int digits = 0;</span>
+<span class="fc bfc" id="L204" title="All 6 branches covered.">        while (i &lt; len &amp;&amp; s.charAt(i) &gt;= '0' &amp;&amp; s.charAt(i) &lt;= '9') {</span>
+<span class="fc" id="L205">            whole = whole * 10 + (s.charAt(i) - '0');</span>
+<span class="fc bfc" id="L206" title="All 2 branches covered.">            if (whole &gt; 32768) {</span>
+<span class="fc" id="L207">                throw new IllegalArgumentException(&quot;Out of fixed-point range: &quot; + s);</span>
+            }
+<span class="fc" id="L209">            i++;</span>
+<span class="fc" id="L210">            digits++;</span>
+        }
+<span class="fc" id="L212">        long frac = 0;</span>
+<span class="fc" id="L213">        long scale = 1;</span>
+<span class="fc bfc" id="L214" title="All 4 branches covered.">        if (i &lt; len &amp;&amp; s.charAt(i) == '.') {</span>
+<span class="fc" id="L215">            i++;</span>
+<span class="pc bpc" id="L216" title="2 of 6 branches missed.">            while (i &lt; len &amp;&amp; s.charAt(i) &gt;= '0' &amp;&amp; s.charAt(i) &lt;= '9') {</span>
+<span class="pc bpc" id="L217" title="1 of 2 branches missed.">                if (scale &lt; 1000000000L) {</span>
+<span class="fc" id="L218">                    frac = frac * 10 + (s.charAt(i) - '0');</span>
+<span class="fc" id="L219">                    scale *= 10;</span>
+                }
+<span class="fc" id="L221">                i++;</span>
+<span class="fc" id="L222">                digits++;</span>
+            }
+        }
+<span class="pc bpc" id="L225" title="1 of 4 branches missed.">        if (digits == 0 || i != len) {</span>
+<span class="fc" id="L226">            throw new IllegalArgumentException(&quot;Not a number: &quot; + s);</span>
+        }
+<span class="fc" id="L228">        long v = (whole &lt;&lt; 16) + (frac &lt;&lt; 16) / scale;</span>
+        // -32768 is the one value of that magnitude that fits.
+<span class="fc bfc" id="L230" title="All 4 branches covered.">        if (v &gt; (neg ? 0x80000000L : 0x7fffffffL)) {</span>
+<span class="fc" id="L231">            throw new IllegalArgumentException(&quot;Out of fixed-point range: &quot; + s);</span>
+        }
+<span class="fc bfc" id="L233" title="All 2 branches covered.">        return (int) (neg ? -v : v);</span>
+    }
+
+    /// Formats a fixed-point value as a decimal with up to four places, the inverse
+    /// of `parse` to the precision a level file needs.
+    ///
+    /// #### Parameters
+    ///
+    /// - `v`: the fixed-point value
+    ///
+    /// #### Returns
+    ///
+    /// decimal text
+    public static String format(int v) {
+<span class="fc" id="L247">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc" id="L248">        long a = v;</span>
+<span class="pc bpc" id="L249" title="1 of 2 branches missed.">        if (a &lt; 0) {</span>
+<span class="nc" id="L250">            sb.append('-');</span>
+<span class="nc" id="L251">            a = -a;</span>
+        }
+<span class="fc" id="L253">        sb.append(a &gt;&gt; 16);</span>
+<span class="fc" id="L254">        long frac = ((a &amp; 0xffff) * 10000 + 0x8000) &gt;&gt; 16;</span>
+<span class="pc bpc" id="L255" title="1 of 2 branches missed.">        if (frac &gt;= 10000) {</span>
+<span class="nc" id="L256">            frac = 9999;</span>
+        }
+<span class="pc bpc" id="L258" title="1 of 2 branches missed.">        if (frac != 0) {</span>
+<span class="fc" id="L259">            sb.append('.');</span>
+<span class="fc" id="L260">            String f = String.valueOf(10000 + frac).substring(1);</span>
+<span class="fc" id="L261">            int end = f.length();</span>
+<span class="pc bpc" id="L262" title="1 of 4 branches missed.">            while (end &gt; 1 &amp;&amp; f.charAt(end - 1) == '0') {</span>
+<span class="fc" id="L263">                end--;</span>
+            }
+<span class="fc" id="L265">            sb.append(f.substring(0, end));</span>
+        }
+<span class="fc" id="L267">        return sb.toString();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

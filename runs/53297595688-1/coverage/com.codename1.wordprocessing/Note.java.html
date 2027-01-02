@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Note.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.wordprocessing</a> &gt; <span class="el_source">Note.java</span></div><h1>Note.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.wordprocessing;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/// A footnote or endnote, placed in the text where its reference mark goes. The note's own
+/// content is a list of blocks, like a table cell.
+public final class Note implements Inline {
+    /// A note at the bottom of the page its reference is on.
+    public static final String FOOTNOTE = &quot;footnote&quot;;
+
+    /// A note collected at the end of the document.
+    public static final String ENDNOTE = &quot;endnote&quot;;
+
+    /// The note's id, unique within the document.
+    public final String id;
+
+    /// `FOOTNOTE` or `ENDNOTE`.
+    public final String kind;
+
+    /// A custom reference mark such as `*`, or empty for automatic numbering.
+    public final String mark;
+
+    /// The note's content.
+    public final List&lt;Block&gt; blocks;
+
+    /// Creates a note.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id
+    ///
+    /// - `kind`: `FOOTNOTE` or `ENDNOTE`; anything else means `FOOTNOTE`
+    ///
+    /// - `mark`: a custom mark, or null for automatic numbering
+    ///
+    /// - `blocks`: the content; copied
+<span class="fc" id="L61">    public Note(String id, String kind, String mark, List&lt;Block&gt; blocks) {</span>
+<span class="pc bpc" id="L62" title="2 of 4 branches missed.">        if (id == null || id.length() == 0) {</span>
+<span class="nc" id="L63">            throw new IllegalArgumentException(&quot;Note id is required&quot;);</span>
+        }
+<span class="fc" id="L65">        this.id = id;</span>
+<span class="fc bfc" id="L66" title="All 2 branches covered.">        this.kind = ENDNOTE.equals(kind) ? ENDNOTE : FOOTNOTE;</span>
+<span class="fc bfc" id="L67" title="All 2 branches covered.">        this.mark = mark == null ? &quot;&quot; : mark;</span>
+<span class="fc" id="L68">        List&lt;Block&gt; b = new ArrayList&lt;Block&gt;();</span>
+<span class="pc bpc" id="L69" title="1 of 2 branches missed.">        if (blocks != null) {</span>
+<span class="fc bfc" id="L70" title="All 2 branches covered.">            for (Block x : blocks) {</span>
+<span class="pc bpc" id="L71" title="1 of 2 branches missed.">                if (x != null) {</span>
+<span class="fc" id="L72">                    b.add(x);</span>
+                }
+<span class="fc" id="L74">            }</span>
+        }
+<span class="fc" id="L76">        this.blocks = Collections.unmodifiableList(b);</span>
+<span class="fc" id="L77">    }</span>
+
+    /// A copy with different content.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the blocks
+    ///
+    /// #### Returns
+    ///
+    /// the note
+    public Note withBlocks(List&lt;Block&gt; value) {
+<span class="nc" id="L89">        return new Note(id, kind, mark, value);</span>
+    }
+
+    /// The note's text without formatting.
+    ///
+    /// #### Returns
+    ///
+    /// the text
+    public String plainText() {
+<span class="fc" id="L98">        StringBuilder b = new StringBuilder();</span>
+<span class="fc bfc" id="L99" title="All 2 branches covered.">        for (int i = 0; i &lt; blocks.size(); i++) {</span>
+<span class="pc bpc" id="L100" title="1 of 2 branches missed.">            if (i &gt; 0) {</span>
+<span class="nc" id="L101">                b.append('\n');</span>
+            }
+<span class="fc" id="L103">            Document.appendPlainText(b, blocks.get(i));</span>
+        }
+<span class="fc" id="L105">        return b.toString();</span>
+    }
+
+    @Override
+    public String displayText() {
+<span class="fc" id="L110">        return mark;</span>
+    }
+
+    @Override
+    public boolean equals(Object o) {
+<span class="pc bpc" id="L115" title="1 of 2 branches missed.">        if (!(o instanceof Note)) {</span>
+<span class="nc" id="L116">            return false;</span>
+        }
+<span class="fc" id="L118">        Note n = (Note) o;</span>
+<span class="pc bpc" id="L119" title="3 of 8 branches missed.">        return id.equals(n.id) &amp;&amp; kind.equals(n.kind) &amp;&amp; mark.equals(n.mark) &amp;&amp; blocks.equals(n.blocks);</span>
+    }
+
+    @Override
+    public int hashCode() {
+<span class="nc" id="L124">        return id.hashCode() * 31 + blocks.hashCode();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

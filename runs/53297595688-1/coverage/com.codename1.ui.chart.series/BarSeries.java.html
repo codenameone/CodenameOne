@@ -1,0 +1,415 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BarSeries.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart.series</a> &gt; <span class="el_source">BarSeries.java</span></div><h1>BarSeries.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart.series;
+
+import com.codename1.ui.Graphics;
+import com.codename1.ui.chart.Chart;
+import com.codename1.ui.chart.ChartContext;
+import com.codename1.ui.chart.ChartPoint;
+import com.codename1.ui.chart.Series;
+import com.codename1.ui.chart.layout.LabelLayout;
+
+import java.util.List;
+
+/// Vertical columns, or horizontal bars when the chart is rotated. Several bar series side
+/// by side form groups; bar series sharing a stack group stack instead.
+///
+/// ![Grouped bars](https://www.codenameone.com/developer-guide/img/generated/chart-grouped-bars.png)
+/// ![Stacked bars](https://www.codenameone.com/developer-guide/img/generated/chart-stacked-bars.png)
+/// ![Horizontal bars](https://www.codenameone.com/developer-guide/img/generated/chart-horizontal-bars.png)
+public class BarSeries extends XYSeries {
+<span class="fc" id="L41">    private float barFraction = 0.75f;</span>
+<span class="fc" id="L42">    private float cornerMm = 0.6f;</span>
+
+    /// Creates an empty bar series.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the legend name
+    public BarSeries(String name) {
+<span class="fc" id="L50">        super(name);</span>
+<span class="fc" id="L51">    }</span>
+
+    /// Creates a bar series that keeps extra values per bar, for range and waterfall bars.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the series name
+    ///
+    /// - `auxChannels`: number of extra values per bar
+    protected BarSeries(String name, int auxChannels) {
+<span class="fc" id="L61">        super(name, auxChannels);</span>
+<span class="fc" id="L62">    }</span>
+
+    /// The share of each category band the bar group fills, 0.1 to 1.
+    public BarSeries setBarFraction(float f) {
+<span class="fc" id="L66">        barFraction = Math.max(0.1f, Math.min(1, f));</span>
+<span class="fc" id="L67">        repaintChart();</span>
+<span class="fc" id="L68">        return this;</span>
+    }
+
+    /// The radius of the bar's outer corners in millimetres; 0 for square bars.
+    public BarSeries setCornerRadius(float mm) {
+<span class="fc" id="L73">        cornerMm = mm;</span>
+<span class="fc" id="L74">        repaintChart();</span>
+<span class="fc" id="L75">        return this;</span>
+    }
+
+    @Override
+    protected boolean consumesStackBase() {
+<span class="fc" id="L80">        return true;</span>
+    }
+
+    @Override
+    public double[] getYBounds() {
+<span class="fc" id="L85">        double[] b = super.getYBounds();</span>
+<span class="pc bpc" id="L86" title="1 of 2 branches missed.">        if (b == null) {</span>
+<span class="nc" id="L87">            return null;</span>
+        }
+        // bars grow from zero, so zero must be visible
+<span class="fc" id="L90">        return new double[]{Math.min(0, b[0]), Math.max(0, b[1])};</span>
+    }
+
+    @Override
+    public double[] getXBounds() {
+<span class="fc" id="L95">        double[] b = super.getXBounds();</span>
+<span class="pc bpc" id="L96" title="1 of 2 branches missed.">        if (b == null) {</span>
+<span class="nc" id="L97">            return null;</span>
+        }
+<span class="fc" id="L99">        double half = getMinXSpacing() / 2;</span>
+<span class="fc" id="L100">        return new double[]{b[0] - half, b[1] + half};</span>
+    }
+
+    // scratch for one paint or hit test pass on the EDT, so neither allocates per bar or per frame
+<span class="fc" id="L104">    private final float[] slotBuf = new float[3];</span>
+<span class="fc" id="L105">    private final float[] rectBuf = new float[4];</span>
+
+    /// `{start, width, total}`: this series' place among the side by side bar groups, in
+    /// slot weights. Every series weighs its visibility fraction (a stack group the largest of its
+    /// members'), so a series fading in or out narrows its slot smoothly, and every series of the
+    /// chart computes the same layout during the fade. Written into a reused buffer.
+    private float[] slot() {
+<span class="fc" id="L112">        List&lt;Series&gt; all = getChart().getSeries();</span>
+<span class="fc" id="L113">        int n = all.size();</span>
+<span class="fc" id="L114">        float total = 0;</span>
+<span class="fc" id="L115">        float start = 0;</span>
+<span class="fc" id="L116">        float mineW = -1;</span>
+<span class="fc bfc" id="L117" title="All 2 branches covered.">        for (int k = 0; k &lt; n; k++) {</span>
+<span class="fc bfc" id="L118" title="All 4 branches covered.">            if (!counts(all.get(k)) || keyedEarlier(all, k)) {</span>
+<span class="fc" id="L119">                continue;</span>
+            }
+            // the weight of this group: the largest visibility of its members
+<span class="fc" id="L122">            Object key = key(all.get(k));</span>
+<span class="fc" id="L123">            float w = 0;</span>
+<span class="fc" id="L124">            boolean holdsMe = false;</span>
+<span class="fc bfc" id="L125" title="All 2 branches covered.">            for (int j = k; j &lt; n; j++) {</span>
+<span class="fc" id="L126">                Series o = all.get(j);</span>
+<span class="fc bfc" id="L127" title="All 4 branches covered.">                if (counts(o) &amp;&amp; key.equals(key(o))) {</span>
+<span class="fc" id="L128">                    w = Math.max(w, Math.max(0, ((BarSeries) o).getVisibilityFraction()));</span>
+<span class="fc bfc" id="L129" title="All 2 branches covered.">                    holdsMe |= o == this; //NOPMD CompareObjectsWithEquals - identity of the same instance is intended</span>
+                }
+            }
+<span class="fc bfc" id="L132" title="All 2 branches covered.">            if (holdsMe) {</span>
+<span class="fc" id="L133">                start = total;</span>
+<span class="fc" id="L134">                mineW = w;</span>
+            }
+<span class="fc" id="L136">            total += w;</span>
+        }
+<span class="fc" id="L138">        float[] out = slotBuf;</span>
+<span class="pc bpc" id="L139" title="2 of 4 branches missed.">        if (mineW &lt; 0 || !(total &gt; 0)) { //NOPMD LogicInversion - also rejects NaN</span>
+<span class="nc" id="L140">            out[0] = 0;</span>
+<span class="nc" id="L141">            out[1] = 1;</span>
+<span class="nc" id="L142">            out[2] = 1;</span>
+        } else {
+<span class="fc" id="L144">            out[0] = start;</span>
+<span class="fc" id="L145">            out[1] = mineW;</span>
+<span class="fc" id="L146">            out[2] = total;</span>
+        }
+<span class="fc" id="L148">        return out;</span>
+    }
+
+    private boolean counts(Series s) {
+<span class="fc bfc" id="L152" title="All 2 branches covered.">        if (!(s instanceof BarSeries)) {</span>
+<span class="fc" id="L153">            return false;</span>
+        }
+<span class="fc bfc" id="L155" title="All 4 branches covered.">        return s == this || ((BarSeries) s).getVisibilityFraction() &gt; 0; //NOPMD CompareObjectsWithEquals - identity of the same instance is intended</span>
+    }
+
+    private static Object key(Series s) {
+<span class="fc" id="L159">        String g = ((BarSeries) s).getStackGroup();</span>
+<span class="fc bfc" id="L160" title="All 2 branches covered.">        return g == null ? s : g;</span>
+    }
+
+    private boolean keyedEarlier(List&lt;Series&gt; all, int k) {
+<span class="fc" id="L164">        Object key = key(all.get(k));</span>
+<span class="fc bfc" id="L165" title="All 2 branches covered.">        for (int j = 0; j &lt; k; j++) {</span>
+<span class="fc bfc" id="L166" title="All 4 branches covered.">            if (counts(all.get(j)) &amp;&amp; key.equals(key(all.get(j)))) {</span>
+<span class="fc" id="L167">                return true;</span>
+            }
+        }
+<span class="fc" id="L170">        return false;</span>
+    }
+
+    /// The width in pixels of one category band, shared by every bar series of the chart so
+    /// grouped bars line up: the closest x spacing of any bar series that is painted. When no
+    /// bar series has two distinct x values (a single bar, which on a time axis would be one
+    /// millisecond wide) the band is a fifth of the plot instead.
+    ///
+    /// A series fading in or out narrows the band in proportion to its visibility, so the
+    /// bars change width smoothly rather than snapping when its fraction reaches zero.
+    private float bandPixels(ChartContext ctx) {
+<span class="fc" id="L181">        double m = Double.MAX_VALUE;</span>
+<span class="fc" id="L182">        List&lt;Series&gt; all = getChart().getSeries();</span>
+<span class="fc bfc" id="L183" title="All 2 branches covered.">        for (Series s : all) {</span>
+<span class="fc bfc" id="L184" title="All 4 branches covered.">            if (counts(s) &amp;&amp; fullyVisible(s)) {</span>
+<span class="fc" id="L185">                double d = spacing(s);</span>
+<span class="fc bfc" id="L186" title="All 4 branches covered.">                if (d &gt; 0 &amp;&amp; d &lt; m) {</span>
+<span class="fc" id="L187">                    m = d;</span>
+                }
+            }
+<span class="fc" id="L190">        }</span>
+<span class="fc bfc" id="L191" title="All 2 branches covered.">        float span = ctx.isRotated() ? ctx.getPlotHeight() : ctx.getPlotWidth();</span>
+<span class="fc bfc" id="L192" title="All 2 branches covered.">        float px = m == Double.MAX_VALUE ? span / 5f : Math.abs(ctx.xLength(m));</span>
+<span class="fc bfc" id="L193" title="All 2 branches covered.">        for (Series s : all) {</span>
+<span class="fc bfc" id="L194" title="All 4 branches covered.">            if (counts(s) &amp;&amp; !fullyVisible(s)) {</span>
+<span class="fc" id="L195">                double d = spacing(s);</span>
+<span class="fc bfc" id="L196" title="All 2 branches covered.">                if (d &gt; 0) {</span>
+<span class="fc" id="L197">                    float dpx = Math.abs(ctx.xLength(d));</span>
+<span class="fc bfc" id="L198" title="All 2 branches covered.">                    if (dpx &lt; px) {</span>
+<span class="fc" id="L199">                        px += (dpx - px) * ((BarSeries) s).getVisibilityFraction();</span>
+                    }
+                }
+            }
+<span class="fc" id="L203">        }</span>
+<span class="fc" id="L204">        return px;</span>
+    }
+
+    private boolean fullyVisible(Series s) {
+        // no shortcut for this series: every bar series must compute the identical band,
+        // or a fading series lays its slot out on a different width than the others
+<span class="fc bfc" id="L210" title="All 2 branches covered.">        return ((BarSeries) s).getVisibilityFraction() &gt;= 1;</span>
+    }
+
+    private static double spacing(Series s) {
+<span class="fc" id="L214">        BarSeries bs = (BarSeries) s;</span>
+<span class="fc bfc" id="L215" title="All 2 branches covered.">        return bs.size() &gt; 1 ? bs.getMinXSpacing() : 0;</span>
+    }
+
+    // the extent of bar i across its band (x when upright, y when rotated): out[0] start, out[1] end
+    final void bandSpan(ChartContext ctx, int i, float[] out) {
+<span class="fc" id="L220">        float[] b = barRect(ctx, i, 0, 0, slot(), bandPixels(ctx));</span>
+<span class="fc" id="L221">        boolean rot = ctx.isRotated();</span>
+<span class="pc bpc" id="L222" title="1 of 2 branches missed.">        out[0] = rot ? b[1] : b[0];</span>
+<span class="pc bpc" id="L223" title="1 of 2 branches missed.">        out[1] = out[0] + (rot ? b[3] : b[2]);</span>
+<span class="fc" id="L224">    }</span>
+
+    private float[] barRect(ChartContext ctx, int i, double base, double v, float[] slot, float bandPx) {
+        // one slot is the closest spacing of the data: a category band, a day on a time axis
+<span class="fc" id="L228">        float band = bandPx * barFraction;</span>
+<span class="fc" id="L229">        float each = band * slot[1] / slot[2];</span>
+<span class="fc" id="L230">        float offset = -band / 2 + band * slot[0] / slot[2];</span>
+<span class="fc bfc" id="L231" title="All 2 branches covered.">        float inset = slot[1] &lt; slot[2] ? Math.max(0, Math.min(each * 0.08f, ctx.mm(0.4f))) : 0;</span>
+<span class="fc" id="L232">        float[] out = rectBuf;</span>
+<span class="fc bfc" id="L233" title="All 2 branches covered.">        if (ctx.isRotated()) {</span>
+<span class="fc" id="L234">            float cy = ctx.screenY(this, xs[i], 0);</span>
+<span class="fc" id="L235">            float x0 = ctx.screenX(this, xs[i], base);</span>
+<span class="fc" id="L236">            float x1 = ctx.screenX(this, xs[i], base + v);</span>
+<span class="fc" id="L237">            out[0] = Math.min(x0, x1);</span>
+<span class="fc" id="L238">            out[1] = cy + offset + inset;</span>
+<span class="fc" id="L239">            out[2] = Math.abs(x1 - x0);</span>
+<span class="fc" id="L240">            out[3] = each - 2 * inset;</span>
+<span class="fc" id="L241">            return out;</span>
+        }
+<span class="fc" id="L243">        float cx = ctx.screenX(this, xs[i], 0);</span>
+<span class="fc" id="L244">        float y0 = ctx.screenY(this, xs[i], base);</span>
+<span class="fc" id="L245">        float y1 = ctx.screenY(this, xs[i], base + v);</span>
+<span class="fc" id="L246">        out[0] = cx + offset + inset;</span>
+<span class="fc" id="L247">        out[1] = Math.min(y0, y1);</span>
+<span class="fc" id="L248">        out[2] = each - 2 * inset;</span>
+<span class="fc" id="L249">        out[3] = Math.abs(y1 - y0);</span>
+<span class="fc" id="L250">        return out;</span>
+    }
+
+    @Override
+    public void paint(ChartContext ctx) {
+<span class="fc" id="L255">        int[] r = visibleRange(ctx);</span>
+<span class="fc" id="L256">        Graphics g = ctx.getGraphics();</span>
+<span class="fc" id="L257">        int alpha = g.getAlpha();</span>
+<span class="fc" id="L258">        g.setAlpha((int) (alpha * getVisibilityFraction()));</span>
+<span class="fc" id="L259">        float[] slot = slot();</span>
+<span class="fc" id="L260">        float bandPx = bandPixels(ctx);</span>
+<span class="fc" id="L261">        int radius = ctx.mm(cornerMm);</span>
+<span class="fc bfc" id="L262" title="All 4 branches covered.">        boolean top = getStackGroup() == null || isTopOfStack();</span>
+<span class="fc" id="L263">        ChartPoint selected = selectedColumn();</span>
+<span class="fc bfc" id="L264" title="All 2 branches covered.">        for (int i = r[0]; i &lt;= r[1]; i++) {</span>
+<span class="fc" id="L265">            double v = animatedY(ctx, i);</span>
+<span class="fc bfc" id="L266" title="All 4 branches covered.">            if (isGap(v) || isGap(xs[i])) {</span>
+<span class="fc" id="L267">                continue;</span>
+            }
+<span class="fc" id="L269">            float[] b = barRect(ctx, i, animatedBase(ctx, i), v, slot, bandPx);</span>
+<span class="fc" id="L270">            int x = Math.round(b[0]);</span>
+<span class="fc" id="L271">            int y = Math.round(b[1]);</span>
+<span class="fc" id="L272">            int w = Math.max(1, Math.round(b[2]));</span>
+<span class="fc" id="L273">            int h = Math.round(b[3]);</span>
+<span class="pc bpc" id="L274" title="2 of 6 branches missed.">            if (h &lt;= 0 &amp;&amp; !ctx.isRotated() || w &lt;= 0) {</span>
+<span class="nc" id="L275">                continue;</span>
+            }
+<span class="fc" id="L277">            g.setColor(barColor(ctx, i, selected));</span>
+<span class="fc bfc" id="L278" title="All 2 branches covered.">            int rr = top ? Math.min(radius, Math.min(w, Math.max(h, 1)) / 2) : 0;</span>
+<span class="fc bfc" id="L279" title="All 2 branches covered.">            if (rr &gt; 1) {</span>
+                // round only the outer end: paint a rounded rect and square off the base half
+<span class="fc" id="L281">                g.fillRoundRect(x, y, w, Math.max(h, 1), rr * 2, rr * 2);</span>
+<span class="pc bpc" id="L282" title="1 of 2 branches missed.">                if (ctx.isRotated()) {</span>
+<span class="nc bnc" id="L283" title="All 2 branches missed.">                    boolean neg = v &lt; 0;</span>
+<span class="nc bnc" id="L284" title="All 2 branches missed.">                    g.fillRect(neg ? x + w - rr : x, y, rr, Math.max(h, 1));</span>
+<span class="nc" id="L285">                } else {</span>
+<span class="pc bpc" id="L286" title="1 of 2 branches missed.">                    boolean neg = v &lt; 0;</span>
+<span class="pc bpc" id="L287" title="1 of 2 branches missed.">                    g.fillRect(x, neg ? y : y + h - rr, w, rr);</span>
+<span class="fc" id="L288">                }</span>
+            } else {
+<span class="fc" id="L290">                g.fillRect(x, y, w, Math.max(h, 1));</span>
+            }
+        }
+<span class="fc bfc" id="L293" title="All 2 branches covered.">        if (isShowValues()) {</span>
+<span class="fc" id="L294">            paintLabels(ctx, r, slot, bandPx);</span>
+        }
+<span class="fc" id="L296">        g.setAlpha(alpha);</span>
+<span class="fc" id="L297">    }</span>
+
+    private ChartPoint selectedColumn() {
+<span class="fc bfc" id="L300" title="All 2 branches covered.">        return getChart().getSelectionMode() == Chart.SELECT_COLUMN ? getChart().getSelection() : null;</span>
+    }
+
+    // paler beside a selected column
+    private int barColor(ChartContext ctx, int i, ChartPoint selected) {
+<span class="fc" id="L305">        int c = colorAt(ctx, i);</span>
+<span class="fc bfc" id="L306" title="All 4 branches covered.">        return selected == null || selected.getX() == xs[i] ? c : ctx.getTheme().tint(c, 0.35f);</span>
+    }
+
+    private boolean isTopOfStack() {
+<span class="fc" id="L310">        List&lt;Series&gt; all = getChart().getSeries();</span>
+<span class="fc" id="L311">        boolean after = false;</span>
+<span class="fc bfc" id="L312" title="All 2 branches covered.">        for (Series s : all) {</span>
+<span class="fc bfc" id="L313" title="All 2 branches covered.">            if (s == this) { //NOPMD CompareObjectsWithEquals - identity of the same instance is intended</span>
+<span class="fc" id="L314">                after = true;</span>
+<span class="fc" id="L315">                continue;</span>
+            }
+<span class="pc bpc" id="L317" title="1 of 6 branches missed.">            if (after &amp;&amp; counts(s) &amp;&amp; getStackGroup().equals(((BarSeries) s).getStackGroup())) {</span>
+<span class="fc" id="L318">                return false;</span>
+            }
+<span class="fc" id="L320">        }</span>
+<span class="fc" id="L321">        return true;</span>
+    }
+
+    private void paintLabels(ChartContext ctx, int[] r, float[] slot, float bandPx) {
+<span class="fc" id="L325">        Graphics g = ctx.getGraphics();</span>
+<span class="fc" id="L326">        g.setFont(ctx.getFont());</span>
+<span class="fc" id="L327">        int fh = ctx.getFont().getHeight();</span>
+<span class="fc" id="L328">        LabelLayout ll = ctx.getLabels();</span>
+<span class="fc" id="L329">        int pad = ctx.mm(0.8f);</span>
+<span class="fc" id="L330">        ChartPoint selected = selectedColumn();</span>
+<span class="fc bfc" id="L331" title="All 2 branches covered.">        for (int i = r[0]; i &lt;= r[1]; i++) {</span>
+<span class="fc" id="L332">            double v = getY(i);</span>
+<span class="pc bpc" id="L333" title="2 of 4 branches missed.">            if (isGap(v) || isGap(xs[i])) {</span>
+<span class="nc" id="L334">                continue;</span>
+            }
+<span class="fc" id="L336">            float[] b = barRect(ctx, i, animatedBase(ctx, i), animatedY(ctx, i), slot, bandPx);</span>
+<span class="fc" id="L337">            String s = formatValue(ctx, v);</span>
+<span class="fc" id="L338">            int w = ctx.getFont().stringWidth(s);</span>
+            int x;
+            int y;
+            boolean inside;
+<span class="pc bpc" id="L342" title="1 of 2 branches missed.">            if (ctx.isRotated()) {</span>
+<span class="nc bnc" id="L343" title="All 2 branches missed.">                inside = getStackGroup() != null;</span>
+<span class="nc bnc" id="L344" title="All 4 branches missed.">                x = inside ? (int) (b[0] + (b[2] - w) / 2) : (v &lt; 0 ? (int) b[0] - pad - w : (int) (b[0] + b[2]) + pad);</span>
+<span class="nc" id="L345">                y = (int) (b[1] + (b[3] - fh) / 2);</span>
+            } else {
+<span class="pc bpc" id="L347" title="1 of 2 branches missed.">                inside = getStackGroup() != null;</span>
+<span class="fc" id="L348">                x = (int) (b[0] + (b[2] - w) / 2);</span>
+<span class="pc bpc" id="L349" title="2 of 4 branches missed.">                y = inside ? (int) (b[1] + (b[3] - fh) / 2) : (v &lt; 0 ? (int) (b[1] + b[3]) + pad : (int) b[1] - pad - fh);</span>
+            }
+<span class="pc bpc" id="L351" title="7 of 8 branches missed.">            if (inside &amp;&amp; (ctx.isRotated() ? b[2] &lt; w + pad : b[3] &lt; fh + pad)) {</span>
+<span class="nc" id="L352">                continue;</span>
+            }
+<span class="fc bfc" id="L354" title="All 2 branches covered.">            if (ll.placeAt(x, y, w, fh)) {</span>
+<span class="pc bpc" id="L355" title="1 of 2 branches missed.">                g.setColor(inside ? contrast(barColor(ctx, i, selected)) : ctx.getTheme().getTextColor());</span>
+<span class="fc" id="L356">                g.drawString(s, x, y);</span>
+            }
+        }
+<span class="fc" id="L359">    }</span>
+
+    /// The fill colour of bar `i`; the series colour unless a subclass colours bars by value.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ctx`: the paint context
+    ///
+    /// - `i`: the bar index
+    ///
+    /// #### Returns
+    ///
+    /// an RGB colour
+    protected int colorAt(ChartContext ctx, int i) {
+<span class="fc" id="L373">        return getColor();</span>
+    }
+
+    static int contrast(int rgb) {
+<span class="fc" id="L377">        int r = (rgb &gt;&gt; 16) &amp; 0xff;</span>
+<span class="fc" id="L378">        int gr = (rgb &gt;&gt; 8) &amp; 0xff;</span>
+<span class="fc" id="L379">        int b = rgb &amp; 0xff;</span>
+<span class="fc bfc" id="L380" title="All 2 branches covered.">        return r * 299 + gr * 587 + b * 114 &gt; 150000 ? 0x111111 : 0xffffff;</span>
+    }
+
+    @Override
+    public ChartPoint hitTest(ChartContext ctx, int x, int y, int radius) {
+<span class="fc" id="L385">        int[] r = visibleRange(ctx);</span>
+<span class="fc" id="L386">        float[] slot = slot();</span>
+<span class="fc" id="L387">        float bandPx = bandPixels(ctx);</span>
+<span class="fc" id="L388">        int ax = x + ctx.getOriginX();</span>
+<span class="fc" id="L389">        int ay = y + ctx.getOriginY();</span>
+<span class="fc bfc" id="L390" title="All 2 branches covered.">        for (int i = r[0]; i &lt;= r[1]; i++) {</span>
+            // the rect as painted this frame, so a tap mid transition hits the bar it sees
+<span class="fc" id="L392">            double v = animatedY(ctx, i);</span>
+<span class="pc bpc" id="L393" title="1 of 4 branches missed.">            if (isGap(v) || isGap(xs[i])) {</span>
+<span class="fc" id="L394">                continue;</span>
+            }
+<span class="fc" id="L396">            float[] b = barRect(ctx, i, animatedBase(ctx, i), v, slot, bandPx);</span>
+<span class="fc" id="L397">            float minExtent = radius / 2f;</span>
+<span class="fc" id="L398">            float bx = b[0];</span>
+<span class="fc" id="L399">            float by = b[1];</span>
+<span class="fc" id="L400">            float bw = b[2];</span>
+<span class="fc" id="L401">            float bh = b[3];</span>
+<span class="pc bpc" id="L402" title="1 of 4 branches missed.">            if (ctx.isRotated() &amp;&amp; bw &lt; minExtent) {</span>
+<span class="nc" id="L403">                bw = minExtent;</span>
+<span class="pc bpc" id="L404" title="1 of 4 branches missed.">            } else if (!ctx.isRotated() &amp;&amp; bh &lt; minExtent) {</span>
+<span class="nc" id="L405">                by -= minExtent - bh;</span>
+<span class="nc" id="L406">                bh = minExtent;</span>
+            }
+<span class="fc bfc" id="L408" title="All 8 branches covered.">            if (ax &gt;= bx &amp;&amp; ax &lt;= bx + bw &amp;&amp; ay &gt;= by &amp;&amp; ay &lt;= by + bh) {</span>
+<span class="fc" id="L409">                return getPoint(ctx, i);</span>
+            }
+        }
+<span class="fc" id="L412">        return null;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

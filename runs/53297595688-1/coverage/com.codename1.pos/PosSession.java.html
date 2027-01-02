@@ -1,0 +1,471 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PosSession.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.pos</a> &gt; <span class="el_source">PosSession.java</span></div><h1>PosSession.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.pos;
+
+import com.codename1.io.Log;
+import com.codename1.payment.terminal.CardReceipt;
+import com.codename1.payment.terminal.PaymentTerminal;
+import com.codename1.payment.terminal.TerminalPaymentRequest;
+import com.codename1.payment.terminal.TerminalResult;
+import com.codename1.ui.CN;
+import com.codename1.util.AsyncResource;
+import com.codename1.util.SuccessCallback;
+
+/// One checkout station: a payment terminal and the peripherals around it.
+/// Every device is optional and any implementation fits, so the same
+/// checkout code runs a phone with Tap to Pay, a counter with a ZVT
+/// terminal and an ESC/POS printer, or a smart terminal with everything
+/// built in.
+///
+/// ```java
+/// com.codename1.payment.terminal.zvt.ZvtTerminal.register();
+/// TerminalSettings settings = new TerminalSettings().set(&quot;host&quot;, &quot;192.168.1.40&quot;);
+/// EscPosPrinter printer = new EscPosPrinter(new com.codename1.io.link.TcpLink(&quot;192.168.1.60&quot;, 9100));
+/// PosSession pos = new PosSession(TerminalRegistry.create(&quot;zvt&quot;, settings))
+///         .setPrinter(printer)
+///         .setDrawer(printer);
+/// ReceiptDocument sale = new ReceiptDocument().line(&quot;Latte&quot;).columns(&quot;Total&quot;, &quot;3.50&quot;);
+/// pos.pay(new TerminalPaymentRequest(350, &quot;EUR&quot;), sale).ready(result -&gt; {
+///     // printed already when approved
+/// });
+/// ```
+///
+/// A peripheral that fails never fails the payment: the money has moved
+/// either way. Its error goes to [#setDeviceErrorHandler(SuccessCallback)].
+public class PosSession {
+    private final PaymentTerminal terminal;
+    private ReceiptPrinter printer;
+    private CashDrawer drawer;
+    private BarcodeReader scanner;
+    private CustomerDisplay display;
+    private Scale scale;
+    private SuccessCallback&lt;Throwable&gt; deviceErrors;
+    private boolean printMerchantCopy;
+
+    /// Creates a session.
+    ///
+    /// #### Parameters
+    ///
+    /// - `terminal`: the payment terminal, or null for a cash-only station
+<span class="fc" id="L70">    public PosSession(PaymentTerminal terminal) {</span>
+<span class="fc" id="L71">        this.terminal = terminal;</span>
+<span class="fc" id="L72">    }</span>
+
+    /// The payment terminal.
+    ///
+    /// #### Returns
+    ///
+    /// the terminal, or null
+    public PaymentTerminal getTerminal() {
+<span class="nc" id="L80">        return terminal;</span>
+    }
+
+    /// Sets the receipt printer.
+    ///
+    /// #### Parameters
+    ///
+    /// - `printer`: the printer, or null
+    ///
+    /// #### Returns
+    ///
+    /// this, for chaining
+    public PosSession setPrinter(ReceiptPrinter printer) {
+<span class="fc" id="L93">        this.printer = printer;</span>
+<span class="fc" id="L94">        return this;</span>
+    }
+
+    /// The receipt printer.
+    ///
+    /// #### Returns
+    ///
+    /// the printer, or null
+    public ReceiptPrinter getPrinter() {
+<span class="nc" id="L103">        return printer;</span>
+    }
+
+    /// Sets the cash drawer, often the printer itself.
+    ///
+    /// #### Parameters
+    ///
+    /// - `drawer`: the drawer, or null
+    ///
+    /// #### Returns
+    ///
+    /// this, for chaining
+    public PosSession setDrawer(CashDrawer drawer) {
+<span class="fc" id="L116">        this.drawer = drawer;</span>
+<span class="fc" id="L117">        return this;</span>
+    }
+
+    /// Sets the barcode scanner.
+    ///
+    /// #### Parameters
+    ///
+    /// - `scanner`: the scanner, or null
+    ///
+    /// #### Returns
+    ///
+    /// this, for chaining
+    public PosSession setScanner(BarcodeReader scanner) {
+<span class="nc" id="L130">        this.scanner = scanner;</span>
+<span class="nc" id="L131">        return this;</span>
+    }
+
+    /// Sets the customer-facing display.
+    ///
+    /// #### Parameters
+    ///
+    /// - `display`: the display, or null
+    ///
+    /// #### Returns
+    ///
+    /// this, for chaining
+    public PosSession setDisplay(CustomerDisplay display) {
+<span class="nc" id="L144">        this.display = display;</span>
+<span class="nc" id="L145">        return this;</span>
+    }
+
+    /// Sets the scale.
+    ///
+    /// #### Parameters
+    ///
+    /// - `scale`: the scale, or null
+    ///
+    /// #### Returns
+    ///
+    /// this, for chaining
+    public PosSession setScale(Scale scale) {
+<span class="nc" id="L158">        this.scale = scale;</span>
+<span class="nc" id="L159">        return this;</span>
+    }
+
+    /// The scale.
+    ///
+    /// #### Returns
+    ///
+    /// the scale, or null
+    public Scale getScale() {
+<span class="nc" id="L168">        return scale;</span>
+    }
+
+    /// Also prints the merchant's copy of a card receipt, for terminals
+    /// that hand both to the app.
+    ///
+    /// #### Parameters
+    ///
+    /// - `print`: true to print it
+    ///
+    /// #### Returns
+    ///
+    /// this, for chaining
+    public PosSession setPrintMerchantCopy(boolean print) {
+<span class="fc" id="L182">        this.printMerchantCopy = print;</span>
+<span class="fc" id="L183">        return this;</span>
+    }
+
+    /// Receives errors from the peripherals; by default they are logged.
+    ///
+    /// #### Parameters
+    ///
+    /// - `handler`: called on the EDT with each error
+    ///
+    /// #### Returns
+    ///
+    /// this, for chaining
+    public PosSession setDeviceErrorHandler(SuccessCallback&lt;Throwable&gt; handler) {
+<span class="nc" id="L196">        this.deviceErrors = handler;</span>
+<span class="nc" id="L197">        return this;</span>
+    }
+
+    /// Starts the scanner.
+    ///
+    /// #### Parameters
+    ///
+    /// - `onScan`: receives each code on the EDT
+    public void startScanning(SuccessCallback&lt;String&gt; onScan) {
+<span class="nc bnc" id="L206" title="All 2 branches missed.">        if (scanner != null) {</span>
+<span class="nc" id="L207">            scanner.start(onScan);</span>
+        }
+<span class="nc" id="L209">    }</span>
+
+    /// Stops the scanner.
+    public void stopScanning() {
+<span class="nc bnc" id="L213" title="All 2 branches missed.">        if (scanner != null) {</span>
+<span class="nc" id="L214">            scanner.stop();</span>
+        }
+<span class="nc" id="L216">    }</span>
+
+    /// Shows two lines on the customer display, off the EDT.
+    ///
+    /// #### Parameters
+    ///
+    /// - `top`: the first line
+    /// - `bottom`: the second line
+    public void show(final String top, final String bottom) {
+<span class="fc" id="L225">        final CustomerDisplay d = display;</span>
+<span class="pc bpc" id="L226" title="1 of 2 branches missed.">        if (d == null) {</span>
+<span class="fc" id="L227">            return;</span>
+        }
+<span class="nc" id="L229">        new Thread(new Show(d, top, bottom), &quot;PosDisplay&quot;).start();</span>
+<span class="nc" id="L230">    }</span>
+
+    /// Takes a card payment. The display shows the amount; once approved,
+    /// the sale receipt prints with the card details below it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `request`: the payment
+    /// - `sale`: the receipt's items and totals, or null to print only the
+    ///   card part
+    ///
+    /// #### Returns
+    ///
+    /// the terminal's result, delivered whether or not printing worked
+    public AsyncResource&lt;TerminalResult&gt; pay(TerminalPaymentRequest request, final ReceiptDocument sale) {
+<span class="pc bpc" id="L245" title="1 of 2 branches missed.">        if (terminal == null) {</span>
+<span class="nc" id="L246">            throw new IllegalStateException(&quot;This session has no payment terminal&quot;);</span>
+        }
+<span class="fc" id="L248">        show(&quot;Total&quot;, formatAmount(request.getAmount(), request.getCurrency()));</span>
+<span class="fc" id="L249">        final AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="fc" id="L250">        terminal.collect(request).ready(new SuccessCallback&lt;TerminalResult&gt;() {</span>
+            @Override
+            public void onSucess(TerminalResult result) {
+<span class="fc bfc" id="L253" title="All 2 branches covered.">                if (result.isApproved()) {</span>
+<span class="fc" id="L254">                    show(&quot;Thank you&quot;, formatAmount(result.getApprovedAmount(), result.getCurrency()));</span>
+<span class="fc" id="L255">                    printCardReceipt(sale, result);</span>
+                } else {
+<span class="fc" id="L257">                    show(String.valueOf(result.getStatus()), &quot;&quot;);</span>
+                }
+<span class="fc" id="L259">                out.complete(result);</span>
+<span class="fc" id="L260">            }</span>
+<span class="fc" id="L261">        }).except(new SuccessCallback&lt;Throwable&gt;() {</span>
+            @Override
+            public void onSucess(Throwable err) {
+<span class="nc" id="L264">                out.error(err);</span>
+<span class="nc" id="L265">            }</span>
+        });
+<span class="fc" id="L267">        return out;</span>
+    }
+
+    /// Records a cash sale: opens the drawer and prints the receipt.
+    ///
+    /// #### Parameters
+    ///
+    /// - `sale`: the receipt, or null for none
+    ///
+    /// #### Returns
+    ///
+    /// completes with true once the drawer and printer took their commands
+    public AsyncResource&lt;Boolean&gt; cashSale(final ReceiptDocument sale) {
+<span class="fc" id="L280">        final AsyncResource&lt;Boolean&gt; out = new AsyncResource&lt;Boolean&gt;();</span>
+<span class="pc bpc" id="L281" title="1 of 2 branches missed.">        if (drawer == null) {</span>
+<span class="nc" id="L282">            print(sale, out);</span>
+<span class="nc" id="L283">            return out;</span>
+        }
+<span class="fc" id="L285">        drawer.open().ready(new SuccessCallback&lt;Boolean&gt;() {</span>
+            @Override
+            public void onSucess(Boolean ok) {
+<span class="fc" id="L288">                print(sale, out);</span>
+<span class="fc" id="L289">            }</span>
+<span class="fc" id="L290">        }).except(new SuccessCallback&lt;Throwable&gt;() {</span>
+            @Override
+            public void onSucess(Throwable err) {
+<span class="nc" id="L293">                report(err);</span>
+<span class="nc" id="L294">                print(sale, out);</span>
+<span class="nc" id="L295">            }</span>
+        });
+<span class="fc" id="L297">        return out;</span>
+    }
+
+    /// Opens the cash drawer.
+    ///
+    /// #### Returns
+    ///
+    /// completes with true once the command was delivered, or false with no
+    /// drawer
+    public AsyncResource&lt;Boolean&gt; openDrawer() {
+<span class="nc bnc" id="L307" title="All 2 branches missed.">        if (drawer == null) {</span>
+<span class="nc" id="L308">            AsyncResource&lt;Boolean&gt; none = new AsyncResource&lt;Boolean&gt;();</span>
+<span class="nc" id="L309">            none.complete(Boolean.FALSE);</span>
+<span class="nc" id="L310">            return none;</span>
+        }
+<span class="nc" id="L312">        return drawer.open();</span>
+    }
+
+    /// The receipt printed after an approved card payment: the sale, then
+    /// the terminal's own receipt lines or, when it sent none, a summary.
+    ///
+    /// #### Parameters
+    ///
+    /// - `sale`: the sale receipt, or null
+    /// - `result`: the approved result
+    ///
+    /// #### Returns
+    ///
+    /// the receipt to print
+    public ReceiptDocument buildCardReceipt(ReceiptDocument sale, TerminalResult result) {
+<span class="fc" id="L327">        ReceiptDocument r = new ReceiptDocument();</span>
+<span class="fc bfc" id="L328" title="All 2 branches covered.">        if (sale != null) {</span>
+<span class="fc" id="L329">            r.setWidth(sale.getWidth());</span>
+<span class="fc bfc" id="L330" title="All 2 branches covered.">            for (ReceiptDocument.Op op : sale.getOps()) {</span>
+<span class="fc" id="L331">                copy(r, op);</span>
+<span class="fc" id="L332">            }</span>
+        }
+<span class="fc" id="L334">        r.align(ReceiptDocument.LEFT).size(1).bold(false).rule();</span>
+<span class="fc" id="L335">        CardReceipt c = result.getReceipt();</span>
+<span class="pc bpc" id="L336" title="1 of 4 branches missed.">        if (c != null &amp;&amp; c.getCustomerReceipt() != null) {</span>
+<span class="fc" id="L337">            r.lines(c.getCustomerReceipt());</span>
+        } else {
+<span class="pc bpc" id="L339" title="2 of 4 branches missed.">            if (c != null &amp;&amp; c.getBrand() != null) {</span>
+<span class="pc bpc" id="L340" title="1 of 2 branches missed.">                r.columns(c.getBrand(), c.getMaskedPan() == null ? &quot;&quot; : c.getMaskedPan());</span>
+            }
+<span class="fc" id="L342">            r.columns(&quot;Approved&quot;, formatAmount(result.getApprovedAmount(), result.getCurrency()));</span>
+<span class="pc bpc" id="L343" title="1 of 2 branches missed.">            if (result.getTipAmount() &gt; 0) {</span>
+<span class="nc" id="L344">                r.columns(&quot;Tip&quot;, formatAmount(result.getTipAmount(), result.getCurrency()));</span>
+            }
+<span class="pc bpc" id="L346" title="2 of 4 branches missed.">            if (c != null &amp;&amp; c.getAuthorizationCode() != null) {</span>
+<span class="fc" id="L347">                r.columns(&quot;Auth&quot;, c.getAuthorizationCode());</span>
+            }
+<span class="pc bpc" id="L349" title="1 of 2 branches missed.">            if (result.getTransactionId() != null) {</span>
+<span class="fc" id="L350">                r.line(result.getTransactionId());</span>
+            }
+        }
+<span class="fc" id="L353">        r.cut();</span>
+<span class="pc bpc" id="L354" title="2 of 6 branches missed.">        if (printMerchantCopy &amp;&amp; c != null &amp;&amp; c.getMerchantReceipt() != null) {</span>
+<span class="fc" id="L355">            r.lines(c.getMerchantReceipt()).cut();</span>
+        }
+<span class="fc" id="L357">        return r;</span>
+    }
+
+    private static void copy(ReceiptDocument r, ReceiptDocument.Op op) {
+<span class="pc bpc" id="L361" title="10 of 11 branches missed.">        switch (op.getType()) {</span>
+<span class="fc" id="L362">            case ReceiptDocument.Op.LINE: r.line(op.getText()); break;</span>
+<span class="nc bnc" id="L363" title="All 2 branches missed.">            case ReceiptDocument.Op.BOLD: r.bold(op.getValue() != 0); break;</span>
+<span class="nc bnc" id="L364" title="All 2 branches missed.">            case ReceiptDocument.Op.UNDERLINE: r.underline(op.getValue() != 0); break;</span>
+<span class="nc" id="L365">            case ReceiptDocument.Op.ALIGN: r.align(op.getValue()); break;</span>
+<span class="nc" id="L366">            case ReceiptDocument.Op.SIZE: r.size(op.getValue()); break;</span>
+<span class="nc" id="L367">            case ReceiptDocument.Op.FEED: r.feed(op.getValue()); break;</span>
+<span class="nc" id="L368">            case ReceiptDocument.Op.QR: r.qr(op.getText()); break;</span>
+<span class="nc" id="L369">            case ReceiptDocument.Op.BARCODE: r.barcode(op.getText()); break;</span>
+<span class="nc" id="L370">            case ReceiptDocument.Op.IMAGE: r.image(op.getImage()); break;</span>
+<span class="nc" id="L371">            case ReceiptDocument.Op.CUT: r.cut(); break;</span>
+            default: break;
+        }
+<span class="fc" id="L374">    }</span>
+
+    private void printCardReceipt(ReceiptDocument sale, TerminalResult result) {
+<span class="pc bpc" id="L377" title="1 of 2 branches missed.">        if (printer == null) {</span>
+<span class="nc" id="L378">            return;</span>
+        }
+<span class="fc" id="L380">        printer.print(buildCardReceipt(sale, result)).except(new SuccessCallback&lt;Throwable&gt;() {</span>
+            @Override
+            public void onSucess(Throwable err) {
+<span class="nc" id="L383">                report(err);</span>
+<span class="nc" id="L384">            }</span>
+        });
+<span class="fc" id="L386">    }</span>
+
+    private void print(ReceiptDocument sale, final AsyncResource&lt;Boolean&gt; out) {
+<span class="pc bpc" id="L389" title="2 of 4 branches missed.">        if (sale == null || printer == null) {</span>
+<span class="nc" id="L390">            out.complete(Boolean.TRUE);</span>
+<span class="nc" id="L391">            return;</span>
+        }
+<span class="fc" id="L393">        printer.print(sale).ready(new SuccessCallback&lt;Boolean&gt;() {</span>
+            @Override
+            public void onSucess(Boolean ok) {
+<span class="fc" id="L396">                out.complete(ok);</span>
+<span class="fc" id="L397">            }</span>
+<span class="fc" id="L398">        }).except(new SuccessCallback&lt;Throwable&gt;() {</span>
+            @Override
+            public void onSucess(Throwable err) {
+<span class="nc" id="L401">                report(err);</span>
+<span class="nc" id="L402">                out.complete(Boolean.FALSE);</span>
+<span class="nc" id="L403">            }</span>
+        });
+<span class="fc" id="L405">    }</span>
+
+    void report(Throwable err) {
+<span class="nc bnc" id="L408" title="All 2 branches missed.">        if (deviceErrors != null) {</span>
+<span class="nc" id="L409">            deviceErrors.onSucess(err);</span>
+        } else {
+<span class="nc" id="L411">            Log.e(err);</span>
+        }
+<span class="nc" id="L413">    }</span>
+
+    /// Formats an amount in minor units with two decimals and the currency
+    /// code, such as &quot;12.50 EUR&quot;. Override for currencies with other
+    /// decimals or a local format.
+    ///
+    /// #### Parameters
+    ///
+    /// - `amount`: minor units
+    /// - `currency`: the ISO 4217 code, or null
+    ///
+    /// #### Returns
+    ///
+    /// the text
+    protected String formatAmount(long amount, String currency) {
+<span class="fc" id="L428">        long abs = Math.abs(amount);</span>
+<span class="fc" id="L429">        long cents = abs % 100;</span>
+<span class="fc" id="L430">        StringBuilder sb = new StringBuilder();</span>
+<span class="pc bpc" id="L431" title="1 of 2 branches missed.">        if (amount &lt; 0) {</span>
+<span class="nc" id="L432">            sb.append('-');</span>
+        }
+<span class="fc" id="L434">        sb.append(abs / 100).append('.');</span>
+<span class="fc bfc" id="L435" title="All 2 branches covered.">        if (cents &lt; 10) {</span>
+<span class="fc" id="L436">            sb.append('0');</span>
+        }
+<span class="fc" id="L438">        sb.append(cents);</span>
+<span class="pc bpc" id="L439" title="1 of 2 branches missed.">        if (currency != null) {</span>
+<span class="fc" id="L440">            sb.append(' ').append(currency);</span>
+        }
+<span class="fc" id="L442">        return sb.toString();</span>
+    }
+
+    private final class Show implements Runnable {
+        private final CustomerDisplay display;
+        private final String top;
+        private final String bottom;
+
+<span class="nc" id="L450">        Show(CustomerDisplay display, String top, String bottom) {</span>
+<span class="nc" id="L451">            this.display = display;</span>
+<span class="nc" id="L452">            this.top = top;</span>
+<span class="nc" id="L453">            this.bottom = bottom;</span>
+<span class="nc" id="L454">        }</span>
+
+        @Override
+        public void run() {
+            try {
+<span class="nc" id="L459">                display.show(top, bottom);</span>
+<span class="nc" id="L460">            } catch (final java.io.IOException e) {</span>
+<span class="nc" id="L461">                CN.callSerially(new Runnable() {</span>
+                    @Override
+                    public void run() {
+<span class="nc" id="L464">                        report(e);</span>
+<span class="nc" id="L465">                    }</span>
+                });
+<span class="nc" id="L467">            }</span>
+<span class="nc" id="L468">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

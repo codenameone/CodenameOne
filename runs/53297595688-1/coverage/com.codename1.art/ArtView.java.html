@@ -1,0 +1,526 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ArtView.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art</a> &gt; <span class="el_source">ArtView.java</span></div><h1>ArtView.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art;
+
+import com.codename1.ui.Component;
+import com.codename1.ui.Display;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.Image;
+import com.codename1.ui.geom.Dimension;
+import com.codename1.ui.geom.GeneralPath;
+
+import java.util.List;
+
+/// Shows an `ArtModel`'s document, with panning, pinch zoom, hit testing and the selection
+/// drawn over it.
+///
+/// Dragging pans the document unless a `PointerHandler` is set; `ArtEditor` sets one per
+/// tool. The rendered document is cached and rendered again only when the model, the zoom,
+/// the pan or the size changes.
+public class ArtView extends Component implements ArtListener {
+    /// Receives pointer events in document coordinates.
+    public interface PointerHandler {
+        /// The pointer went down.
+        ///
+        /// #### Parameters
+        ///
+        /// - `view`: the view
+        /// - `x`: document x
+        /// - `y`: document y
+        void pressed(ArtView view, double x, double y);
+
+        /// The pointer moved while down.
+        ///
+        /// #### Parameters
+        ///
+        /// - `view`: the view
+        /// - `x`: document x
+        /// - `y`: document y
+        void dragged(ArtView view, double x, double y);
+
+        /// The pointer went up.
+        ///
+        /// #### Parameters
+        ///
+        /// - `view`: the view
+        /// - `x`: document x
+        /// - `y`: document y
+        void released(ArtView view, double x, double y);
+    }
+
+    private ArtModel model;
+<span class="fc" id="L72">    private double zoom = 1;</span>
+    private double panX;
+    private double panY;
+<span class="fc" id="L75">    private boolean fitPending = true;</span>
+    private Image cache;
+    private int cacheW;
+    private int cacheH;
+<span class="fc" id="L79">    private boolean dirty = true;</span>
+    private PointerHandler handler;
+    private int lastX;
+    private int lastY;
+    private boolean panning;
+    private double pinchStartZoom;
+<span class="fc" id="L85">    private boolean showSelection = true;</span>
+<span class="fc" id="L86">    private int selectionColor = 0x1e88e5;</span>
+
+    /// Creates a view of an empty document.
+    public ArtView() {
+<span class="nc" id="L90">        this(new ArtModel());</span>
+<span class="nc" id="L91">    }</span>
+
+    /// Creates a view.
+    ///
+    /// #### Parameters
+    ///
+    /// - `model`: the model to show
+<span class="fc" id="L98">    public ArtView(ArtModel model) {</span>
+<span class="fc" id="L99">        setUIID(&quot;ArtView&quot;);</span>
+<span class="fc" id="L100">        setFocusable(true);</span>
+<span class="fc" id="L101">        setModel(model);</span>
+<span class="fc" id="L102">    }</span>
+
+    /// The model.
+    public ArtModel getModel() {
+<span class="nc" id="L106">        return model;</span>
+    }
+
+    /// Shows another model.
+    ///
+    /// #### Parameters
+    ///
+    /// - `m`: the model
+    public final void setModel(ArtModel m) {
+<span class="pc bpc" id="L115" title="3 of 4 branches missed.">        if (model != null &amp;&amp; isInitialized()) {</span>
+<span class="nc" id="L116">            model.removeArtListener(this);</span>
+        }
+<span class="fc" id="L118">        model = m;</span>
+<span class="pc bpc" id="L119" title="1 of 2 branches missed.">        if (isInitialized()) {</span>
+<span class="nc" id="L120">            model.addArtListener(this);</span>
+        }
+<span class="fc" id="L122">        fitPending = true;</span>
+<span class="fc" id="L123">        invalidateCache();</span>
+<span class="fc" id="L124">    }</span>
+
+    // The view listens only while it is on screen, so a model that outlives its forms does
+    // not keep every view it was ever shown in.
+    @Override
+    protected void initComponent() {
+<span class="fc" id="L130">        super.initComponent();</span>
+<span class="fc" id="L131">        model.addArtListener(this);</span>
+<span class="fc" id="L132">        invalidateCache();</span>
+<span class="fc" id="L133">    }</span>
+
+    @Override
+    protected void deinitialize() {
+<span class="fc" id="L137">        model.removeArtListener(this);</span>
+<span class="fc" id="L138">        super.deinitialize();</span>
+<span class="fc" id="L139">    }</span>
+
+    @Override
+    public void artChanged(ArtModel m, boolean contentChanged) {
+<span class="nc bnc" id="L143" title="All 2 branches missed.">        if (contentChanged) {</span>
+<span class="nc" id="L144">            invalidateCache();</span>
+        } else {
+<span class="nc" id="L146">            repaint();</span>
+        }
+<span class="nc" id="L148">    }</span>
+
+    /// Renders the document again on the next paint.
+    public void invalidateCache() {
+<span class="fc" id="L152">        dirty = true;</span>
+<span class="fc" id="L153">        repaint();</span>
+<span class="fc" id="L154">    }</span>
+
+    /// The pointer handler, or null when dragging pans.
+    public PointerHandler getPointerHandler() {
+<span class="fc" id="L158">        return handler;</span>
+    }
+
+    /// Sets the pointer handler.
+    ///
+    /// #### Parameters
+    ///
+    /// - `h`: the handler, or null to pan on drag
+    public void setPointerHandler(PointerHandler h) {
+<span class="fc" id="L167">        handler = h;</span>
+<span class="fc" id="L168">    }</span>
+
+    /// True draws an outline and handles around the selected nodes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `show`: true to draw the selection
+    public void setShowSelection(boolean show) {
+<span class="nc" id="L176">        showSelection = show;</span>
+<span class="nc" id="L177">        repaint();</span>
+<span class="nc" id="L178">    }</span>
+
+    /// The zoom: device pixels per document unit.
+    public double getZoom() {
+<span class="fc" id="L182">        return zoom;</span>
+    }
+
+    /// Sets the zoom, keeping the middle of the view where it is.
+    ///
+    /// #### Parameters
+    ///
+    /// - `z`: device pixels per document unit
+    public void setZoom(double z) {
+<span class="nc" id="L191">        double nz = Math.max(0.02, Math.min(64, z));</span>
+<span class="nc" id="L192">        double cx = getWidth() / 2.0;</span>
+<span class="nc" id="L193">        double cy = getHeight() / 2.0;</span>
+<span class="nc" id="L194">        panX = cx - (cx - panX) * nz / zoom;</span>
+<span class="nc" id="L195">        panY = cy - (cy - panY) * nz / zoom;</span>
+<span class="nc" id="L196">        zoom = nz;</span>
+<span class="nc" id="L197">        fitPending = false;</span>
+<span class="nc" id="L198">        invalidateCache();</span>
+<span class="nc" id="L199">    }</span>
+
+    /// Pans the view.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: where the document's origin is, in pixels from the view's left
+    /// - `y`: in pixels from the view's top
+    public void setPan(double x, double y) {
+<span class="nc" id="L208">        panX = x;</span>
+<span class="nc" id="L209">        panY = y;</span>
+<span class="nc" id="L210">        fitPending = false;</span>
+<span class="nc" id="L211">        invalidateCache();</span>
+<span class="nc" id="L212">    }</span>
+
+    /// Zooms and centers so the whole document is visible.
+    public void fit() {
+<span class="fc" id="L216">        ArtDocument d = model.getDocument();</span>
+<span class="fc" id="L217">        int w = getWidth();</span>
+<span class="fc" id="L218">        int h = getHeight();</span>
+<span class="pc bpc" id="L219" title="4 of 8 branches missed.">        if (w &lt;= 0 || h &lt;= 0 || d.getWidth() &lt;= 0 || d.getHeight() &lt;= 0) {</span>
+<span class="nc" id="L220">            fitPending = true;</span>
+<span class="nc" id="L221">            return;</span>
+        }
+<span class="fc" id="L223">        double margin = Display.getInstance().convertToPixels(4);</span>
+<span class="fc" id="L224">        zoom = Math.max(0.02, Math.min((w - 2 * margin) / d.getWidth(), (h - 2 * margin) / d.getHeight()));</span>
+<span class="fc" id="L225">        panX = (w - d.getWidth() * zoom) / 2;</span>
+<span class="fc" id="L226">        panY = (h - d.getHeight() * zoom) / 2;</span>
+<span class="fc" id="L227">        fitPending = false;</span>
+<span class="fc" id="L228">        invalidateCache();</span>
+<span class="fc" id="L229">    }</span>
+
+    /// The transform from document coordinates to the view's pixels.
+    public Matrix getViewTransform() {
+<span class="fc" id="L233">        return Matrix.translate(panX, panY).multiply(Matrix.scale(zoom, zoom));</span>
+    }
+
+    /// Converts a screen x (as pointer events report it) to a document x.
+    ///
+    /// #### Parameters
+    ///
+    /// - `screenX`: absolute x
+    public double toDocumentX(int screenX) {
+<span class="nc" id="L242">        return (screenX - getAbsoluteX() - panX) / zoom;</span>
+    }
+
+    /// Converts a screen y to a document y.
+    ///
+    /// #### Parameters
+    ///
+    /// - `screenY`: absolute y
+    public double toDocumentY(int screenY) {
+<span class="nc" id="L251">        return (screenY - getAbsoluteY() - panY) / zoom;</span>
+    }
+
+    /// The topmost visible, unlocked node under a document point, searching into groups; null
+    /// when there is none.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: document x
+    /// - `y`: document y
+    public ArtNode nodeAt(double x, double y) {
+<span class="fc" id="L262">        double slop = Display.getInstance().convertToPixels(1.5f) / zoom;</span>
+<span class="fc" id="L263">        return hit(model.getDocument().getRoot(), Matrix.IDENTITY, x, y, slop);</span>
+    }
+
+    private ArtNode hit(GroupNode g, Matrix parent, double x, double y, double slop) {
+<span class="fc" id="L267">        Matrix m = parent.multiply(g.getTransform());</span>
+<span class="fc" id="L268">        List&lt;ArtNode&gt; ch = g.getChildren();</span>
+<span class="fc bfc" id="L269" title="All 2 branches covered.">        for (int i = ch.size() - 1; i &gt;= 0; i--) {</span>
+<span class="fc" id="L270">            ArtNode c = ch.get(i);</span>
+<span class="pc bpc" id="L271" title="3 of 6 branches missed.">            if (!c.isVisible() || c.isLocked() || c instanceof AdjustmentNode) {</span>
+<span class="nc" id="L272">                continue;</span>
+            }
+<span class="pc bpc" id="L274" title="1 of 2 branches missed.">            if (c instanceof GroupNode) {</span>
+<span class="nc" id="L275">                ArtNode h = hit((GroupNode) c, m, x, y, slop);</span>
+<span class="nc bnc" id="L276" title="All 2 branches missed.">                if (h != null) {</span>
+<span class="nc" id="L277">                    return h;</span>
+                }
+                continue;
+            }
+<span class="fc" id="L281">            Matrix inv = m.multiply(c.getTransform()).invert();</span>
+<span class="pc bpc" id="L282" title="1 of 2 branches missed.">            if (inv == null) {</span>
+<span class="nc" id="L283">                continue;</span>
+            }
+<span class="fc" id="L285">            double lx = inv.mapX(x, y);</span>
+<span class="fc" id="L286">            double ly = inv.mapY(x, y);</span>
+<span class="fc" id="L287">            double s = slop * inv.meanScale();</span>
+<span class="fc" id="L288">            double[] b = c.getLocalBounds();</span>
+<span class="pc bpc" id="L289" title="4 of 10 branches missed.">            if (b == null || lx &lt; b[0] - s || ly &lt; b[1] - s || lx &gt; b[0] + b[2] + s || ly &gt; b[1] + b[3] + s) {</span>
+<span class="nc" id="L290">                continue;</span>
+            }
+<span class="pc bpc" id="L292" title="1 of 2 branches missed.">            if (hitsLeaf(c, lx, ly, s)) {</span>
+<span class="fc" id="L293">                return c;</span>
+            }
+        }
+<span class="fc" id="L296">        return null;</span>
+    }
+
+    /// Whether a point in a leaf's own space hits it, `s` being the slop in that space.
+    private static boolean hitsLeaf(ArtNode c, double lx, double ly, double s) {
+<span class="pc bpc" id="L301" title="1 of 2 branches missed.">        if (c instanceof ShapeNode) {</span>
+<span class="fc" id="L302">            ShapeNode sn = (ShapeNode) c;</span>
+<span class="fc" id="L303">            GeneralPath p = sn.getPath();</span>
+<span class="pc bpc" id="L304" title="1 of 2 branches missed.">            boolean filled = !sn.getFills().isEmpty();</span>
+<span class="pc bpc" id="L305" title="2 of 4 branches missed.">            if (filled &amp;&amp; Polylines.flatten(p, Matrix.IDENTITY, 0.5).contains(lx, ly)) {</span>
+<span class="fc" id="L306">                return true;</span>
+            }
+            // Strokes and unfilled outlines are hit near the outline.
+<span class="nc bnc" id="L309" title="All 6 branches missed.">            return (!filled || !sn.getStrokes().isEmpty()) &amp;&amp; nearOutline(p, lx, ly, s + strokeHalf(sn));</span>
+        }
+<span class="nc bnc" id="L311" title="All 2 branches missed.">        if (c instanceof RasterNode) {</span>
+<span class="nc" id="L312">            Raster r = ((RasterNode) c).getImage();</span>
+<span class="nc bnc" id="L313" title="All 2 branches missed.">            return (r.get((int) Math.floor(lx), (int) Math.floor(ly)) &gt;&gt;&gt; 24) &gt;= 16;</span>
+        }
+<span class="nc" id="L315">        return true;</span>
+    }
+
+    private static double strokeHalf(ShapeNode s) {
+<span class="nc" id="L319">        double w = 0;</span>
+<span class="nc bnc" id="L320" title="All 2 branches missed.">        for (int i = 0; i &lt; s.getStrokes().size(); i++) {</span>
+<span class="nc" id="L321">            w = Math.max(w, s.getStrokes().get(i).getWidth() / 2.0);</span>
+        }
+<span class="nc" id="L323">        return w;</span>
+    }
+
+    private static boolean nearOutline(GeneralPath p, double x, double y, double d) {
+<span class="nc" id="L327">        Polylines pl = Polylines.flatten(p, Matrix.IDENTITY, 0.5);</span>
+<span class="nc bnc" id="L328" title="All 2 branches missed.">        for (int k = 0; k &lt; pl.lines.size(); k++) {</span>
+<span class="nc" id="L329">            double[] pts = pl.lines.get(k);</span>
+<span class="nc" id="L330">            int n = pts.length;</span>
+<span class="nc bnc" id="L331" title="All 2 branches missed.">            for (int i = 0; i + 3 &lt; n; i += 2) {</span>
+<span class="nc bnc" id="L332" title="All 2 branches missed.">                if (segDist(x, y, pts[i], pts[i + 1], pts[i + 2], pts[i + 3]) &lt;= d) {</span>
+<span class="nc" id="L333">                    return true;</span>
+                }
+            }
+<span class="nc bnc" id="L336" title="All 6 branches missed.">            if (pl.closed.get(k).booleanValue() &amp;&amp; n &gt;= 4 &amp;&amp; segDist(x, y, pts[n - 2], pts[n - 1], pts[0], pts[1]) &lt;= d) {</span>
+<span class="nc" id="L337">                return true;</span>
+            }
+        }
+<span class="nc" id="L340">        return false;</span>
+    }
+
+    private static double segDist(double x, double y, double x1, double y1, double x2, double y2) {
+<span class="nc" id="L344">        double dx = x2 - x1;</span>
+<span class="nc" id="L345">        double dy = y2 - y1;</span>
+<span class="nc" id="L346">        double l2 = dx * dx + dy * dy;</span>
+<span class="nc bnc" id="L347" title="All 2 branches missed.">        double t = l2 == 0 ? 0 : Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / l2));</span>
+<span class="nc" id="L348">        double px = x1 + t * dx - x;</span>
+<span class="nc" id="L349">        double py = y1 + t * dy - y;</span>
+<span class="nc" id="L350">        return Math.sqrt(px * px + py * py);</span>
+    }
+
+    /// The bounds of a node in view pixels, as `x, y, w, h`, or null.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: the node
+    public double[] viewBounds(ArtNode n) {
+<span class="fc" id="L359">        double[] b = n.getLocalBounds();</span>
+<span class="pc bpc" id="L360" title="1 of 2 branches missed.">        if (b == null) {</span>
+<span class="nc" id="L361">            return null;</span>
+        }
+<span class="fc" id="L363">        Matrix m = getViewTransform().multiply(model.toDocument(n));</span>
+<span class="fc" id="L364">        double[] xs = {b[0], b[0] + b[2], b[0] + b[2], b[0]};</span>
+<span class="fc" id="L365">        double[] ys = {b[1], b[1], b[1] + b[3], b[1] + b[3]};</span>
+<span class="fc" id="L366">        double minX = Double.MAX_VALUE;</span>
+<span class="fc" id="L367">        double minY = Double.MAX_VALUE;</span>
+<span class="fc" id="L368">        double maxX = -Double.MAX_VALUE;</span>
+<span class="fc" id="L369">        double maxY = -Double.MAX_VALUE;</span>
+<span class="fc bfc" id="L370" title="All 2 branches covered.">        for (int i = 0; i &lt; 4; i++) {</span>
+<span class="fc" id="L371">            double x = m.mapX(xs[i], ys[i]);</span>
+<span class="fc" id="L372">            double y = m.mapY(xs[i], ys[i]);</span>
+<span class="fc" id="L373">            minX = Math.min(minX, x);</span>
+<span class="fc" id="L374">            minY = Math.min(minY, y);</span>
+<span class="fc" id="L375">            maxX = Math.max(maxX, x);</span>
+<span class="fc" id="L376">            maxY = Math.max(maxY, y);</span>
+        }
+<span class="fc" id="L378">        return new double[]{minX, minY, maxX - minX, maxY - minY};</span>
+    }
+
+    @Override
+    protected Dimension calcPreferredSize() {
+<span class="nc" id="L383">        ArtDocument d = model.getDocument();</span>
+<span class="nc" id="L384">        return new Dimension((int) Math.min(Display.getInstance().getDisplayWidth(), Math.ceil(d.getWidth())),</span>
+<span class="nc" id="L385">                (int) Math.min(Display.getInstance().getDisplayHeight(), Math.ceil(d.getHeight())));</span>
+    }
+
+    @Override
+    public void paint(Graphics g) {
+<span class="fc" id="L390">        int w = getWidth();</span>
+<span class="fc" id="L391">        int h = getHeight();</span>
+<span class="pc bpc" id="L392" title="2 of 4 branches missed.">        if (w &lt;= 0 || h &lt;= 0) {</span>
+<span class="nc" id="L393">            return;</span>
+        }
+<span class="fc bfc" id="L395" title="All 2 branches covered.">        if (fitPending) {</span>
+<span class="fc" id="L396">            fit();</span>
+        }
+<span class="fc" id="L398">        g.setColor(0x9e9e9e);</span>
+<span class="fc" id="L399">        g.fillRect(getX(), getY(), w, h);</span>
+<span class="fc" id="L400">        ArtDocument d = model.getDocument();</span>
+<span class="fc" id="L401">        int dx = (int) Math.floor(panX);</span>
+<span class="fc" id="L402">        int dy = (int) Math.floor(panY);</span>
+<span class="fc" id="L403">        int dw = (int) Math.ceil(d.getWidth() * zoom);</span>
+<span class="fc" id="L404">        int dh = (int) Math.ceil(d.getHeight() * zoom);</span>
+<span class="fc" id="L405">        checker(g, getX() + Math.max(0, dx), getY() + Math.max(0, dy), Math.min(w, dx + dw) - Math.max(0, dx),</span>
+<span class="fc" id="L406">                Math.min(h, dy + dh) - Math.max(0, dy));</span>
+<span class="pc bpc" id="L407" title="3 of 8 branches missed.">        if (dirty || cache == null || cacheW != w || cacheH != h) {</span>
+<span class="fc" id="L408">            Raster r = new ArtRenderer().render(d, getViewTransform(), new int[]{0, 0, w, h});</span>
+<span class="fc" id="L409">            cache = Image.createImage(r.getPixels(), w, h);</span>
+<span class="fc" id="L410">            cacheW = w;</span>
+<span class="fc" id="L411">            cacheH = h;</span>
+<span class="fc" id="L412">            dirty = false;</span>
+        }
+<span class="fc" id="L414">        g.drawImage(cache, getX(), getY());</span>
+<span class="pc bpc" id="L415" title="1 of 2 branches missed.">        if (showSelection) {</span>
+<span class="fc" id="L416">            paintSelection(g);</span>
+        }
+<span class="fc" id="L418">    }</span>
+
+    private static void checker(Graphics g, int x, int y, int w, int h) {
+<span class="pc bpc" id="L421" title="2 of 4 branches missed.">        if (w &lt;= 0 || h &lt;= 0) {</span>
+<span class="nc" id="L422">            return;</span>
+        }
+<span class="fc" id="L424">        int size = Math.max(4, Display.getInstance().convertToPixels(1.5f));</span>
+<span class="fc" id="L425">        int[] clip = g.getClip();</span>
+<span class="fc" id="L426">        g.clipRect(x, y, w, h);</span>
+<span class="fc" id="L427">        g.setColor(0xffffff);</span>
+<span class="fc" id="L428">        g.fillRect(x, y, w, h);</span>
+<span class="fc" id="L429">        g.setColor(0xd6d6d6);</span>
+<span class="fc bfc" id="L430" title="All 2 branches covered.">        for (int yy = 0; yy * size &lt; h; yy++) {</span>
+<span class="fc bfc" id="L431" title="All 2 branches covered.">            for (int xx = yy % 2; xx * size &lt; w; xx += 2) {</span>
+<span class="fc" id="L432">                g.fillRect(x + xx * size, y + yy * size, size, size);</span>
+            }
+        }
+<span class="fc" id="L435">        g.setClip(clip);</span>
+<span class="fc" id="L436">    }</span>
+
+    private void paintSelection(Graphics g) {
+<span class="fc" id="L439">        List&lt;ArtNode&gt; sel = model.getSelection();</span>
+<span class="fc bfc" id="L440" title="All 2 branches covered.">        if (sel.isEmpty()) {</span>
+<span class="fc" id="L441">            return;</span>
+        }
+<span class="fc" id="L443">        int handle = Math.max(6, Display.getInstance().convertToPixels(1.2f));</span>
+<span class="fc" id="L444">        g.setColor(selectionColor);</span>
+<span class="fc bfc" id="L445" title="All 2 branches covered.">        for (int i = 0; i &lt; sel.size(); i++) {</span>
+<span class="fc" id="L446">            double[] b = viewBounds(sel.get(i));</span>
+<span class="pc bpc" id="L447" title="1 of 2 branches missed.">            if (b == null) {</span>
+<span class="nc" id="L448">                continue;</span>
+            }
+<span class="fc" id="L450">            int x = getX() + (int) Math.round(b[0]);</span>
+<span class="fc" id="L451">            int y = getY() + (int) Math.round(b[1]);</span>
+<span class="fc" id="L452">            int bw = (int) Math.round(b[2]);</span>
+<span class="fc" id="L453">            int bh = (int) Math.round(b[3]);</span>
+<span class="fc" id="L454">            g.drawRect(x, y, bw, bh);</span>
+<span class="pc bpc" id="L455" title="1 of 2 branches missed.">            if (i == 0) {</span>
+<span class="fc" id="L456">                int[] hx = {x, x + bw, x + bw, x};</span>
+<span class="fc" id="L457">                int[] hy = {y, y, y + bh, y + bh};</span>
+<span class="fc bfc" id="L458" title="All 2 branches covered.">                for (int k = 0; k &lt; 4; k++) {</span>
+<span class="fc" id="L459">                    g.setColor(0xffffff);</span>
+<span class="fc" id="L460">                    g.fillRect(hx[k] - handle / 2, hy[k] - handle / 2, handle, handle);</span>
+<span class="fc" id="L461">                    g.setColor(selectionColor);</span>
+<span class="fc" id="L462">                    g.drawRect(hx[k] - handle / 2, hy[k] - handle / 2, handle, handle);</span>
+                }
+            }
+        }
+<span class="fc" id="L466">    }</span>
+
+    @Override
+    public void pointerPressed(int x, int y) {
+<span class="nc" id="L470">        super.pointerPressed(x, y);</span>
+<span class="nc" id="L471">        lastX = x;</span>
+<span class="nc" id="L472">        lastY = y;</span>
+<span class="nc" id="L473">        pinchStartZoom = 0;</span>
+<span class="nc bnc" id="L474" title="All 2 branches missed.">        if (handler != null) {</span>
+<span class="nc" id="L475">            panning = false;</span>
+<span class="nc" id="L476">            handler.pressed(this, toDocumentX(x), toDocumentY(y));</span>
+        } else {
+<span class="nc" id="L478">            panning = true;</span>
+        }
+<span class="nc" id="L480">    }</span>
+
+    @Override
+    public void pointerDragged(int x, int y) {
+<span class="nc bnc" id="L484" title="All 2 branches missed.">        if (pinchStartZoom &gt; 0) {</span>
+<span class="nc" id="L485">            return;</span>
+        }
+<span class="nc bnc" id="L487" title="All 4 branches missed.">        if (panning || handler == null) {</span>
+<span class="nc" id="L488">            panX += x - lastX;</span>
+<span class="nc" id="L489">            panY += y - lastY;</span>
+<span class="nc" id="L490">            lastX = x;</span>
+<span class="nc" id="L491">            lastY = y;</span>
+<span class="nc" id="L492">            fitPending = false;</span>
+<span class="nc" id="L493">            invalidateCache();</span>
+<span class="nc" id="L494">            return;</span>
+        }
+<span class="nc" id="L496">        handler.dragged(this, toDocumentX(x), toDocumentY(y));</span>
+<span class="nc" id="L497">    }</span>
+
+    @Override
+    public void pointerReleased(int x, int y) {
+<span class="nc" id="L501">        super.pointerReleased(x, y);</span>
+<span class="nc bnc" id="L502" title="All 2 branches missed.">        if (pinchStartZoom &gt; 0) {</span>
+<span class="nc" id="L503">            pinchStartZoom = 0;</span>
+<span class="nc" id="L504">            return;</span>
+        }
+<span class="nc bnc" id="L506" title="All 4 branches missed.">        if (!panning &amp;&amp; handler != null) {</span>
+<span class="nc" id="L507">            handler.released(this, toDocumentX(x), toDocumentY(y));</span>
+        }
+<span class="nc" id="L509">        panning = false;</span>
+<span class="nc" id="L510">    }</span>
+
+    @Override
+    protected boolean pinch(float scale) {
+<span class="nc bnc" id="L514" title="All 2 branches missed.">        if (pinchStartZoom &lt;= 0) {</span>
+<span class="nc" id="L515">            pinchStartZoom = zoom;</span>
+        }
+<span class="nc" id="L517">        setZoom(pinchStartZoom * scale);</span>
+<span class="nc" id="L518">        return true;</span>
+    }
+
+    @Override
+    protected void pinchReleased(int x, int y) {
+<span class="nc" id="L523">        pinchStartZoom = 0;</span>
+<span class="nc" id="L524">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

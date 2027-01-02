@@ -1,0 +1,341 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RatingBar.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.components</a> &gt; <span class="el_source">RatingBar.java</span></div><h1>RatingBar.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.ui.CN;
+import com.codename1.ui.Component;
+import com.codename1.ui.Display;
+import com.codename1.ui.Font;
+import com.codename1.ui.FontImage;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.accessibility.AccessibilityAction;
+import com.codename1.ui.accessibility.AccessibilityRange;
+import com.codename1.ui.accessibility.AccessibilityRole;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.geom.Dimension;
+import com.codename1.ui.plaf.Style;
+import com.codename1.ui.util.EventDispatcher;
+
+/// A row of stars that shows a rating and lets the user pick one by tapping or
+/// dragging across it.
+///
+/// ```java
+/// RatingBar rating = new RatingBar(5);
+/// rating.setValue(3.5f);
+/// rating.addActionListener(e -&gt; Log.p(&quot;Rated &quot; + rating.getValue()));
+/// ```
+///
+/// The value runs from 0 to the number of stars. It is shown to any fraction, so an
+/// average of 4.3 paints 4.3 stars; what the user picks is rounded to the step,
+/// whole stars by default and halves with `setStep(0.5f)`. `setEditable(false)`
+/// makes it display only. The filled stars use the accent colour of the UIID
+/// `RatingBar` (its foreground when themed); the empty ones a faded track colour.
+/// Left and right keys change the value by one step when it has focus.
+public class RatingBar extends Component {
+    private final int stars;
+    private float value;
+<span class="fc" id="L58">    private float step = 1f;</span>
+<span class="fc" id="L59">    private boolean editable = true;</span>
+<span class="fc" id="L60">    private final EventDispatcher listeners = new EventDispatcher();</span>
+
+    /// A bar of five stars.
+    public RatingBar() {
+<span class="nc" id="L64">        this(5);</span>
+<span class="nc" id="L65">    }</span>
+
+    /// A bar with a given number of stars.
+    ///
+    /// #### Parameters
+    ///
+    /// - `stars`: the number of stars, at least one
+<span class="fc" id="L72">    public RatingBar(int stars) {</span>
+<span class="pc bpc" id="L73" title="1 of 2 branches missed.">        if (stars &lt; 1) {</span>
+<span class="nc" id="L74">            throw new IllegalArgumentException(&quot;A rating bar needs at least one star&quot;);</span>
+        }
+<span class="fc" id="L76">        this.stars = stars;</span>
+<span class="fc" id="L77">        setUIID(Palette.uiid(this, &quot;RatingBar&quot;, &quot;Container&quot;));</span>
+<span class="fc" id="L78">        setFocusable(true);</span>
+        // An adjustable control to screen readers, as Slider is: VoiceOver's
+        // swipe up/down and TalkBack's volume keys move the rating a step.
+<span class="fc" id="L81">        getSemantics().setRole(AccessibilityRole.SLIDER)</span>
+<span class="fc" id="L82">                .addAction(new AccessibilityAction(AccessibilityAction.INCREMENT, null, new Adjust(1)))</span>
+<span class="fc" id="L83">                .addAction(new AccessibilityAction(AccessibilityAction.DECREMENT, null, new Adjust(-1)));</span>
+<span class="fc" id="L84">        updateSemantics();</span>
+<span class="fc" id="L85">    }</span>
+
+    private final class Adjust implements AccessibilityAction.Handler {
+        private final int direction;
+
+<span class="fc" id="L90">        Adjust(int direction) {</span>
+<span class="fc" id="L91">            this.direction = direction;</span>
+<span class="fc" id="L92">        }</span>
+
+        @Override
+        public boolean perform(Component source, Object argument) {
+<span class="pc bpc" id="L96" title="1 of 2 branches missed.">            if (!editable) {</span>
+<span class="nc" id="L97">                return false;</span>
+            }
+<span class="fc" id="L99">            userSet(snap(value + direction * step));</span>
+<span class="fc" id="L100">            return true;</span>
+        }
+    }
+
+    private void updateSemantics() {
+<span class="fc" id="L105">        getSemantics().setRange(new AccessibilityRange(0, stars, value, step, valueText()));</span>
+<span class="fc" id="L106">    }</span>
+
+    /// &quot;3 of 5 stars&quot;, with the words from the theme's localization
+    /// (`RatingBar.of`, `RatingBar.stars`).
+    private String valueText() {
+<span class="fc" id="L111">        int whole = (int) value;</span>
+<span class="fc bfc" id="L112" title="All 2 branches covered.">        String v = Math.abs(value - whole) &lt; 0.0001f ? String.valueOf(whole) : String.valueOf(value);</span>
+<span class="fc" id="L113">        return v + &quot; &quot; + getUIManager().localize(&quot;RatingBar.of&quot;, &quot;of&quot;) + &quot; &quot; + stars + &quot; &quot;</span>
+<span class="fc" id="L114">                + getUIManager().localize(&quot;RatingBar.stars&quot;, &quot;stars&quot;);</span>
+    }
+
+    /// The number of stars.
+    ///
+    /// #### Returns
+    ///
+    /// the maximum value
+    public int getStars() {
+<span class="nc" id="L123">        return stars;</span>
+    }
+
+    /// The rating.
+    ///
+    /// #### Returns
+    ///
+    /// a value from 0 to `#getStars()`
+    public float getValue() {
+<span class="fc" id="L132">        return value;</span>
+    }
+
+    /// Sets the rating without notifying listeners. Any fraction is shown as it is.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the rating, clamped to 0..stars
+    public void setValue(float value) {
+<span class="fc" id="L141">        float v = Math.max(0f, Math.min(stars, value));</span>
+<span class="pc bpc" id="L142" title="1 of 2 branches missed.">        if (Math.abs(v - this.value) &gt; 0.0001f) {</span>
+<span class="fc" id="L143">            this.value = v;</span>
+<span class="fc" id="L144">            updateSemantics();</span>
+<span class="fc" id="L145">            repaint();</span>
+        }
+<span class="fc" id="L147">    }</span>
+
+    /// Sets the granularity of what the user picks.
+    ///
+    /// #### Parameters
+    ///
+    /// - `step`: 1 for whole stars, 0.5 for halves; must be positive
+    public void setStep(float step) {
+<span class="pc bpc" id="L155" title="1 of 2 branches missed.">        if (step &lt;= 0f) {</span>
+<span class="nc" id="L156">            throw new IllegalArgumentException(&quot;The step must be positive&quot;);</span>
+        }
+<span class="fc" id="L158">        this.step = step;</span>
+<span class="fc" id="L159">    }</span>
+
+    /// The granularity of what the user picks.
+    ///
+    /// #### Returns
+    ///
+    /// the step
+    public float getStep() {
+<span class="nc" id="L167">        return step;</span>
+    }
+
+    /// Whether the user can change the rating.
+    ///
+    /// #### Parameters
+    ///
+    /// - `editable`: false to make the bar display only
+    public void setEditable(boolean editable) {
+<span class="fc" id="L176">        this.editable = editable;</span>
+<span class="fc" id="L177">        setFocusable(editable);</span>
+<span class="pc bpc" id="L178" title="1 of 2 branches missed.">        getSemantics().setRole(editable ? AccessibilityRole.SLIDER : AccessibilityRole.PROGRESS_BAR);</span>
+<span class="fc" id="L179">    }</span>
+
+    /// Whether the user can change the rating.
+    ///
+    /// #### Returns
+    ///
+    /// true unless `#setEditable(boolean)` turned it off
+    @Override
+    public boolean isEditable() {
+<span class="nc" id="L188">        return editable;</span>
+    }
+
+    /// Listens for the user changing the rating.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addActionListener(ActionListener l) {
+<span class="fc" id="L197">        listeners.addListener(l);</span>
+<span class="fc" id="L198">    }</span>
+
+    /// Removes a listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeActionListener(ActionListener l) {
+<span class="nc" id="L206">        listeners.removeListener(l);</span>
+<span class="nc" id="L207">    }</span>
+
+    private float snap(float v) {
+<span class="fc" id="L210">        float s = (float) Math.ceil(v / step - 0.0001f) * step;</span>
+<span class="fc" id="L211">        return Math.max(step, Math.min(stars, s));</span>
+    }
+
+    private void userSet(float v) {
+<span class="fc bfc" id="L215" title="All 2 branches covered.">        if (!editable) {</span>
+<span class="fc" id="L216">            return;</span>
+        }
+<span class="fc" id="L218">        float old = value;</span>
+<span class="fc" id="L219">        setValue(v);</span>
+<span class="pc bpc" id="L220" title="1 of 2 branches missed.">        if (Math.abs(old - value) &gt; 0.0001f) {</span>
+<span class="fc" id="L221">            listeners.fireActionEvent(new ActionEvent(this));</span>
+        }
+<span class="fc" id="L223">    }</span>
+
+    private float valueAt(int x) {
+<span class="fc" id="L226">        Style s = getStyle();</span>
+<span class="fc" id="L227">        int left = getAbsoluteX() + s.getPaddingLeftNoRTL();</span>
+<span class="fc" id="L228">        int width = Math.max(1, getWidth() - s.getHorizontalPadding());</span>
+<span class="fc" id="L229">        float f = (x - left) / (float) width * stars;</span>
+<span class="pc bpc" id="L230" title="1 of 2 branches missed.">        if (isRTL()) {</span>
+<span class="nc" id="L231">            f = stars - f;</span>
+        }
+<span class="fc" id="L233">        return snap(f);</span>
+    }
+
+    @Override
+    public void pointerPressed(int x, int y) {
+<span class="fc" id="L238">        super.pointerPressed(x, y);</span>
+<span class="fc" id="L239">        userSet(valueAt(x));</span>
+<span class="fc" id="L240">    }</span>
+
+    @Override
+    public void pointerDragged(int x, int y) {
+<span class="nc" id="L244">        super.pointerDragged(x, y);</span>
+<span class="nc" id="L245">        userSet(valueAt(x));</span>
+<span class="nc" id="L246">    }</span>
+
+    /// Left and right move the rating while the bar has focus, rather than
+    /// the focus; up and down still leave it.
+    @Override
+    public void keyPressed(int keyCode) {
+<span class="nc" id="L252">        int game = Display.getInstance().getGameAction(keyCode);</span>
+<span class="nc bnc" id="L253" title="All 6 branches missed.">        if (editable &amp;&amp; (game == Display.GAME_LEFT || game == Display.GAME_RIGHT)) {</span>
+<span class="nc" id="L254">            setHandlesInput(true);</span>
+        }
+<span class="nc" id="L256">        super.keyPressed(keyCode);</span>
+<span class="nc" id="L257">    }</span>
+
+    @Override
+    public void keyReleased(int keyCode) {
+<span class="nc" id="L261">        int game = Display.getInstance().getGameAction(keyCode);</span>
+<span class="nc" id="L262">        boolean rtl = isRTL();</span>
+<span class="nc bnc" id="L263" title="All 4 branches missed.">        if (game == Display.GAME_LEFT || game == Display.GAME_RIGHT) {</span>
+<span class="nc" id="L264">            setHandlesInput(false);</span>
+        }
+<span class="nc bnc" id="L266" title="All 2 branches missed.">        if (game == Display.GAME_RIGHT) {</span>
+<span class="nc bnc" id="L267" title="All 2 branches missed.">            userSet(snap(value + (rtl ? -step : step)));</span>
+<span class="nc" id="L268">            return;</span>
+        }
+<span class="nc bnc" id="L270" title="All 2 branches missed.">        if (game == Display.GAME_LEFT) {</span>
+<span class="nc bnc" id="L271" title="All 2 branches missed.">            userSet(snap(value + (rtl ? step : -step)));</span>
+<span class="nc" id="L272">            return;</span>
+        }
+<span class="nc" id="L274">        super.keyReleased(keyCode);</span>
+<span class="nc" id="L275">    }</span>
+
+    @Override
+    protected boolean isStickyDrag() {
+<span class="nc" id="L279">        return editable;</span>
+    }
+
+    @Override
+    protected Dimension calcPreferredSize() {
+<span class="fc" id="L284">        int size = CN.convertToPixels(6);</span>
+<span class="fc" id="L285">        Style s = getStyle();</span>
+<span class="fc" id="L286">        return new Dimension(size * stars + s.getHorizontalPadding(), size + s.getVerticalPadding());</span>
+    }
+
+    @Override
+    public void paint(Graphics g) {
+<span class="fc" id="L291">        Style s = getStyle();</span>
+<span class="fc" id="L292">        int x = getX() + s.getPaddingLeftNoRTL();</span>
+<span class="fc" id="L293">        int y = getY() + s.getPaddingTop();</span>
+<span class="fc" id="L294">        int w = getWidth() - s.getHorizontalPadding();</span>
+<span class="fc" id="L295">        int h = getHeight() - s.getVerticalPadding();</span>
+<span class="fc" id="L296">        int cell = Math.max(1, Math.min(w / stars, h));</span>
+<span class="fc" id="L297">        int top = y + (h - cell) / 2;</span>
+<span class="fc" id="L298">        Font font = FontImage.getMaterialDesignFont().derive(cell, Font.STYLE_PLAIN);</span>
+<span class="fc" id="L299">        String glyph = String.valueOf(FontImage.MATERIAL_STAR);</span>
+<span class="fc" id="L300">        int gw = font.stringWidth(glyph);</span>
+<span class="fc" id="L301">        int gy = top + (cell - font.getHeight()) / 2;</span>
+<span class="fc" id="L302">        int fill = Palette.accent(this, &quot;RatingBar&quot;);</span>
+<span class="fc" id="L303">        int empty = Palette.track(this, &quot;RatingBar&quot;);</span>
+<span class="fc" id="L304">        boolean rtl = isRTL();</span>
+<span class="fc" id="L305">        Font oldFont = g.getFont();</span>
+<span class="fc" id="L306">        int oldColor = g.getColor();</span>
+<span class="fc" id="L307">        int alpha = g.concatenateAlpha(s.getFgAlpha());</span>
+<span class="fc" id="L308">        g.setFont(font);</span>
+<span class="fc" id="L309">        int cx = g.getClipX();</span>
+<span class="fc" id="L310">        int cy = g.getClipY();</span>
+<span class="fc" id="L311">        int cw = g.getClipWidth();</span>
+<span class="fc" id="L312">        int ch = g.getClipHeight();</span>
+<span class="fc bfc" id="L313" title="All 2 branches covered.">        for (int i = 0; i &lt; stars; i++) {</span>
+<span class="pc bpc" id="L314" title="1 of 2 branches missed.">            int slot = rtl ? stars - 1 - i : i;</span>
+<span class="fc" id="L315">            int sx = x + slot * cell + (cell - gw) / 2;</span>
+<span class="fc" id="L316">            g.setColor(empty);</span>
+<span class="fc" id="L317">            g.drawString(glyph, sx, gy);</span>
+<span class="fc" id="L318">            float part = Math.max(0f, Math.min(1f, value - i));</span>
+<span class="fc bfc" id="L319" title="All 2 branches covered.">            if (part &gt; 0f) {</span>
+<span class="fc" id="L320">                int pw = Math.round(gw * part);</span>
+<span class="fc" id="L321">                g.setColor(fill);</span>
+<span class="pc bpc" id="L322" title="1 of 2 branches missed.">                g.clipRect(rtl ? sx + gw - pw : sx, top, pw, cell);</span>
+<span class="fc" id="L323">                g.drawString(glyph, sx, gy);</span>
+<span class="fc" id="L324">                g.setClip(cx, cy, cw, ch);</span>
+            }
+        }
+<span class="fc" id="L327">        g.setFont(oldFont);</span>
+<span class="fc" id="L328">        g.setColor(oldColor);</span>
+<span class="fc" id="L329">        g.setAlpha(alpha);</span>
+<span class="fc" id="L330">    }</span>
+
+    @Override
+    public String getAccessibilityText() {
+<span class="fc" id="L334">        String t = super.getAccessibilityText();</span>
+<span class="pc bpc" id="L335" title="3 of 4 branches missed.">        if (t != null &amp;&amp; t.length() &gt; 0) {</span>
+<span class="nc" id="L336">            return t;</span>
+        }
+<span class="fc" id="L338">        return valueText();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

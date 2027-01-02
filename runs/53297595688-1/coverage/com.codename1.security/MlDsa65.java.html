@@ -1,0 +1,693 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MlDsa65.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.security</a> &gt; <span class="el_source">MlDsa65.java</span></div><h1>MlDsa65.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.security;
+
+/// ML-DSA-65, the module-lattice digital signature algorithm of FIPS 204, in
+/// pure Java.
+///
+/// - [#generateKeyPair()] returns `{publicKey, privateKey}` (1952 and 4032
+///   bytes); [#generateKeyPair(byte\[\])] derives the pair from a 32 byte seed.
+/// - [#sign(byte\[\], byte\[\], byte\[\])] produces a 3309 byte hedged
+///   signature (fresh randomness mixed with the key),
+///   [#signDeterministic(byte\[\], byte\[\], byte\[\])] the deterministic
+///   variant, and [#sign(byte\[\], byte\[\], byte\[\], byte\[\])] takes the
+///   32 byte `rnd` explicitly.
+/// - [#verify(byte\[\], byte\[\], byte\[\], byte\[\])] checks a signature.
+///
+/// This is &quot;pure&quot; ML-DSA with a context string of up to 255 bytes (the
+/// message signed is `0 || len(ctx) || ctx || M`); HashML-DSA and external mu
+/// are not provided.
+///
+/// Coefficients are kept in `[0, q)`. Reduction uses the shape of
+/// `q = 2^23 - 2^13 + 1` (shifts and adds, then masked corrections), and the
+/// rounding functions use the multiply-shift forms of the reference
+/// implementation, so no secret value meets `%` or `/`. The loops whose
+/// length depends on data are the rejection samplers and the signing loop's
+/// restart, whose count reveals nothing about the key.
+public final class MlDsa65 {
+    /// Public key size in bytes.
+    public static final int PUBLIC_KEY_BYTES = 1952;
+    /// Private key size in bytes.
+    public static final int PRIVATE_KEY_BYTES = 4032;
+    /// Signature size in bytes.
+    public static final int SIGNATURE_BYTES = 3309;
+    /// Key generation seed size in bytes.
+    public static final int SEED_BYTES = 32;
+
+    private static final int N = 256;
+    private static final int Q = 8380417;
+    private static final int D = 13;
+    private static final int K = 6;
+    private static final int L = 5;
+    private static final int ETA = 4;
+    private static final int TAU = 49;
+    private static final int BETA = 196;
+    private static final int GAMMA1 = 1 &lt;&lt; 19;
+    private static final int GAMMA2 = (Q - 1) / 32;
+    private static final int OMEGA = 55;
+    private static final int CT_BYTES = 48;
+    private static final int T1_BYTES = 320;
+    private static final int ETA_BYTES = 128;
+    private static final int T0_BYTES = 416;
+    private static final int Z_BYTES = 640;
+    private static final int W1_BYTES = 128;
+    private static final int INV_N = 8347681;
+
+<span class="fc" id="L76">    private static final int[] ZETAS = new int[N];</span>
+
+    static {
+<span class="fc bfc" id="L79" title="All 2 branches covered.">        for (int k = 0; k &lt; N; k++) {</span>
+<span class="fc" id="L80">            int br = 0;</span>
+<span class="fc bfc" id="L81" title="All 2 branches covered.">            for (int b = 0; b &lt; 8; b++) {</span>
+<span class="fc" id="L82">                br |= ((k &gt;&gt; b) &amp; 1) &lt;&lt; (7 - b);</span>
+            }
+<span class="fc" id="L84">            long z = 1;</span>
+<span class="fc" id="L85">            long base = 1753;</span>
+<span class="fc" id="L86">            int e = br;</span>
+<span class="fc bfc" id="L87" title="All 2 branches covered.">            while (e &gt; 0) {</span>
+<span class="fc bfc" id="L88" title="All 2 branches covered.">                if ((e &amp; 1) != 0) {</span>
+<span class="fc" id="L89">                    z = z * base % Q;</span>
+                }
+<span class="fc" id="L91">                base = base * base % Q;</span>
+<span class="fc" id="L92">                e &gt;&gt;= 1;</span>
+            }
+<span class="fc" id="L94">            ZETAS[k] = (int) z;</span>
+        }
+<span class="fc" id="L96">    }</span>
+
+    private MlDsa65() {
+    }
+
+    /// A fresh key pair: `{publicKey, privateKey}`.
+    public static byte[][] generateKeyPair() {
+<span class="nc" id="L103">        return generateKeyPair(SecureRandom.bytes(SEED_BYTES));</span>
+    }
+
+    /// The key pair for a 32 byte seed (ML-DSA.KeyGen_internal):
+    /// `{publicKey, privateKey}`.
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalArgumentException`: if the seed is not 32 bytes
+    public static byte[][] generateKeyPair(byte[] seed) {
+<span class="pc bpc" id="L113" title="2 of 4 branches missed.">        if (seed == null || seed.length != SEED_BYTES) {</span>
+<span class="nc" id="L114">            throw new IllegalArgumentException(&quot;ML-DSA seed must be 32 bytes&quot;);</span>
+        }
+<span class="fc" id="L116">        byte[] ex = shake256(new byte[][] {seed, new byte[] {(byte) K, (byte) L}}, 128);</span>
+<span class="fc" id="L117">        byte[] rho = slice(ex, 0, 32);</span>
+<span class="fc" id="L118">        byte[] rhoP = slice(ex, 32, 64);</span>
+<span class="fc" id="L119">        byte[] key = slice(ex, 96, 32);</span>
+<span class="fc" id="L120">        int[][][] a = expandA(rho);</span>
+<span class="fc" id="L121">        int[][] s1 = new int[L][];</span>
+<span class="fc" id="L122">        int[][] s2 = new int[K][];</span>
+<span class="fc bfc" id="L123" title="All 2 branches covered.">        for (int r = 0; r &lt; L; r++) {</span>
+<span class="fc" id="L124">            s1[r] = boundedPoly(rhoP, r);</span>
+        }
+<span class="fc bfc" id="L126" title="All 2 branches covered.">        for (int r = 0; r &lt; K; r++) {</span>
+<span class="fc" id="L127">            s2[r] = boundedPoly(rhoP, r + L);</span>
+        }
+<span class="fc" id="L129">        int[][] s1h = nttVec(s1);</span>
+<span class="fc" id="L130">        byte[] pk = new byte[PUBLIC_KEY_BYTES];</span>
+<span class="fc" id="L131">        byte[] sk = new byte[PRIVATE_KEY_BYTES];</span>
+<span class="fc" id="L132">        System.arraycopy(rho, 0, pk, 0, 32);</span>
+<span class="fc" id="L133">        System.arraycopy(rho, 0, sk, 0, 32);</span>
+<span class="fc" id="L134">        System.arraycopy(key, 0, sk, 32, 32);</span>
+<span class="fc" id="L135">        int t0Off = 128 + (L + K) * ETA_BYTES;</span>
+<span class="fc bfc" id="L136" title="All 2 branches covered.">        for (int i = 0; i &lt; K; i++) {</span>
+<span class="fc" id="L137">            int[] t = mulRow(a[i], s1h);</span>
+<span class="fc" id="L138">            invNtt(t);</span>
+<span class="fc" id="L139">            int[] t1 = new int[N];</span>
+<span class="fc" id="L140">            int[] t0 = new int[N];</span>
+<span class="fc bfc" id="L141" title="All 2 branches covered.">            for (int j = 0; j &lt; N; j++) {</span>
+<span class="fc" id="L142">                int v = addQ(t[j], s2[i][j]);</span>
+<span class="fc" id="L143">                int hi = (v + (1 &lt;&lt; (D - 1)) - 1) &gt;&gt; D;</span>
+<span class="fc" id="L144">                t1[j] = hi;</span>
+<span class="fc" id="L145">                t0[j] = (1 &lt;&lt; (D - 1)) - (v - (hi &lt;&lt; D));</span>
+            }
+<span class="fc" id="L147">            pack(t1, 10, pk, 32 + i * T1_BYTES);</span>
+<span class="fc" id="L148">            pack(t0, 13, sk, t0Off + i * T0_BYTES);</span>
+        }
+<span class="fc bfc" id="L150" title="All 2 branches covered.">        for (int i = 0; i &lt; L; i++) {</span>
+<span class="fc" id="L151">            packEta(s1[i], sk, 128 + i * ETA_BYTES);</span>
+        }
+<span class="fc bfc" id="L153" title="All 2 branches covered.">        for (int i = 0; i &lt; K; i++) {</span>
+<span class="fc" id="L154">            packEta(s2[i], sk, 128 + (L + i) * ETA_BYTES);</span>
+        }
+<span class="fc" id="L156">        byte[] tr = shake256(new byte[][] {pk}, 64);</span>
+<span class="fc" id="L157">        System.arraycopy(tr, 0, sk, 64, 64);</span>
+<span class="fc" id="L158">        wipe(ex);</span>
+<span class="fc" id="L159">        wipe(rhoP);</span>
+<span class="fc" id="L160">        wipe(key);</span>
+<span class="fc" id="L161">        return new byte[][] {pk, sk};</span>
+    }
+
+    /// A hedged signature of `message` under `context` (null for the empty
+    /// context), with fresh randomness.
+    public static byte[] sign(byte[] privateKey, byte[] message, byte[] context) {
+<span class="fc" id="L167">        return sign(privateKey, message, context, SecureRandom.bytes(32));</span>
+    }
+
+    /// The deterministic signature of `message` under `context` (null for
+    /// empty): `rnd` is 32 zero bytes.
+    public static byte[] signDeterministic(byte[] privateKey, byte[] message, byte[] context) {
+<span class="fc" id="L173">        return sign(privateKey, message, context, new byte[32]);</span>
+    }
+
+    /// A signature with the 32 byte randomness `rnd` given explicitly, for
+    /// known-answer tests.
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalArgumentException`: on a wrong key or `rnd` size, or a
+    ///   context longer than 255 bytes
+    public static byte[] sign(byte[] privateKey, byte[] message, byte[] context, byte[] rnd) {
+<span class="pc bpc" id="L184" title="2 of 4 branches missed.">        if (privateKey == null || privateKey.length != PRIVATE_KEY_BYTES) {</span>
+<span class="nc" id="L185">            throw new IllegalArgumentException(&quot;ML-DSA private key must be &quot; + PRIVATE_KEY_BYTES + &quot; bytes&quot;);</span>
+        }
+<span class="pc bpc" id="L187" title="2 of 4 branches missed.">        if (rnd == null || rnd.length != 32) {</span>
+<span class="nc" id="L188">            throw new IllegalArgumentException(&quot;ML-DSA rnd must be 32 bytes&quot;);</span>
+        }
+<span class="fc" id="L190">        byte[] prefix = contextPrefix(context);</span>
+<span class="fc bfc" id="L191" title="All 2 branches covered.">        if (prefix == null) {</span>
+<span class="fc" id="L192">            throw new IllegalArgumentException(&quot;ML-DSA context must be at most 255 bytes&quot;);</span>
+        }
+<span class="pc bpc" id="L194" title="1 of 2 branches missed.">        byte[] msg = message == null ? new byte[0] : message;</span>
+<span class="fc" id="L195">        byte[] key = slice(privateKey, 32, 32);</span>
+<span class="fc" id="L196">        int[][] s1h = new int[L][];</span>
+<span class="fc" id="L197">        int[][] s2h = new int[K][];</span>
+<span class="fc" id="L198">        int[][] t0h = new int[K][];</span>
+<span class="fc bfc" id="L199" title="All 2 branches covered.">        for (int i = 0; i &lt; L; i++) {</span>
+<span class="fc" id="L200">            s1h[i] = unpackEta(privateKey, 128 + i * ETA_BYTES);</span>
+<span class="fc" id="L201">            ntt(s1h[i]);</span>
+        }
+<span class="fc bfc" id="L203" title="All 2 branches covered.">        for (int i = 0; i &lt; K; i++) {</span>
+<span class="fc" id="L204">            s2h[i] = unpackEta(privateKey, 128 + (L + i) * ETA_BYTES);</span>
+<span class="fc" id="L205">            ntt(s2h[i]);</span>
+<span class="fc" id="L206">            int[] t0 = unpack(privateKey, 128 + (L + K) * ETA_BYTES + i * T0_BYTES, 13);</span>
+<span class="fc bfc" id="L207" title="All 2 branches covered.">            for (int j = 0; j &lt; N; j++) {</span>
+<span class="fc" id="L208">                t0[j] = subQ(1 &lt;&lt; (D - 1), t0[j]);</span>
+            }
+<span class="fc" id="L210">            ntt(t0);</span>
+<span class="fc" id="L211">            t0h[i] = t0;</span>
+        }
+<span class="fc" id="L213">        int[][][] a = expandA(slice(privateKey, 0, 32));</span>
+<span class="fc" id="L214">        byte[] mu = shake256(new byte[][] {slice(privateKey, 64, 64), prefix, msg}, 64);</span>
+<span class="fc" id="L215">        byte[] rhoPP = shake256(new byte[][] {key, rnd, mu}, 64);</span>
+<span class="fc" id="L216">        int kappa = 0;</span>
+<span class="fc" id="L217">        byte[] sig = null;</span>
+<span class="fc bfc" id="L218" title="All 2 branches covered.">        while (sig == null) {</span>
+<span class="fc" id="L219">            sig = attempt(a, s1h, s2h, t0h, mu, rhoPP, kappa);</span>
+<span class="fc" id="L220">            kappa += L;</span>
+        }
+<span class="fc" id="L222">        wipe(key);</span>
+<span class="fc" id="L223">        wipe(rhoPP);</span>
+<span class="fc" id="L224">        return sig;</span>
+    }
+
+    /// One iteration of the signing loop; null when it is rejected.
+    private static byte[] attempt(int[][][] a, int[][] s1h, int[][] s2h, int[][] t0h,
+            byte[] mu, byte[] rhoPP, int kappa) {
+<span class="fc" id="L230">        int[][] y = new int[L][];</span>
+<span class="fc bfc" id="L231" title="All 2 branches covered.">        for (int r = 0; r &lt; L; r++) {</span>
+<span class="fc" id="L232">            int nonce = kappa + r;</span>
+<span class="fc" id="L233">            byte[] buf = shake256(new byte[][] {rhoPP, new byte[] {(byte) nonce, (byte) (nonce &gt;&gt; 8)}}, Z_BYTES);</span>
+<span class="fc" id="L234">            int[] p = unpack(buf, 0, 20);</span>
+<span class="fc bfc" id="L235" title="All 2 branches covered.">            for (int j = 0; j &lt; N; j++) {</span>
+<span class="fc" id="L236">                p[j] = subQ(GAMMA1, p[j]);</span>
+            }
+<span class="fc" id="L238">            y[r] = p;</span>
+        }
+<span class="fc" id="L240">        int[][] yh = nttVec(y);</span>
+<span class="fc" id="L241">        int[][] w = new int[K][];</span>
+<span class="fc" id="L242">        byte[] w1enc = new byte[K * W1_BYTES];</span>
+<span class="fc" id="L243">        int[] w1 = new int[N];</span>
+<span class="fc bfc" id="L244" title="All 2 branches covered.">        for (int i = 0; i &lt; K; i++) {</span>
+<span class="fc" id="L245">            w[i] = mulRow(a[i], yh);</span>
+<span class="fc" id="L246">            invNtt(w[i]);</span>
+<span class="fc bfc" id="L247" title="All 2 branches covered.">            for (int j = 0; j &lt; N; j++) {</span>
+<span class="fc" id="L248">                w1[j] = highBits(w[i][j]);</span>
+            }
+<span class="fc" id="L250">            pack(w1, 4, w1enc, i * W1_BYTES);</span>
+        }
+<span class="fc" id="L252">        byte[] ct = shake256(new byte[][] {mu, w1enc}, CT_BYTES);</span>
+<span class="fc" id="L253">        int[] ch = sampleInBall(ct);</span>
+<span class="fc" id="L254">        ntt(ch);</span>
+<span class="fc" id="L255">        int bad = 0;</span>
+<span class="fc" id="L256">        int[][] z = new int[L][];</span>
+<span class="fc bfc" id="L257" title="All 2 branches covered.">        for (int i = 0; i &lt; L; i++) {</span>
+<span class="fc" id="L258">            int[] cs1 = mulPoly(ch, s1h[i]);</span>
+<span class="fc" id="L259">            invNtt(cs1);</span>
+<span class="fc bfc" id="L260" title="All 2 branches covered.">            for (int j = 0; j &lt; N; j++) {</span>
+<span class="fc" id="L261">                cs1[j] = addQ(y[i][j], cs1[j]);</span>
+            }
+<span class="fc" id="L263">            bad |= normExceeds(cs1, GAMMA1 - BETA);</span>
+<span class="fc" id="L264">            z[i] = cs1;</span>
+        }
+<span class="fc bfc" id="L266" title="All 2 branches covered.">        if (bad != 0) {</span>
+<span class="fc" id="L267">            return null;</span>
+        }
+<span class="fc" id="L269">        int hints = 0;</span>
+<span class="fc" id="L270">        int[][] h = new int[K][N];</span>
+<span class="fc bfc" id="L271" title="All 2 branches covered.">        for (int i = 0; i &lt; K; i++) {</span>
+<span class="fc" id="L272">            int[] cs2 = mulPoly(ch, s2h[i]);</span>
+<span class="fc" id="L273">            invNtt(cs2);</span>
+<span class="fc" id="L274">            int[] ct0 = mulPoly(ch, t0h[i]);</span>
+<span class="fc" id="L275">            invNtt(ct0);</span>
+<span class="fc bfc" id="L276" title="All 2 branches covered.">            for (int j = 0; j &lt; N; j++) {</span>
+<span class="fc" id="L277">                int r = subQ(w[i][j], cs2[j]);</span>
+<span class="fc" id="L278">                int r0 = lowBits(r);</span>
+<span class="fc" id="L279">                int m = r0 &gt;&gt; 31;</span>
+<span class="fc" id="L280">                bad |= (GAMMA2 - BETA - 1 - ((r0 ^ m) - m)) &gt;&gt; 31;</span>
+<span class="fc" id="L281">                int hb = highBits(r) ^ highBits(addQ(r, ct0[j]));</span>
+<span class="fc" id="L282">                int bit = (hb | -hb) &gt;&gt;&gt; 31;</span>
+<span class="fc" id="L283">                h[i][j] = bit;</span>
+<span class="fc" id="L284">                hints += bit;</span>
+            }
+<span class="fc" id="L286">            bad |= normExceeds(ct0, GAMMA2);</span>
+        }
+<span class="pc bpc" id="L288" title="1 of 4 branches missed.">        if (bad != 0 || hints &gt; OMEGA) {</span>
+<span class="fc" id="L289">            return null;</span>
+        }
+<span class="fc" id="L291">        byte[] sig = new byte[SIGNATURE_BYTES];</span>
+<span class="fc" id="L292">        System.arraycopy(ct, 0, sig, 0, CT_BYTES);</span>
+<span class="fc bfc" id="L293" title="All 2 branches covered.">        for (int i = 0; i &lt; L; i++) {</span>
+<span class="fc bfc" id="L294" title="All 2 branches covered.">            for (int j = 0; j &lt; N; j++) {</span>
+<span class="fc" id="L295">                z[i][j] = subQ(GAMMA1, z[i][j]);</span>
+            }
+<span class="fc" id="L297">            pack(z[i], 20, sig, CT_BYTES + i * Z_BYTES);</span>
+        }
+<span class="fc" id="L299">        int idx = 0;</span>
+<span class="fc" id="L300">        int hOff = CT_BYTES + L * Z_BYTES;</span>
+<span class="fc bfc" id="L301" title="All 2 branches covered.">        for (int i = 0; i &lt; K; i++) {</span>
+<span class="fc bfc" id="L302" title="All 2 branches covered.">            for (int j = 0; j &lt; N; j++) {</span>
+<span class="fc bfc" id="L303" title="All 2 branches covered.">                if (h[i][j] != 0) {</span>
+<span class="fc" id="L304">                    sig[hOff + idx] = (byte) j;</span>
+<span class="fc" id="L305">                    idx++;</span>
+                }
+            }
+<span class="fc" id="L308">            sig[hOff + OMEGA + i] = (byte) idx;</span>
+        }
+<span class="fc" id="L310">        return sig;</span>
+    }
+
+    /// Verifies `signature` over `message` under `context` (null for the
+    /// empty context). Malformed input of any kind answers false.
+    public static boolean verify(byte[] message, byte[] signature, byte[] publicKey, byte[] context) {
+<span class="pc bpc" id="L316" title="3 of 8 branches missed.">        if (publicKey == null || publicKey.length != PUBLIC_KEY_BYTES</span>
+                || signature == null || signature.length != SIGNATURE_BYTES) {
+<span class="fc" id="L318">            return false;</span>
+        }
+<span class="fc" id="L320">        byte[] prefix = contextPrefix(context);</span>
+<span class="fc bfc" id="L321" title="All 2 branches covered.">        if (prefix == null) {</span>
+<span class="fc" id="L322">            return false;</span>
+        }
+<span class="fc" id="L324">        int[][] h = decodeHints(signature);</span>
+<span class="fc bfc" id="L325" title="All 2 branches covered.">        if (h == null) {</span>
+<span class="fc" id="L326">            return false;</span>
+        }
+<span class="fc" id="L328">        int[][] z = new int[L][];</span>
+<span class="fc bfc" id="L329" title="All 2 branches covered.">        for (int i = 0; i &lt; L; i++) {</span>
+<span class="fc" id="L330">            int[] p = unpack(signature, CT_BYTES + i * Z_BYTES, 20);</span>
+<span class="fc bfc" id="L331" title="All 2 branches covered.">            for (int j = 0; j &lt; N; j++) {</span>
+<span class="fc" id="L332">                p[j] = subQ(GAMMA1, p[j]);</span>
+            }
+<span class="pc bpc" id="L334" title="1 of 2 branches missed.">            if (normExceeds(p, GAMMA1 - BETA) != 0) {</span>
+<span class="nc" id="L335">                return false;</span>
+            }
+<span class="fc" id="L337">            ntt(p);</span>
+<span class="fc" id="L338">            z[i] = p;</span>
+        }
+<span class="pc bpc" id="L340" title="1 of 2 branches missed.">        byte[] msg = message == null ? new byte[0] : message;</span>
+<span class="fc" id="L341">        byte[] tr = shake256(new byte[][] {publicKey}, 64);</span>
+<span class="fc" id="L342">        byte[] mu = shake256(new byte[][] {tr, prefix, msg}, 64);</span>
+<span class="fc" id="L343">        byte[] ct = slice(signature, 0, CT_BYTES);</span>
+<span class="fc" id="L344">        int[] ch = sampleInBall(ct);</span>
+<span class="fc" id="L345">        ntt(ch);</span>
+<span class="fc" id="L346">        int[][][] a = expandA(slice(publicKey, 0, 32));</span>
+<span class="fc" id="L347">        byte[] w1enc = new byte[K * W1_BYTES];</span>
+<span class="fc bfc" id="L348" title="All 2 branches covered.">        for (int i = 0; i &lt; K; i++) {</span>
+<span class="fc" id="L349">            int[] w = mulRow(a[i], z);</span>
+<span class="fc" id="L350">            int[] t1 = unpack(publicKey, 32 + i * T1_BYTES, 10);</span>
+<span class="fc bfc" id="L351" title="All 2 branches covered.">            for (int j = 0; j &lt; N; j++) {</span>
+<span class="fc" id="L352">                t1[j] = t1[j] &lt;&lt; D;</span>
+            }
+<span class="fc" id="L354">            ntt(t1);</span>
+<span class="fc bfc" id="L355" title="All 2 branches covered.">            for (int j = 0; j &lt; N; j++) {</span>
+<span class="fc" id="L356">                w[j] = subQ(w[j], mulQ(ch[j], t1[j]));</span>
+            }
+<span class="fc" id="L358">            invNtt(w);</span>
+<span class="fc bfc" id="L359" title="All 2 branches covered.">            for (int j = 0; j &lt; N; j++) {</span>
+<span class="fc" id="L360">                w[j] = useHint(h[i][j], w[j]);</span>
+            }
+<span class="fc" id="L362">            pack(w, 4, w1enc, i * W1_BYTES);</span>
+        }
+<span class="fc" id="L364">        byte[] ct2 = shake256(new byte[][] {mu, w1enc}, CT_BYTES);</span>
+<span class="fc" id="L365">        int diff = 0;</span>
+<span class="fc bfc" id="L366" title="All 2 branches covered.">        for (int i = 0; i &lt; CT_BYTES; i++) {</span>
+<span class="fc" id="L367">            diff |= ct[i] ^ ct2[i];</span>
+        }
+<span class="fc bfc" id="L369" title="All 2 branches covered.">        return diff == 0;</span>
+    }
+
+    private static int[][] decodeHints(byte[] signature) {
+<span class="fc" id="L373">        int hOff = CT_BYTES + L * Z_BYTES;</span>
+<span class="fc" id="L374">        int[][] h = new int[K][N];</span>
+<span class="fc" id="L375">        int idx = 0;</span>
+<span class="fc bfc" id="L376" title="All 2 branches covered.">        for (int i = 0; i &lt; K; i++) {</span>
+<span class="fc" id="L377">            int end = signature[hOff + OMEGA + i] &amp; 0xff;</span>
+<span class="pc bpc" id="L378" title="1 of 4 branches missed.">            if (end &lt; idx || end &gt; OMEGA) {</span>
+<span class="fc" id="L379">                return null;</span>
+            }
+<span class="fc" id="L381">            int first = idx;</span>
+<span class="fc bfc" id="L382" title="All 2 branches covered.">            while (idx &lt; end) {</span>
+<span class="fc" id="L383">                int pos = signature[hOff + idx] &amp; 0xff;</span>
+<span class="fc bfc" id="L384" title="All 4 branches covered.">                if (idx &gt; first &amp;&amp; (signature[hOff + idx - 1] &amp; 0xff) &gt;= pos) {</span>
+<span class="fc" id="L385">                    return null;</span>
+                }
+<span class="fc" id="L387">                h[i][pos] = 1;</span>
+<span class="fc" id="L388">                idx++;</span>
+<span class="fc" id="L389">            }</span>
+        }
+<span class="fc bfc" id="L391" title="All 2 branches covered.">        for (int i = idx; i &lt; OMEGA; i++) {</span>
+<span class="pc bpc" id="L392" title="1 of 2 branches missed.">            if (signature[hOff + i] != 0) {</span>
+<span class="nc" id="L393">                return null;</span>
+            }
+        }
+<span class="fc" id="L396">        return h;</span>
+    }
+
+    private static byte[] contextPrefix(byte[] context) {
+<span class="fc bfc" id="L400" title="All 2 branches covered.">        int len = context == null ? 0 : context.length;</span>
+<span class="fc bfc" id="L401" title="All 2 branches covered.">        if (len &gt; 255) {</span>
+<span class="fc" id="L402">            return null;</span>
+        }
+<span class="fc" id="L404">        byte[] p = new byte[2 + len];</span>
+<span class="fc" id="L405">        p[1] = (byte) len;</span>
+<span class="fc bfc" id="L406" title="All 2 branches covered.">        if (len &gt; 0) {</span>
+<span class="fc" id="L407">            System.arraycopy(context, 0, p, 2, len);</span>
+        }
+<span class="fc" id="L409">        return p;</span>
+    }
+
+    /// `x mod q` for `0 &lt;= x &lt; 2^47`, branch free, from `2^23 = 2^13 - 1 (mod q)`.
+    private static int reduce(long x) {
+<span class="fc" id="L414">        long v = (x &gt;&gt;&gt; 23) * 8191 + (x &amp; 0x7fffff);</span>
+<span class="fc" id="L415">        v = (v &gt;&gt;&gt; 23) * 8191 + (v &amp; 0x7fffff);</span>
+<span class="fc" id="L416">        v = (v &gt;&gt;&gt; 23) * 8191 + (v &amp; 0x7fffff);</span>
+<span class="fc" id="L417">        int r = (int) v - Q;</span>
+<span class="fc" id="L418">        r += (r &gt;&gt; 31) &amp; Q;</span>
+<span class="fc" id="L419">        r -= Q;</span>
+<span class="fc" id="L420">        r += (r &gt;&gt; 31) &amp; Q;</span>
+<span class="fc" id="L421">        return r;</span>
+    }
+
+    private static int mulQ(int a, int b) {
+<span class="fc" id="L425">        return reduce((long) a * b);</span>
+    }
+
+    private static int addQ(int a, int b) {
+<span class="fc" id="L429">        int r = a + b - Q;</span>
+<span class="fc" id="L430">        return r + ((r &gt;&gt; 31) &amp; Q);</span>
+    }
+
+    private static int subQ(int a, int b) {
+<span class="fc" id="L434">        int r = a - b;</span>
+<span class="fc" id="L435">        return r + ((r &gt;&gt; 31) &amp; Q);</span>
+    }
+
+    /// Nonzero when some centered coefficient has magnitude `&gt;= bound`.
+    private static int normExceeds(int[] p, int bound) {
+<span class="fc" id="L440">        int bad = 0;</span>
+<span class="fc bfc" id="L441" title="All 2 branches covered.">        for (int j = 0; j &lt; N; j++) {</span>
+<span class="fc" id="L442">            int c = p[j] - ((((Q - 1) / 2 - p[j]) &gt;&gt; 31) &amp; Q);</span>
+<span class="fc" id="L443">            int m = c &gt;&gt; 31;</span>
+<span class="fc" id="L444">            bad |= (bound - 1 - ((c ^ m) - m)) &gt;&gt; 31;</span>
+        }
+<span class="fc" id="L446">        return bad;</span>
+    }
+
+    /// The reference implementation's decompose for `gamma2 = (q-1)/32`,
+    /// `a` in `[0, q)`.
+    private static int highBits(int a) {
+<span class="fc" id="L452">        int a1 = (a + 127) &gt;&gt; 7;</span>
+<span class="fc" id="L453">        a1 = (a1 * 1025 + (1 &lt;&lt; 21)) &gt;&gt; 22;</span>
+<span class="fc" id="L454">        return a1 &amp; 15;</span>
+    }
+
+    private static int lowBits(int a) {
+<span class="fc" id="L458">        int a0 = a - highBits(a) * 2 * GAMMA2;</span>
+<span class="fc" id="L459">        a0 -= (((Q - 1) / 2 - a0) &gt;&gt; 31) &amp; Q;</span>
+<span class="fc" id="L460">        return a0;</span>
+    }
+
+    private static int useHint(int hint, int a) {
+<span class="fc" id="L464">        int a1 = highBits(a);</span>
+<span class="fc bfc" id="L465" title="All 2 branches covered.">        if (hint == 0) {</span>
+<span class="fc" id="L466">            return a1;</span>
+        }
+<span class="fc bfc" id="L468" title="All 2 branches covered.">        return lowBits(a) &gt; 0 ? (a1 + 1) &amp; 15 : (a1 - 1) &amp; 15;</span>
+    }
+
+    private static void ntt(int[] w) {
+<span class="fc" id="L472">        int m = 0;</span>
+<span class="fc bfc" id="L473" title="All 2 branches covered.">        for (int len = 128; len &gt;= 1; len &gt;&gt;= 1) {</span>
+<span class="fc bfc" id="L474" title="All 2 branches covered.">            for (int start = 0; start &lt; N; start += 2 * len) {</span>
+<span class="fc" id="L475">                m++;</span>
+<span class="fc" id="L476">                int z = ZETAS[m];</span>
+<span class="fc bfc" id="L477" title="All 2 branches covered.">                for (int j = start; j &lt; start + len; j++) {</span>
+<span class="fc" id="L478">                    int t = mulQ(z, w[j + len]);</span>
+<span class="fc" id="L479">                    w[j + len] = subQ(w[j], t);</span>
+<span class="fc" id="L480">                    w[j] = addQ(w[j], t);</span>
+                }
+            }
+        }
+<span class="fc" id="L484">    }</span>
+
+    private static void invNtt(int[] w) {
+<span class="fc" id="L487">        int m = N;</span>
+<span class="fc bfc" id="L488" title="All 2 branches covered.">        for (int len = 1; len &lt; N; len &lt;&lt;= 1) {</span>
+<span class="fc bfc" id="L489" title="All 2 branches covered.">            for (int start = 0; start &lt; N; start += 2 * len) {</span>
+<span class="fc" id="L490">                m--;</span>
+<span class="fc" id="L491">                int z = Q - ZETAS[m];</span>
+<span class="fc bfc" id="L492" title="All 2 branches covered.">                for (int j = start; j &lt; start + len; j++) {</span>
+<span class="fc" id="L493">                    int t = w[j];</span>
+<span class="fc" id="L494">                    w[j] = addQ(t, w[j + len]);</span>
+<span class="fc" id="L495">                    w[j + len] = mulQ(z, subQ(t, w[j + len]));</span>
+                }
+            }
+        }
+<span class="fc bfc" id="L499" title="All 2 branches covered.">        for (int j = 0; j &lt; N; j++) {</span>
+<span class="fc" id="L500">            w[j] = mulQ(w[j], INV_N);</span>
+        }
+<span class="fc" id="L502">    }</span>
+
+    private static int[][] nttVec(int[][] v) {
+<span class="fc" id="L505">        int[][] out = new int[v.length][];</span>
+<span class="fc bfc" id="L506" title="All 2 branches covered.">        for (int i = 0; i &lt; v.length; i++) {</span>
+<span class="fc" id="L507">            int[] p = new int[N];</span>
+<span class="fc" id="L508">            System.arraycopy(v[i], 0, p, 0, N);</span>
+<span class="fc" id="L509">            ntt(p);</span>
+<span class="fc" id="L510">            out[i] = p;</span>
+        }
+<span class="fc" id="L512">        return out;</span>
+    }
+
+    private static int[] mulPoly(int[] a, int[] b) {
+<span class="fc" id="L516">        int[] r = new int[N];</span>
+<span class="fc bfc" id="L517" title="All 2 branches covered.">        for (int j = 0; j &lt; N; j++) {</span>
+<span class="fc" id="L518">            r[j] = mulQ(a[j], b[j]);</span>
+        }
+<span class="fc" id="L520">        return r;</span>
+    }
+
+    private static int[] mulRow(int[][] row, int[][] v) {
+<span class="fc" id="L524">        int[] acc = new int[N];</span>
+<span class="fc bfc" id="L525" title="All 2 branches covered.">        for (int s = 0; s &lt; v.length; s++) {</span>
+<span class="fc bfc" id="L526" title="All 2 branches covered.">            for (int j = 0; j &lt; N; j++) {</span>
+<span class="fc" id="L527">                acc[j] = addQ(acc[j], mulQ(row[s][j], v[s][j]));</span>
+            }
+        }
+<span class="fc" id="L530">        return acc;</span>
+    }
+
+    private static int[][][] expandA(byte[] rho) {
+<span class="fc" id="L534">        int[][][] a = new int[K][L][];</span>
+<span class="fc" id="L535">        byte[] seed = new byte[34];</span>
+<span class="fc" id="L536">        System.arraycopy(rho, 0, seed, 0, 32);</span>
+<span class="fc" id="L537">        byte[] buf = new byte[168];</span>
+<span class="fc bfc" id="L538" title="All 2 branches covered.">        for (int r = 0; r &lt; K; r++) {</span>
+<span class="fc bfc" id="L539" title="All 2 branches covered.">            for (int s = 0; s &lt; L; s++) {</span>
+<span class="fc" id="L540">                seed[32] = (byte) s;</span>
+<span class="fc" id="L541">                seed[33] = (byte) r;</span>
+<span class="fc" id="L542">                Sha3 xof = Sha3.newShake128();</span>
+<span class="fc" id="L543">                xof.absorb(seed, 0, 34);</span>
+<span class="fc" id="L544">                int[] p = new int[N];</span>
+<span class="fc" id="L545">                int n = 0;</span>
+<span class="fc bfc" id="L546" title="All 2 branches covered.">                while (n &lt; N) {</span>
+<span class="fc" id="L547">                    xof.squeeze(buf, 0, 168);</span>
+<span class="fc bfc" id="L548" title="All 4 branches covered.">                    for (int i = 0; i &lt; 168 &amp;&amp; n &lt; N; i += 3) {</span>
+<span class="fc" id="L549">                        int c = (buf[i] &amp; 0xff) | ((buf[i + 1] &amp; 0xff) &lt;&lt; 8) | ((buf[i + 2] &amp; 0x7f) &lt;&lt; 16);</span>
+<span class="fc bfc" id="L550" title="All 2 branches covered.">                        if (c &lt; Q) {</span>
+<span class="fc" id="L551">                            p[n] = c;</span>
+<span class="fc" id="L552">                            n++;</span>
+                        }
+                    }
+                }
+<span class="fc" id="L556">                a[r][s] = p;</span>
+            }
+        }
+<span class="fc" id="L559">        return a;</span>
+    }
+
+    private static int[] boundedPoly(byte[] rhoP, int nonce) {
+<span class="fc" id="L563">        byte[] seed = new byte[66];</span>
+<span class="fc" id="L564">        System.arraycopy(rhoP, 0, seed, 0, 64);</span>
+<span class="fc" id="L565">        seed[64] = (byte) nonce;</span>
+<span class="fc" id="L566">        seed[65] = (byte) (nonce &gt;&gt; 8);</span>
+<span class="fc" id="L567">        Sha3 xof = Sha3.newShake256();</span>
+<span class="fc" id="L568">        xof.absorb(seed, 0, 66);</span>
+<span class="fc" id="L569">        byte[] buf = new byte[136];</span>
+<span class="fc" id="L570">        int[] p = new int[N];</span>
+<span class="fc" id="L571">        int n = 0;</span>
+<span class="fc bfc" id="L572" title="All 2 branches covered.">        while (n &lt; N) {</span>
+<span class="fc" id="L573">            xof.squeeze(buf, 0, 136);</span>
+<span class="fc bfc" id="L574" title="All 4 branches covered.">            for (int i = 0; i &lt; 136 &amp;&amp; n &lt; N; i++) {</span>
+<span class="fc" id="L575">                int lo = buf[i] &amp; 15;</span>
+<span class="fc" id="L576">                int hi = (buf[i] &gt;&gt; 4) &amp; 15;</span>
+<span class="fc bfc" id="L577" title="All 2 branches covered.">                if (lo &lt; 9) {</span>
+<span class="fc" id="L578">                    p[n] = subQ(ETA, lo);</span>
+<span class="fc" id="L579">                    n++;</span>
+                }
+<span class="fc bfc" id="L581" title="All 4 branches covered.">                if (hi &lt; 9 &amp;&amp; n &lt; N) {</span>
+<span class="fc" id="L582">                    p[n] = subQ(ETA, hi);</span>
+<span class="fc" id="L583">                    n++;</span>
+                }
+            }
+        }
+<span class="fc" id="L587">        wipe(seed);</span>
+<span class="fc" id="L588">        wipe(buf);</span>
+<span class="fc" id="L589">        return p;</span>
+    }
+
+    private static int[] sampleInBall(byte[] seed) {
+<span class="fc" id="L593">        Sha3 xof = Sha3.newShake256();</span>
+<span class="fc" id="L594">        xof.absorb(seed, 0, seed.length);</span>
+<span class="fc" id="L595">        byte[] buf = new byte[136];</span>
+<span class="fc" id="L596">        xof.squeeze(buf, 0, 136);</span>
+<span class="fc" id="L597">        long signs = 0;</span>
+<span class="fc bfc" id="L598" title="All 2 branches covered.">        for (int i = 0; i &lt; 8; i++) {</span>
+<span class="fc" id="L599">            signs |= (long) (buf[i] &amp; 0xff) &lt;&lt; (8 * i);</span>
+        }
+<span class="fc" id="L601">        int pos = 8;</span>
+<span class="fc" id="L602">        int[] c = new int[N];</span>
+<span class="fc bfc" id="L603" title="All 2 branches covered.">        for (int i = N - TAU; i &lt; N; i++) {</span>
+<span class="fc" id="L604">            int j = i + 1;</span>
+<span class="fc bfc" id="L605" title="All 2 branches covered.">            while (j &gt; i) {</span>
+<span class="pc bpc" id="L606" title="1 of 2 branches missed.">                if (pos == 136) {</span>
+<span class="nc" id="L607">                    xof.squeeze(buf, 0, 136);</span>
+<span class="nc" id="L608">                    pos = 0;</span>
+                }
+<span class="fc" id="L610">                j = buf[pos] &amp; 0xff;</span>
+<span class="fc" id="L611">                pos++;</span>
+            }
+<span class="fc" id="L613">            c[i] = c[j];</span>
+<span class="fc bfc" id="L614" title="All 2 branches covered.">            c[j] = (signs &amp; 1) != 0 ? Q - 1 : 1;</span>
+<span class="fc" id="L615">            signs &gt;&gt;&gt;= 1;</span>
+        }
+<span class="fc" id="L617">        return c;</span>
+    }
+
+    private static byte[] shake256(byte[][] parts, int outLen) {
+<span class="fc" id="L621">        Sha3 xof = Sha3.newShake256();</span>
+<span class="fc bfc" id="L622" title="All 2 branches covered.">        for (byte[] part : parts) {</span>
+<span class="fc" id="L623">            xof.absorb(part, 0, part.length);</span>
+        }
+<span class="fc" id="L625">        byte[] out = new byte[outLen];</span>
+<span class="fc" id="L626">        xof.squeeze(out, 0, outLen);</span>
+<span class="fc" id="L627">        return out;</span>
+    }
+
+    private static void pack(int[] p, int bits, byte[] out, int off) {
+<span class="fc" id="L631">        long acc = 0;</span>
+<span class="fc" id="L632">        int have = 0;</span>
+<span class="fc" id="L633">        int o = off;</span>
+<span class="fc bfc" id="L634" title="All 2 branches covered.">        for (int j = 0; j &lt; N; j++) {</span>
+<span class="fc" id="L635">            acc |= (long) p[j] &lt;&lt; have;</span>
+<span class="fc" id="L636">            have += bits;</span>
+<span class="fc bfc" id="L637" title="All 2 branches covered.">            while (have &gt;= 8) {</span>
+<span class="fc" id="L638">                out[o] = (byte) acc;</span>
+<span class="fc" id="L639">                o++;</span>
+<span class="fc" id="L640">                acc &gt;&gt;&gt;= 8;</span>
+<span class="fc" id="L641">                have -= 8;</span>
+            }
+        }
+<span class="fc" id="L644">    }</span>
+
+    private static int[] unpack(byte[] in, int off, int bits) {
+<span class="fc" id="L647">        int[] p = new int[N];</span>
+<span class="fc" id="L648">        long acc = 0;</span>
+<span class="fc" id="L649">        int have = 0;</span>
+<span class="fc" id="L650">        int o = off;</span>
+<span class="fc" id="L651">        int mask = (1 &lt;&lt; bits) - 1;</span>
+<span class="fc bfc" id="L652" title="All 2 branches covered.">        for (int j = 0; j &lt; N; j++) {</span>
+<span class="fc bfc" id="L653" title="All 2 branches covered.">            while (have &lt; bits) {</span>
+<span class="fc" id="L654">                acc |= (long) (in[o] &amp; 0xff) &lt;&lt; have;</span>
+<span class="fc" id="L655">                o++;</span>
+<span class="fc" id="L656">                have += 8;</span>
+            }
+<span class="fc" id="L658">            p[j] = (int) acc &amp; mask;</span>
+<span class="fc" id="L659">            acc &gt;&gt;&gt;= bits;</span>
+<span class="fc" id="L660">            have -= bits;</span>
+        }
+<span class="fc" id="L662">        return p;</span>
+    }
+
+    private static void packEta(int[] s, byte[] out, int off) {
+<span class="fc" id="L666">        int[] t = new int[N];</span>
+<span class="fc bfc" id="L667" title="All 2 branches covered.">        for (int j = 0; j &lt; N; j++) {</span>
+<span class="fc" id="L668">            t[j] = subQ(ETA, s[j]);</span>
+        }
+<span class="fc" id="L670">        pack(t, 4, out, off);</span>
+<span class="fc" id="L671">    }</span>
+
+    private static int[] unpackEta(byte[] in, int off) {
+<span class="fc" id="L674">        int[] p = unpack(in, off, 4);</span>
+<span class="fc bfc" id="L675" title="All 2 branches covered.">        for (int j = 0; j &lt; N; j++) {</span>
+<span class="fc" id="L676">            p[j] = subQ(ETA, p[j]);</span>
+        }
+<span class="fc" id="L678">        return p;</span>
+    }
+
+    private static byte[] slice(byte[] b, int off, int len) {
+<span class="fc" id="L682">        byte[] r = new byte[len];</span>
+<span class="fc" id="L683">        System.arraycopy(b, off, r, 0, len);</span>
+<span class="fc" id="L684">        return r;</span>
+    }
+
+    private static void wipe(byte[] b) {
+<span class="fc bfc" id="L688" title="All 2 branches covered.">        for (int i = 0; i &lt; b.length; i++) {</span>
+<span class="fc" id="L689">            b[i] = 0;</span>
+        }
+<span class="fc" id="L691">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

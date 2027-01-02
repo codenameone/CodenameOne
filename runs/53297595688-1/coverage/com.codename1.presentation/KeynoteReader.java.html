@@ -1,0 +1,936 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>KeynoteReader.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.presentation</a> &gt; <span class="el_source">KeynoteReader.java</span></div><h1>KeynoteReader.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+import com.codename1.impl.office.Protobuf;
+import com.codename1.impl.office.Snappy;
+import com.codename1.impl.office.ZipParts;
+import com.codename1.wordprocessing.Block;
+import com.codename1.wordprocessing.Paragraph;
+import com.codename1.wordprocessing.Picture;
+import com.codename1.wordprocessing.RichText;
+import com.codename1.wordprocessing.TextStyle;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/// Reads a modern Keynote package: a zip of `Index/*.iwa` object archives, `Data/` media and
+/// preview images.
+///
+/// Each `.iwa` is Snappy compressed in Apple's chunk framing. Decompressed, it is a run of
+/// length-prefixed `ArchiveInfo` messages, each followed by the payloads it describes. Every
+/// payload is a protobuf message with an object identifier and a type number; objects name
+/// each other by identifier. The field and type numbers used here were written from public
+/// descriptions of the format and cover the common archives only: geometry, shape fill and
+/// stroke, text with bold, italic, size, font and colour, images, placeholders and notes.
+/// A slide that yields nothing is shown as its thumbnail picture, with a warning, rather than
+/// left blank.
+final class KeynoteReader {
+    private static final int MAX_OBJECTS = 200000;
+    private static final int MAX_DEPTH = 64;
+    private static final int MAX_SLIDES = 5000;
+    private static final char PARAGRAPH_SEPARATOR = (char) 0x2029;
+
+    private static final int T_DOCUMENT = 1;
+    private static final int T_SHOW = 2;
+    private static final int T_SLIDE_NODE = 4;
+    private static final int T_SLIDE = 5;
+    private static final int T_PLACEHOLDER = 7;
+    private static final int T_NOTE = 15;
+    private static final int T_STORAGE = 2001;
+    private static final int T_SHAPE_INFO = 2011;
+    private static final int T_CHAR_STYLE = 2021;
+    private static final int T_SHAPE = 3004;
+    private static final int T_IMAGE = 3005;
+    private static final int T_SHAPE_STYLE = 3016;
+    private static final int T_TEXT_SHAPE_STYLE = 2025;
+    private static final int T_CONNECTION_LINE = 3009;
+    private static final int T_PACKAGE_METADATA = 11006;
+
+<span class="fc" id="L78">    private final Map&lt;Long, Integer&gt; types = new HashMap&lt;Long, Integer&gt;();</span>
+<span class="fc" id="L79">    private final Map&lt;Long, byte[]&gt; payloads = new HashMap&lt;Long, byte[]&gt;();</span>
+<span class="fc" id="L80">    private final Map&lt;Long, String&gt; dataNames = new HashMap&lt;Long, String&gt;();</span>
+<span class="fc" id="L81">    private final List&lt;String&gt; warnings = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L82">    private final Set&lt;String&gt; warned = new HashSet&lt;String&gt;();</span>
+    private Map&lt;String, byte[]&gt; parts;
+    private int counter;
+
+<span class="fc" id="L86">    private KeynoteReader() {</span>
+<span class="fc" id="L87">    }</span>
+
+    static Presentation read(InputStream in) throws IOException {
+<span class="fc" id="L90">        return new KeynoteReader().readPackage(in);</span>
+    }
+
+    private void warn(String w) {
+<span class="fc bfc" id="L94" title="All 2 branches covered.">        if (warned.add(w)) {</span>
+<span class="fc" id="L95">            warnings.add(w);</span>
+        }
+<span class="fc" id="L97">    }</span>
+
+    private Presentation readPackage(InputStream in) throws IOException {
+<span class="fc" id="L100">        parts = ZipParts.read(in, &quot;Keynote&quot;);</span>
+<span class="fc" id="L101">        boolean iwa = false;</span>
+<span class="fc" id="L102">        Iterator&lt;String&gt; names = parts.keySet().iterator();</span>
+<span class="fc bfc" id="L103" title="All 2 branches covered.">        while (names.hasNext()) {</span>
+<span class="fc" id="L104">            String n = names.next();</span>
+<span class="fc bfc" id="L105" title="All 2 branches covered.">            if (n.endsWith(&quot;.iwph&quot;)) {</span>
+<span class="fc" id="L106">                throw new IOException(&quot;This Keynote presentation is encrypted&quot;);</span>
+            }
+<span class="pc bpc" id="L108" title="1 of 4 branches missed.">            if (&quot;index.apxl&quot;.equals(n) || n.endsWith(&quot;/index.apxl&quot;)</span>
+<span class="pc bpc" id="L109" title="1 of 2 branches missed.">                    || &quot;index.apxl.gz&quot;.equals(n)) {</span>
+<span class="fc" id="L110">                throw new IOException(&quot;Keynote 09 format not supported&quot;);</span>
+            }
+<span class="pc bpc" id="L112" title="1 of 4 branches missed.">            if (n.startsWith(&quot;Index/&quot;) &amp;&amp; n.endsWith(&quot;.iwa&quot;)) {</span>
+<span class="fc" id="L113">                iwa = true;</span>
+            }
+<span class="fc" id="L115">        }</span>
+<span class="pc bpc" id="L116" title="1 of 2 branches missed.">        if (!iwa) {</span>
+<span class="nc" id="L117">            throw new IOException(&quot;Not a Keynote package: no Index/*.iwa archives&quot;);</span>
+        }
+        // one budget for every archive: Snappy expands about twenty times, so a cap per
+        // archive would let a package of many archives unpack to gigabytes
+<span class="fc" id="L121">        int budget = Snappy.DEFAULT_LIMIT;</span>
+<span class="fc" id="L122">        Iterator&lt;Map.Entry&lt;String, byte[]&gt;&gt; entries = parts.entrySet().iterator();</span>
+<span class="fc bfc" id="L123" title="All 2 branches covered.">        while (entries.hasNext()) {</span>
+<span class="fc" id="L124">            Map.Entry&lt;String, byte[]&gt; e = entries.next();</span>
+<span class="fc" id="L125">            String n = e.getKey();</span>
+<span class="pc bpc" id="L126" title="1 of 4 branches missed.">            if (n.startsWith(&quot;Index/&quot;) &amp;&amp; n.endsWith(&quot;.iwa&quot;)) {</span>
+<span class="fc" id="L127">                byte[] raw = Snappy.decompressIwa(e.getValue(), budget);</span>
+<span class="fc" id="L128">                budget -= raw.length;</span>
+<span class="fc" id="L129">                readArchive(raw);</span>
+            }
+<span class="fc" id="L131">        }</span>
+<span class="fc" id="L132">        readMetadata();</span>
+<span class="fc" id="L133">        return build();</span>
+    }
+
+    private void readArchive(byte[] raw) throws IOException {
+<span class="fc" id="L137">        int[] at = new int[1];</span>
+<span class="fc bfc" id="L138" title="All 2 branches covered.">        while (at[0] &lt; raw.length) {</span>
+<span class="fc" id="L139">            long infoLen = Protobuf.readVarint(raw, at, raw.length);</span>
+<span class="pc bpc" id="L140" title="1 of 4 branches missed.">            if (infoLen &lt; 0 || infoLen &gt; raw.length - at[0]) {</span>
+<span class="fc" id="L141">                throw new IOException(&quot;Damaged Keynote archive: bad header length&quot;);</span>
+            }
+<span class="fc" id="L143">            Protobuf info = new Protobuf(raw, at[0], (int) infoLen);</span>
+<span class="fc" id="L144">            at[0] += (int) infoLen;</span>
+<span class="fc" id="L145">            long id = -1;</span>
+<span class="fc" id="L146">            List&lt;long[]&gt; msgs = new ArrayList&lt;long[]&gt;();</span>
+<span class="fc bfc" id="L147" title="All 2 branches covered.">            while (info.next()) {</span>
+<span class="pc bpc" id="L148" title="1 of 4 branches missed.">                if (info.field() == 1 &amp;&amp; info.wireType() == Protobuf.VARINT) {</span>
+<span class="fc" id="L149">                    id = info.varint();</span>
+<span class="pc bpc" id="L150" title="2 of 4 branches missed.">                } else if (info.field() == 2 &amp;&amp; info.wireType() == Protobuf.BYTES) {</span>
+<span class="fc" id="L151">                    Protobuf mi = info.message();</span>
+<span class="fc" id="L152">                    long type = 0;</span>
+<span class="fc" id="L153">                    long len = 0;</span>
+<span class="fc bfc" id="L154" title="All 2 branches covered.">                    while (mi.next()) {</span>
+<span class="pc bpc" id="L155" title="1 of 2 branches missed.">                        if (mi.wireType() == Protobuf.VARINT) {</span>
+<span class="fc bfc" id="L156" title="All 2 branches covered.">                            if (mi.field() == 1) {</span>
+<span class="fc" id="L157">                                type = mi.varint();</span>
+<span class="pc bpc" id="L158" title="1 of 2 branches missed.">                            } else if (mi.field() == 3) {</span>
+<span class="fc" id="L159">                                len = mi.varint();</span>
+                            }
+                        }
+                    }
+<span class="fc" id="L163">                    msgs.add(new long[] {type, len});</span>
+<span class="fc" id="L164">                }</span>
+            }
+<span class="fc bfc" id="L166" title="All 2 branches covered.">            for (int i = 0; i &lt; msgs.size(); i++) {</span>
+<span class="fc" id="L167">                long[] m = msgs.get(i);</span>
+<span class="pc bpc" id="L168" title="1 of 4 branches missed.">                if (m[1] &lt; 0 || m[1] &gt; raw.length - at[0]) {</span>
+<span class="fc" id="L169">                    throw new IOException(&quot;Damaged Keynote archive: bad object length&quot;);</span>
+                }
+<span class="fc" id="L171">                int len = (int) m[1];</span>
+<span class="pc bpc" id="L172" title="2 of 4 branches missed.">                if (i == 0 &amp;&amp; id &gt;= 0) {</span>
+<span class="pc bpc" id="L173" title="1 of 2 branches missed.">                    if (types.size() &gt;= MAX_OBJECTS) {</span>
+<span class="nc" id="L174">                        throw new IOException(&quot;Keynote package has too many objects&quot;);</span>
+                    }
+<span class="fc" id="L176">                    byte[] b = new byte[len];</span>
+<span class="fc" id="L177">                    System.arraycopy(raw, at[0], b, 0, len);</span>
+<span class="fc" id="L178">                    Long key = Long.valueOf(id);</span>
+<span class="fc" id="L179">                    types.put(key, Integer.valueOf((int) m[0]));</span>
+<span class="fc" id="L180">                    payloads.put(key, b);</span>
+                }
+<span class="fc" id="L182">                at[0] += len;</span>
+            }
+<span class="fc" id="L184">        }</span>
+<span class="fc" id="L185">    }</span>
+
+    private void readMetadata() throws IOException {
+<span class="fc" id="L188">        Iterator&lt;Map.Entry&lt;Long, Integer&gt;&gt; it = types.entrySet().iterator();</span>
+<span class="fc bfc" id="L189" title="All 2 branches covered.">        while (it.hasNext()) {</span>
+<span class="fc" id="L190">            Map.Entry&lt;Long, Integer&gt; e = it.next();</span>
+<span class="fc bfc" id="L191" title="All 2 branches covered.">            if (e.getValue().intValue() != T_PACKAGE_METADATA) {</span>
+<span class="fc" id="L192">                continue;</span>
+            }
+<span class="fc" id="L194">            Protobuf p = msg(payloads.get(e.getKey()));</span>
+<span class="fc bfc" id="L195" title="All 2 branches covered.">            while (p.next()) {</span>
+<span class="pc bpc" id="L196" title="2 of 4 branches missed.">                if (p.field() == 3 &amp;&amp; p.wireType() == Protobuf.BYTES) {</span>
+<span class="fc" id="L197">                    readDataInfo(p.message());</span>
+                }
+            }
+<span class="fc" id="L200">        }</span>
+<span class="fc" id="L201">    }</span>
+
+    private void readDataInfo(Protobuf d) throws IOException {
+<span class="fc" id="L204">        long id = -1;</span>
+<span class="fc" id="L205">        String preferred = null;</span>
+<span class="fc" id="L206">        String file = null;</span>
+<span class="fc bfc" id="L207" title="All 2 branches covered.">        while (d.next()) {</span>
+<span class="pc bpc" id="L208" title="1 of 4 branches missed.">            if (d.field() == 1 &amp;&amp; d.wireType() == Protobuf.VARINT) {</span>
+<span class="fc" id="L209">                id = d.varint();</span>
+<span class="pc bpc" id="L210" title="2 of 4 branches missed.">            } else if (d.field() == 3 &amp;&amp; d.wireType() == Protobuf.BYTES) {</span>
+<span class="fc" id="L211">                preferred = d.string();</span>
+<span class="nc bnc" id="L212" title="All 4 branches missed.">            } else if (d.field() == 4 &amp;&amp; d.wireType() == Protobuf.BYTES) {</span>
+<span class="nc" id="L213">                file = d.string();</span>
+            }
+        }
+<span class="pc bpc" id="L216" title="1 of 2 branches missed.">        if (id &gt;= 0) {</span>
+<span class="pc bpc" id="L217" title="1 of 2 branches missed.">            dataNames.put(Long.valueOf(id), file != null ? file : preferred);</span>
+        }
+<span class="fc" id="L219">    }</span>
+
+    private static Protobuf msg(byte[] b) {
+<span class="fc" id="L222">        return new Protobuf(b, 0, b.length);</span>
+    }
+
+    private static Protobuf empty() {
+<span class="fc" id="L226">        return new Protobuf(new byte[0], 0, 0);</span>
+    }
+
+    private Protobuf object(long id, int type) {
+<span class="fc bfc" id="L230" title="All 2 branches covered.">        if (typeOf(id) != type) {</span>
+<span class="fc" id="L231">            return null;</span>
+        }
+<span class="fc" id="L233">        return msg(payloads.get(Long.valueOf(id)));</span>
+    }
+
+    private int typeOf(long id) {
+<span class="fc" id="L237">        Integer t = types.get(Long.valueOf(id));</span>
+<span class="fc bfc" id="L238" title="All 2 branches covered.">        return t == null ? -1 : t.intValue();</span>
+    }
+
+    /// The identifier inside a `TSP.Reference` at the reader's current field, or -1.
+    private static long ref(Protobuf p) throws IOException {
+<span class="pc bpc" id="L243" title="1 of 2 branches missed.">        if (p.wireType() != Protobuf.BYTES) {</span>
+<span class="nc" id="L244">            return -1;</span>
+        }
+<span class="fc" id="L246">        Protobuf r = p.message();</span>
+<span class="pc bpc" id="L247" title="1 of 2 branches missed.">        while (r.next()) {</span>
+<span class="pc bpc" id="L248" title="2 of 4 branches missed.">            if (r.field() == 1 &amp;&amp; r.wireType() == Protobuf.VARINT) {</span>
+<span class="fc" id="L249">                return r.varint();</span>
+            }
+        }
+<span class="nc" id="L252">        return -1;</span>
+    }
+
+    /// The first nested message with this field number, or null.
+    private static Protobuf sub(Protobuf p, int field) throws IOException {
+<span class="fc bfc" id="L257" title="All 2 branches covered.">        while (p.next()) {</span>
+<span class="pc bpc" id="L258" title="1 of 4 branches missed.">            if (p.field() == field &amp;&amp; p.wireType() == Protobuf.BYTES) {</span>
+<span class="fc" id="L259">                return p.message();</span>
+            }
+        }
+<span class="fc" id="L262">        return null;</span>
+    }
+
+    private String nextId(String prefix) {
+<span class="fc" id="L266">        counter++;</span>
+<span class="fc" id="L267">        return prefix + counter;</span>
+    }
+
+    private Protobuf findShow() throws IOException {
+<span class="fc" id="L271">        long docId = findFirst(T_DOCUMENT);</span>
+<span class="fc bfc" id="L272" title="All 2 branches covered.">        if (docId &gt;= 0) {</span>
+<span class="fc" id="L273">            Protobuf doc = object(docId, T_DOCUMENT);</span>
+<span class="pc bpc" id="L274" title="1 of 2 branches missed.">            while (doc.next()) {</span>
+<span class="pc bpc" id="L275" title="1 of 2 branches missed.">                if (doc.field() == 2) {</span>
+<span class="fc" id="L276">                    Protobuf show = object(ref(doc), T_SHOW);</span>
+<span class="pc bpc" id="L277" title="1 of 2 branches missed.">                    if (show != null) {</span>
+<span class="fc" id="L278">                        return show;</span>
+                    }
+<span class="nc" id="L280">                }</span>
+            }
+        }
+<span class="fc" id="L283">        long s = findFirst(T_SHOW);</span>
+<span class="pc bpc" id="L284" title="1 of 2 branches missed.">        return s &gt;= 0 ? object(s, T_SHOW) : null;</span>
+    }
+
+    private Presentation build() throws IOException {
+<span class="fc" id="L288">        float width = 1024;</span>
+<span class="fc" id="L289">        float height = 768;</span>
+<span class="fc" id="L290">        List&lt;Long&gt; slideNodes = new ArrayList&lt;Long&gt;();</span>
+<span class="fc" id="L291">        Protobuf show = findShow();</span>
+<span class="fc bfc" id="L292" title="All 2 branches covered.">        if (show == null) {</span>
+<span class="fc" id="L293">            warn(&quot;No Keynote show archive found&quot;);</span>
+        } else {
+<span class="fc bfc" id="L295" title="All 2 branches covered.">            while (show.next()) {</span>
+<span class="pc bpc" id="L296" title="1 of 4 branches missed.">                if (show.field() == 4 &amp;&amp; show.wireType() == Protobuf.BYTES) {</span>
+<span class="fc" id="L297">                    float[] wh = pair(show.message());</span>
+<span class="pc bpc" id="L298" title="4 of 8 branches missed.">                    if (wh[0] &gt; 0 &amp;&amp; wh[1] &gt; 0 &amp;&amp; wh[0] &lt;= 100000 &amp;&amp; wh[1] &lt;= 100000) {</span>
+<span class="fc" id="L299">                        width = wh[0];</span>
+<span class="fc" id="L300">                        height = wh[1];</span>
+                    }
+<span class="pc bpc" id="L302" title="2 of 4 branches missed.">                } else if (show.field() == 3 &amp;&amp; show.wireType() == Protobuf.BYTES) {</span>
+                    // KN.ShowArchive.slideTree; the tree's slides are field 2 (a flat list in
+                    // every current file; older ones nest children under each node)
+<span class="fc" id="L305">                    Protobuf tree = show.message();</span>
+<span class="fc" id="L306">                    Set&lt;Long&gt; seen = new HashSet&lt;Long&gt;();</span>
+<span class="fc bfc" id="L307" title="All 2 branches covered.">                    while (tree.next()) {</span>
+<span class="pc bpc" id="L308" title="2 of 4 branches missed.">                        if (tree.field() == 2 &amp;&amp; tree.wireType() == Protobuf.BYTES) {</span>
+<span class="fc" id="L309">                            collectNodes(ref(tree), 0, seen, slideNodes);</span>
+                        }
+                    }
+<span class="fc" id="L312">                }</span>
+            }
+        }
+<span class="fc" id="L315">        List&lt;String&gt; thumbs = thumbnails();</span>
+<span class="fc" id="L316">        List&lt;Slide&gt; slides = new ArrayList&lt;Slide&gt;();</span>
+<span class="fc bfc" id="L317" title="All 2 branches covered.">        for (int i = 0; i &lt; slideNodes.size(); i++) {</span>
+<span class="fc" id="L318">            slides.add(readSlideNode(slideNodes.get(i).longValue(), i, width, height, thumbs));</span>
+        }
+<span class="fc bfc" id="L320" title="All 2 branches covered.">        if (slides.isEmpty()) {</span>
+<span class="fc" id="L321">            slides.add(fallback(new Slide(nextId(&quot;s&quot;)), 0, width, height, thumbs));</span>
+        }
+<span class="fc" id="L323">        return new Presentation(width, height, slides, null, null, counter + 1L,</span>
+<span class="fc bfc" id="L324" title="All 2 branches covered.">                warnings.isEmpty() ? null : warnings);</span>
+    }
+
+    private long findFirst(int type) {
+<span class="fc" id="L328">        long best = -1;</span>
+<span class="fc" id="L329">        Iterator&lt;Map.Entry&lt;Long, Integer&gt;&gt; it = types.entrySet().iterator();</span>
+<span class="fc bfc" id="L330" title="All 2 branches covered.">        while (it.hasNext()) {</span>
+<span class="fc" id="L331">            Map.Entry&lt;Long, Integer&gt; e = it.next();</span>
+<span class="fc bfc" id="L332" title="All 2 branches covered.">            if (e.getValue().intValue() == type) {</span>
+<span class="fc" id="L333">                long k = e.getKey().longValue();</span>
+<span class="pc bpc" id="L334" title="3 of 4 branches missed.">                if (best &lt; 0 || k &lt; best) {</span>
+<span class="fc" id="L335">                    best = k;</span>
+                }
+            }
+<span class="fc" id="L338">        }</span>
+<span class="fc" id="L339">        return best;</span>
+    }
+
+    /// Walks the slide tree depth first; a node's own slide comes before its children's.
+    private void collectNodes(long id, int depth, Set&lt;Long&gt; seen, List&lt;Long&gt; out)
+            throws IOException {
+<span class="pc bpc" id="L345" title="2 of 4 branches missed.">        if (id &lt; 0 || out.size() &gt;= MAX_SLIDES) {</span>
+<span class="nc" id="L346">            return;</span>
+        }
+<span class="fc bfc" id="L348" title="All 2 branches covered.">        if (depth &gt; MAX_DEPTH) {</span>
+<span class="fc" id="L349">            warn(&quot;Keynote slide tree is nested too deeply; deeper slides were skipped&quot;);</span>
+<span class="fc" id="L350">            return;</span>
+        }
+<span class="fc bfc" id="L352" title="All 2 branches covered.">        if (!seen.add(Long.valueOf(id))) {</span>
+<span class="fc" id="L353">            warn(&quot;Keynote slide tree refers to a slide twice; the repeat was skipped&quot;);</span>
+<span class="fc" id="L354">            return;</span>
+        }
+<span class="fc" id="L356">        Protobuf n = object(id, T_SLIDE_NODE);</span>
+<span class="pc bpc" id="L357" title="1 of 2 branches missed.">        if (n == null) {</span>
+<span class="nc" id="L358">            return;</span>
+        }
+<span class="fc" id="L360">        List&lt;Long&gt; children = new ArrayList&lt;Long&gt;();</span>
+<span class="fc" id="L361">        boolean hasSlide = false;</span>
+<span class="fc bfc" id="L362" title="All 2 branches covered.">        while (n.next()) {</span>
+<span class="fc bfc" id="L363" title="All 2 branches covered.">            if (n.field() == 1) {</span>
+<span class="fc" id="L364">                children.add(Long.valueOf(ref(n)));</span>
+<span class="fc bfc" id="L365" title="All 2 branches covered.">            } else if (n.field() == 2) {</span>
+<span class="fc" id="L366">                hasSlide = true;</span>
+            }
+        }
+<span class="pc bpc" id="L369" title="1 of 2 branches missed.">        if (hasSlide) {</span>
+<span class="fc" id="L370">            out.add(Long.valueOf(id));</span>
+        }
+<span class="fc bfc" id="L372" title="All 2 branches covered.">        for (Long child : children) {</span>
+<span class="fc" id="L373">            collectNodes(child.longValue(), depth + 1, seen, out);</span>
+<span class="fc" id="L374">        }</span>
+<span class="fc" id="L375">    }</span>
+
+    private Slide readSlideNode(long nodeId, int index, float width, float height,
+            List&lt;String&gt; thumbs) throws IOException {
+<span class="fc" id="L379">        Protobuf n = object(nodeId, T_SLIDE_NODE);</span>
+<span class="fc" id="L380">        long slideId = -1;</span>
+<span class="fc" id="L381">        boolean hidden = false;</span>
+<span class="fc bfc" id="L382" title="All 2 branches covered.">        while (n.next()) {</span>
+<span class="fc bfc" id="L383" title="All 2 branches covered.">            if (n.field() == 2) {</span>
+<span class="fc" id="L384">                slideId = ref(n);</span>
+<span class="pc bpc" id="L385" title="1 of 4 branches missed.">            } else if (n.field() == 4 &amp;&amp; n.wireType() == Protobuf.VARINT) {</span>
+<span class="pc bpc" id="L386" title="1 of 2 branches missed.">                hidden = n.varint() != 0;</span>
+            }
+        }
+<span class="fc" id="L389">        String sid = nextId(&quot;s&quot;);</span>
+<span class="fc" id="L390">        List&lt;SlideElement&gt; elements = new ArrayList&lt;SlideElement&gt;();</span>
+<span class="fc" id="L391">        List&lt;Block&gt; notes = null;</span>
+<span class="fc" id="L392">        Protobuf s = object(slideId, T_SLIDE);</span>
+<span class="fc bfc" id="L393" title="All 2 branches covered.">        if (s != null) {</span>
+<span class="fc" id="L394">            List&lt;long[]&gt; refs = new ArrayList&lt;long[]&gt;();</span>
+<span class="fc" id="L395">            long note = -1;</span>
+<span class="fc bfc" id="L396" title="All 2 branches covered.">            while (s.next()) {</span>
+<span class="fc" id="L397">                int f = s.field();</span>
+                // 5 title placeholder, 6 body placeholder, 7 the slide's own drawables (42
+                // repeats them in z-order)
+<span class="pc bpc" id="L400" title="1 of 6 branches missed.">                if (f == 5 || f == 6 || f == 7) {</span>
+<span class="fc" id="L401">                    long r = ref(s);</span>
+<span class="pc bpc" id="L402" title="1 of 2 branches missed.">                    if (r &gt;= 0) {</span>
+<span class="fc" id="L403">                        refs.add(new long[] {r, f});</span>
+                    }
+<span class="pc bpc" id="L405" title="1 of 2 branches missed.">                } else if (f == 27) {</span>
+<span class="fc" id="L406">                    note = ref(s);</span>
+                }
+<span class="fc" id="L408">            }</span>
+<span class="fc" id="L409">            Set&lt;Long&gt; done = new HashSet&lt;Long&gt;();</span>
+<span class="fc bfc" id="L410" title="All 2 branches covered.">            for (long[] r : refs) {</span>
+<span class="pc bpc" id="L411" title="1 of 2 branches missed.">                if (done.add(Long.valueOf(r[0]))) {</span>
+<span class="fc" id="L412">                    String role = null;</span>
+<span class="fc bfc" id="L413" title="All 2 branches covered.">                    if (r[1] == 5) {</span>
+<span class="fc" id="L414">                        role = ShapeElement.TITLE;</span>
+<span class="pc bpc" id="L415" title="1 of 2 branches missed.">                    } else if (r[1] == 6) {</span>
+<span class="nc" id="L416">                        role = ShapeElement.BODY;</span>
+                    }
+<span class="fc" id="L418">                    SlideElement e = drawable(r[0], role);</span>
+<span class="pc bpc" id="L419" title="1 of 2 branches missed.">                    if (e != null) {</span>
+<span class="fc" id="L420">                        elements.add(e);</span>
+                    }
+                }
+<span class="fc" id="L423">            }</span>
+<span class="fc" id="L424">            notes = readNote(note);</span>
+        }
+<span class="fc" id="L426">        Slide slide = new Slide(sid, null, null, elements, notes, null, null, hidden);</span>
+<span class="fc bfc" id="L427" title="All 2 branches covered.">        if (elements.isEmpty()) {</span>
+<span class="fc" id="L428">            slide = fallback(slide, index, width, height, thumbs);</span>
+        }
+<span class="fc" id="L430">        return slide;</span>
+    }
+
+    private List&lt;Block&gt; readNote(long noteId) throws IOException {
+<span class="fc" id="L434">        Protobuf n = object(noteId, T_NOTE);</span>
+<span class="fc bfc" id="L435" title="All 2 branches covered.">        if (n == null) {</span>
+<span class="fc" id="L436">            return null;</span>
+        }
+<span class="pc bpc" id="L438" title="1 of 2 branches missed.">        while (n.next()) {</span>
+<span class="pc bpc" id="L439" title="1 of 2 branches missed.">            if (n.field() == 1) {</span>
+<span class="fc" id="L440">                TextFrame t = storage(ref(n));</span>
+<span class="pc bpc" id="L441" title="1 of 2 branches missed.">                return t == null ? null : t.blocks;</span>
+            }
+        }
+<span class="nc" id="L444">        return null;</span>
+    }
+
+    private Slide fallback(Slide slide, int index, float width, float height,
+            List&lt;String&gt; thumbs) {
+<span class="fc" id="L449">        String name = null;</span>
+<span class="fc bfc" id="L450" title="All 2 branches covered.">        if (index &lt; thumbs.size()) {</span>
+<span class="fc" id="L451">            name = thumbs.get(index);</span>
+<span class="pc bpc" id="L452" title="2 of 4 branches missed.">        } else if (index == 0 &amp;&amp; parts.containsKey(&quot;preview.jpg&quot;)) {</span>
+<span class="fc" id="L453">            name = &quot;preview.jpg&quot;;</span>
+        }
+<span class="fc" id="L455">        List&lt;SlideElement&gt; l = new ArrayList&lt;SlideElement&gt;();</span>
+<span class="fc" id="L456">        String eid = nextId(&quot;e&quot;);</span>
+<span class="pc bpc" id="L457" title="1 of 2 branches missed.">        if (name == null) {</span>
+<span class="nc" id="L458">            warn(&quot;Slide &quot; + (index + 1) + &quot; could not be read and has no thumbnail&quot;);</span>
+<span class="nc" id="L459">            String msg = &quot;Slide &quot; + (index + 1) + &quot; could not be read&quot;;</span>
+<span class="nc" id="L460">            l.add(ShapeElement.textBox(eid, width / 10, height / 2 - 30, width * 8 / 10, 60,</span>
+<span class="nc" id="L461">                    TextFrame.of(eid + &quot;t&quot;, msg, TextStyle.DEFAULT, &quot;center&quot;)));</span>
+<span class="nc" id="L462">        } else {</span>
+<span class="fc" id="L463">            warn(&quot;Slide &quot; + (index + 1) + &quot; could not be read; showing its thumbnail&quot;);</span>
+<span class="fc" id="L464">            Picture pic = new Picture(eid + &quot;p&quot;, parts.get(name), mime(name), width, height,</span>
+                    null);
+<span class="fc" id="L466">            l.add(new PictureElement(eid, pic, 0, 0, width, height));</span>
+        }
+<span class="fc" id="L468">        return slide.withElements(l);</span>
+    }
+
+    private List&lt;String&gt; thumbnails() {
+<span class="fc" id="L472">        List&lt;String&gt; st = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L473">        List&lt;String&gt; mt = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L474">        Iterator&lt;String&gt; it = parts.keySet().iterator();</span>
+<span class="fc bfc" id="L475" title="All 2 branches covered.">        while (it.hasNext()) {</span>
+<span class="fc" id="L476">            String n = it.next();</span>
+<span class="fc bfc" id="L477" title="All 2 branches covered.">            if (n.startsWith(&quot;Data/st-&quot;)) {</span>
+<span class="fc" id="L478">                st.add(n);</span>
+<span class="pc bpc" id="L479" title="1 of 2 branches missed.">            } else if (n.startsWith(&quot;Data/mt-&quot;)) {</span>
+<span class="nc" id="L480">                mt.add(n);</span>
+            }
+<span class="fc" id="L482">        }</span>
+<span class="fc" id="L483">        Collections.sort(st);</span>
+<span class="fc" id="L484">        Collections.sort(mt);</span>
+<span class="fc bfc" id="L485" title="All 2 branches covered.">        return st.isEmpty() ? mt : st;</span>
+    }
+
+    private static String mime(String name) {
+<span class="pc bpc" id="L489" title="1 of 4 branches missed.">        if (name.endsWith(&quot;.png&quot;) || name.endsWith(&quot;.PNG&quot;)) {</span>
+<span class="fc" id="L490">            return &quot;image/png&quot;;</span>
+        }
+<span class="pc bpc" id="L492" title="2 of 4 branches missed.">        if (name.endsWith(&quot;.gif&quot;) || name.endsWith(&quot;.GIF&quot;)) {</span>
+<span class="nc" id="L493">            return &quot;image/gif&quot;;</span>
+        }
+<span class="pc bpc" id="L495" title="2 of 4 branches missed.">        if (name.endsWith(&quot;.tif&quot;) || name.endsWith(&quot;.tiff&quot;)) {</span>
+<span class="nc" id="L496">            return &quot;image/tiff&quot;;</span>
+        }
+<span class="fc" id="L498">        return &quot;image/jpeg&quot;;</span>
+    }
+
+    /// Reads one drawable. Unknown kinds are warned about and skipped.
+    private SlideElement drawable(long id, String role) throws IOException {
+<span class="fc" id="L503">        int t = typeOf(id);</span>
+<span class="fc bfc" id="L504" title="All 2 branches covered.">        if (t == T_PLACEHOLDER) {</span>
+<span class="fc" id="L505">            Protobuf info = sub(object(id, T_PLACEHOLDER), 1);</span>
+<span class="pc bpc" id="L506" title="1 of 2 branches missed.">            return info == null ? null : shapeInfo(info, role);</span>
+        }
+<span class="fc bfc" id="L508" title="All 2 branches covered.">        if (t == T_SHAPE_INFO) {</span>
+<span class="fc" id="L509">            return shapeInfo(object(id, T_SHAPE_INFO), role);</span>
+        }
+<span class="fc bfc" id="L511" title="All 2 branches covered.">        if (t == T_SHAPE) {</span>
+<span class="fc" id="L512">            return shape(object(id, T_SHAPE), null, role);</span>
+        }
+<span class="pc bpc" id="L514" title="1 of 2 branches missed.">        if (t == T_IMAGE) {</span>
+<span class="fc" id="L515">            return image(object(id, T_IMAGE));</span>
+        }
+<span class="nc bnc" id="L517" title="All 2 branches missed.">        if (t == T_CONNECTION_LINE) {</span>
+<span class="nc" id="L518">            Protobuf line = sub(object(id, T_CONNECTION_LINE), 1);</span>
+<span class="nc bnc" id="L519" title="All 2 branches missed.">            return line == null ? null : shape(line, null, null);</span>
+        }
+<span class="nc bnc" id="L521" title="All 2 branches missed.">        if (t &gt;= 0) {</span>
+<span class="nc" id="L522">            warn(&quot;Keynote object type &quot; + t + &quot; is not supported and was skipped&quot;);</span>
+        }
+<span class="nc" id="L524">        return null;</span>
+    }
+
+    private SlideElement shapeInfo(Protobuf p, String role) throws IOException {
+<span class="fc" id="L528">        Protobuf shape = null;</span>
+<span class="fc" id="L529">        long storage = -1;</span>
+<span class="fc bfc" id="L530" title="All 2 branches covered.">        while (p.next()) {</span>
+<span class="pc bpc" id="L531" title="1 of 4 branches missed.">            if (p.field() == 1 &amp;&amp; p.wireType() == Protobuf.BYTES) {</span>
+<span class="fc" id="L532">                shape = p.message();</span>
+<span class="pc bpc" id="L533" title="1 of 2 branches missed.">            } else if (p.field() == 2) {</span>
+<span class="fc" id="L534">                storage = ref(p);</span>
+            }
+        }
+<span class="pc bpc" id="L537" title="1 of 2 branches missed.">        if (shape == null) {</span>
+<span class="nc" id="L538">            return null;</span>
+        }
+<span class="fc" id="L540">        return shape(shape, storage(storage), role);</span>
+    }
+
+    /// Geometry of a `TSD.DrawableArchive`: x, y, width, height and angle.
+    private static float[] geometry(Protobuf drawable) throws IOException {
+<span class="fc" id="L545">        float[] g = new float[] {0, 0, 100, 100, 0};</span>
+<span class="fc" id="L546">        Protobuf geo = sub(drawable, 1);</span>
+<span class="pc bpc" id="L547" title="1 of 2 branches missed.">        if (geo == null) {</span>
+<span class="nc" id="L548">            return g;</span>
+        }
+<span class="fc bfc" id="L550" title="All 2 branches covered.">        while (geo.next()) {</span>
+<span class="pc bpc" id="L551" title="1 of 4 branches missed.">            if (geo.field() == 1 &amp;&amp; geo.wireType() == Protobuf.BYTES) {</span>
+<span class="fc" id="L552">                float[] xy = pair(geo.message());</span>
+<span class="fc" id="L553">                g[0] = xy[0];</span>
+<span class="fc" id="L554">                g[1] = xy[1];</span>
+<span class="pc bpc" id="L555" title="2 of 4 branches missed.">            } else if (geo.field() == 2 &amp;&amp; geo.wireType() == Protobuf.BYTES) {</span>
+<span class="fc" id="L556">                float[] wh = pair(geo.message());</span>
+<span class="fc" id="L557">                g[2] = wh[0];</span>
+<span class="fc" id="L558">                g[3] = wh[1];</span>
+<span class="pc bnc" id="L559" title="All 4 branches missed.">            } else if (geo.field() == 4 &amp;&amp; geo.wireType() == Protobuf.FIXED32) {</span>
+<span class="nc" id="L560">                g[4] = geo.float32();</span>
+            }
+        }
+<span class="fc bfc" id="L563" title="All 2 branches covered.">        for (int i = 0; i &lt; 5; i++) {</span>
+<span class="pc bpc" id="L564" title="2 of 4 branches missed.">            if (Float.isNaN(g[i]) || Math.abs(g[i]) &gt; 100000) {</span>
+<span class="nc bnc" id="L565" title="All 4 branches missed.">                g[i] = i == 2 || i == 3 ? 100 : 0;</span>
+            }
+        }
+<span class="pc bpc" id="L568" title="1 of 2 branches missed.">        if (g[2] &lt;= 0) {</span>
+<span class="nc" id="L569">            g[2] = 1;</span>
+        }
+<span class="pc bpc" id="L571" title="1 of 2 branches missed.">        if (g[3] &lt;= 0) {</span>
+<span class="nc" id="L572">            g[3] = 1;</span>
+        }
+<span class="fc" id="L574">        return g;</span>
+    }
+
+    /// Two floats in fields 1 and 2: a point or a size.
+    private static float[] pair(Protobuf p) throws IOException {
+<span class="fc" id="L579">        float[] r = new float[2];</span>
+<span class="fc bfc" id="L580" title="All 2 branches covered.">        while (p.next()) {</span>
+<span class="pc bpc" id="L581" title="2 of 6 branches missed.">            if (p.wireType() == Protobuf.FIXED32 &amp;&amp; (p.field() == 1 || p.field() == 2)) {</span>
+<span class="fc" id="L582">                r[p.field() - 1] = p.float32();</span>
+            }
+        }
+<span class="fc" id="L585">        return r;</span>
+    }
+
+    private SlideElement shape(Protobuf p, TextFrame text, String role) throws IOException {
+<span class="fc" id="L589">        Protobuf drawable = empty();</span>
+<span class="fc" id="L590">        long style = -1;</span>
+<span class="fc" id="L591">        String geometry = &quot;rect&quot;;</span>
+<span class="fc" id="L592">        float[] ends = null;</span>
+<span class="fc bfc" id="L593" title="All 2 branches covered.">        while (p.next()) {</span>
+<span class="pc bpc" id="L594" title="1 of 4 branches missed.">            if (p.field() == 1 &amp;&amp; p.wireType() == Protobuf.BYTES) {</span>
+<span class="fc" id="L595">                drawable = p.message();</span>
+<span class="fc bfc" id="L596" title="All 2 branches covered.">            } else if (p.field() == 2) {</span>
+<span class="fc" id="L597">                style = ref(p);</span>
+<span class="pc bpc" id="L598" title="2 of 4 branches missed.">            } else if (p.field() == 3 &amp;&amp; p.wireType() == Protobuf.BYTES) {</span>
+<span class="fc" id="L599">                geometry = pathGeometry(p.message());</span>
+<span class="fc" id="L600">                ends = connectionEnds(p.message());</span>
+            }
+        }
+<span class="fc" id="L603">        float[] g = geometry(drawable);</span>
+<span class="fc" id="L604">        boolean flipV = false;</span>
+<span class="pc bpc" id="L605" title="1 of 2 branches missed.">        if (ends != null) {</span>
+            // a connection line: drawn corner to corner of its box, flipped when it rises
+<span class="nc" id="L607">            geometry = &quot;line&quot;;</span>
+<span class="nc bnc" id="L608" title="All 6 branches missed.">            flipV = ends[1] &gt; ends[3] == ends[0] &lt; ends[2];</span>
+        }
+<span class="fc" id="L610">        Object[] fl = new Object[2];</span>
+<span class="fc" id="L611">        shapeStyle(style, fl, 0);</span>
+<span class="fc" id="L612">        Fill fill = (Fill) fl[0];</span>
+<span class="fc" id="L613">        LineStyle line = (LineStyle) fl[1];</span>
+<span class="fc" id="L614">        return new ShapeElement(nextId(&quot;e&quot;), null, geometry, g[0], g[1], g[2], g[3], g[4],</span>
+                false, flipV, fill, line, text, role, null);
+    }
+
+    /// The fill and stroke of a shape style, taken from its parents where it sets none.
+    /// A `TSWP.ShapeStyleArchive` (2025, a text box's) wraps the `TSD.ShapeStyleArchive`
+    /// (3016) in field 1; the properties are field 11 of the latter and the parent style is
+    /// field 3 of its `TSS.StyleArchive` (field 1).
+    private void shapeStyle(long style, Object[] out, int depth) throws IOException {
+<span class="pc bpc" id="L623" title="4 of 8 branches missed.">        if (style &lt; 0 || depth &gt; 16 || out[0] != null &amp;&amp; out[1] != null) {</span>
+<span class="fc" id="L624">            return;</span>
+        }
+<span class="fc" id="L626">        int t = typeOf(style);</span>
+        Protobuf st;
+<span class="pc bpc" id="L628" title="1 of 2 branches missed.">        if (t == T_TEXT_SHAPE_STYLE) {</span>
+<span class="nc" id="L629">            st = sub(object(style, T_TEXT_SHAPE_STYLE), 1);</span>
+<span class="pc bpc" id="L630" title="1 of 2 branches missed.">        } else if (t == T_SHAPE_STYLE) {</span>
+<span class="fc" id="L631">            st = object(style, T_SHAPE_STYLE);</span>
+        } else {
+<span class="nc" id="L633">            return;</span>
+        }
+<span class="pc bpc" id="L635" title="1 of 2 branches missed.">        if (st == null) {</span>
+<span class="nc" id="L636">            return;</span>
+        }
+<span class="fc" id="L638">        long parent = -1;</span>
+<span class="fc bfc" id="L639" title="All 2 branches covered.">        while (st.next()) {</span>
+<span class="pc bpc" id="L640" title="3 of 4 branches missed.">            if (st.field() == 1 &amp;&amp; st.wireType() == Protobuf.BYTES) {</span>
+<span class="nc" id="L641">                Protobuf base = st.message();</span>
+<span class="nc bnc" id="L642" title="All 2 branches missed.">                while (base.next()) {</span>
+<span class="nc bnc" id="L643" title="All 4 branches missed.">                    if (base.field() == 3 &amp;&amp; base.wireType() == Protobuf.BYTES) {</span>
+<span class="nc" id="L644">                        parent = ref(base);</span>
+                    }
+                }
+<span class="pc bpc" id="L647" title="2 of 4 branches missed.">            } else if (st.field() == 11 &amp;&amp; st.wireType() == Protobuf.BYTES) {</span>
+<span class="fc" id="L648">                Protobuf props = st.message();</span>
+<span class="fc bfc" id="L649" title="All 2 branches covered.">                while (props.next()) {</span>
+<span class="pc bpc" id="L650" title="2 of 6 branches missed.">                    if (props.field() == 1 &amp;&amp; props.wireType() == Protobuf.BYTES</span>
+                            &amp;&amp; out[0] == null) {
+<span class="fc" id="L652">                        Protobuf f = sub(props.message(), 1);</span>
+<span class="pc bpc" id="L653" title="1 of 2 branches missed.">                        out[0] = f == null ? Fill.NO_FILL : Fill.solid(color(f));</span>
+<span class="pc bpc" id="L654" title="3 of 6 branches missed.">                    } else if (props.field() == 2 &amp;&amp; props.wireType() == Protobuf.BYTES</span>
+                            &amp;&amp; out[1] == null) {
+<span class="fc" id="L656">                        out[1] = stroke(props.message());</span>
+                    }
+                }
+<span class="fc" id="L659">            }</span>
+        }
+<span class="fc" id="L661">        shapeStyle(parent, out, depth + 1);</span>
+<span class="fc" id="L662">    }</span>
+
+    /// The first and last points of a connection line's path (field 7 of a
+    /// `TSD.PathSourceArchive`), or null for any other path.
+    private static float[] connectionEnds(Protobuf p) throws IOException {
+<span class="fc" id="L667">        Protobuf conn = sub(p, 7);</span>
+<span class="pc bpc" id="L668" title="1 of 2 branches missed.">        Protobuf path = conn == null ? null : sub(conn, 1);</span>
+<span class="pc bpc" id="L669" title="1 of 2 branches missed.">        Protobuf bezier = path == null ? null : sub(path, 3);</span>
+<span class="pc bpc" id="L670" title="1 of 2 branches missed.">        if (bezier == null) {</span>
+<span class="fc" id="L671">            return null;</span>
+        }
+<span class="nc" id="L673">        float[] r = null;</span>
+<span class="nc bnc" id="L674" title="All 2 branches missed.">        while (bezier.next()) {</span>
+<span class="nc bnc" id="L675" title="All 4 branches missed.">            if (bezier.field() == 1 &amp;&amp; bezier.wireType() == Protobuf.BYTES) {</span>
+<span class="nc" id="L676">                Protobuf el = bezier.message();</span>
+<span class="nc" id="L677">                float[] last = null;</span>
+<span class="nc bnc" id="L678" title="All 2 branches missed.">                while (el.next()) {</span>
+<span class="nc bnc" id="L679" title="All 4 branches missed.">                    if (el.field() == 2 &amp;&amp; el.wireType() == Protobuf.BYTES) {</span>
+<span class="nc" id="L680">                        last = pair(el.message());</span>
+                    }
+                }
+<span class="nc bnc" id="L683" title="All 2 branches missed.">                if (last != null) {</span>
+<span class="nc bnc" id="L684" title="All 2 branches missed.">                    if (r == null) {</span>
+<span class="nc" id="L685">                        r = new float[] {last[0], last[1], last[0], last[1]};</span>
+                    } else {
+<span class="nc" id="L687">                        r[2] = last[0];</span>
+<span class="nc" id="L688">                        r[3] = last[1];</span>
+                    }
+                }
+<span class="nc" id="L691">            }</span>
+        }
+<span class="nc" id="L693">        return r;</span>
+    }
+
+    private static LineStyle stroke(Protobuf s) throws IOException {
+<span class="fc" id="L697">        int c = 0;</span>
+<span class="fc" id="L698">        float w = 1;</span>
+<span class="fc bfc" id="L699" title="All 2 branches covered.">        while (s.next()) {</span>
+<span class="pc bpc" id="L700" title="1 of 4 branches missed.">            if (s.field() == 1 &amp;&amp; s.wireType() == Protobuf.BYTES) {</span>
+<span class="fc" id="L701">                c = color(s.message());</span>
+<span class="pc bpc" id="L702" title="2 of 4 branches missed.">            } else if (s.field() == 2 &amp;&amp; s.wireType() == Protobuf.FIXED32) {</span>
+<span class="fc" id="L703">                float v = s.float32();</span>
+<span class="pc bpc" id="L704" title="2 of 4 branches missed.">                if (v &gt;= 0 &amp;&amp; v &lt; 1000) {</span>
+<span class="fc" id="L705">                    w = v;</span>
+                }
+<span class="fc" id="L707">            }</span>
+        }
+<span class="pc bpc" id="L709" title="1 of 2 branches missed.">        return w &gt; 0 ? new LineStyle(c, w) : null;</span>
+    }
+
+    /// A `TSD.PathSourceArchive`. A scalar path of type 0 is a (rounded) rectangle, 1 a
+    /// polygon, 2 a star; a bezier path is drawn as an ellipse only when it is one, and
+    /// anything not recognized as its bounding rectangle.
+    private static String pathGeometry(Protobuf p) throws IOException {
+<span class="pc bpc" id="L716" title="1 of 2 branches missed.">        while (p.next()) {</span>
+<span class="pc bpc" id="L717" title="2 of 4 branches missed.">            if (p.field() == 2 &amp;&amp; p.wireType() == Protobuf.BYTES) {</span>
+<span class="fc" id="L718">                return scalarGeometry(p.message());</span>
+            }
+<span class="nc bnc" id="L720" title="All 4 branches missed.">            if (p.field() == 1 &amp;&amp; p.wireType() == Protobuf.BYTES) {</span>
+<span class="nc" id="L721">                Protobuf pp = p.message();</span>
+<span class="nc bnc" id="L722" title="All 2 branches missed.">                while (pp.next()) {</span>
+<span class="nc bnc" id="L723" title="All 4 branches missed.">                    if (pp.field() == 1 &amp;&amp; pp.wireType() == Protobuf.VARINT) {</span>
+<span class="nc" id="L724">                        long t = pp.varint();</span>
+<span class="nc bnc" id="L725" title="All 4 branches missed.">                        if (t == 1 || t == 10) {</span>
+<span class="nc" id="L726">                            return &quot;rightArrow&quot;;</span>
+                        }
+<span class="nc bnc" id="L728" title="All 2 branches missed.">                        if (t == 100) {</span>
+<span class="nc" id="L729">                            return &quot;star5&quot;;</span>
+                        }
+<span class="nc" id="L731">                    }</span>
+                }
+<span class="nc bnc" id="L733" title="All 4 branches missed.">            } else if (p.field() == 3 &amp;&amp; p.wireType() == Protobuf.BYTES) {</span>
+<span class="nc" id="L734">                return &quot;ellipse&quot;;</span>
+            }
+        }
+<span class="nc" id="L737">        return &quot;rect&quot;;</span>
+    }
+
+    private static String scalarGeometry(Protobuf sc) throws IOException {
+<span class="fc" id="L741">        long type = 0;</span>
+<span class="fc" id="L742">        float scalar = 0;</span>
+<span class="fc bfc" id="L743" title="All 2 branches covered.">        while (sc.next()) {</span>
+<span class="pc bpc" id="L744" title="1 of 4 branches missed.">            if (sc.field() == 1 &amp;&amp; sc.wireType() == Protobuf.VARINT) {</span>
+<span class="fc" id="L745">                type = sc.varint();</span>
+<span class="pc bpc" id="L746" title="2 of 4 branches missed.">            } else if (sc.field() == 2 &amp;&amp; sc.wireType() == Protobuf.FIXED32) {</span>
+<span class="fc" id="L747">                scalar = sc.float32();</span>
+            }
+        }
+<span class="pc bpc" id="L750" title="1 of 2 branches missed.">        if (type == 1) {</span>
+<span class="nc" id="L751">            return &quot;triangle&quot;;</span>
+        }
+<span class="pc bpc" id="L753" title="1 of 2 branches missed.">        if (type == 2) {</span>
+<span class="nc" id="L754">            return &quot;star5&quot;;</span>
+        }
+<span class="pc bpc" id="L756" title="1 of 2 branches missed.">        return scalar &gt; 0 ? &quot;roundRect&quot; : &quot;rect&quot;;</span>
+    }
+
+    /// A `TSP.Color`: RGB floats in fields 3, 4 and 5.
+    private static int color(Protobuf c) throws IOException {
+<span class="fc" id="L761">        float[] rgb = new float[3];</span>
+<span class="fc bfc" id="L762" title="All 2 branches covered.">        while (c.next()) {</span>
+<span class="fc" id="L763">            int f = c.field();</span>
+<span class="pc bpc" id="L764" title="1 of 6 branches missed.">            if (f &gt;= 3 &amp;&amp; f &lt;= 5 &amp;&amp; c.wireType() == Protobuf.FIXED32) {</span>
+<span class="fc" id="L765">                rgb[f - 3] = c.float32();</span>
+            }
+<span class="fc" id="L767">        }</span>
+<span class="fc" id="L768">        int r = 0;</span>
+<span class="fc bfc" id="L769" title="All 2 branches covered.">        for (int i = 0; i &lt; 3; i++) {</span>
+<span class="fc" id="L770">            float v = rgb[i];</span>
+<span class="pc bpc" id="L771" title="1 of 2 branches missed.">            int b = Float.isNaN(v) ? 0 : (int) (Math.max(0, Math.min(1, v)) * 255 + 0.5f);</span>
+<span class="fc" id="L772">            r = r &lt;&lt; 8 | b;</span>
+        }
+<span class="fc" id="L774">        return r;</span>
+    }
+
+    private SlideElement image(Protobuf p) throws IOException {
+<span class="fc" id="L778">        Protobuf drawable = empty();</span>
+<span class="fc" id="L779">        long data = -1;</span>
+<span class="fc bfc" id="L780" title="All 2 branches covered.">        while (p.next()) {</span>
+<span class="pc bpc" id="L781" title="1 of 4 branches missed.">            if (p.field() == 1 &amp;&amp; p.wireType() == Protobuf.BYTES) {</span>
+<span class="fc" id="L782">                drawable = p.message();</span>
+<span class="pc bpc" id="L783" title="1 of 2 branches missed.">            } else if (p.field() == 11) {</span>
+<span class="fc" id="L784">                data = ref(p);</span>
+            }
+        }
+<span class="fc" id="L787">        float[] g = geometry(drawable);</span>
+<span class="fc" id="L788">        String name = dataFile(data);</span>
+<span class="pc bpc" id="L789" title="1 of 2 branches missed.">        if (name == null) {</span>
+<span class="nc" id="L790">            warn(&quot;An image's data file is missing from the Keynote package&quot;);</span>
+<span class="nc" id="L791">            return null;</span>
+        }
+<span class="fc" id="L793">        String id = nextId(&quot;e&quot;);</span>
+<span class="fc" id="L794">        Picture pic = new Picture(id + &quot;p&quot;, parts.get(name), mime(name), g[2], g[3], null);</span>
+<span class="fc" id="L795">        return new PictureElement(id, null, pic, g[0], g[1], g[2], g[3], g[4], false, false,</span>
+                0, 0, 0, 0, null);
+    }
+
+    private String dataFile(long id) {
+<span class="pc bpc" id="L800" title="1 of 2 branches missed.">        if (id &lt; 0) {</span>
+<span class="nc" id="L801">            return null;</span>
+        }
+<span class="fc" id="L803">        String n = dataNames.get(Long.valueOf(id));</span>
+<span class="pc bpc" id="L804" title="2 of 4 branches missed.">        if (n != null &amp;&amp; parts.containsKey(&quot;Data/&quot; + n)) {</span>
+<span class="fc" id="L805">            return &quot;Data/&quot; + n;</span>
+        }
+<span class="nc" id="L807">        String suffix = &quot;-&quot; + id + &quot;.&quot;;</span>
+<span class="nc" id="L808">        Iterator&lt;String&gt; it = parts.keySet().iterator();</span>
+<span class="nc bnc" id="L809" title="All 2 branches missed.">        while (it.hasNext()) {</span>
+<span class="nc" id="L810">            String k = it.next();</span>
+<span class="nc bnc" id="L811" title="All 4 branches missed.">            if (k.startsWith(&quot;Data/&quot;) &amp;&amp; k.indexOf(suffix) &gt;= 5) {</span>
+<span class="nc" id="L812">                return k;</span>
+            }
+<span class="nc" id="L814">        }</span>
+<span class="nc" id="L815">        return null;</span>
+    }
+
+    /// A `TSWP.StorageArchive`: the text in field 3, paragraphs broken at U+2029 or a line
+    /// break, character style runs from the attribute table in field 8.
+    private TextFrame storage(long id) throws IOException {
+<span class="fc" id="L821">        Protobuf s = object(id, T_STORAGE);</span>
+<span class="pc bpc" id="L822" title="1 of 2 branches missed.">        if (s == null) {</span>
+<span class="nc" id="L823">            return null;</span>
+        }
+<span class="fc" id="L825">        StringBuilder text = new StringBuilder();</span>
+<span class="fc" id="L826">        List&lt;int[]&gt; runs = new ArrayList&lt;int[]&gt;();</span>
+<span class="fc" id="L827">        List&lt;TextStyle&gt; styles = new ArrayList&lt;TextStyle&gt;();</span>
+<span class="fc bfc" id="L828" title="All 2 branches covered.">        while (s.next()) {</span>
+<span class="pc bpc" id="L829" title="1 of 4 branches missed.">            if (s.field() == 3 &amp;&amp; s.wireType() == Protobuf.BYTES) {</span>
+<span class="fc" id="L830">                text.append(s.string());</span>
+<span class="pc bpc" id="L831" title="2 of 4 branches missed.">            } else if (s.field() == 8 &amp;&amp; s.wireType() == Protobuf.BYTES) {</span>
+<span class="fc" id="L832">                readRuns(s.message(), runs, styles);</span>
+            }
+        }
+<span class="fc" id="L835">        List&lt;Block&gt; blocks = new ArrayList&lt;Block&gt;();</span>
+<span class="fc" id="L836">        String all = text.toString();</span>
+<span class="fc" id="L837">        int start = 0;</span>
+<span class="fc" id="L838">        int len = all.length();</span>
+<span class="fc bfc" id="L839" title="All 2 branches covered.">        for (int i = 0; i &lt;= len; i++) {</span>
+<span class="fc bfc" id="L840" title="All 2 branches covered.">            char c = i &lt; len ? all.charAt(i) : '\n';</span>
+<span class="pc bpc" id="L841" title="2 of 6 branches missed.">            if (c == '\n' || c == PARAGRAPH_SEPARATOR || c == '\r') {</span>
+<span class="fc" id="L842">                RichText.Builder b = new RichText.Builder();</span>
+<span class="fc" id="L843">                int pos = start;</span>
+<span class="fc bfc" id="L844" title="All 2 branches covered.">                while (pos &lt; i) {</span>
+<span class="fc" id="L845">                    int k = styleIndex(runs, pos);</span>
+<span class="fc" id="L846">                    int next = i;</span>
+<span class="pc bpc" id="L847" title="3 of 4 branches missed.">                    if (k + 1 &lt; runs.size() &amp;&amp; runs.get(k + 1)[0] &lt; next) {</span>
+<span class="nc" id="L848">                        next = runs.get(k + 1)[0];</span>
+                    }
+<span class="fc bfc" id="L850" title="All 2 branches covered.">                    TextStyle ts = k &lt; 0 ? TextStyle.DEFAULT : styles.get(k);</span>
+<span class="fc" id="L851">                    b.append(all.substring(pos, next), ts);</span>
+<span class="fc" id="L852">                    pos = next;</span>
+<span class="fc" id="L853">                }</span>
+<span class="fc" id="L854">                blocks.add(new Paragraph(nextId(&quot;p&quot;), b.build()));</span>
+<span class="fc" id="L855">                start = i + 1;</span>
+            }
+        }
+<span class="fc" id="L858">        return new TextFrame(blocks);</span>
+    }
+
+    private void readRuns(Protobuf table, List&lt;int[]&gt; runs, List&lt;TextStyle&gt; styles)
+            throws IOException {
+<span class="fc bfc" id="L863" title="All 2 branches covered.">        while (table.next()) {</span>
+<span class="pc bpc" id="L864" title="2 of 4 branches missed.">            if (table.field() == 1 &amp;&amp; table.wireType() == Protobuf.BYTES) {</span>
+<span class="fc" id="L865">                Protobuf e = table.message();</span>
+<span class="fc" id="L866">                long at = 0;</span>
+<span class="fc" id="L867">                long styleId = -1;</span>
+<span class="fc bfc" id="L868" title="All 2 branches covered.">                while (e.next()) {</span>
+<span class="pc bpc" id="L869" title="1 of 4 branches missed.">                    if (e.field() == 1 &amp;&amp; e.wireType() == Protobuf.VARINT) {</span>
+<span class="fc" id="L870">                        at = e.varint();</span>
+<span class="pc bpc" id="L871" title="1 of 2 branches missed.">                    } else if (e.field() == 2) {</span>
+<span class="fc" id="L872">                        styleId = ref(e);</span>
+                    }
+                }
+<span class="pc bpc" id="L875" title="1 of 2 branches missed.">                int last = runs.isEmpty() ? -1 : runs.get(runs.size() - 1)[0];</span>
+                // runs must ascend; an out of order or absurd entry is dropped
+<span class="pc bpc" id="L877" title="2 of 4 branches missed.">                if (at &gt; last &amp;&amp; at &lt; Integer.MAX_VALUE) {</span>
+<span class="fc" id="L878">                    runs.add(new int[] {(int) at});</span>
+<span class="fc" id="L879">                    styles.add(charStyle(styleId));</span>
+                }
+<span class="fc" id="L881">            }</span>
+        }
+<span class="fc" id="L883">    }</span>
+
+    private static int styleIndex(List&lt;int[]&gt; runs, int pos) {
+        // the last run starting at or before pos; runs are in ascending order, so a binary
+        // search keeps a storage of many runs linear overall
+<span class="fc" id="L888">        int lo = 0;</span>
+<span class="fc" id="L889">        int hi = runs.size() - 1;</span>
+<span class="fc" id="L890">        int k = -1;</span>
+<span class="fc bfc" id="L891" title="All 2 branches covered.">        while (lo &lt;= hi) {</span>
+<span class="fc" id="L892">            int mid = (lo + hi) &gt;&gt;&gt; 1;</span>
+<span class="pc bpc" id="L893" title="1 of 2 branches missed.">            if (runs.get(mid)[0] &lt;= pos) {</span>
+<span class="fc" id="L894">                k = mid;</span>
+<span class="fc" id="L895">                lo = mid + 1;</span>
+            } else {
+<span class="nc" id="L897">                hi = mid - 1;</span>
+            }
+<span class="fc" id="L899">        }</span>
+<span class="fc" id="L900">        return k;</span>
+    }
+
+    /// A `TSWP.CharacterStyleArchive`: properties in field 11 -- bold 1, italic 2, size 3,
+    /// font name 5, colour 7.
+    private TextStyle charStyle(long id) throws IOException {
+<span class="fc" id="L906">        TextStyle t = TextStyle.DEFAULT;</span>
+<span class="fc" id="L907">        Protobuf s = object(id, T_CHAR_STYLE);</span>
+<span class="pc bpc" id="L908" title="1 of 2 branches missed.">        Protobuf props = s == null ? null : sub(s, 11);</span>
+<span class="pc bpc" id="L909" title="1 of 2 branches missed.">        if (props == null) {</span>
+<span class="nc" id="L910">            return t;</span>
+        }
+<span class="fc bfc" id="L912" title="All 2 branches covered.">        while (props.next()) {</span>
+<span class="fc" id="L913">            int f = props.field();</span>
+<span class="fc" id="L914">            int w = props.wireType();</span>
+<span class="pc bpc" id="L915" title="1 of 4 branches missed.">            if (f == 1 &amp;&amp; w == Protobuf.VARINT) {</span>
+<span class="pc bpc" id="L916" title="1 of 2 branches missed.">                t = t.withBold(props.varint() != 0);</span>
+<span class="pc bpc" id="L917" title="3 of 4 branches missed.">            } else if (f == 2 &amp;&amp; w == Protobuf.VARINT) {</span>
+<span class="nc bnc" id="L918" title="All 2 branches missed.">                t = t.withItalic(props.varint() != 0);</span>
+<span class="pc bpc" id="L919" title="1 of 4 branches missed.">            } else if (f == 3 &amp;&amp; w == Protobuf.FIXED32) {</span>
+<span class="fc" id="L920">                float v = props.float32();</span>
+<span class="pc bpc" id="L921" title="2 of 4 branches missed.">                if (v &gt; 0 &amp;&amp; v &lt; 2000) {</span>
+<span class="fc" id="L922">                    t = t.withSize(v);</span>
+                }
+<span class="pc bpc" id="L924" title="3 of 4 branches missed.">            } else if (f == 5 &amp;&amp; w == Protobuf.BYTES) {</span>
+<span class="nc" id="L925">                String font = props.string();</span>
+<span class="nc bnc" id="L926" title="All 2 branches missed.">                if (font.length() &gt; 0) {</span>
+<span class="nc" id="L927">                    t = t.withFont(font);</span>
+                }
+<span class="pc bpc" id="L929" title="2 of 4 branches missed.">            } else if (f == 7 &amp;&amp; w == Protobuf.BYTES) {</span>
+<span class="fc" id="L930">                t = t.withColor(color(props.message()));</span>
+            }
+<span class="fc" id="L932">        }</span>
+<span class="fc" id="L933">        return t;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

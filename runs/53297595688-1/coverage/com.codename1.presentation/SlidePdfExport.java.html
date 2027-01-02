@@ -1,0 +1,281 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SlidePdfExport.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.presentation</a> &gt; <span class="el_source">SlidePdfExport.java</span></div><h1>SlidePdfExport.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+import com.codename1.pdf.PdfCanvas;
+import com.codename1.pdf.PdfDocument;
+import com.codename1.pdf.PdfImage;
+import com.codename1.pdf.PdfPage;
+import com.codename1.ui.Image;
+import com.codename1.ui.geom.GeneralPath;
+import com.codename1.ui.geom.PathIterator;
+import com.codename1.wordprocessing.LayoutItem;
+import com.codename1.wordprocessing.Measurer;
+import com.codename1.wordprocessing.PdfExport;
+import com.codename1.wordprocessing.PdfMeasurer;
+import com.codename1.wordprocessing.Picture;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/// PDF export: one page per visible slide, at the slide's size in points, drawn by
+/// `SlideRenderer` with a painter over `com.codename1.pdf.PdfCanvas`. Text is real PDF text
+/// laid out with `PdfMeasurer` and drawn by `PdfExport.drawItems`, so it is selectable and
+/// breaks exactly as a document's does.
+public final class SlidePdfExport {
+
+    private SlidePdfExport() {
+    }
+
+    static void write(Presentation p, OutputStream out) throws IOException {
+<span class="fc" id="L53">        toPdf(p).save(out);</span>
+<span class="fc" id="L54">    }</span>
+
+    /// The presentation as a PDF document, one page per visible slide, for adding pages or
+    /// metadata before saving.
+    ///
+    /// #### Parameters
+    ///
+    /// - `p`: the presentation
+    ///
+    /// #### Returns
+    ///
+    /// the document
+    public static PdfDocument toPdf(Presentation p) {
+<span class="fc" id="L67">        PdfDocument pdf = new PdfDocument();</span>
+<span class="fc" id="L68">        PdfMeasurer fonts = new PdfMeasurer();</span>
+<span class="fc" id="L69">        Map&lt;String, PdfImage&gt; images = new HashMap&lt;String, PdfImage&gt;();</span>
+<span class="fc bfc" id="L70" title="All 2 branches covered.">        for (Slide s : p.slides) {</span>
+<span class="fc bfc" id="L71" title="All 2 branches covered.">            if (s.hidden) {</span>
+<span class="fc" id="L72">                continue;</span>
+            }
+<span class="fc" id="L74">            PdfPage page = pdf.addPage(p.width, p.height);</span>
+<span class="fc" id="L75">            PdfCanvas c = page.getCanvas();</span>
+<span class="fc" id="L76">            SlideRenderer.paintSlide(new Painter(page, c, fonts, images), p, s, null);</span>
+<span class="fc" id="L77">        }</span>
+<span class="pc bpc" id="L78" title="1 of 2 branches missed.">        if (pdf.getPageCount() == 0) {</span>
+<span class="nc" id="L79">            pdf.addPage(p.width, p.height);</span>
+        }
+<span class="fc" id="L81">        return pdf;</span>
+    }
+
+    /// Paints on a PDF page, in points.
+    private static final class Painter implements SlidePainter {
+        private final PdfPage page;
+        private final PdfCanvas c;
+        private final PdfMeasurer fonts;
+        private final Map&lt;String, PdfImage&gt; images;
+<span class="fc" id="L90">        private final float[] alphas = new float[64];</span>
+        private int depth;
+<span class="fc" id="L92">        private float alpha = 1;</span>
+
+<span class="fc" id="L94">        Painter(PdfPage page, PdfCanvas c, PdfMeasurer fonts, Map&lt;String, PdfImage&gt; images) {</span>
+<span class="fc" id="L95">            this.page = page;</span>
+<span class="fc" id="L96">            this.c = c;</span>
+<span class="fc" id="L97">            this.fonts = fonts;</span>
+<span class="fc" id="L98">            this.images = images;</span>
+<span class="fc" id="L99">        }</span>
+
+        @Override
+        public Measurer measurer() {
+<span class="fc" id="L103">            return fonts;</span>
+        }
+
+        @Override
+        public void push(float cx, float cy, float rotation, float dx, float dy, float scale,
+                float a, float[] clip) {
+<span class="fc" id="L109">            c.save();</span>
+<span class="pc bpc" id="L110" title="1 of 2 branches missed.">            if (depth &lt; alphas.length) {</span>
+<span class="fc" id="L111">                alphas[depth] = alpha;</span>
+            }
+<span class="fc" id="L113">            depth++;</span>
+<span class="fc" id="L114">            alpha *= a;</span>
+<span class="pc bpc" id="L115" title="3 of 8 branches missed.">            if (rotation != 0 || dx != 0 || dy != 0 || scale != 1) {</span>
+<span class="fc" id="L116">                c.translate(cx + dx, cy + dy);</span>
+<span class="pc bpc" id="L117" title="1 of 2 branches missed.">                if (rotation != 0) {</span>
+<span class="fc" id="L118">                    c.rotate(Math.toRadians(rotation));</span>
+                }
+<span class="pc bpc" id="L120" title="1 of 2 branches missed.">                if (scale != 1) {</span>
+<span class="nc" id="L121">                    c.scale(scale, scale);</span>
+                }
+<span class="fc" id="L123">                c.translate(-cx, -cy);</span>
+            }
+<span class="pc bpc" id="L125" title="1 of 2 branches missed.">            if (clip != null) {</span>
+<span class="nc" id="L126">                c.rect(clip[0], clip[1], clip[2], clip[3]).clip();</span>
+            }
+<span class="fc" id="L128">        }</span>
+
+        @Override
+        public void pop() {
+<span class="fc" id="L132">            c.restore();</span>
+<span class="fc" id="L133">            depth--;</span>
+<span class="pc bpc" id="L134" title="1 of 2 branches missed.">            alpha = depth &lt; alphas.length ? alphas[depth] : alpha;</span>
+<span class="fc" id="L135">        }</span>
+
+        private void path(GeneralPath path) {
+<span class="fc" id="L138">            PathIterator it = path.getPathIterator();</span>
+<span class="fc" id="L139">            float[] k = new float[6];</span>
+<span class="fc bfc" id="L140" title="All 2 branches covered.">            while (!it.isDone()) {</span>
+<span class="pc bpc" id="L141" title="2 of 5 branches missed.">                switch (it.currentSegment(k)) {</span>
+                    case PathIterator.SEG_MOVETO:
+<span class="fc" id="L143">                        c.moveTo(k[0], k[1]);</span>
+<span class="fc" id="L144">                        break;</span>
+                    case PathIterator.SEG_LINETO:
+<span class="fc" id="L146">                        c.lineTo(k[0], k[1]);</span>
+<span class="fc" id="L147">                        break;</span>
+                    case PathIterator.SEG_QUADTO:
+<span class="nc" id="L149">                        c.quadTo(k[0], k[1], k[2], k[3]);</span>
+<span class="nc" id="L150">                        break;</span>
+                    case PathIterator.SEG_CUBICTO:
+<span class="nc" id="L152">                        c.curveTo(k[0], k[1], k[2], k[3], k[4], k[5]);</span>
+<span class="nc" id="L153">                        break;</span>
+                    default:
+<span class="fc" id="L155">                        c.closePath();</span>
+                        break;
+                }
+<span class="fc" id="L158">                it.next();</span>
+            }
+<span class="fc" id="L160">        }</span>
+
+        private void fillPath(GeneralPath p) {
+<span class="fc" id="L163">            path(p);</span>
+<span class="pc bpc" id="L164" title="1 of 2 branches missed.">            if (p.getWindingRule() == GeneralPath.WIND_EVEN_ODD) {</span>
+<span class="nc" id="L165">                c.fillEvenOdd();</span>
+            } else {
+<span class="fc" id="L167">                c.fill();</span>
+            }
+<span class="fc" id="L169">        }</span>
+
+        @Override
+        public void fill(GeneralPath p, int color, float a) {
+<span class="fc" id="L173">            c.setFillColor(color).setFillAlpha(clamp(a * alpha));</span>
+<span class="fc" id="L174">            fillPath(p);</span>
+<span class="fc" id="L175">        }</span>
+
+        @Override
+        public void gradient(GeneralPath p, int from, int to, float angle, float a, float x,
+                float y, float w, float h) {
+            // the PDF writer has no shading objects: bands of solid color under the shape's
+            // clip, fine enough that adjacent bands differ by under one color step
+<span class="fc" id="L182">            c.save();</span>
+<span class="fc" id="L183">            path(p);</span>
+<span class="fc" id="L184">            c.clip();</span>
+<span class="fc" id="L185">            c.setFillAlpha(clamp(a * alpha));</span>
+<span class="fc" id="L186">            float[][] bands = SlideRenderer.gradientBands(x, y, w, h, angle, 48);</span>
+<span class="fc bfc" id="L187" title="All 2 branches covered.">            for (int i = 0; i &lt; bands.length; i++) {</span>
+<span class="fc" id="L188">                float[] q = bands[i];</span>
+<span class="fc" id="L189">                c.setFillColor(SlideRenderer.mix(from, to, (i + 0.5f) / bands.length));</span>
+<span class="fc" id="L190">                c.moveTo(q[0], q[1]).lineTo(q[2], q[3]).lineTo(q[4], q[5]).lineTo(q[6], q[7])</span>
+<span class="fc" id="L191">                        .closePath().fill();</span>
+            }
+<span class="fc" id="L193">            c.restore();</span>
+<span class="fc" id="L194">        }</span>
+
+        @Override
+        public void stroke(GeneralPath p, LineStyle line) {
+<span class="fc" id="L198">            c.setStrokeColor(line.color).setStrokeAlpha(clamp(line.alpha * alpha))</span>
+<span class="fc" id="L199">                    .setLineWidth(Math.max(0.25f, line.width)).setLineCap(1).setLineJoin(1);</span>
+<span class="fc bfc" id="L200" title="All 2 branches covered.">            if (LineStyle.DASH.equals(line.dash)) {</span>
+<span class="fc" id="L201">                c.setDash(new float[] {line.width * 4, line.width * 3}, 0);</span>
+<span class="pc bpc" id="L202" title="1 of 2 branches missed.">            } else if (LineStyle.DOT.equals(line.dash)) {</span>
+<span class="nc" id="L203">                c.setDash(new float[] {line.width, line.width * 2}, 0);</span>
+            } else {
+<span class="fc" id="L205">                c.setDash(null, 0);</span>
+            }
+<span class="fc" id="L207">            path(p);</span>
+<span class="fc" id="L208">            c.stroke();</span>
+<span class="fc" id="L209">            c.setDash(null, 0);</span>
+<span class="fc" id="L210">        }</span>
+
+        private PdfImage image(Picture p) {
+<span class="fc" id="L213">            String key = p.id + &quot;:&quot; + p.dataLength() + &quot;:&quot; + p.hashCode();</span>
+<span class="fc" id="L214">            PdfImage img = images.get(key);</span>
+<span class="pc bpc" id="L215" title="2 of 4 branches missed.">            if (img == null &amp;&amp; !images.containsKey(key)) {</span>
+<span class="pc bpc" id="L216" title="2 of 4 branches missed.">                if (!p.isLinked() &amp;&amp; (&quot;image/png&quot;.equals(p.mimeType)</span>
+<span class="nc bnc" id="L217" title="All 2 branches missed.">                        || &quot;image/jpeg&quot;.equals(p.mimeType))) {</span>
+                    try {
+<span class="nc" id="L219">                        img = PdfImage.create(p.data());</span>
+<span class="fc" id="L220">                    } catch (IOException e) {</span>
+<span class="fc" id="L221">                        img = null;</span>
+<span class="nc" id="L222">                    }</span>
+                }
+<span class="fc" id="L224">                images.put(key, img);</span>
+            }
+<span class="fc" id="L226">            return img;</span>
+        }
+
+        @Override
+        public void picture(Picture p, float x, float y, float w, float h, float cl, float ct,
+                float cr, float cb, boolean flipH, boolean flipV, float a) {
+<span class="fc" id="L232">            PdfImage img = image(p);</span>
+<span class="pc bpc" id="L233" title="1 of 2 branches missed.">            if (img == null) {</span>
+<span class="fc" id="L234">                c.setStrokeColor(0x9aa3ad).setStrokeAlpha(alpha).setLineWidth(0.5f)</span>
+<span class="fc" id="L235">                        .setDash(null, 0).strokeRect(x, y, w, h);</span>
+<span class="fc" id="L236">                return;</span>
+            }
+<span class="nc" id="L238">            float fw = w / Math.max(0.01f, 1 - cl - cr);</span>
+<span class="nc" id="L239">            float fh = h / Math.max(0.01f, 1 - ct - cb);</span>
+<span class="nc" id="L240">            c.save();</span>
+<span class="nc" id="L241">            c.rect(x, y, w, h).clip();</span>
+<span class="nc" id="L242">            c.setFillAlpha(clamp(a * alpha));</span>
+<span class="nc" id="L243">            float ix = x - cl * fw;</span>
+<span class="nc" id="L244">            float iy = y - ct * fh;</span>
+<span class="nc bnc" id="L245" title="All 4 branches missed.">            if (flipH || flipV) {</span>
+<span class="nc" id="L246">                c.translate(ix + fw / 2, iy + fh / 2);</span>
+<span class="nc bnc" id="L247" title="All 4 branches missed.">                c.scale(flipH ? -1 : 1, flipV ? -1 : 1);</span>
+<span class="nc" id="L248">                c.translate(-(ix + fw / 2), -(iy + fh / 2));</span>
+            }
+<span class="nc" id="L250">            c.drawImage(img, ix, iy, fw, fh);</span>
+<span class="nc" id="L251">            c.restore();</span>
+<span class="nc" id="L252">        }</span>
+
+        @Override
+        public void text(List&lt;LayoutItem&gt; items, Measurer m, float x, float y, float s) {
+<span class="fc" id="L256">            c.save();</span>
+<span class="fc" id="L257">            c.translate(x, y);</span>
+<span class="pc bpc" id="L258" title="1 of 2 branches missed.">            if (s != 1) {</span>
+<span class="nc" id="L259">                c.scale(s, s);</span>
+            }
+<span class="fc" id="L261">            c.setFillAlpha(alpha).setStrokeAlpha(alpha).setDash(null, 0);</span>
+<span class="fc" id="L262">            PdfExport.drawItems(page, c, items, fonts, images);</span>
+<span class="fc" id="L263">            c.restore();</span>
+<span class="fc" id="L264">        }</span>
+
+        @Override
+        public void chart(ChartElement chart, float x, float y, float w, float h) {
+<span class="fc" id="L268">            Image img = SlideRenderer.chartImage(chart, w, h);</span>
+<span class="fc" id="L269">            int[] argb = img.getRGB();</span>
+<span class="fc" id="L270">            c.save();</span>
+<span class="fc" id="L271">            c.setFillAlpha(alpha);</span>
+<span class="fc" id="L272">            c.drawImage(PdfImage.create(argb, img.getWidth(), img.getHeight()), x, y, w, h);</span>
+<span class="fc" id="L273">            c.restore();</span>
+<span class="fc" id="L274">        }</span>
+
+        private static float clamp(float a) {
+<span class="fc" id="L277">            return Math.max(0, Math.min(1, a));</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

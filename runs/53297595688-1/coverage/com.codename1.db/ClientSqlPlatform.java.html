@@ -1,0 +1,234 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ClientSqlPlatform.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.db</a> &gt; <span class="el_source">ClientSqlPlatform.java</span></div><h1>ClientSqlPlatform.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.db;
+
+import com.codename1.db.sql.SqlPlatform;
+import com.codename1.db.sql.SqlSocket;
+import com.codename1.io.Socket;
+import com.codename1.io.SocketConnection;
+import com.codename1.io.Util;
+import com.codename1.security.CryptoEngine;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+
+/// The client's [SqlPlatform]: plain TCP through [Socket] and randomness from
+/// [CryptoEngine]. There is no TLS on these sockets, so [ServerDatabase] never
+/// asks for it: a mode that demands TLS is refused before connecting.
+final class ClientSqlPlatform extends SqlPlatform {
+<span class="fc" id="L40">    private static final ClientSqlPlatform INSTANCE = new ClientSqlPlatform();</span>
+    private static boolean installed;
+
+    private ClientSqlPlatform() {
+    }
+
+    static synchronized void install() {
+<span class="fc bfc" id="L47" title="All 2 branches covered.">        if (!installed) {</span>
+<span class="fc" id="L48">            installed = true;</span>
+<span class="fc" id="L49">            SqlPlatform.install(INSTANCE);</span>
+        }
+<span class="fc" id="L51">    }</span>
+
+    @Override
+    public SqlSocket connect(String host, int port, int timeoutMillis) throws IOException {
+<span class="nc bnc" id="L55" title="All 2 branches missed.">        if (!Socket.isSupported()) {</span>
+<span class="nc" id="L56">            throw new IOException(&quot;This platform has no TCP sockets&quot;);</span>
+        }
+<span class="nc" id="L58">        Pending pending = new Pending(timeoutMillis);</span>
+        try {
+<span class="nc" id="L60">            Socket.connect(host, port, pending);</span>
+<span class="nc" id="L61">        } catch (IllegalArgumentException e) {</span>
+            // Socket refuses a host holding both '.' and ':' (an IPv4-mapped IPv6
+            // literal); the engines handle IOException only.
+<span class="nc" id="L64">            IOException io = new IOException(&quot;Cannot connect to &quot; + host + &quot;: &quot; + e.getMessage());</span>
+<span class="nc" id="L65">            io.initCause(e);</span>
+<span class="nc" id="L66">            throw io;</span>
+<span class="nc" id="L67">        }</span>
+<span class="nc" id="L68">        return pending.await(host, port, timeoutMillis);</span>
+    }
+
+    @Override
+    public byte[] randomBytes(int length) {
+<span class="nc" id="L73">        return CryptoEngine.random(length);</span>
+    }
+
+    /// [Socket]'s callback, waited for on the connecting thread. Once connected it
+    /// keeps the first error the streams report: [Socket]'s output stream reports a
+    /// failed write here instead of throwing.
+    private static final class Pending extends SocketConnection {
+        private InputStream in;
+        private OutputStream out;
+        private String error;
+        private boolean done;
+        private boolean abandoned;
+
+        Pending(int timeoutMillis) {
+<span class="nc" id="L87">            super(timeoutMillis);</span>
+<span class="nc" id="L88">        }</span>
+
+        @Override
+        public synchronized void connectionError(int errorCode, String message) {
+<span class="nc bnc" id="L92" title="All 2 branches missed.">            if (error == null) {</span>
+<span class="nc bnc" id="L93" title="All 2 branches missed.">                error = message == null ? &quot;error &quot; + errorCode : message;</span>
+            }
+<span class="nc" id="L95">            done = true;</span>
+<span class="nc" id="L96">            notifyAll();</span>
+<span class="nc" id="L97">        }</span>
+
+        @Override
+        public synchronized void connectionEstablished(InputStream is, OutputStream os) {
+<span class="nc bnc" id="L101" title="All 2 branches missed.">            if (abandoned) {</span>
+                // The caller timed out and left; nobody will ever close these.
+<span class="nc" id="L103">                Util.cleanup(is);</span>
+<span class="nc" id="L104">                Util.cleanup(os);</span>
+<span class="nc" id="L105">                return;</span>
+            }
+<span class="nc" id="L107">            in = is;</span>
+<span class="nc" id="L108">            out = os;</span>
+<span class="nc" id="L109">            done = true;</span>
+<span class="nc" id="L110">            notifyAll();</span>
+<span class="nc" id="L111">        }</span>
+
+        synchronized String failure() {
+<span class="nc bnc" id="L114" title="All 2 branches missed.">            return in == null ? null : error;</span>
+        }
+
+        synchronized SqlSocket await(String host, int port, int timeoutMillis)
+                throws IOException {
+<span class="nc bnc" id="L119" title="All 2 branches missed.">            long deadline = timeoutMillis &gt; 0 ? System.currentTimeMillis() + timeoutMillis : 0;</span>
+<span class="nc bnc" id="L120" title="All 2 branches missed.">            while (!done) {</span>
+<span class="nc" id="L121">                long wait = 1000;</span>
+<span class="nc bnc" id="L122" title="All 2 branches missed.">                if (deadline != 0) {</span>
+<span class="nc" id="L123">                    wait = deadline - System.currentTimeMillis();</span>
+<span class="nc bnc" id="L124" title="All 2 branches missed.">                    if (wait &lt;= 0) {</span>
+<span class="nc" id="L125">                        break;</span>
+                    }
+                }
+                try {
+<span class="nc" id="L129">                    wait(wait);</span>
+<span class="nc" id="L130">                } catch (InterruptedException e) {</span>
+<span class="nc" id="L131">                    abandoned = true;</span>
+<span class="nc" id="L132">                    IOException io = new IOException(&quot;Interrupted connecting to &quot; + host + &quot;:&quot; + port);</span>
+<span class="nc" id="L133">                    io.initCause(e);</span>
+<span class="nc" id="L134">                    throw io;</span>
+<span class="nc" id="L135">                }</span>
+<span class="nc" id="L136">            }</span>
+<span class="nc bnc" id="L137" title="All 2 branches missed.">            if (!done) {</span>
+<span class="nc" id="L138">                abandoned = true;</span>
+<span class="nc" id="L139">                throw new IOException(&quot;Timed out connecting to &quot; + host + &quot;:&quot; + port);</span>
+            }
+<span class="nc bnc" id="L141" title="All 2 branches missed.">            if (in == null) {</span>
+                // The platform reports no reason: refused, unreachable or an unknown host.
+<span class="nc" id="L143">                throw new IOException(&quot;Could not connect to &quot; + host + &quot;:&quot; + port</span>
+                        + &quot; (refused, unreachable or unknown host): &quot; + error);
+            }
+<span class="nc" id="L146">            return new StreamSocket(this, in, out, timeoutMillis);</span>
+        }
+    }
+
+    private static final class StreamSocket extends SqlSocket {
+        private final Pending connection;
+        private final InputStream in;
+        private final OutputStream out;
+        private int readTimeout;
+        private boolean closed;
+
+        /// Until the engine sets its own, a read waits no longer than connecting
+        /// may, so a peer that accepts and then says nothing cannot hang sign-in.
+<span class="nc" id="L159">        StreamSocket(Pending connection, InputStream in, OutputStream out, int timeoutMillis) {</span>
+<span class="nc" id="L160">            this.connection = connection;</span>
+<span class="nc" id="L161">            this.in = in;</span>
+<span class="nc" id="L162">            this.out = out;</span>
+<span class="nc" id="L163">            this.readTimeout = timeoutMillis;</span>
+<span class="nc" id="L164">        }</span>
+
+        private void check() throws IOException {
+<span class="nc" id="L167">            String failure = connection.failure();</span>
+<span class="nc bnc" id="L168" title="All 2 branches missed.">            if (failure != null) {</span>
+<span class="nc" id="L169">                close();</span>
+<span class="nc" id="L170">                throw new IOException(&quot;Connection failed: &quot; + failure);</span>
+            }
+<span class="nc" id="L172">        }</span>
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) throws IOException {
+<span class="nc" id="L176">            check();</span>
+<span class="nc bnc" id="L177" title="All 2 branches missed.">            if (readTimeout &gt; 0) {</span>
+<span class="nc" id="L178">                long deadline = System.currentTimeMillis() + readTimeout;</span>
+<span class="nc bnc" id="L179" title="All 4 branches missed.">                while (!closed &amp;&amp; in.available() &lt;= 0) {</span>
+<span class="nc" id="L180">                    check();</span>
+<span class="nc bnc" id="L181" title="All 2 branches missed.">                    if (System.currentTimeMillis() &gt;= deadline) {</span>
+<span class="nc" id="L182">                        close();</span>
+<span class="nc" id="L183">                        throw new IOException(&quot;Timed out after &quot; + readTimeout</span>
+                                + &quot;ms waiting for the server&quot;);
+                    }
+                    try {
+<span class="nc" id="L187">                        Thread.sleep(10);</span>
+<span class="nc" id="L188">                    } catch (InterruptedException e) {</span>
+<span class="nc" id="L189">                        close();</span>
+<span class="nc" id="L190">                        IOException io = new IOException(&quot;Interrupted waiting for the server&quot;);</span>
+<span class="nc" id="L191">                        io.initCause(e);</span>
+<span class="nc" id="L192">                        throw io;</span>
+<span class="nc" id="L193">                    }</span>
+                }
+            }
+<span class="nc" id="L196">            return in.read(buffer, offset, length);</span>
+        }
+
+        @Override
+        public void write(byte[] buffer, int offset, int length) throws IOException {
+<span class="nc" id="L201">            check();</span>
+<span class="nc" id="L202">            out.write(buffer, offset, length);</span>
+<span class="nc" id="L203">            out.flush();</span>
+<span class="nc" id="L204">            check();</span>
+<span class="nc" id="L205">        }</span>
+
+        /// A deadline on each wait for the server, polled: these sockets have no
+        /// timeout of their own. 0 waits as long as the server takes.
+        @Override
+        public void setReadTimeout(int millis) {
+<span class="nc" id="L211">            readTimeout = millis;</span>
+<span class="nc" id="L212">        }</span>
+
+        @Override
+        public void startTls(String host, String caFile, boolean verifyHost, String alpn)
+                throws IOException {
+<span class="nc" id="L217">            throw new IOException(&quot;TLS is not available on this platform's sockets&quot;);</span>
+        }
+
+        @Override
+        public void startTlsTunnelled(String host, String caFile, boolean verifyHost,
+                                      int packetType) throws IOException {
+<span class="nc" id="L223">            throw new IOException(&quot;TLS is not available on this platform's sockets&quot;);</span>
+        }
+
+        @Override
+        public void close() {
+<span class="nc" id="L228">            closed = true;</span>
+<span class="nc" id="L229">            Util.cleanup(in);</span>
+<span class="nc" id="L230">            Util.cleanup(out);</span>
+<span class="nc" id="L231">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

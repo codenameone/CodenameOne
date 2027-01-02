@@ -1,0 +1,218 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SharedSequence.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.collab</a> &gt; <span class="el_source">SharedSequence.java</span></div><h1>SharedSequence.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.collab;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// The ordered, concurrently editable sequence shared by `SharedText` and
+/// `SharedList`.
+@com.codename1.impl.SharedWithBackend
+public abstract class SharedSequence extends SharedObject {
+<span class="fc" id="L32">    final Rga rga = new Rga();</span>
+
+    SharedSequence(CollabDocument document, String name) {
+<span class="fc" id="L35">        super(document, name);</span>
+<span class="fc" id="L36">    }</span>
+
+    /// The number of visible elements.
+    ///
+    /// #### Returns
+    ///
+    /// the size
+    public int size() {
+<span class="fc" id="L44">        return rga.size();</span>
+    }
+
+    /// The id of the visible element at `index`, which stays valid however the
+    /// sequence changes around it. Editors use it as a stable anchor for a caret
+    /// or a comment.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: a visible index
+    ///
+    /// #### Returns
+    ///
+    /// the element's id
+    public OpId idAt(int index) {
+<span class="fc" id="L59">        return rga.at(index).id;</span>
+    }
+
+    /// Where an anchor from `idAt` is now.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the anchor
+    ///
+    /// #### Returns
+    ///
+    /// its visible index; for a deleted element the index of the first visible
+    /// element after it; -1 when the id is unknown
+    public int indexOf(OpId id) {
+<span class="fc" id="L73">        Rga.Node node = rga.node(id);</span>
+<span class="pc bpc" id="L74" title="1 of 2 branches missed.">        return node == null ? -1 : rga.visibleIndexOf(node);</span>
+    }
+
+    /// Inserts elements, one operation each, so that the first lands at `index`.
+    final void insertValues(int index, List&lt;String&gt; values) {
+<span class="fc" id="L79">        OpId origin = rga.originFor(index);</span>
+<span class="fc" id="L80">        CollabDocument doc = getDocument();</span>
+<span class="fc" id="L81">        doc.beginGroupInternal();</span>
+        try {
+<span class="fc bfc" id="L83" title="All 2 branches covered.">            for (String v : values) {</span>
+<span class="fc" id="L84">                origin = doc.issue(getName(), Op.INSERT, origin, null, v).getId();</span>
+<span class="fc" id="L85">            }</span>
+        } finally {
+<span class="fc" id="L87">            doc.endGroupInternal();</span>
+        }
+<span class="fc" id="L89">    }</span>
+
+    /// Removes `count` visible elements starting at `index`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the first element to remove
+    ///
+    /// - `count`: how many to remove
+    public void remove(int index, int count) {
+<span class="pc bpc" id="L99" title="1 of 2 branches missed.">        if (count &lt;= 0) {</span>
+<span class="nc" id="L100">            return;</span>
+        }
+        // count is compared with what is left after index rather than added to it, so a huge
+        // count cannot overflow into a negative end that passes the check
+<span class="pc bpc" id="L104" title="2 of 6 branches missed.">        if (index &lt; 0 || index &gt; rga.size() || count &gt; rga.size() - index) {</span>
+<span class="fc" id="L105">            throw new IndexOutOfBoundsException(&quot;Range &quot; + index + &quot;+&quot; + count + &quot;, size &quot; + rga.size());</span>
+        }
+<span class="fc" id="L107">        List&lt;OpId&gt; ids = new ArrayList&lt;OpId&gt;(count);</span>
+<span class="fc bfc" id="L108" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L109">            ids.add(rga.at(index + i).id);</span>
+        }
+<span class="fc" id="L111">        CollabDocument doc = getDocument();</span>
+<span class="fc" id="L112">        doc.beginGroupInternal();</span>
+        try {
+<span class="fc bfc" id="L114" title="All 2 branches covered.">            for (OpId id : ids) {</span>
+<span class="fc" id="L115">                doc.issue(getName(), Op.DELETE, id, null, null);</span>
+<span class="fc" id="L116">            }</span>
+        } finally {
+<span class="fc" id="L118">            doc.endGroupInternal();</span>
+        }
+<span class="fc" id="L120">    }</span>
+
+    /// True when an element with this value is kept in the sequence but never
+    /// shown; see `SharedText`.
+    boolean hides(String value) {
+<span class="fc" id="L125">        return false;</span>
+    }
+
+    @Override
+    boolean accepts(Op op) {
+<span class="pc bpc" id="L130" title="1 of 6 branches missed.">        return op.getKind() == Op.INSERT || op.getKind() == Op.DELETE &amp;&amp; op.getRef() != null;</span>
+    }
+
+    @Override
+    boolean canApply(Op op) {
+<span class="fc bfc" id="L135" title="All 2 branches covered.">        if (op.getKind() == Op.INSERT) {</span>
+<span class="fc" id="L136">            return rga.has(op.getRef());</span>
+        }
+<span class="pc bpc" id="L138" title="1 of 2 branches missed.">        if (op.getKind() == Op.DELETE) {</span>
+<span class="pc bpc" id="L139" title="1 of 4 branches missed.">            return op.getRef() != null &amp;&amp; rga.has(op.getRef());</span>
+        }
+<span class="nc" id="L141">        return false;</span>
+    }
+
+    @Override
+    Edit inverse(Op op) {
+<span class="fc bfc" id="L146" title="All 2 branches covered.">        if (op.getKind() == Op.INSERT) {</span>
+<span class="fc" id="L147">            return new Edit(getName(), Op.DELETE, op.getId(), null, null);</span>
+        }
+<span class="fc" id="L149">        Rga.Node node = rga.node(op.getRef());</span>
+<span class="pc bpc" id="L150" title="2 of 4 branches missed.">        if (node == null || node.deleted) {</span>
+<span class="nc" id="L151">            return null;</span>
+        }
+<span class="fc" id="L153">        return new Edit(getName(), Op.INSERT, node.id, null, node.value);</span>
+    }
+
+    @Override
+    void apply(Op op) {
+<span class="fc" id="L158">        CollabDocument doc = getDocument();</span>
+<span class="fc bfc" id="L159" title="All 2 branches covered.">        if (op.getKind() == Op.INSERT) {</span>
+<span class="fc" id="L160">            int at = rga.integrate(op.getId(), op.getRef(), op.getValue(), hides(op.getValue()));</span>
+<span class="fc bfc" id="L161" title="All 2 branches covered.">            if (at &gt;= 0) {</span>
+<span class="fc" id="L162">                doc.fireInserted(this, at, op.getValue());</span>
+            }
+<span class="pc bpc" id="L164" title="1 of 2 branches missed.">        } else if (op.getKind() == Op.DELETE) {</span>
+<span class="fc" id="L165">            Rga.Node node = rga.node(op.getRef());</span>
+<span class="fc" id="L166">            int at = rga.delete(op.getRef());</span>
+<span class="fc bfc" id="L167" title="All 2 branches covered.">            if (at &gt;= 0) {</span>
+<span class="fc" id="L168">                doc.fireDeleted(this, at, node.value);</span>
+            }
+        }
+<span class="fc" id="L171">    }</span>
+
+    @Override
+    void writeState(StringBuilder sb) {
+<span class="fc bfc" id="L175" title="All 2 branches covered.">        for (Rga.Node n = rga.first(); n != null; n = n.next) {</span>
+<span class="fc" id="L176">            sb.append(&quot;n\t&quot;).append(n.id.toString()).append('\t');</span>
+<span class="fc bfc" id="L177" title="All 2 branches covered.">            OpCodec.field(sb, n.origin == null ? null : n.origin.toString());</span>
+<span class="fc" id="L178">            sb.append('\t');</span>
+<span class="fc" id="L179">            OpCodec.field(sb, n.value);</span>
+<span class="fc bfc" id="L180" title="All 2 branches covered.">            sb.append('\t').append(n.deleted ? '1' : '0').append('\n');</span>
+        }
+<span class="fc" id="L182">    }</span>
+
+    @Override
+    void absorb(SharedObject other) {
+<span class="pc bpc" id="L186" title="1 of 2 branches missed.">        if (!(other instanceof SharedSequence)) {</span>
+<span class="nc" id="L187">            return;</span>
+        }
+<span class="fc bfc" id="L189" title="All 2 branches covered.">        for (Rga.Node n = ((SharedSequence) other).rga.first(); n != null; n = n.next) {</span>
+<span class="fc" id="L190">            mergeNode(n.id, n.origin, n.value, n.deleted);</span>
+        }
+<span class="fc" id="L192">    }</span>
+
+    /// Merges one node of a snapshot. Nodes arrive in integration order, so the
+    /// origin is always known by then; integrating them in that order gives the
+    /// same sequence as replaying their operations, whatever is already here.
+    void mergeNode(OpId id, OpId origin, String value, boolean deleted) {
+<span class="fc" id="L198">        Rga.Node n = rga.node(id);</span>
+<span class="fc" id="L199">        CollabDocument doc = getDocument();</span>
+<span class="fc bfc" id="L200" title="All 2 branches covered.">        if (n == null) {</span>
+<span class="pc bpc" id="L201" title="1 of 2 branches missed.">            if (!rga.has(origin)) {</span>
+<span class="nc" id="L202">                throw new IllegalArgumentException(&quot;Snapshot node &quot; + id + &quot; follows unknown node &quot; + origin);</span>
+            }
+<span class="fc" id="L204">            int at = rga.integrate(id, origin, value, hides(value));</span>
+<span class="fc bfc" id="L205" title="All 2 branches covered.">            if (deleted) {</span>
+<span class="fc" id="L206">                rga.delete(id);</span>
+<span class="fc bfc" id="L207" title="All 2 branches covered.">            } else if (at &gt;= 0) {</span>
+<span class="fc" id="L208">                doc.fireInserted(this, at, value);</span>
+            }
+<span class="pc bpc" id="L210" title="3 of 4 branches missed.">        } else if (deleted &amp;&amp; !n.deleted) {</span>
+<span class="nc" id="L211">            int at = rga.delete(id);</span>
+<span class="nc bnc" id="L212" title="All 2 branches missed.">            if (at &gt;= 0) {</span>
+<span class="nc" id="L213">                doc.fireDeleted(this, at, n.value);</span>
+            }
+        }
+<span class="fc" id="L216">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

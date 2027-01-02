@@ -1,0 +1,392 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Annotation.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart</a> &gt; <span class="el_source">Annotation.java</span></div><h1>Annotation.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart;
+
+import com.codename1.ui.Font;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.Stroke;
+import com.codename1.ui.chart.axis.Axis;
+import com.codename1.ui.chart.layout.LabelLayout;
+import com.codename1.ui.geom.GeneralPath;
+
+/// A reference line, shaded band or label laid over a cartesian chart: a target, a
+/// threshold, a weekend, a release date.
+///
+/// ```java
+/// Chart chart = new Chart();
+/// double start = 2, end = 4;
+/// chart.addAnnotation(Annotation.valueLine(100, &quot;Target&quot;));
+/// chart.addAnnotation(Annotation.xBand(start, end, &quot;Outage&quot;).setColor(0xEF5350));
+/// ```
+///
+/// ![A value line, a value band and an x band](https://www.codenameone.com/developer-guide/img/generated/chart-annotations.png)
+public final class Annotation {
+    private static final int VALUE_LINE = 0;
+    private static final int VALUE_BAND = 1;
+    private static final int X_LINE = 2;
+    private static final int X_BAND = 3;
+    private static final int POINT = 4;
+
+    private final int kind;
+    private final double from;
+    private final double to;
+    private final String label;
+    private Integer color;
+    private boolean behind;
+<span class="fc" id="L56">    private boolean dashed = true;</span>
+<span class="fc" id="L57">    private boolean includeInRange = true;</span>
+<span class="fc" id="L58">    private final GeneralPath dashPath = new GeneralPath();</span>
+    private Stroke dashStroke;
+    private int dashWidth;
+
+<span class="fc" id="L62">    private Annotation(int kind, double from, double to, String label) {</span>
+<span class="fc" id="L63">        this.kind = kind;</span>
+        // a point is not a range: from is its x position and to its value
+<span class="fc bfc" id="L65" title="All 2 branches covered.">        this.from = kind == POINT ? from : Math.min(from, to);</span>
+<span class="fc bfc" id="L66" title="All 2 branches covered.">        this.to = kind == POINT ? to : Math.max(from, to);</span>
+<span class="fc" id="L67">        this.label = label;</span>
+<span class="pc bpc" id="L68" title="1 of 4 branches missed.">        this.behind = kind == VALUE_BAND || kind == X_BAND;</span>
+<span class="fc" id="L69">    }</span>
+
+    /// A line across the plot at a value.
+    public static Annotation valueLine(double value, String label) {
+<span class="fc" id="L73">        return new Annotation(VALUE_LINE, value, value, label);</span>
+    }
+
+    /// A shaded band between two values.
+    public static Annotation valueBand(double from, double to, String label) {
+<span class="fc" id="L78">        return new Annotation(VALUE_BAND, from, to, label);</span>
+    }
+
+    /// A line across the plot at an x position (a date, a category index).
+    public static Annotation xLine(double x, String label) {
+<span class="fc" id="L83">        return new Annotation(X_LINE, x, x, label);</span>
+    }
+
+    /// A shaded band between two x positions.
+    public static Annotation xBand(double from, double to, String label) {
+<span class="nc" id="L88">        return new Annotation(X_BAND, from, to, label);</span>
+    }
+
+    /// A dot with a label beside it, to mark one value such as a peak. The label is over the lines, on the
+    /// background colour of the chart.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: the x position (a date, a category index)
+    ///
+    /// - `value`: the value
+    ///
+    /// - `label`: the text, or null for only a dot
+    public static Annotation point(double x, double value, String label) {
+<span class="fc" id="L102">        return new Annotation(POINT, x, value, label);</span>
+    }
+
+    /// Sets the colour; the theme's axis colour by default, its text colour for a point.
+    public Annotation setColor(int rgb) {
+<span class="fc" id="L107">        color = Integer.valueOf(rgb);</span>
+<span class="fc" id="L108">        return this;</span>
+    }
+
+    /// Draws a line solid instead of dashed.
+    public Annotation setDashed(boolean dashed) {
+<span class="fc" id="L113">        this.dashed = dashed;</span>
+<span class="fc" id="L114">        return this;</span>
+    }
+
+    /// Draws behind the series instead of over them; bands default to behind.
+    public Annotation setBehindSeries(boolean behind) {
+<span class="nc" id="L119">        this.behind = behind;</span>
+<span class="nc" id="L120">        return this;</span>
+    }
+
+    /// Whether a value line or band widens the value axis so it is always visible.
+    public Annotation setIncludeInRange(boolean include) {
+<span class="fc" id="L125">        includeInRange = include;</span>
+<span class="fc" id="L126">        return this;</span>
+    }
+
+    private boolean secondaryAxis;
+
+    /// Measures a value line or band against the chart's secondary y axis, for a threshold
+    /// that belongs to a series drawn on that axis.
+    public Annotation setSecondaryAxis(boolean secondary) {
+<span class="nc" id="L134">        this.secondaryAxis = secondary;</span>
+<span class="nc" id="L135">        return this;</span>
+    }
+
+    boolean isSecondaryAxis() {
+<span class="fc" id="L139">        return secondaryAxis;</span>
+    }
+
+    boolean isBehindSeries() {
+<span class="fc" id="L143">        return behind;</span>
+    }
+
+    boolean isOnValueAxis() {
+<span class="fc bfc" id="L147" title="All 12 branches covered.">        return includeInRange &amp;&amp; (kind == VALUE_LINE || kind == VALUE_BAND || kind == POINT) &amp;&amp; finite(from) &amp;&amp; finite(to);</span>
+    }
+
+    double getValueExtent() {
+<span class="fc bfc" id="L151" title="All 2 branches covered.">        return kind == POINT ? to : from;</span>
+    }
+
+    double getValueExtentMax() {
+<span class="fc" id="L155">        return to;</span>
+    }
+
+    private String labelText;
+    private int labelX;
+    private int labelY;
+
+    private static boolean finite(double v) {
+<span class="fc bfc" id="L163" title="All 4 branches covered.">        return v &gt; Double.NEGATIVE_INFINITY &amp;&amp; v &lt; Double.POSITIVE_INFINITY;</span>
+    }
+
+    /// `{a0, a1, horizontal ? 1 : 0}`: the line or band's pixel extent, or null off screen.
+    private int[] extent(ChartContext ctx) {
+<span class="fc bfc" id="L168" title="All 4 branches covered.">        boolean valueKind = kind == VALUE_LINE || kind == VALUE_BAND;</span>
+<span class="fc bfc" id="L169" title="All 2 branches covered.">        boolean horizontalLine = valueKind != ctx.isRotated();</span>
+<span class="fc" id="L170">        Axis axis = ctx.getXAxis();</span>
+<span class="fc bfc" id="L171" title="All 2 branches covered.">        if (valueKind) {</span>
+<span class="fc" id="L172">            Axis second = ctx.getChart().effectiveSecondaryAxis();</span>
+<span class="pc bpc" id="L173" title="3 of 4 branches missed.">            axis = secondaryAxis &amp;&amp; second != null ? second : ctx.getChart().getYAxis();</span>
+        }
+<span class="fc bfc" id="L175" title="All 4 branches covered.">        if (!finite(from) || !finite(to)) {</span>
+            // NaN normalizes to NaN, which every comparison above lets through to the plot's bottom edge
+<span class="fc" id="L177">            return null;</span>
+        }
+<span class="fc bfc" id="L179" title="All 4 branches covered.">        if (axis instanceof com.codename1.ui.chart.axis.LogAxis &amp;&amp; Math.max(from, to) &lt;= 0) {</span>
+            // a log axis clamps zero and below to an edge-hugging 1e-300 instead of answering NaN,
+            // so a line (or a band) lying wholly at or below zero is off the axis and skipped
+<span class="fc" id="L182">            return null;</span>
+        }
+<span class="fc" id="L184">        double n0 = axis.toNormalized(from);</span>
+<span class="fc" id="L185">        double n1 = axis.toNormalized(to);</span>
+<span class="pc bpc" id="L186" title="1 of 4 branches missed.">        if (Double.isNaN(n0) || Double.isNaN(n1)) {</span>
+            // a custom axis may answer NaN for a value it cannot place: no position on the plot
+<span class="fc" id="L188">            return null;</span>
+        }
+<span class="pc bpc" id="L190" title="2 of 4 branches missed.">        if (n1 &lt; 0 || n0 &gt; 1) {</span>
+<span class="nc" id="L191">            return null;</span>
+        }
+<span class="fc" id="L193">        n0 = Math.max(0, n0);</span>
+<span class="fc" id="L194">        n1 = Math.min(1, n1);</span>
+<span class="fc" id="L195">        int px = ctx.getPlotX();</span>
+<span class="fc" id="L196">        int py = ctx.getPlotY();</span>
+<span class="fc" id="L197">        int pw = ctx.getPlotWidth();</span>
+<span class="fc" id="L198">        int ph = ctx.getPlotHeight();</span>
+<span class="fc" id="L199">        boolean topDown = ctx.getChart().isTopDown(axis);</span>
+<span class="fc bfc" id="L200" title="All 2 branches covered.">        if (horizontalLine) {</span>
+<span class="pc bpc" id="L201" title="1 of 2 branches missed.">            if (topDown) {</span>
+<span class="nc" id="L202">                return new int[]{py + (int) Math.round(n0 * ph), py + (int) Math.round(n1 * ph), 1};</span>
+            }
+<span class="fc" id="L204">            return new int[]{py + ph - (int) Math.round(n1 * ph), py + ph - (int) Math.round(n0 * ph), 1};</span>
+        }
+<span class="fc" id="L206">        return new int[]{px + (int) Math.round(n0 * pw), px + (int) Math.round(n1 * pw), 0};</span>
+    }
+
+    /// Finds a free place for the label, trying both sides of the line; a label with no free
+    /// place is left out rather than drawn over another.
+    void layoutLabel(ChartContext ctx) {
+<span class="fc" id="L212">        labelText = null;</span>
+<span class="fc bfc" id="L213" title="All 2 branches covered.">        if (kind == POINT) {</span>
+<span class="fc" id="L214">            layoutPointLabel(ctx);</span>
+<span class="fc" id="L215">            return;</span>
+        }
+<span class="pc bpc" id="L217" title="1 of 4 branches missed.">        int[] e = label == null || label.length() == 0 ? null : extent(ctx);</span>
+<span class="fc bfc" id="L218" title="All 2 branches covered.">        if (e == null) {</span>
+<span class="fc" id="L219">            return;</span>
+        }
+<span class="fc" id="L221">        Font f = ctx.getFont();</span>
+<span class="fc" id="L222">        int pad = ctx.mm(1);</span>
+<span class="fc" id="L223">        int px = ctx.getPlotX();</span>
+<span class="fc" id="L224">        int py = ctx.getPlotY();</span>
+<span class="fc" id="L225">        int pw = ctx.getPlotWidth();</span>
+<span class="fc" id="L226">        String t = LabelLayout.ellipsize(f, label, pw / 2);</span>
+<span class="fc" id="L227">        int tw = f.stringWidth(t);</span>
+<span class="fc" id="L228">        int fh = f.getHeight();</span>
+        int[][] candidates;
+<span class="fc bfc" id="L230" title="All 2 branches covered.">        if (e[2] == 1) {</span>
+<span class="fc" id="L231">            candidates = new int[][]{</span>
+                {px + pw - tw - pad, e[0] - fh - pad / 2}, {px + pw - tw - pad, e[1] + pad / 2},
+                {px + pad, e[0] - fh - pad / 2}, {px + pad, e[1] + pad / 2}
+            };
+        } else {
+<span class="fc" id="L236">            candidates = new int[][]{</span>
+                {e[1] + pad, py + pad}, {e[0] - pad - tw, py + pad},
+                {e[1] + pad, py + pad + fh}, {e[0] - pad - tw, py + pad + fh}
+            };
+        }
+<span class="pc bpc" id="L241" title="1 of 2 branches missed.">        for (int[] c : candidates) {</span>
+<span class="fc bfc" id="L242" title="All 2 branches covered.">            if (ctx.getLabels().placeAt(c[0], c[1], tw, fh)) {</span>
+<span class="fc" id="L243">                labelText = t;</span>
+<span class="fc" id="L244">                labelX = c[0];</span>
+<span class="fc" id="L245">                labelY = c[1];</span>
+<span class="fc" id="L246">                return;</span>
+            }
+        }
+<span class="nc" id="L249">    }</span>
+
+    /// The pixel of the point, or null when it is not on the plot.
+    private int[] pixel(ChartContext ctx) {
+<span class="fc" id="L253">        Axis xAxis = ctx.getXAxis();</span>
+<span class="pc bpc" id="L254" title="1 of 2 branches missed.">        Axis second = secondaryAxis ? ctx.getChart().effectiveSecondaryAxis() : null;</span>
+<span class="pc bpc" id="L255" title="1 of 2 branches missed.">        Axis yAxis = second == null ? ctx.getChart().getYAxis() : second;</span>
+<span class="fc bfc" id="L256" title="All 2 branches covered.">        double nx = finite(from) ? xAxis.toNormalized(from) : Double.NaN;</span>
+<span class="pc bpc" id="L257" title="1 of 2 branches missed.">        double ny = finite(to) ? yAxis.toNormalized(to) : Double.NaN;</span>
+<span class="pc bpc" id="L258" title="3 of 8 branches missed.">        if (!(nx &gt;= 0 &amp;&amp; nx &lt;= 1 &amp;&amp; ny &gt;= 0 &amp;&amp; ny &lt;= 1)) { //NOPMD LogicInversion - also rejects NaN</span>
+<span class="fc" id="L259">            return null;</span>
+        }
+<span class="fc bfc" id="L261" title="All 2 branches covered.">        double across = ctx.isRotated() ? ny : nx;</span>
+<span class="fc bfc" id="L262" title="All 2 branches covered.">        double up = ctx.isRotated() ? nx : ny;</span>
+<span class="fc bfc" id="L263" title="All 4 branches covered.">        if (ctx.getChart().isTopDown(ctx.isRotated() ? xAxis : yAxis)) {</span>
+<span class="fc" id="L264">            up = 1 - up;</span>
+        }
+<span class="fc" id="L266">        return new int[]{ctx.getPlotX() + (int) Math.round(across * ctx.getPlotWidth()),</span>
+<span class="fc" id="L267">            ctx.getPlotY() + ctx.getPlotHeight() - (int) Math.round(up * ctx.getPlotHeight())};</span>
+    }
+
+    private void layoutPointLabel(ChartContext ctx) {
+<span class="pc bpc" id="L271" title="1 of 4 branches missed.">        int[] at = label == null || label.length() == 0 ? null : pixel(ctx);</span>
+<span class="fc bfc" id="L272" title="All 2 branches covered.">        if (at == null) {</span>
+<span class="fc" id="L273">            return;</span>
+        }
+<span class="fc" id="L275">        Font f = ctx.getFont();</span>
+<span class="fc" id="L276">        int gap = ctx.mm(2);</span>
+<span class="fc" id="L277">        String t = LabelLayout.ellipsize(f, label, ctx.getPlotWidth() / 2);</span>
+<span class="fc" id="L278">        int tw = f.stringWidth(t);</span>
+<span class="fc" id="L279">        int fh = f.getHeight();</span>
+        // the patch behind the text is wider than the text and must not cover another label
+<span class="fc" id="L281">        int pad = labelPad(ctx);</span>
+<span class="fc" id="L282">        int left = ctx.getPlotX() + pad;</span>
+<span class="fc" id="L283">        int right = ctx.getPlotX() + ctx.getPlotWidth() - tw - pad;</span>
+<span class="fc" id="L284">        int centered = Math.max(left, Math.min(right, at[0] - tw / 2));</span>
+<span class="fc" id="L285">        int[][] candidates = {</span>
+            {centered, at[1] - gap - fh}, {at[0] + gap, at[1] - fh / 2}, {at[0] - gap - tw, at[1] - fh / 2},
+            {centered, at[1] + gap}
+        };
+<span class="pc bpc" id="L289" title="1 of 2 branches missed.">        for (int[] c : candidates) {</span>
+<span class="pc bpc" id="L290" title="3 of 6 branches missed.">            boolean inPlot = c[0] &gt;= left &amp;&amp; c[0] &lt;= right &amp;&amp; c[1] &gt;= ctx.getPlotY()</span>
+<span class="pc bpc" id="L291" title="1 of 2 branches missed.">                    &amp;&amp; c[1] + fh &lt;= ctx.getPlotY() + ctx.getPlotHeight();</span>
+<span class="pc bpc" id="L292" title="2 of 4 branches missed.">            if (inPlot &amp;&amp; ctx.getLabels().placeAt(c[0] - pad, c[1], tw + 2 * pad, fh)) {</span>
+<span class="fc" id="L293">                labelText = t;</span>
+<span class="fc" id="L294">                labelX = c[0];</span>
+<span class="fc" id="L295">                labelY = c[1];</span>
+<span class="fc" id="L296">                return;</span>
+            }
+        }
+<span class="nc" id="L299">    }</span>
+
+    private static int labelPad(ChartContext ctx) {
+<span class="fc" id="L302">        return Math.max(1, ctx.mm(0.4f));</span>
+    }
+
+    private void paintPoint(ChartContext ctx) {
+<span class="fc" id="L306">        int[] at = pixel(ctx);</span>
+<span class="fc bfc" id="L307" title="All 2 branches covered.">        if (at == null) {</span>
+<span class="fc" id="L308">            return;</span>
+        }
+<span class="fc" id="L310">        Graphics g = ctx.getGraphics();</span>
+<span class="fc" id="L311">        int background = ctx.getBackgroundColor();</span>
+<span class="fc bfc" id="L312" title="All 2 branches covered.">        int c = color != null ? color.intValue() : ctx.getTheme().getTextColor();</span>
+<span class="fc" id="L313">        int d = Math.max(5, ctx.mm(2));</span>
+<span class="fc" id="L314">        g.setColor(background);</span>
+<span class="fc" id="L315">        g.fillArc(at[0] - d / 2 - 1, at[1] - d / 2 - 1, d + 2, d + 2, 0, 360);</span>
+<span class="fc" id="L316">        g.setColor(c);</span>
+<span class="fc" id="L317">        g.fillArc(at[0] - d / 2, at[1] - d / 2, d, d, 0, 360);</span>
+<span class="fc bfc" id="L318" title="All 2 branches covered.">        if (labelText != null) {</span>
+<span class="fc" id="L319">            int pad = labelPad(ctx);</span>
+<span class="fc" id="L320">            Font f = ctx.getFont();</span>
+<span class="fc" id="L321">            g.setColor(background);</span>
+<span class="fc" id="L322">            g.fillRect(labelX - pad, labelY, f.stringWidth(labelText) + 2 * pad, f.getHeight());</span>
+<span class="fc" id="L323">            g.setColor(c);</span>
+<span class="fc" id="L324">            g.drawString(labelText, labelX, labelY);</span>
+        }
+<span class="fc" id="L326">    }</span>
+
+    void paint(ChartContext ctx) {
+<span class="fc bfc" id="L329" title="All 2 branches covered.">        if (kind == POINT) {</span>
+<span class="fc" id="L330">            paintPoint(ctx);</span>
+<span class="fc" id="L331">            return;</span>
+        }
+<span class="fc" id="L333">        Graphics g = ctx.getGraphics();</span>
+<span class="pc bpc" id="L334" title="1 of 2 branches missed.">        int c = color != null ? color.intValue() : ctx.getTheme().getAxisColor();</span>
+<span class="fc" id="L335">        int[] e = extent(ctx);</span>
+<span class="fc bfc" id="L336" title="All 2 branches covered.">        if (e == null) {</span>
+<span class="fc" id="L337">            return;</span>
+        }
+<span class="fc bfc" id="L339" title="All 2 branches covered.">        boolean horizontalLine = e[2] == 1;</span>
+<span class="fc" id="L340">        int a0 = e[0];</span>
+<span class="fc" id="L341">        int a1 = e[1];</span>
+<span class="fc" id="L342">        int px = ctx.getPlotX();</span>
+<span class="fc" id="L343">        int py = ctx.getPlotY();</span>
+<span class="fc" id="L344">        int pw = ctx.getPlotWidth();</span>
+<span class="fc" id="L345">        int ph = ctx.getPlotHeight();</span>
+<span class="fc" id="L346">        int alpha = g.getAlpha();</span>
+<span class="fc" id="L347">        g.setColor(c);</span>
+<span class="pc bpc" id="L348" title="1 of 4 branches missed.">        if (kind == VALUE_BAND || kind == X_BAND) {</span>
+<span class="fc" id="L349">            g.setAlpha(alpha * 40 / 255);</span>
+<span class="pc bpc" id="L350" title="1 of 2 branches missed.">            if (horizontalLine) {</span>
+<span class="fc" id="L351">                g.fillRect(px, a0, pw, Math.max(1, a1 - a0));</span>
+            } else {
+<span class="nc" id="L353">                g.fillRect(a0, py, Math.max(1, a1 - a0), ph);</span>
+            }
+<span class="fc" id="L355">            g.setAlpha(alpha);</span>
+        } else {
+<span class="fc" id="L357">            int w = Math.max(1, ctx.mm(0.35f));</span>
+<span class="pc bpc" id="L358" title="3 of 4 branches missed.">            if (dashStroke == null || dashWidth != w) {</span>
+<span class="fc" id="L359">                dashStroke = new Stroke(w, Stroke.CAP_BUTT, Stroke.JOIN_MITER, 4);</span>
+<span class="fc" id="L360">                dashWidth = w;</span>
+            }
+            // at least a pixel: mm() rounds to 0 on a low density, and a 0 step never ends the loop
+<span class="pc bpc" id="L363" title="1 of 2 branches missed.">            int dash = Math.max(1, dashed ? ctx.mm(1.5f) : Math.max(pw, ph));</span>
+<span class="fc bfc" id="L364" title="All 2 branches covered.">            int len = horizontalLine ? pw : ph;</span>
+            // every dash is a sub path of one reused path, drawn once
+<span class="fc" id="L366">            GeneralPath p = dashPath;</span>
+<span class="fc" id="L367">            p.reset();</span>
+<span class="fc bfc" id="L368" title="All 2 branches covered.">            for (int o = 0; o &lt; len; o += dash * 2) {</span>
+<span class="fc" id="L369">                int end = Math.min(len, o + dash);</span>
+<span class="fc bfc" id="L370" title="All 2 branches covered.">                if (horizontalLine) {</span>
+<span class="fc" id="L371">                    p.moveTo(px + o, a0);</span>
+<span class="fc" id="L372">                    p.lineTo(px + end, a0);</span>
+                } else {
+<span class="fc" id="L374">                    p.moveTo(a0, py + o);</span>
+<span class="fc" id="L375">                    p.lineTo(a0, py + end);</span>
+                }
+            }
+<span class="fc" id="L378">            g.drawShape(p, dashStroke);</span>
+        }
+<span class="fc bfc" id="L380" title="All 2 branches covered.">        if (labelText != null) {</span>
+            // The color of the axes is too faint for text.
+<span class="pc bpc" id="L382" title="1 of 2 branches missed.">            g.setColor(color != null ? c : ctx.getTheme().getSecondaryTextColor());</span>
+<span class="fc" id="L383">            g.drawString(labelText, labelX, labelY);</span>
+        }
+<span class="fc" id="L385">    }</span>
+
+    /// The text beside the mark, null when it has none.
+    public String getLabel() {
+<span class="fc" id="L389">        return label;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,257 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ProviderSupport.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.payment.terminal</a> &gt; <span class="el_source">ProviderSupport.java</span></div><h1>ProviderSupport.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.payment.terminal;
+
+import com.codename1.io.JSONParser;
+import com.codename1.security.SecureRandom;
+import java.io.IOException;
+import java.util.Map;
+
+/// Helpers shared by the [PaymentTerminal] implementations: reading the
+/// loosely typed maps [JSONParser] returns, request keys, and converting
+/// amounts between minor units and the decimal text many provider APIs use.
+///
+/// Request bodies are written with `com.codename1.io.JSONWriter`; this class
+/// only covers what core has no equivalent for. A custom provider can use it
+/// the same way the bundled ones do.
+public final class ProviderSupport {
+    private static int keyCounter;
+
+    private ProviderSupport() {
+    }
+
+    /// Parses a JSON object.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the JSON text, possibly null or empty
+    ///
+    /// #### Returns
+    ///
+    /// the parsed object, or null when the text is empty or unreadable
+    public static Map&lt;String, Object&gt; parseJson(String text) {
+<span class="fc bfc" id="L53" title="All 4 branches covered.">        if (text == null || text.length() == 0) {</span>
+<span class="fc" id="L54">            return null;</span>
+        }
+        try {
+<span class="fc" id="L57">            return JSONParser.parseJSON(text);</span>
+<span class="nc" id="L58">        } catch (IOException e) {</span>
+<span class="nc" id="L59">            return null;</span>
+        }
+    }
+
+    /// The value as a map, when it is one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `o`: a value read from a parsed JSON tree
+    ///
+    /// #### Returns
+    ///
+    /// the map, or null for any other value
+    @SuppressWarnings(&quot;unchecked&quot;)
+    public static Map&lt;String, Object&gt; map(Object o) {
+<span class="fc bfc" id="L74" title="All 2 branches covered.">        return o instanceof Map ? (Map&lt;String, Object&gt;) o : null;</span>
+    }
+
+    /// The value as a string, when it is one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `o`: a value read from a parsed JSON tree
+    ///
+    /// #### Returns
+    ///
+    /// the string, or null for any other value
+    public static String string(Object o) {
+<span class="fc bfc" id="L87" title="All 2 branches covered.">        return o instanceof String ? (String) o : null;</span>
+    }
+
+    /// The value as a whole number. Numbers parse as doubles, and some APIs
+    /// send integral fields as digit strings, so both are accepted.
+    ///
+    /// #### Parameters
+    ///
+    /// - `o`: a value read from a parsed JSON tree
+    ///
+    /// #### Returns
+    ///
+    /// the number, or -1 when the value is absent or not a whole number
+    public static long number(Object o) {
+<span class="fc bfc" id="L101" title="All 2 branches covered.">        if (o instanceof Number) {</span>
+<span class="fc" id="L102">            return ((Number) o).longValue();</span>
+        }
+<span class="fc bfc" id="L104" title="All 2 branches covered.">        if (!(o instanceof String)) {</span>
+<span class="fc" id="L105">            return -1;</span>
+        }
+<span class="fc" id="L107">        String s = (String) o;</span>
+<span class="pc bpc" id="L108" title="2 of 4 branches missed.">        if (s.length() == 0 || s.length() &gt; 18) {</span>
+<span class="nc" id="L109">            return -1;</span>
+        }
+<span class="fc bfc" id="L111" title="All 2 branches covered.">        for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="fc" id="L112">            char c = s.charAt(i);</span>
+<span class="pc bpc" id="L113" title="1 of 4 branches missed.">            if (c &lt; '0' || c &gt; '9') {</span>
+<span class="fc" id="L114">                return -1;</span>
+            }
+        }
+<span class="fc" id="L117">        return Long.parseLong(s);</span>
+    }
+
+    /// Folds ASCII letters to upper case. `toUpperCase()` is locale
+    /// sensitive, and a Turkish device would turn the i of a currency code
+    /// into a dotted capital.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: the text, possibly null
+    ///
+    /// #### Returns
+    ///
+    /// the folded text, or null for null
+    public static String asciiUpper(String s) {
+<span class="fc bfc" id="L132" title="All 2 branches covered.">        if (s == null) {</span>
+<span class="fc" id="L133">            return null;</span>
+        }
+<span class="fc" id="L135">        StringBuilder b = new StringBuilder(s.length());</span>
+<span class="fc bfc" id="L136" title="All 2 branches covered.">        for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="fc" id="L137">            char c = s.charAt(i);</span>
+<span class="pc bpc" id="L138" title="1 of 4 branches missed.">            b.append(c &gt;= 'a' &amp;&amp; c &lt;= 'z' ? (char) (c - ('a' - 'A')) : c);</span>
+        }
+<span class="fc" id="L140">        return b.toString();</span>
+    }
+
+    /// A key unique to one request, for idempotency headers and client
+    /// references: the clock, a counter and a secure random part, so two tills
+    /// started in the same millisecond still differ.
+    ///
+    /// #### Returns
+    ///
+    /// a new key of letters, digits and dashes, at most 32 characters
+    public static String idempotencyKey() {
+<span class="fc" id="L151">        keyCounter++;</span>
+<span class="fc" id="L152">        String k = Long.toString(System.currentTimeMillis(), 36) + &quot;-&quot; + keyCounter + &quot;-&quot;</span>
+<span class="fc" id="L153">                + Long.toString(SecureRandom.longBelow(Long.MAX_VALUE), 36);</span>
+<span class="pc bpc" id="L154" title="1 of 2 branches missed.">        return k.length() &gt; 32 ? k.substring(0, 32) : k;</span>
+    }
+
+    /// The ISO 4217 minor-unit exponent of a currency: 0 for JPY, 3 for
+    /// KWD, 2 for most others.
+    ///
+    /// #### Parameters
+    ///
+    /// - `currency`: an ISO 4217 code in any case
+    ///
+    /// #### Returns
+    ///
+    /// the number of decimal places
+    public static int currencyExponent(String currency) {
+<span class="fc" id="L168">        String c = &quot;,&quot; + asciiUpper(currency) + &quot;,&quot;;</span>
+<span class="fc bfc" id="L169" title="All 2 branches covered.">        if (&quot;,BIF,CLP,DJF,GNF,ISK,JPY,KMF,KRW,PYG,RWF,UGX,UYI,VND,VUV,XAF,XOF,XPF,&quot;.indexOf(c) &gt;= 0) {</span>
+<span class="fc" id="L170">            return 0;</span>
+        }
+<span class="fc bfc" id="L172" title="All 2 branches covered.">        if (&quot;,BHD,IQD,JOD,KWD,LYD,OMR,TND,&quot;.indexOf(c) &gt;= 0) {</span>
+<span class="fc" id="L173">            return 3;</span>
+        }
+<span class="fc" id="L175">        return 2;</span>
+    }
+
+    /// Formats minor units as decimal text, such as 1050 USD as `10.50`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `minor`: the amount in minor units
+    ///
+    /// - `currency`: the ISO 4217 code
+    ///
+    /// #### Returns
+    ///
+    /// the decimal text
+    public static String toDecimal(long minor, String currency) {
+<span class="fc" id="L190">        int exponent = currencyExponent(currency);</span>
+<span class="fc bfc" id="L191" title="All 2 branches covered.">        if (exponent == 0) {</span>
+<span class="fc" id="L192">            return Long.toString(minor);</span>
+        }
+<span class="fc bfc" id="L194" title="All 2 branches covered.">        long div = exponent == 3 ? 1000L : 100L;</span>
+<span class="fc" id="L195">        long abs = Math.abs(minor);</span>
+<span class="fc" id="L196">        StringBuilder frac = new StringBuilder(Long.toString(abs % div));</span>
+<span class="fc bfc" id="L197" title="All 2 branches covered.">        while (frac.length() &lt; exponent) {</span>
+<span class="fc" id="L198">            frac.insert(0, '0');</span>
+        }
+<span class="fc bfc" id="L200" title="All 2 branches covered.">        return (minor &lt; 0 ? &quot;-&quot; : &quot;&quot;) + abs / div + &quot;.&quot; + frac;</span>
+    }
+
+    /// Parses decimal text to minor units, such as `10.5` USD as 1050.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the decimal text
+    ///
+    /// - `currency`: the ISO 4217 code
+    ///
+    /// #### Returns
+    ///
+    /// the amount in minor units, or -1 when unreadable or more precise than
+    /// the currency allows
+    public static long fromDecimal(String value, String currency) {
+<span class="pc bpc" id="L216" title="1 of 4 branches missed.">        if (value == null || value.length() == 0) {</span>
+<span class="fc" id="L217">            return -1;</span>
+        }
+<span class="fc" id="L219">        int d = currencyExponent(currency);</span>
+<span class="fc" id="L220">        int dot = value.indexOf('.');</span>
+<span class="fc bfc" id="L221" title="All 2 branches covered.">        String whole = dot &lt; 0 ? value : value.substring(0, dot);</span>
+<span class="fc bfc" id="L222" title="All 2 branches covered.">        StringBuilder frac = new StringBuilder(dot &lt; 0 ? &quot;&quot; : value.substring(dot + 1));</span>
+<span class="fc bfc" id="L223" title="All 2 branches covered.">        while (frac.length() &lt; d) {</span>
+<span class="fc" id="L224">            frac.append('0');</span>
+        }
+<span class="fc bfc" id="L226" title="All 2 branches covered.">        if (frac.length() &gt; d) {</span>
+<span class="fc" id="L227">            return -1;</span>
+        }
+        try {
+<span class="fc" id="L230">            return Long.parseLong(whole + frac);</span>
+<span class="fc" id="L231">        } catch (NumberFormatException e) {</span>
+<span class="fc" id="L232">            return -1;</span>
+        }
+    }
+
+    /// Converts a decimal amount a parsed JSON tree carries as a number to
+    /// minor units, rounding to the nearest unit.
+    ///
+    /// #### Parameters
+    ///
+    /// - `amount`: the amount as parsed
+    ///
+    /// - `currency`: the ISO 4217 code
+    ///
+    /// #### Returns
+    ///
+    /// the amount in minor units, or -1 when absent or not a number
+    public static long minorUnits(Object amount, String currency) {
+<span class="pc bpc" id="L249" title="1 of 4 branches missed.">        if (!(amount instanceof Number) || currency == null) {</span>
+<span class="fc" id="L250">            return -1;</span>
+        }
+<span class="fc" id="L252">        int exponent = currencyExponent(currency);</span>
+<span class="pc bpc" id="L253" title="2 of 4 branches missed.">        double scale = exponent == 0 ? 1 : exponent == 3 ? 1000 : 100;</span>
+<span class="fc" id="L254">        return (long) Math.floor(((Number) amount).doubleValue() * scale + 0.5);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

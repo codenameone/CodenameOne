@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LineLoop.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">LineLoop.java</span></div><h1>LineLoop.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import com.codename1.gpu.PrimitiveType;
+
+/// A line through every vertex that closes back to the first, as three.js
+/// `LineLoop`.
+public class LineLoop extends Line {
+    private BufferGeometry closed;
+    private BufferGeometry closedFrom;
+    private int closedRevision;
+
+    /// Creates a closed line.
+    ///
+    /// #### Parameters
+    ///
+    /// - `geometry`: the points, in order
+    ///
+    /// - `material`: usually a `LineBasicMaterial`
+    public LineLoop(BufferGeometry geometry, SceneMaterial material) {
+<span class="fc" id="L42">        super(geometry, material);</span>
+<span class="fc" id="L43">    }</span>
+
+    @Override
+    protected PrimitiveType primitiveType() {
+<span class="nc" id="L47">        return PrimitiveType.LINES;</span>
+    }
+
+    @Override
+    protected BufferGeometry renderGeometry() {
+<span class="pc bpc" id="L52" title="1 of 4 branches missed.">        if (closed == null || closedFrom != geometry // NOPMD CompareObjectsWithEquals - identity is the intent</span>
+<span class="pc bpc" id="L53" title="1 of 2 branches missed.">                || closedRevision != geometry.getRevision()) {</span>
+<span class="fc" id="L54">            int n = geometry.getVertexCount();</span>
+<span class="fc" id="L55">            int[] idx = new int[n * 2];</span>
+<span class="fc bfc" id="L56" title="All 2 branches covered.">            for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L57">                idx[i * 2] = i;</span>
+<span class="fc" id="L58">                idx[i * 2 + 1] = (i + 1) % n;</span>
+            }
+<span class="fc bfc" id="L60" title="All 2 branches covered.">            if (closed != null) {</span>
+<span class="fc" id="L61">                closed.dispose();</span>
+            }
+<span class="fc" id="L63">            closed = new BufferGeometry().setPositions(geometry.getPositions()).setIndex(idx);</span>
+<span class="pc bpc" id="L64" title="1 of 2 branches missed.">            if (geometry.getUvs() != null) {</span>
+<span class="nc" id="L65">                closed.setUvs(geometry.getUvs());</span>
+            }
+<span class="fc" id="L67">            closedFrom = geometry;</span>
+<span class="fc" id="L68">            closedRevision = geometry.getRevision();</span>
+        }
+<span class="fc" id="L70">        return closed;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

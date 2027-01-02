@@ -1,0 +1,753 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SquareTerminal.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.payment.terminal.square</a> &gt; <span class="el_source">SquareTerminal.java</span></div><h1>SquareTerminal.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.payment.terminal.square;
+
+import com.codename1.io.JSONParser;
+import com.codename1.io.Util;
+import com.codename1.payment.terminal.CardReceipt;
+import com.codename1.payment.terminal.HttpTerminalTransport;
+import com.codename1.payment.terminal.PaymentTerminal;
+import com.codename1.payment.terminal.TerminalOperation;
+import com.codename1.payment.terminal.TerminalOutcomeUnknownException;
+import com.codename1.payment.terminal.TerminalPaymentRequest;
+import com.codename1.payment.terminal.TerminalRefundRequest;
+import com.codename1.payment.terminal.TerminalResult;
+import com.codename1.payment.terminal.TerminalTransport;
+import com.codename1.ui.CN;
+import com.codename1.util.AsyncResource;
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import com.codename1.io.JSONWriter;
+import static com.codename1.payment.terminal.ProviderSupport.string;
+import static com.codename1.payment.terminal.ProviderSupport.map;
+import static com.codename1.payment.terminal.ProviderSupport.idempotencyKey;
+import static com.codename1.payment.terminal.ProviderSupport.asciiUpper;
+
+/// A Square Terminal, driven through Square's Terminal API.
+///
+/// Each sale creates a terminal checkout for the paired device and polls it
+/// until the customer has paid or it is canceled. It is plain HTTPS and
+/// JSON, so it works on every platform with no native SDK.
+///
+/// #### Credentials
+///
+/// Square's API takes an access token, which must not ship in an app a
+/// customer can install. On a till you control, use a token limited to the
+/// `PAYMENTS_WRITE` and `PAYMENTS_READ` permissions. Otherwise point
+/// [#setApiBase(String)] at your own server, which adds the token and
+/// forwards the same paths to Square.
+///
+/// ```java
+/// String accessToken = null; // null: your server adds the token
+/// SquareTerminal terminal = new SquareTerminal(&quot;121CS145A5000029&quot;, accessToken);
+/// terminal.collect(new TerminalPaymentRequest(1250, &quot;USD&quot;).setReference(&quot;order-7&quot;))
+///         .ready(result -&gt; System.out.println(result));
+/// ```
+///
+/// #### What it does
+///
+/// - Sales, with tipping on the device when the request asks for it.
+/// - Pre-authorizations (the checkout does not complete the payment), then
+///   [#capture(String, long, String)] completes it -- at the authorized
+///   amount, which Square cannot lower on completion.
+/// - [#reverse(String)] cancels a payment that is not completed yet.
+/// - [#refund(TerminalRefundRequest)] refunds a payment by its ID; Square
+///   needs no card for it, and refunds no card that is not linked to one.
+/// - [#lookup(String)] reads a payment by its ID.
+///
+/// Every request that moves money carries an idempotency key and is
+/// repeated with the same key when its answer is lost, so a retry can
+/// never charge twice. Starts against Square's sandbox; call
+/// [#setLive(boolean)] for production.
+public class SquareTerminal extends PaymentTerminal {
+    private static final String SANDBOX = &quot;https://connect.squareupsandbox.com&quot;;
+    private static final String LIVE = &quot;https://connect.squareup.com&quot;;
+    private static final String VERSION = &quot;2024-07-17&quot;;
+    /// Retries of a request whose answer was lost, with the same key.
+    private static final int RETRIES = 3;
+
+    private final String deviceId;
+    private final String accessToken;
+<span class="fc" id="L93">    private String apiBase = SANDBOX;</span>
+<span class="fc" id="L94">    private TerminalTransport transport = new HttpTerminalTransport();</span>
+<span class="fc" id="L95">    private int pollInterval = 1000;</span>
+<span class="fc" id="L96">    private long maxWait = 5 * 60 * 1000L;</span>
+    private Checkout current;
+
+    /// #### Parameters
+    ///
+    /// - `deviceId`: the paired Square Terminal's device ID
+    ///
+    /// - `accessToken`: sent as a bearer token; may be null when your own
+    ///   server adds it
+<span class="fc" id="L105">    public SquareTerminal(String deviceId, String accessToken) {</span>
+<span class="pc bpc" id="L106" title="2 of 4 branches missed.">        if (deviceId == null || deviceId.length() == 0) {</span>
+<span class="nc" id="L107">            throw new IllegalArgumentException(&quot;deviceId&quot;);</span>
+        }
+<span class="fc" id="L109">        this.deviceId = deviceId;</span>
+<span class="fc" id="L110">        this.accessToken = accessToken;</span>
+<span class="fc" id="L111">    }</span>
+
+    /// Switches between Square's sandbox (the default) and production.
+    ///
+    /// #### Parameters
+    ///
+    /// - `live`: true for production
+    public void setLive(boolean live) {
+<span class="pc bpc" id="L119" title="1 of 2 branches missed.">        apiBase = live ? LIVE : SANDBOX;</span>
+<span class="fc" id="L120">    }</span>
+
+    /// Sends requests to another base URL, such as a server of yours that
+    /// adds the access token.
+    ///
+    /// #### Parameters
+    ///
+    /// - `apiBase`: the base URL, with no trailing slash
+    public void setApiBase(String apiBase) {
+<span class="nc" id="L129">        this.apiBase = apiBase;</span>
+<span class="nc" id="L130">    }</span>
+
+    /// Replaces the HTTP transport.
+    ///
+    /// #### Parameters
+    ///
+    /// - `transport`: the transport
+    public void setTransport(TerminalTransport transport) {
+<span class="fc" id="L138">        this.transport = transport;</span>
+<span class="fc" id="L139">    }</span>
+
+    /// How often the checkout is polled, in milliseconds. Defaults to one
+    /// second.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pollInterval`: the interval in milliseconds
+    public void setPollInterval(int pollInterval) {
+<span class="nc" id="L148">        this.pollInterval = pollInterval;</span>
+<span class="nc" id="L149">    }</span>
+
+    /// How long the device waits for the customer before the checkout times
+    /// out. Defaults to five minutes; Square accepts one to five.
+    ///
+    /// #### Parameters
+    ///
+    /// - `maxWait`: the limit in milliseconds
+    public void setMaxWait(long maxWait) {
+<span class="nc" id="L158">        this.maxWait = maxWait;</span>
+<span class="nc" id="L159">    }</span>
+
+    @Override
+    public boolean supports(TerminalOperation operation) {
+<span class="fc bfc" id="L163" title="All 2 branches covered.">        switch (operation) {</span>
+            case SALE:
+            case PRE_AUTHORIZATION:
+            case CAPTURE:
+            case REVERSAL:
+            case REFUND:
+            case LOOKUP:
+            case TIPPING:
+            case RECEIPT_DATA:
+<span class="fc" id="L172">                return true;</span>
+            default:
+<span class="fc" id="L174">                return false;</span>
+        }
+    }
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; collect(TerminalPaymentRequest request) {
+<span class="fc" id="L180">        TerminalOperation missing = missingCapability(request);</span>
+<span class="fc bfc" id="L181" title="All 2 branches covered.">        if (missing != null) {</span>
+<span class="fc" id="L182">            return unsupported(missing);</span>
+        }
+<span class="fc" id="L184">        AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="fc bfc" id="L185" title="All 2 branches covered.">        if (current != null) {</span>
+<span class="fc" id="L186">            out.error(new IllegalStateException(&quot;A payment is already in progress on &quot; + deviceId));</span>
+<span class="fc" id="L187">            return out;</span>
+        }
+<span class="fc" id="L189">        final Checkout c = new Checkout(out, request.getReference());</span>
+        // The device ends the checkout at its deadline; past that plus a
+        // margin, an unreachable server leaves the outcome unknown.
+<span class="fc" id="L192">        c.giveUpAt = System.currentTimeMillis() + Math.max(60000L, Math.min(300000L, maxWait)) + 120000L;</span>
+<span class="fc" id="L193">        current = c;</span>
+<span class="fc" id="L194">        long seconds = Math.max(60, Math.min(300, maxWait / 1000));</span>
+<span class="fc" id="L195">        StringBuilder body = new StringBuilder();</span>
+<span class="fc" id="L196">        body.append(&quot;{\&quot;idempotency_key\&quot;:&quot;).append(JSONWriter.toJson(idempotencyKey()))</span>
+<span class="fc" id="L197">                .append(&quot;,\&quot;checkout\&quot;:{\&quot;amount_money\&quot;:&quot;).append(money(request.getAmount(), request.getCurrency()))</span>
+<span class="fc" id="L198">                .append(&quot;,\&quot;deadline_duration\&quot;:\&quot;PT&quot;).append(seconds).append(&quot;S\&quot;&quot;)</span>
+<span class="fc" id="L199">                .append(&quot;,\&quot;device_options\&quot;:{\&quot;device_id\&quot;:&quot;).append(JSONWriter.toJson(deviceId))</span>
+<span class="fc" id="L200">                .append(&quot;,\&quot;skip_receipt_screen\&quot;:true&quot;)</span>
+<span class="fc" id="L201">                .append(&quot;,\&quot;tip_settings\&quot;:{\&quot;allow_tipping\&quot;:&quot;).append(request.isAskForTip()).append(&quot;}}&quot;);</span>
+<span class="fc bfc" id="L202" title="All 2 branches covered.">        if (request.getReference() != null) {</span>
+<span class="fc" id="L203">            body.append(&quot;,\&quot;reference_id\&quot;:&quot;).append(JSONWriter.toJson(request.getReference()));</span>
+        }
+<span class="fc bfc" id="L205" title="All 2 branches covered.">        if (request.isPreAuthorization()) {</span>
+<span class="fc" id="L206">            body.append(&quot;,\&quot;payment_options\&quot;:{\&quot;autocomplete\&quot;:false}&quot;);</span>
+        }
+<span class="fc" id="L208">        body.append(&quot;}}&quot;);</span>
+<span class="fc" id="L209">        send(&quot;POST&quot;, &quot;/v2/terminals/checkouts&quot;, body.toString(), 0, new Answer() {</span>
+            @Override
+            void ok(Map&lt;String, Object&gt; json) {
+<span class="fc" id="L212">                Map&lt;String, Object&gt; co = map(json.get(&quot;checkout&quot;));</span>
+<span class="pc bpc" id="L213" title="1 of 2 branches missed.">                String id = co == null ? null : string(co.get(&quot;id&quot;));</span>
+<span class="pc bpc" id="L214" title="1 of 2 branches missed.">                if (id == null) {</span>
+                    // Accepted, so the checkout may be live on the device.
+<span class="nc" id="L216">                    fail(c, new TerminalOutcomeUnknownException(&quot;Square accepted the checkout but answered no&quot;</span>
+                            + &quot; checkout ID. Check the device before charging again&quot;, null));
+<span class="nc" id="L218">                    return;</span>
+                }
+<span class="fc" id="L220">                c.checkoutId = id;</span>
+<span class="pc bpc" id="L221" title="1 of 2 branches missed.">                if (c.cancelRequested) {</span>
+<span class="nc" id="L222">                    sendCancel(c);</span>
+                }
+<span class="fc" id="L224">                schedulePoll(c);</span>
+<span class="fc" id="L225">            }</span>
+
+            @Override
+            void error(int status, String message) {
+<span class="fc" id="L229">                fail(c, new IOException(message));</span>
+<span class="fc" id="L230">            }</span>
+
+            @Override
+            void lost(Throwable why) {
+                // The checkout may be on the device: the customer can pay it.
+<span class="fc" id="L235">                fail(c, new TerminalOutcomeUnknownException(&quot;Square's answer was lost; the checkout may be on&quot;</span>
+                        + &quot; the device. Check it in the Square Dashboard before charging again&quot;, null));
+<span class="fc" id="L237">            }</span>
+        });
+<span class="fc" id="L239">        return out;</span>
+    }
+
+    @Override
+    public void cancel() {
+<span class="fc" id="L244">        Checkout c = current;</span>
+<span class="pc bpc" id="L245" title="2 of 4 branches missed.">        if (c == null || c.cancelRequested) {</span>
+<span class="nc" id="L246">            return;</span>
+        }
+<span class="fc" id="L248">        c.cancelRequested = true;</span>
+<span class="pc bpc" id="L249" title="1 of 2 branches missed.">        if (c.checkoutId != null) {</span>
+<span class="fc" id="L250">            sendCancel(c);</span>
+        }
+<span class="fc" id="L252">    }</span>
+
+    private void sendCancel(Checkout c) {
+        // The next poll reads the outcome.
+<span class="fc" id="L256">        transport.send(&quot;POST&quot;, apiBase + &quot;/v2/terminals/checkouts/&quot; + Util.encodeUrl(c.checkoutId) + &quot;/cancel&quot;,</span>
+<span class="fc" id="L257">                headers(), &quot;application/json&quot;, &quot;{}&quot;, TerminalTransport.IGNORE);</span>
+<span class="fc" id="L258">    }</span>
+
+    private void schedulePoll(final Checkout c) {
+<span class="fc" id="L261">        schedule(pollInterval, new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="fc" id="L264">                poll(c);</span>
+<span class="fc" id="L265">            }</span>
+        });
+<span class="fc" id="L267">    }</span>
+
+    private void poll(final Checkout c) {
+<span class="pc bpc" id="L270" title="1 of 2 branches missed.">        if (c.done) {</span>
+<span class="nc" id="L271">            return;</span>
+        }
+<span class="pc bpc" id="L273" title="1 of 2 branches missed.">        if (System.currentTimeMillis() &gt; c.giveUpAt) {</span>
+<span class="nc" id="L274">            fail(c, new TerminalOutcomeUnknownException(&quot;Square stopped answering about checkout &quot;</span>
+                    + c.checkoutId + &quot;; check it before charging again&quot;, c.checkoutId));
+<span class="nc" id="L276">            return;</span>
+        }
+<span class="fc" id="L278">        transport.send(&quot;GET&quot;, apiBase + &quot;/v2/terminals/checkouts/&quot; + Util.encodeUrl(c.checkoutId), headers(),</span>
+<span class="fc" id="L279">                null, null, new TerminalTransport.Callback() {</span>
+                    @Override
+                    public void onResponse(int status, String body) {
+<span class="pc bpc" id="L282" title="1 of 2 branches missed.">                        if (c.done) {</span>
+<span class="nc" id="L283">                            return;</span>
+                        }
+<span class="fc" id="L285">                        Map&lt;String, Object&gt; co = null;</span>
+<span class="pc bpc" id="L286" title="2 of 4 branches missed.">                        if (status &gt;= 200 &amp;&amp; status &lt; 300) {</span>
+                            try {
+<span class="pc bpc" id="L288" title="1 of 2 branches missed.">                                co = map(JSONParser.parseJSON(body == null ? &quot;{}&quot; : body).get(&quot;checkout&quot;));</span>
+<span class="nc" id="L289">                            } catch (IOException e) {</span>
+<span class="nc" id="L290">                                co = null;</span>
+<span class="fc" id="L291">                            }</span>
+                        }
+<span class="pc bpc" id="L293" title="1 of 4 branches missed.">                        if (co == null || !evaluate(c, co)) {</span>
+                            // Keep polling through errors: the device decides,
+                            // and the checkout's own deadline ends it.
+<span class="fc" id="L296">                            schedulePoll(c);</span>
+                        }
+<span class="fc" id="L298">                    }</span>
+
+                    @Override
+                    public void onError(Throwable error) {
+<span class="nc bnc" id="L302" title="All 2 branches missed.">                        if (!c.done) {</span>
+<span class="nc" id="L303">                            schedulePoll(c);</span>
+                        }
+<span class="nc" id="L305">                    }</span>
+                });
+<span class="fc" id="L307">    }</span>
+
+    /// Reads a checkout; true when it reached an outcome. Package-private
+    /// for the tests.
+    boolean evaluate(Checkout c, Map&lt;String, Object&gt; checkout) {
+<span class="fc" id="L312">        String status = string(checkout.get(&quot;status&quot;));</span>
+<span class="fc bfc" id="L313" title="All 2 branches covered.">        if (&quot;COMPLETED&quot;.equals(status)) {</span>
+<span class="fc" id="L314">            Object ids = checkout.get(&quot;payment_ids&quot;);</span>
+<span class="pc bpc" id="L315" title="1 of 4 branches missed.">            String paymentId = ids instanceof List &amp;&amp; !((List&lt;?&gt;) ids).isEmpty()</span>
+<span class="fc" id="L316">                    ? string(((List&lt;?&gt;) ids).get(0)) : null;</span>
+<span class="fc bfc" id="L317" title="All 2 branches covered.">            if (paymentId == null) {</span>
+<span class="fc" id="L318">                finish(c, new TerminalResult.Builder(TerminalResult.Status.APPROVED)</span>
+<span class="fc" id="L319">                        .reference(c.reference).build());</span>
+            } else {
+<span class="fc" id="L321">                completed(c, paymentId);</span>
+            }
+<span class="fc" id="L323">            return true;</span>
+        }
+<span class="fc bfc" id="L325" title="All 2 branches covered.">        if (&quot;CANCELED&quot;.equals(status)) {</span>
+<span class="fc" id="L326">            String reason = string(checkout.get(&quot;cancel_reason&quot;));</span>
+<span class="pc bpc" id="L327" title="1 of 4 branches missed.">            TerminalResult.Status s = &quot;TIMED_OUT&quot;.equals(reason) &amp;&amp; !c.cancelRequested</span>
+                    ? TerminalResult.Status.FAILED : TerminalResult.Status.CANCELED;
+<span class="fc" id="L329">            finish(c, new TerminalResult.Builder(s).transactionId(c.checkoutId).message(reason)</span>
+<span class="fc" id="L330">                    .reference(c.reference).build());</span>
+<span class="fc" id="L331">            return true;</span>
+        }
+<span class="fc" id="L333">        return false;</span>
+    }
+
+    /// The checkout completed: reads the payment for its amounts and card.
+    /// The money has moved, so a failure to read it still reports approval.
+    private void completed(final Checkout c, final String paymentId) {
+<span class="fc" id="L339">        transport.send(&quot;GET&quot;, apiBase + &quot;/v2/payments/&quot; + Util.encodeUrl(paymentId), headers(), null, null,</span>
+<span class="fc" id="L340">                new TerminalTransport.Callback() {</span>
+                    @Override
+                    public void onResponse(int status, String body) {
+<span class="fc" id="L343">                        TerminalResult r = null;</span>
+<span class="pc bpc" id="L344" title="2 of 4 branches missed.">                        if (status &gt;= 200 &amp;&amp; status &lt; 300) {</span>
+                            try {
+<span class="pc bpc" id="L346" title="1 of 2 branches missed.">                                r = paymentResult(map(JSONParser.parseJSON(body == null ? &quot;{}&quot; : body)</span>
+<span class="fc" id="L347">                                        .get(&quot;payment&quot;)));</span>
+<span class="nc" id="L348">                            } catch (IOException e) {</span>
+<span class="nc" id="L349">                                r = null;</span>
+<span class="fc" id="L350">                            }</span>
+                        }
+<span class="pc bpc" id="L352" title="1 of 2 branches missed.">                        finish(c, r != null ? r : new TerminalResult.Builder(TerminalResult.Status.APPROVED)</span>
+<span class="nc" id="L353">                                .transactionId(paymentId).reference(c.reference).build());</span>
+<span class="fc" id="L354">                    }</span>
+
+                    @Override
+                    public void onError(Throwable error) {
+<span class="nc" id="L358">                        finish(c, new TerminalResult.Builder(TerminalResult.Status.APPROVED)</span>
+<span class="nc" id="L359">                                .transactionId(paymentId).reference(c.reference).build());</span>
+<span class="nc" id="L360">                    }</span>
+                });
+<span class="fc" id="L362">    }</span>
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; capture(String transactionId, long amount, String currency) {
+<span class="pc bpc" id="L366" title="2 of 4 branches missed.">        if (transactionId == null || transactionId.length() == 0) {</span>
+<span class="nc" id="L367">            return failed(new IllegalArgumentException(&quot;transactionId&quot;));</span>
+        }
+<span class="fc" id="L369">        return paymentCall(&quot;/v2/payments/&quot; + Util.encodeUrl(transactionId) + &quot;/complete&quot;, &quot;{}&quot;, transactionId,</span>
+                false);
+    }
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; reverse(String transactionId) {
+<span class="pc bpc" id="L375" title="2 of 4 branches missed.">        if (transactionId == null || transactionId.length() == 0) {</span>
+<span class="nc" id="L376">            return failed(new IllegalArgumentException(&quot;transactionId&quot;));</span>
+        }
+<span class="fc" id="L378">        return paymentCall(&quot;/v2/payments/&quot; + Util.encodeUrl(transactionId) + &quot;/cancel&quot;, &quot;{}&quot;, transactionId,</span>
+                true);
+    }
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; refund(TerminalRefundRequest request) {
+<span class="fc bfc" id="L384" title="All 2 branches covered.">        if (request.isUnlinked()) {</span>
+<span class="fc" id="L385">            return unsupported(TerminalOperation.UNLINKED_REFUND);</span>
+        }
+<span class="fc" id="L387">        final AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="fc" id="L388">        final String paymentId = request.getOriginalTransactionId();</span>
+<span class="fc" id="L389">        StringBuilder body = new StringBuilder();</span>
+<span class="fc" id="L390">        body.append(&quot;{\&quot;idempotency_key\&quot;:&quot;).append(JSONWriter.toJson(idempotencyKey()))</span>
+<span class="fc" id="L391">                .append(&quot;,\&quot;payment_id\&quot;:&quot;).append(JSONWriter.toJson(paymentId))</span>
+<span class="fc" id="L392">                .append(&quot;,\&quot;amount_money\&quot;:&quot;).append(money(request.getAmount(), request.getCurrency()));</span>
+<span class="pc bpc" id="L393" title="1 of 2 branches missed.">        if (request.getReference() != null) {</span>
+<span class="nc" id="L394">            body.append(&quot;,\&quot;reason\&quot;:&quot;).append(JSONWriter.toJson(request.getReference()));</span>
+        }
+<span class="fc" id="L396">        body.append('}');</span>
+<span class="fc" id="L397">        send(&quot;POST&quot;, &quot;/v2/refunds&quot;, body.toString(), 0, new Answer() {</span>
+            @Override
+            void ok(Map&lt;String, Object&gt; json) {
+<span class="fc" id="L400">                out.complete(refundResult(map(json.get(&quot;refund&quot;)), paymentId));</span>
+<span class="fc" id="L401">            }</span>
+
+            @Override
+            void error(int status, String message) {
+<span class="nc bnc" id="L405" title="All 2 branches missed.">                if (status == 409) {</span>
+                    // An idempotent replay of a refund that may already have gone through.
+<span class="nc" id="L407">                    out.error(new TerminalOutcomeUnknownException(&quot;The refund of &quot; + paymentId</span>
+                            + &quot; may already have been issued; check it before refunding again&quot;, paymentId));
+<span class="nc" id="L409">                    return;</span>
+                }
+<span class="nc" id="L411">                out.complete(new TerminalResult.Builder(TerminalResult.Status.FAILED).transactionId(paymentId)</span>
+<span class="nc" id="L412">                        .message(message).build());</span>
+<span class="nc" id="L413">            }</span>
+
+            @Override
+            void lost(Throwable why) {
+<span class="nc" id="L417">                out.error(new TerminalOutcomeUnknownException(&quot;Square's answer to the refund was lost; check &quot;</span>
+                        + paymentId + &quot; before retrying&quot;, paymentId));
+<span class="nc" id="L419">            }</span>
+        });
+<span class="fc" id="L421">        return out;</span>
+    }
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; lookup(String reference) {
+<span class="fc" id="L426">        final AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="pc bpc" id="L427" title="2 of 4 branches missed.">        if (reference == null || reference.length() == 0) {</span>
+<span class="nc" id="L428">            out.error(new IllegalArgumentException(&quot;reference&quot;));</span>
+<span class="nc" id="L429">            return out;</span>
+        }
+<span class="fc" id="L431">        send(&quot;GET&quot;, &quot;/v2/payments/&quot; + Util.encodeUrl(reference), null, 0, new Answer() {</span>
+            @Override
+            void ok(Map&lt;String, Object&gt; json) {
+<span class="fc" id="L434">                TerminalResult r = paymentResult(map(json.get(&quot;payment&quot;)));</span>
+<span class="pc bpc" id="L435" title="1 of 2 branches missed.">                if (r == null) {</span>
+<span class="nc" id="L436">                    out.error(new IOException(&quot;Square answered no payment&quot;));</span>
+                } else {
+<span class="fc" id="L438">                    out.complete(r);</span>
+                }
+<span class="fc" id="L440">            }</span>
+
+            @Override
+            void error(int status, String message) {
+<span class="nc" id="L444">                out.error(new IOException(message));</span>
+<span class="nc" id="L445">            }</span>
+
+            @Override
+            void lost(Throwable why) {
+<span class="nc" id="L449">                out.error(why);</span>
+<span class="nc" id="L450">            }</span>
+        });
+<span class="fc" id="L452">        return out;</span>
+    }
+
+    /// Completes or cancels a payment; a lost answer is an unknown outcome.
+    private AsyncResource&lt;TerminalResult&gt; paymentCall(String path, String body, final String paymentId,
+            final boolean isReversal) {
+<span class="fc" id="L458">        final AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="fc" id="L459">        send(&quot;POST&quot;, path, body, 0, new Answer() {</span>
+            @Override
+            void ok(Map&lt;String, Object&gt; json) {
+<span class="fc" id="L462">                TerminalResult r = paymentResult(map(json.get(&quot;payment&quot;)));</span>
+<span class="pc bpc" id="L463" title="1 of 2 branches missed.">                if (r == null) {</span>
+<span class="nc" id="L464">                    r = new TerminalResult.Builder(TerminalResult.Status.APPROVED).transactionId(paymentId).build();</span>
+<span class="pc bpc" id="L465" title="1 of 4 branches missed.">                } else if (isReversal &amp;&amp; r.getStatus() == TerminalResult.Status.CANCELED) {</span>
+                    // A canceled payment is a reversal that went through.
+<span class="fc" id="L467">                    r = new TerminalResult.Builder(TerminalResult.Status.APPROVED).transactionId(paymentId)</span>
+<span class="fc" id="L468">                            .amount(r.getApprovedAmount(), r.getCurrency()).reference(r.getReference()).build();</span>
+                }
+<span class="fc" id="L470">                out.complete(r);</span>
+<span class="fc" id="L471">            }</span>
+
+            @Override
+            void error(int status, String message) {
+<span class="nc" id="L475">                out.complete(new TerminalResult.Builder(TerminalResult.Status.FAILED).transactionId(paymentId)</span>
+<span class="nc" id="L476">                        .message(message).build());</span>
+<span class="nc" id="L477">            }</span>
+
+            @Override
+            void lost(Throwable why) {
+<span class="nc" id="L481">                out.error(new TerminalOutcomeUnknownException(&quot;Square's answer was lost; check &quot; + paymentId</span>
+                        + &quot; before retrying&quot;, paymentId));
+<span class="nc" id="L483">            }</span>
+        });
+<span class="fc" id="L485">        return out;</span>
+    }
+
+    /// Sends one request, repeating it (with the same body, hence the same
+    /// idempotency key) while its answer is lost or Square is unavailable.
+    private void send(final String method, final String path, final String body, final int attempt,
+            final Answer answer) {
+<span class="fc bfc" id="L492" title="All 2 branches covered.">        transport.send(method, apiBase + path, headers(), body == null ? null : &quot;application/json&quot;, body,</span>
+<span class="fc" id="L493">                new TerminalTransport.Callback() {</span>
+                    @Override
+                    public void onResponse(int status, String text) {
+<span class="pc bpc" id="L496" title="2 of 6 branches missed.">                        if ((status == 429 || status &gt;= 500) &amp;&amp; attempt &lt; RETRIES) {</span>
+<span class="fc" id="L497">                            retry(method, path, body, attempt, answer);</span>
+<span class="fc" id="L498">                            return;</span>
+                        }
+                        Map&lt;String, Object&gt; json;
+                        try {
+<span class="pc bpc" id="L502" title="1 of 2 branches missed.">                            json = JSONParser.parseJSON(text == null ? &quot;{}&quot; : text);</span>
+<span class="nc" id="L503">                        } catch (IOException e) {</span>
+<span class="nc bnc" id="L504" title="All 2 branches missed.">                            if (attempt &lt; RETRIES) {</span>
+<span class="nc" id="L505">                                retry(method, path, body, attempt, answer);</span>
+                            } else {
+<span class="nc" id="L507">                                answer.lost(e);</span>
+                            }
+<span class="nc" id="L509">                            return;</span>
+<span class="fc" id="L510">                        }</span>
+<span class="pc bpc" id="L511" title="2 of 4 branches missed.">                        if (status == 429 || status &gt;= 500) {</span>
+<span class="nc" id="L512">                            answer.lost(new IOException(&quot;Square answered HTTP &quot; + status));</span>
+<span class="pc bpc" id="L513" title="4 of 8 branches missed.">                        } else if ((status &lt; 200 || status &gt;= 300) &amp;&amp; attempt &gt; 0 &amp;&amp; &quot;POST&quot;.equals(method)) {</span>
+                            // A retried POST refused (idempotency key in use, device
+                            // busy with it) says nothing about the first attempt.
+<span class="nc" id="L516">                            answer.lost(new IOException(errorMessage(json, status)));</span>
+<span class="pc bpc" id="L517" title="1 of 4 branches missed.">                        } else if (status &lt; 200 || status &gt;= 300) {</span>
+<span class="fc" id="L518">                            answer.error(status, errorMessage(json, status));</span>
+                        } else {
+<span class="fc" id="L520">                            answer.ok(json);</span>
+                        }
+<span class="fc" id="L522">                    }</span>
+
+                    @Override
+                    public void onError(Throwable error) {
+<span class="fc bfc" id="L526" title="All 2 branches covered.">                        if (attempt &lt; RETRIES) {</span>
+<span class="fc" id="L527">                            retry(method, path, body, attempt, answer);</span>
+                        } else {
+<span class="fc" id="L529">                            answer.lost(error);</span>
+                        }
+<span class="fc" id="L531">                    }</span>
+                });
+<span class="fc" id="L533">    }</span>
+
+    private void retry(final String method, final String path, final String body, final int attempt,
+            final Answer answer) {
+<span class="fc" id="L537">        schedule(pollInterval, new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="fc" id="L540">                send(method, path, body, attempt + 1, answer);</span>
+<span class="fc" id="L541">            }</span>
+        });
+<span class="fc" id="L543">    }</span>
+
+    /// Runs `task` on the EDT after `delay` milliseconds. Overridable so a
+    /// subclass can drive the polling from its own clock.
+    ///
+    /// #### Parameters
+    ///
+    /// - `delay`: the delay in milliseconds
+    ///
+    /// - `task`: what to run
+    protected void schedule(int delay, Runnable task) {
+<span class="nc" id="L554">        CN.setTimeout(delay, task);</span>
+<span class="nc" id="L555">    }</span>
+
+    /// Maps a Square payment; null when there is none. Package-private for
+    /// the tests.
+    static TerminalResult paymentResult(Map&lt;String, Object&gt; payment) {
+<span class="pc bpc" id="L560" title="1 of 2 branches missed.">        if (payment == null) {</span>
+<span class="nc" id="L561">            return null;</span>
+        }
+<span class="fc" id="L563">        String status = string(payment.get(&quot;status&quot;));</span>
+        TerminalResult.Status s;
+<span class="fc bfc" id="L565" title="All 4 branches covered.">        if (&quot;COMPLETED&quot;.equals(status) || &quot;APPROVED&quot;.equals(status)) {</span>
+<span class="fc" id="L566">            s = TerminalResult.Status.APPROVED;</span>
+<span class="pc bpc" id="L567" title="1 of 2 branches missed.">        } else if (&quot;CANCELED&quot;.equals(status)) {</span>
+<span class="fc" id="L568">            s = TerminalResult.Status.CANCELED;</span>
+<span class="nc bnc" id="L569" title="All 2 branches missed.">        } else if (&quot;FAILED&quot;.equals(status)) {</span>
+<span class="nc" id="L570">            s = TerminalResult.Status.DECLINED;</span>
+        } else {
+            // PENDING: Square has not decided.
+<span class="nc" id="L573">            return null;</span>
+        }
+<span class="fc" id="L575">        TerminalResult.Builder b = new TerminalResult.Builder(s).transactionId(string(payment.get(&quot;id&quot;)))</span>
+<span class="fc" id="L576">                .reference(string(payment.get(&quot;reference_id&quot;)));</span>
+<span class="fc" id="L577">        Map&lt;String, Object&gt; total = map(payment.get(&quot;total_money&quot;));</span>
+<span class="fc bfc" id="L578" title="All 2 branches covered.">        if (total == null) {</span>
+<span class="fc" id="L579">            total = map(payment.get(&quot;amount_money&quot;));</span>
+        }
+<span class="pc bpc" id="L581" title="1 of 4 branches missed.">        if (total != null &amp;&amp; total.get(&quot;amount&quot;) instanceof Number) {</span>
+<span class="fc" id="L582">            b.amount(((Number) total.get(&quot;amount&quot;)).longValue(), string(total.get(&quot;currency&quot;)));</span>
+        }
+<span class="fc" id="L584">        Map&lt;String, Object&gt; tip = map(payment.get(&quot;tip_money&quot;));</span>
+<span class="pc bpc" id="L585" title="1 of 4 branches missed.">        if (tip != null &amp;&amp; tip.get(&quot;amount&quot;) instanceof Number) {</span>
+<span class="fc" id="L586">            b.tip(((Number) tip.get(&quot;amount&quot;)).longValue());</span>
+        }
+<span class="fc" id="L588">        Map&lt;String, Object&gt; details = map(payment.get(&quot;card_details&quot;));</span>
+<span class="fc bfc" id="L589" title="All 2 branches covered.">        if (details != null) {</span>
+<span class="fc" id="L590">            b.receipt(receipt(details));</span>
+<span class="pc bpc" id="L591" title="1 of 2 branches missed.">            if (s == TerminalResult.Status.DECLINED) {</span>
+<span class="nc" id="L592">                b.message(string(details.get(&quot;status&quot;)));</span>
+            }
+        }
+<span class="fc" id="L595">        return b.build();</span>
+    }
+
+    private static CardReceipt receipt(Map&lt;String, Object&gt; details) {
+<span class="fc" id="L599">        CardReceipt r = new CardReceipt();</span>
+<span class="fc" id="L600">        Map&lt;String, Object&gt; card = map(details.get(&quot;card&quot;));</span>
+<span class="pc bpc" id="L601" title="1 of 2 branches missed.">        if (card != null) {</span>
+<span class="fc" id="L602">            r.setBrand(string(card.get(&quot;card_brand&quot;)));</span>
+<span class="fc" id="L603">            String last4 = string(card.get(&quot;last_4&quot;));</span>
+<span class="pc bpc" id="L604" title="1 of 2 branches missed.">            if (last4 != null) {</span>
+<span class="fc" id="L605">                r.setMaskedPan(&quot;**** **** **** &quot; + last4);</span>
+            }
+        }
+<span class="fc" id="L608">        String entry = string(details.get(&quot;entry_method&quot;));</span>
+<span class="pc bpc" id="L609" title="1 of 2 branches missed.">        if (&quot;CONTACTLESS&quot;.equals(entry)) {</span>
+<span class="nc" id="L610">            r.setEntryMode(CardReceipt.EntryMode.CONTACTLESS);</span>
+<span class="pc bpc" id="L611" title="1 of 2 branches missed.">        } else if (&quot;EMV&quot;.equals(entry)) {</span>
+<span class="fc" id="L612">            r.setEntryMode(CardReceipt.EntryMode.CHIP);</span>
+<span class="nc bnc" id="L613" title="All 2 branches missed.">        } else if (&quot;SWIPED&quot;.equals(entry)) {</span>
+<span class="nc" id="L614">            r.setEntryMode(CardReceipt.EntryMode.MAGSTRIPE);</span>
+<span class="nc bnc" id="L615" title="All 2 branches missed.">        } else if (&quot;KEYED&quot;.equals(entry)) {</span>
+<span class="nc" id="L616">            r.setEntryMode(CardReceipt.EntryMode.MANUAL);</span>
+        }
+<span class="fc" id="L618">        r.setAuthorizationCode(string(details.get(&quot;auth_result_code&quot;)));</span>
+<span class="fc" id="L619">        r.setApplicationId(string(details.get(&quot;application_identifier&quot;)));</span>
+<span class="fc" id="L620">        r.setApplicationLabel(string(details.get(&quot;application_name&quot;)));</span>
+<span class="fc" id="L621">        String cvm = string(details.get(&quot;verification_method&quot;));</span>
+<span class="pc bpc" id="L622" title="1 of 2 branches missed.">        if (cvm != null) {</span>
+<span class="pc bpc" id="L623" title="1 of 2 branches missed.">            if (cvm.indexOf(&quot;PIN&quot;) &gt;= 0) {</span>
+<span class="fc" id="L624">                r.setVerification(CardReceipt.Verification.PIN);</span>
+<span class="nc bnc" id="L625" title="All 2 branches missed.">            } else if (cvm.indexOf(&quot;SIGNATURE&quot;) &gt;= 0) {</span>
+<span class="nc" id="L626">                r.setVerification(CardReceipt.Verification.SIGNATURE);</span>
+<span class="nc bnc" id="L627" title="All 2 branches missed.">            } else if (&quot;NONE&quot;.equals(cvm)) {</span>
+<span class="nc" id="L628">                r.setVerification(CardReceipt.Verification.NONE);</span>
+            }
+        }
+<span class="fc" id="L631">        return r;</span>
+    }
+
+    /// Maps a Square refund. Package-private for the tests.
+    static TerminalResult refundResult(Map&lt;String, Object&gt; refund, String paymentId) {
+<span class="pc bpc" id="L636" title="1 of 2 branches missed.">        if (refund == null) {</span>
+<span class="nc" id="L637">            return new TerminalResult.Builder(TerminalResult.Status.APPROVED).transactionId(paymentId).build();</span>
+        }
+<span class="fc" id="L639">        String status = string(refund.get(&quot;status&quot;));</span>
+        TerminalResult.Status s;
+<span class="pc bpc" id="L641" title="2 of 4 branches missed.">        if (&quot;COMPLETED&quot;.equals(status) || &quot;PENDING&quot;.equals(status)) {</span>
+<span class="fc" id="L642">            s = TerminalResult.Status.APPROVED;</span>
+<span class="nc bnc" id="L643" title="All 2 branches missed.">        } else if (&quot;REJECTED&quot;.equals(status)) {</span>
+<span class="nc" id="L644">            s = TerminalResult.Status.DECLINED;</span>
+        } else {
+<span class="nc" id="L646">            s = TerminalResult.Status.FAILED;</span>
+        }
+<span class="fc" id="L648">        TerminalResult.Builder b = new TerminalResult.Builder(s).transactionId(string(refund.get(&quot;id&quot;)))</span>
+<span class="fc" id="L649">                .message(status);</span>
+<span class="fc" id="L650">        Map&lt;String, Object&gt; m = map(refund.get(&quot;amount_money&quot;));</span>
+<span class="pc bpc" id="L651" title="2 of 4 branches missed.">        if (m != null &amp;&amp; m.get(&quot;amount&quot;) instanceof Number) {</span>
+<span class="fc" id="L652">            b.amount(((Number) m.get(&quot;amount&quot;)).longValue(), string(m.get(&quot;currency&quot;)));</span>
+        }
+<span class="fc" id="L654">        return b.build();</span>
+    }
+
+    private void finish(Checkout c, TerminalResult r) {
+<span class="pc bpc" id="L658" title="1 of 2 branches missed.">        if (c.done) {</span>
+<span class="nc" id="L659">            return;</span>
+        }
+<span class="fc" id="L661">        c.done = true;</span>
+<span class="pc bpc" id="L662" title="1 of 2 branches missed.">        if (current == c) { //NOPMD CompareObjectsWithEquals - identity: is this still the checkout in flight</span>
+<span class="fc" id="L663">            current = null;</span>
+        }
+<span class="fc" id="L665">        c.out.complete(r);</span>
+<span class="fc" id="L666">    }</span>
+
+    private void fail(Checkout c, Throwable t) {
+<span class="pc bpc" id="L669" title="1 of 2 branches missed.">        if (c.done) {</span>
+<span class="nc" id="L670">            return;</span>
+        }
+<span class="fc" id="L672">        c.done = true;</span>
+<span class="pc bpc" id="L673" title="1 of 2 branches missed.">        if (current == c) { //NOPMD CompareObjectsWithEquals - identity: is this still the checkout in flight</span>
+<span class="fc" id="L674">            current = null;</span>
+        }
+<span class="fc" id="L676">        c.out.error(t);</span>
+<span class="fc" id="L677">    }</span>
+
+    private Map&lt;String, String&gt; headers() {
+<span class="fc" id="L680">        Map&lt;String, String&gt; h = new HashMap&lt;String, String&gt;();</span>
+<span class="fc bfc" id="L681" title="All 2 branches covered.">        if (accessToken != null) {</span>
+<span class="fc" id="L682">            h.put(&quot;Authorization&quot;, &quot;Bearer &quot; + accessToken);</span>
+        }
+<span class="fc" id="L684">        h.put(&quot;Square-Version&quot;, VERSION);</span>
+<span class="fc" id="L685">        return h;</span>
+    }
+
+    private static String money(long amount, String currency) {
+<span class="fc" id="L689">        return &quot;{\&quot;amount\&quot;:&quot; + amount + &quot;,\&quot;currency\&quot;:&quot; + JSONWriter.toJson(asciiUpper(currency)) + &quot;}&quot;;</span>
+    }
+
+
+    private static String errorMessage(Map&lt;String, Object&gt; json, int status) {
+<span class="fc" id="L694">        Object errors = json.get(&quot;errors&quot;);</span>
+<span class="pc bpc" id="L695" title="2 of 4 branches missed.">        if (errors instanceof List &amp;&amp; !((List&lt;?&gt;) errors).isEmpty()) {</span>
+<span class="fc" id="L696">            Map&lt;String, Object&gt; e = map(((List&lt;?&gt;) errors).get(0));</span>
+<span class="pc bpc" id="L697" title="1 of 2 branches missed.">            if (e != null) {</span>
+<span class="fc" id="L698">                String detail = string(e.get(&quot;detail&quot;));</span>
+<span class="pc bpc" id="L699" title="1 of 2 branches missed.">                return detail != null ? detail : string(e.get(&quot;code&quot;));</span>
+            }
+        }
+<span class="nc" id="L702">        return &quot;Square answered HTTP &quot; + status;</span>
+    }
+
+
+
+
+
+    /// One checkout's state. Package-private for the tests.
+    static final class Checkout {
+        final AsyncResource&lt;TerminalResult&gt; out;
+        final String reference;
+        String checkoutId;
+        long giveUpAt;
+        boolean cancelRequested;
+        boolean done;
+
+<span class="fc" id="L718">        Checkout(AsyncResource&lt;TerminalResult&gt; out, String reference) {</span>
+<span class="fc" id="L719">            this.out = out;</span>
+<span class="fc" id="L720">            this.reference = reference;</span>
+<span class="fc" id="L721">        }</span>
+    }
+
+    /// What a request's final answer is: a 2xx JSON body, a 4xx refusal, or
+    /// nothing usable after the retries.
+    private abstract static class Answer {
+        abstract void ok(Map&lt;String, Object&gt; json);
+
+        abstract void error(int status, String message);
+
+        abstract void lost(Throwable why);
+    }
+
+    /// Registers this provider with [com.codename1.payment.terminal.TerminalRegistry] as &quot;square&quot;.
+    /// Its settings:
+    ///
+    /// - `deviceId`: the device ID pairing gave (required)
+    /// - `accessToken`: the access token, or absent when your server adds it
+    /// - `live`: &quot;true&quot; for production
+    public static void register() {
+<span class="fc" id="L741">        com.codename1.payment.terminal.TerminalRegistry.register(&quot;square&quot;, new Factory());</span>
+<span class="fc" id="L742">    }</span>
+
+    private static final class Factory implements com.codename1.payment.terminal.TerminalFactory {
+        @Override
+        public PaymentTerminal create(com.codename1.payment.terminal.TerminalSettings s) {
+<span class="fc" id="L747">            SquareTerminal t = new SquareTerminal(s.require(&quot;deviceId&quot;), s.get(&quot;accessToken&quot;));</span>
+<span class="fc" id="L748">            t.setLive(s.getBoolean(&quot;live&quot;, false));</span>
+<span class="fc" id="L749">            return t;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

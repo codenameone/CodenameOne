@@ -1,0 +1,183 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Ray.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">Ray.java</span></div><h1>Ray.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+/// A half line from an origin, as three.js `Ray`. A `Raycaster`'s `ray`
+/// shares its `origin` and `direction`.
+public class Ray {
+    /// The start.
+    public final Vector3 origin;
+    /// The unit direction.
+    public final Vector3 direction;
+
+    /// Creates a ray from the origin down -Z.
+    public Ray() {
+<span class="fc" id="L35">        this(new Vector3(), new Vector3(0f, 0f, -1f), true);</span>
+<span class="fc" id="L36">    }</span>
+
+    /// Creates a ray.
+    ///
+    /// #### Parameters
+    ///
+    /// - `origin`: the start; copied
+    ///
+    /// - `direction`: the direction; copied and normalized
+    public Ray(Vector3 origin, Vector3 direction) {
+<span class="fc" id="L46">        this(origin.copy(), direction.copy().normalize(), true);</span>
+<span class="fc" id="L47">    }</span>
+
+<span class="fc" id="L49">    Ray(Vector3 origin, Vector3 direction, boolean share) {</span>
+<span class="pc bpc" id="L50" title="1 of 2 branches missed.">        this.origin = share ? origin : origin.copy();</span>
+<span class="pc bpc" id="L51" title="1 of 2 branches missed.">        this.direction = share ? direction : direction.copy();</span>
+<span class="fc" id="L52">    }</span>
+
+    /// Writes the point at a distance along the ray into `target`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `t`: the distance
+    ///
+    /// - `target`: receives the point
+    ///
+    /// #### Returns
+    ///
+    /// `target`
+    public Vector3 at(float t, Vector3 target) {
+<span class="fc" id="L66">        return target.set(origin.x + direction.x * t, origin.y + direction.y * t, origin.z + direction.z * t);</span>
+    }
+
+    /// Returns the distance from a point to the ray.
+    ///
+    /// #### Parameters
+    ///
+    /// - `p`: the point
+    ///
+    /// #### Returns
+    ///
+    /// the distance
+    public float distanceToPoint(Vector3 p) {
+<span class="nc" id="L79">        float t = Math.max(0f, (p.x - origin.x) * direction.x + (p.y - origin.y) * direction.y</span>
+                + (p.z - origin.z) * direction.z);
+<span class="nc" id="L81">        return at(t, new Vector3()).distanceTo(p);</span>
+    }
+
+    /// Writes where the ray meets a plane into `target`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `plane`: the plane
+    ///
+    /// - `target`: receives the point
+    ///
+    /// #### Returns
+    ///
+    /// `target`, or null when the ray misses
+    public Vector3 intersectPlane(Plane plane, Vector3 target) {
+<span class="fc" id="L96">        float denom = plane.normal.dot(direction);</span>
+<span class="pc bpc" id="L97" title="1 of 2 branches missed.">        if (denom == 0f) {</span>
+<span class="nc bnc" id="L98" title="All 2 branches missed.">            return plane.distanceToPoint(origin) == 0f ? target.copyFrom(origin) : null;</span>
+        }
+<span class="fc" id="L100">        float t = -(origin.dot(plane.normal) + plane.constant) / denom;</span>
+<span class="pc bpc" id="L101" title="1 of 2 branches missed.">        return t &lt; 0f ? null : at(t, target);</span>
+    }
+
+    /// Writes where the ray first meets a sphere into `target`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `sphere`: the sphere
+    ///
+    /// - `target`: receives the point
+    ///
+    /// #### Returns
+    ///
+    /// `target`, or null when the ray misses
+    public Vector3 intersectSphere(Sphere sphere, Vector3 target) {
+<span class="fc" id="L116">        float ox = sphere.center.x - origin.x;</span>
+<span class="fc" id="L117">        float oy = sphere.center.y - origin.y;</span>
+<span class="fc" id="L118">        float oz = sphere.center.z - origin.z;</span>
+<span class="fc" id="L119">        float tca = ox * direction.x + oy * direction.y + oz * direction.z;</span>
+<span class="fc" id="L120">        float d2 = ox * ox + oy * oy + oz * oz - tca * tca;</span>
+<span class="fc" id="L121">        float r2 = sphere.radius * sphere.radius;</span>
+<span class="fc bfc" id="L122" title="All 2 branches covered.">        if (d2 &gt; r2) {</span>
+<span class="fc" id="L123">            return null;</span>
+        }
+<span class="fc" id="L125">        float thc = (float) Math.sqrt(r2 - d2);</span>
+<span class="fc" id="L126">        float t0 = tca - thc;</span>
+<span class="fc" id="L127">        float t1 = tca + thc;</span>
+<span class="pc bpc" id="L128" title="1 of 2 branches missed.">        if (t1 &lt; 0f) {</span>
+<span class="nc" id="L129">            return null;</span>
+        }
+<span class="pc bpc" id="L131" title="1 of 2 branches missed.">        return at(t0 &lt; 0f ? t1 : t0, target);</span>
+    }
+
+    /// Writes where the ray first meets a box into `target`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `box`: the box
+    ///
+    /// - `target`: receives the point
+    ///
+    /// #### Returns
+    ///
+    /// `target`, or null when the ray misses
+    public Vector3 intersectBox(Box3 box, Vector3 target) {
+<span class="fc" id="L146">        float tmin = -Float.MAX_VALUE;</span>
+<span class="fc" id="L147">        float tmax = Float.MAX_VALUE;</span>
+<span class="fc" id="L148">        float[] o = {origin.x, origin.y, origin.z};</span>
+<span class="fc" id="L149">        float[] d = {direction.x, direction.y, direction.z};</span>
+<span class="fc" id="L150">        float[] lo = {box.min.x, box.min.y, box.min.z};</span>
+<span class="fc" id="L151">        float[] hi = {box.max.x, box.max.y, box.max.z};</span>
+<span class="fc bfc" id="L152" title="All 2 branches covered.">        for (int i = 0; i &lt; 3; i++) {</span>
+<span class="fc bfc" id="L153" title="All 2 branches covered.">            if (d[i] == 0f) {</span>
+<span class="pc bpc" id="L154" title="2 of 4 branches missed.">                if (o[i] &lt; lo[i] || o[i] &gt; hi[i]) {</span>
+<span class="nc" id="L155">                    return null;</span>
+                }
+                continue;
+            }
+<span class="fc" id="L159">            float a = (lo[i] - o[i]) / d[i];</span>
+<span class="fc" id="L160">            float b = (hi[i] - o[i]) / d[i];</span>
+<span class="fc" id="L161">            tmin = Math.max(tmin, Math.min(a, b));</span>
+<span class="fc" id="L162">            tmax = Math.min(tmax, Math.max(a, b));</span>
+        }
+<span class="pc bpc" id="L164" title="2 of 4 branches missed.">        if (tmax &lt; 0f || tmin &gt; tmax) {</span>
+<span class="nc" id="L165">            return null;</span>
+        }
+<span class="pc bpc" id="L167" title="1 of 2 branches missed.">        return at(tmin &gt;= 0f ? tmin : tmax, target);</span>
+    }
+
+    /// Returns whether the ray meets a box.
+    ///
+    /// #### Parameters
+    ///
+    /// - `box`: the box
+    ///
+    /// #### Returns
+    ///
+    /// true if it does
+    public boolean intersectsBox(Box3 box) {
+<span class="nc bnc" id="L180" title="All 2 branches missed.">        return intersectBox(box, new Vector3()) != null;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

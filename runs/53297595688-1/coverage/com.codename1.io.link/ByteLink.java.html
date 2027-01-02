@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ByteLink.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.io.link</a> &gt; <span class="el_source">ByteLink.java</span></div><h1>ByteLink.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.io.link;
+
+import com.codename1.ui.CN;
+import java.io.IOException;
+
+/// A two-way byte connection to one device: a serial port, a TCP socket, a
+/// USB endpoint pair, or anything else with bytes in and out.
+///
+/// Calls block, so a protocol driver runs them on a thread of its own and
+/// hands results to the EDT with `CN.callSerially`. Every blocking call
+/// refuses to run on the EDT, where it would freeze the app.
+///
+/// ```java
+/// ByteLink link = new TcpLink(&quot;192.168.1.50&quot;, 9100);
+/// new Thread(() -&gt; {
+///     try {
+///         link.open();
+///         link.write(&quot;Hello\n&quot;.getBytes(&quot;UTF-8&quot;));
+///     } catch (IOException err) {
+///         CN.callSerially(() -&gt; System.out.println(&quot;Printer unreachable: &quot; + err));
+///     } finally {
+///         link.close();
+///     }
+/// }).start();
+/// ```
+<span class="fc" id="L48">public abstract class ByteLink {</span>
+    /// Connects. Does nothing when already open.
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the device cannot be reached
+    public abstract void open() throws IOException;
+
+    /// Whether [#open()] succeeded and [#close()] has not been called.
+    ///
+    /// #### Returns
+    ///
+    /// true while open
+    public abstract boolean isOpen();
+
+    /// Writes bytes, returning once they are handed to the device.
+    ///
+    /// #### Parameters
+    ///
+    /// - `data`: the buffer
+    ///
+    /// - `offset`: where to start in it
+    ///
+    /// - `length`: how many bytes
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the link is closed or broken
+    public abstract void write(byte[] data, int offset, int length) throws IOException;
+
+    /// Reads what has arrived, waiting up to `timeout` milliseconds for the
+    /// first byte.
+    ///
+    /// #### Parameters
+    ///
+    /// - `buffer`: where to put the bytes
+    ///
+    /// - `offset`: where to start in it
+    ///
+    /// - `length`: at most how many bytes
+    ///
+    /// - `timeout`: how long to wait, in milliseconds
+    ///
+    /// #### Returns
+    ///
+    /// the number of bytes read; 0 when nothing arrived in time
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the link is closed or broken, including when
+    ///   the other side closed it
+    public abstract int read(byte[] buffer, int offset, int length, int timeout) throws IOException;
+
+    /// Disconnects. Safe to call more than once, and from any thread; a read
+    /// blocked in another thread fails soon after.
+    public abstract void close();
+
+    /// Writes all of `data`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `data`: the bytes
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the link is closed or broken
+    public void write(byte[] data) throws IOException {
+<span class="fc" id="L115">        write(data, 0, data.length);</span>
+<span class="fc" id="L116">    }</span>
+
+    /// Reads one byte.
+    ///
+    /// #### Parameters
+    ///
+    /// - `timeout`: how long to wait, in milliseconds
+    ///
+    /// #### Returns
+    ///
+    /// the byte, 0 to 255; -1 when nothing arrived in time
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the link is closed or broken
+    public int readByte(int timeout) throws IOException {
+<span class="fc" id="L132">        byte[] one = new byte[1];</span>
+<span class="fc bfc" id="L133" title="All 2 branches covered.">        return read(one, 0, 1, timeout) == 1 ? one[0] &amp; 0xff : -1;</span>
+    }
+
+    /// Reads exactly `length` bytes, each within `timeout` milliseconds of
+    /// the one before.
+    ///
+    /// #### Parameters
+    ///
+    /// - `buffer`: where to put them
+    ///
+    /// - `offset`: where to start in it
+    ///
+    /// - `length`: how many
+    ///
+    /// - `timeout`: the longest gap allowed, in milliseconds
+    ///
+    /// #### Returns
+    ///
+    /// true when all arrived; false on a gap longer than `timeout`
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the link is closed or broken
+    public boolean readFully(byte[] buffer, int offset, int length, int timeout) throws IOException {
+<span class="fc" id="L157">        int done = 0;</span>
+<span class="fc bfc" id="L158" title="All 2 branches covered.">        while (done &lt; length) {</span>
+<span class="fc" id="L159">            int n = read(buffer, offset + done, length - done, timeout);</span>
+<span class="pc bpc" id="L160" title="1 of 2 branches missed.">            if (n &lt;= 0) {</span>
+<span class="nc" id="L161">                return false;</span>
+            }
+<span class="fc" id="L163">            done += n;</span>
+<span class="fc" id="L164">        }</span>
+<span class="fc" id="L165">        return true;</span>
+    }
+
+    /// Throws when called on the EDT; for implementations, at the top of
+    /// every blocking method.
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalStateException`: on the EDT
+    protected static void checkNotEdt() {
+<span class="nc bnc" id="L175" title="All 2 branches missed.">        if (CN.isEdt()) {</span>
+<span class="nc" id="L176">            throw new IllegalStateException(&quot;Byte links block; use them from a thread of your own, not the EDT&quot;);</span>
+        }
+<span class="nc" id="L178">    }</span>
+
+    /// Sleeps briefly between polls; for implementations.
+    ///
+    /// #### Parameters
+    ///
+    /// - `millis`: how long
+    protected static void pause(int millis) {
+        try {
+<span class="fc" id="L187">            Thread.sleep(millis);</span>
+<span class="nc" id="L188">        } catch (InterruptedException e) {</span>
+<span class="nc" id="L189">            Thread.currentThread().interrupt();</span>
+<span class="fc" id="L190">        }</span>
+<span class="fc" id="L191">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

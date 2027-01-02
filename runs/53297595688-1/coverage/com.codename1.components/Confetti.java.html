@@ -1,0 +1,232 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Confetti.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.components</a> &gt; <span class="el_source">Confetti.java</span></div><h1>Confetti.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.ui.Form;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.Painter;
+import com.codename1.ui.animations.Animation;
+import com.codename1.ui.geom.Rectangle;
+
+/// A burst of confetti over the whole form, for celebrating a finished task.
+///
+/// ```java
+/// Form form = new Form(&quot;Done&quot;, BoxLayout.y());
+/// Button finish = new Button(&quot;Finish&quot;);
+/// finish.addActionListener(e -&gt; Confetti.burst(form));
+/// form.add(finish);
+/// form.show();
+/// ```
+///
+/// The pieces are painted in the form's glass pane, so they cover everything
+/// and take no touches. They shoot up from the bottom center, flutter down
+/// and are gone after about three seconds, when the glass pane the form had
+/// before is put back.
+public final class Confetti implements Painter, Animation {
+<span class="fc" id="L46">    private static final int[] COLORS = {0xef4444, 0xf59e0b, 0x22c55e, 0x3b82f6, 0xa855f7, 0xec4899};</span>
+    private static final long DURATION = 3000;
+
+    private final float[] x;
+    private final float[] y;
+    private final float[] vx;
+    private final float[] vy;
+    private final float[] spin;
+    private final float[] angle;
+    private final int[] color;
+    private final int[] size;
+    private final int height;
+    private long elapsed;
+    private long last;
+    private Form form;
+    private Painter previous;
+    private boolean finished;
+
+<span class="fc" id="L64">    Confetti(int count, int width, int height, long seed) {</span>
+<span class="fc" id="L65">        this.height = height;</span>
+<span class="fc" id="L66">        x = new float[count];</span>
+<span class="fc" id="L67">        y = new float[count];</span>
+<span class="fc" id="L68">        vx = new float[count];</span>
+<span class="fc" id="L69">        vy = new float[count];</span>
+<span class="fc" id="L70">        spin = new float[count];</span>
+<span class="fc" id="L71">        angle = new float[count];</span>
+<span class="fc" id="L72">        color = new int[count];</span>
+<span class="fc" id="L73">        size = new int[count];</span>
+<span class="fc" id="L74">        long s = seed;</span>
+<span class="fc" id="L75">        int unit = Math.max(4, Math.min(width, height) / 60);</span>
+<span class="fc bfc" id="L76" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L77">            s = next(s);</span>
+<span class="fc" id="L78">            float a = rand(s);</span>
+<span class="fc" id="L79">            s = next(s);</span>
+<span class="fc" id="L80">            float b = rand(s);</span>
+<span class="fc" id="L81">            s = next(s);</span>
+<span class="fc" id="L82">            float c = rand(s);</span>
+<span class="fc" id="L83">            x[i] = width / 2f;</span>
+<span class="fc" id="L84">            y[i] = height;</span>
+            // Up, spread over a cone, fast enough to reach most of the screen.
+<span class="fc" id="L86">            vx[i] = (a - 0.5f) * width * 1.2f;</span>
+<span class="fc" id="L87">            vy[i] = -(0.9f + b * 0.8f) * height;</span>
+<span class="fc" id="L88">            spin[i] = (c - 0.5f) * 20f;</span>
+<span class="fc" id="L89">            color[i] = COLORS[i % COLORS.length];</span>
+<span class="fc" id="L90">            size[i] = unit + (int) (unit * c);</span>
+        }
+<span class="fc" id="L92">    }</span>
+
+    private static long next(long s) {
+<span class="fc" id="L95">        return (s * 0x5DEECE66DL + 0xBL) &amp; ((1L &lt;&lt; 48) - 1);</span>
+    }
+
+    private static float rand(long s) {
+<span class="fc" id="L99">        return (int) (s &gt;&gt;&gt; 24) / (float) (1 &lt;&lt; 24);</span>
+    }
+
+    /// Shoots 120 pieces of confetti over a form.
+    ///
+    /// #### Parameters
+    ///
+    /// - `form`: the form to cover
+    ///
+    /// #### Returns
+    ///
+    /// the burst, which removes itself when it ends
+    public static Confetti burst(Form form) {
+<span class="nc" id="L112">        return burst(form, 120);</span>
+    }
+
+    /// Shoots confetti over a form.
+    ///
+    /// #### Parameters
+    ///
+    /// - `form`: the form to cover
+    /// - `count`: the number of pieces
+    ///
+    /// #### Returns
+    ///
+    /// the burst, which removes itself when it ends
+    public static Confetti burst(Form form, int count) {
+<span class="fc" id="L126">        Confetti c = new Confetti(count, Math.max(1, form.getWidth()), Math.max(1, form.getHeight()),</span>
+<span class="fc" id="L127">                System.currentTimeMillis());</span>
+<span class="fc" id="L128">        c.form = form;</span>
+<span class="fc" id="L129">        c.previous = form.getGlassPane();</span>
+<span class="fc" id="L130">        c.last = System.currentTimeMillis();</span>
+<span class="fc" id="L131">        form.setGlassPane(c);</span>
+<span class="fc" id="L132">        form.registerAnimated(c);</span>
+<span class="fc" id="L133">        return c;</span>
+    }
+
+    /// The number of pieces.
+    public int getParticleCount() {
+<span class="fc" id="L138">        return x.length;</span>
+    }
+
+    /// True once the burst has ended and removed itself.
+    public boolean isFinished() {
+<span class="fc" id="L143">        return finished;</span>
+    }
+
+    /// Ends the burst at once.
+    public void stop() {
+<span class="pc bpc" id="L148" title="1 of 2 branches missed.">        if (finished) {</span>
+<span class="nc" id="L149">            return;</span>
+        }
+<span class="fc" id="L151">        finished = true;</span>
+<span class="pc bpc" id="L152" title="1 of 2 branches missed.">        if (form != null) {</span>
+<span class="fc" id="L153">            form.deregisterAnimated(this);</span>
+<span class="fc" id="L154">            Painter gp = form.getGlassPane();</span>
+<span class="fc bfc" id="L155" title="All 2 branches covered.">            if (gp == this) { //NOPMD CompareObjectsWithEquals</span>
+<span class="fc" id="L156">                form.setGlassPane(previous);</span>
+            } else {
+                // A later burst sits on top and will restore what it saw,
+                // which is this one: unlink it from that chain instead, so a
+                // finished burst is never put back.
+<span class="pc bpc" id="L161" title="1 of 2 branches missed.">                while (gp instanceof Confetti) {</span>
+<span class="fc" id="L162">                    Confetti c = (Confetti) gp;</span>
+<span class="pc bpc" id="L163" title="1 of 2 branches missed.">                    if (c.previous == this) { //NOPMD CompareObjectsWithEquals</span>
+<span class="fc" id="L164">                        c.previous = previous;</span>
+<span class="fc" id="L165">                        break;</span>
+                    }
+<span class="nc" id="L167">                    gp = c.previous;</span>
+<span class="nc" id="L168">                }</span>
+            }
+<span class="fc" id="L170">            form.repaint();</span>
+        }
+<span class="fc" id="L172">    }</span>
+
+    // Moves the pieces on by a time, and answers whether any is left.
+    boolean step(long millis) {
+<span class="fc" id="L176">        elapsed += millis;</span>
+<span class="fc" id="L177">        float t = millis / 1000f;</span>
+<span class="fc" id="L178">        float gravity = height * 1.6f;</span>
+<span class="fc" id="L179">        boolean alive = false;</span>
+<span class="fc bfc" id="L180" title="All 2 branches covered.">        for (int i = 0; i &lt; x.length; i++) {</span>
+<span class="fc" id="L181">            vy[i] += gravity * t;</span>
+            // Air slows them, more so sideways, as paper flutters.
+<span class="fc" id="L183">            vx[i] *= 1f - Math.min(1f, 1.5f * t);</span>
+<span class="fc bfc" id="L184" title="All 2 branches covered.">            if (vy[i] &gt; height * 0.25f) {</span>
+<span class="fc" id="L185">                vy[i] = height * 0.25f;</span>
+            }
+<span class="fc" id="L187">            x[i] += vx[i] * t;</span>
+<span class="fc" id="L188">            y[i] += vy[i] * t;</span>
+<span class="fc" id="L189">            angle[i] += spin[i] * t;</span>
+<span class="fc bfc" id="L190" title="All 2 branches covered.">            if (y[i] &lt; height + size[i] * 2) {</span>
+<span class="fc" id="L191">                alive = true;</span>
+            }
+        }
+<span class="pc bpc" id="L194" title="1 of 4 branches missed.">        return alive &amp;&amp; elapsed &lt; DURATION;</span>
+    }
+
+    @Override
+    public boolean animate() {
+<span class="nc bnc" id="L199" title="All 2 branches missed.">        if (finished) {</span>
+<span class="nc" id="L200">            return false;</span>
+        }
+<span class="nc" id="L202">        long now = System.currentTimeMillis();</span>
+<span class="nc" id="L203">        long dt = Math.min(100, Math.max(0, now - last));</span>
+<span class="nc" id="L204">        last = now;</span>
+<span class="nc bnc" id="L205" title="All 2 branches missed.">        if (!step(dt)) {</span>
+<span class="nc" id="L206">            stop();</span>
+<span class="nc" id="L207">            return false;</span>
+        }
+<span class="nc bnc" id="L209" title="All 2 branches missed.">        if (form != null) {</span>
+<span class="nc" id="L210">            form.repaint();</span>
+        }
+<span class="nc" id="L212">        return false;</span>
+    }
+
+    @Override
+    public void paint(Graphics g) {
+<span class="nc" id="L217">        paint(g, null);</span>
+<span class="nc" id="L218">    }</span>
+
+    @Override
+    public void paint(Graphics g, Rectangle rect) {
+<span class="nc" id="L222">        int alpha = g.getAlpha();</span>
+<span class="nc bnc" id="L223" title="All 2 branches missed.">        for (int i = 0; i &lt; x.length; i++) {</span>
+<span class="nc" id="L224">            g.setColor(color[i]);</span>
+            // The width follows the turn of the piece, which reads as flutter.
+<span class="nc" id="L226">            int w = Math.max(1, (int) (size[i] * Math.abs(Math.cos(angle[i]))));</span>
+<span class="nc" id="L227">            g.fillRect((int) x[i] - w / 2, (int) y[i], w, size[i] / 2 + 1);</span>
+        }
+<span class="nc" id="L229">        g.setAlpha(alpha);</span>
+<span class="nc" id="L230">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

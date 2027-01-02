@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Polylines.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art</a> &gt; <span class="el_source">Polylines.java</span></div><h1>Polylines.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art;
+
+import com.codename1.ui.geom.GeneralPath;
+import com.codename1.ui.geom.PathIterator;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// A path flattened to straight segments in device coordinates.
+///
+/// Each entry of `lines` is one subpath as `x0, y0, x1, y1, ...`; `closed` says whether the
+/// subpath was closed.
+<span class="fc" id="L35">final class Polylines {</span>
+<span class="fc" id="L36">    final List&lt;double[]&gt; lines = new ArrayList&lt;double[]&gt;();</span>
+<span class="fc" id="L37">    final List&lt;Boolean&gt; closed = new ArrayList&lt;Boolean&gt;();</span>
+    boolean evenOdd;
+
+    private static final int MAX_DEPTH = 16;
+
+<span class="fc" id="L42">    private double[] cur = new double[64];</span>
+    private int n;
+
+    static Polylines flatten(GeneralPath path, Matrix m, double tolerance) {
+<span class="fc" id="L46">        Polylines out = new Polylines();</span>
+<span class="fc" id="L47">        PathIterator it = path.getPathIterator();</span>
+<span class="pc bpc" id="L48" title="1 of 2 branches missed.">        out.evenOdd = it.getWindingRule() == PathIterator.WIND_EVEN_ODD;</span>
+<span class="fc" id="L49">        float[] c = new float[6];</span>
+<span class="fc" id="L50">        double lx = 0;</span>
+<span class="fc" id="L51">        double ly = 0;</span>
+<span class="fc" id="L52">        double sx = 0;</span>
+<span class="fc" id="L53">        double sy = 0;</span>
+<span class="fc" id="L54">        double tol2 = tolerance * tolerance;</span>
+<span class="fc bfc" id="L55" title="All 2 branches covered.">        while (!it.isDone()) {</span>
+<span class="fc" id="L56">            int t = it.currentSegment(c);</span>
+<span class="pc bpc" id="L57" title="2 of 6 branches missed.">            switch (t) {</span>
+                case PathIterator.SEG_MOVETO:
+<span class="fc" id="L59">                    out.end(false);</span>
+<span class="fc" id="L60">                    lx = m.mapX(c[0], c[1]);</span>
+<span class="fc" id="L61">                    ly = m.mapY(c[0], c[1]);</span>
+<span class="fc" id="L62">                    sx = lx;</span>
+<span class="fc" id="L63">                    sy = ly;</span>
+<span class="fc" id="L64">                    out.add(lx, ly);</span>
+<span class="fc" id="L65">                    break;</span>
+                case PathIterator.SEG_LINETO:
+<span class="fc" id="L67">                    lx = m.mapX(c[0], c[1]);</span>
+<span class="fc" id="L68">                    ly = m.mapY(c[0], c[1]);</span>
+<span class="fc" id="L69">                    out.add(lx, ly);</span>
+<span class="fc" id="L70">                    break;</span>
+                case PathIterator.SEG_QUADTO: {
+<span class="nc" id="L72">                    double x1 = m.mapX(c[0], c[1]);</span>
+<span class="nc" id="L73">                    double y1 = m.mapY(c[0], c[1]);</span>
+<span class="nc" id="L74">                    double x2 = m.mapX(c[2], c[3]);</span>
+<span class="nc" id="L75">                    double y2 = m.mapY(c[2], c[3]);</span>
+<span class="nc" id="L76">                    out.cubic(lx, ly, lx + 2.0 / 3 * (x1 - lx), ly + 2.0 / 3 * (y1 - ly),</span>
+                            x2 + 2.0 / 3 * (x1 - x2), y2 + 2.0 / 3 * (y1 - y2), x2, y2, tol2, 0);
+<span class="nc" id="L78">                    lx = x2;</span>
+<span class="nc" id="L79">                    ly = y2;</span>
+<span class="nc" id="L80">                    break;</span>
+                }
+                case PathIterator.SEG_CUBICTO: {
+<span class="fc" id="L83">                    double x3 = m.mapX(c[4], c[5]);</span>
+<span class="fc" id="L84">                    double y3 = m.mapY(c[4], c[5]);</span>
+<span class="fc" id="L85">                    out.cubic(lx, ly, m.mapX(c[0], c[1]), m.mapY(c[0], c[1]),</span>
+<span class="fc" id="L86">                            m.mapX(c[2], c[3]), m.mapY(c[2], c[3]), x3, y3, tol2, 0);</span>
+<span class="fc" id="L87">                    lx = x3;</span>
+<span class="fc" id="L88">                    ly = y3;</span>
+<span class="fc" id="L89">                    break;</span>
+                }
+                case PathIterator.SEG_CLOSE:
+<span class="fc" id="L92">                    out.end(true);</span>
+<span class="fc" id="L93">                    lx = sx;</span>
+<span class="fc" id="L94">                    ly = sy;</span>
+<span class="fc" id="L95">                    break;</span>
+                default:
+                    break;
+            }
+<span class="fc" id="L99">            it.next();</span>
+<span class="fc" id="L100">        }</span>
+<span class="fc" id="L101">        out.end(false);</span>
+<span class="fc" id="L102">        return out;</span>
+    }
+
+    private void add(double x, double y) {
+<span class="pc bpc" id="L106" title="1 of 6 branches missed.">        if (n &gt; 0 &amp;&amp; cur[n - 2] == x &amp;&amp; cur[n - 1] == y) {</span>
+<span class="nc" id="L107">            return;</span>
+        }
+<span class="pc bpc" id="L109" title="1 of 2 branches missed.">        if (n + 2 &gt; cur.length) {</span>
+<span class="nc" id="L110">            double[] nc = new double[cur.length * 2];</span>
+<span class="nc" id="L111">            System.arraycopy(cur, 0, nc, 0, n);</span>
+<span class="nc" id="L112">            cur = nc;</span>
+        }
+<span class="fc" id="L114">        cur[n++] = x;</span>
+<span class="fc" id="L115">        cur[n++] = y;</span>
+<span class="fc" id="L116">    }</span>
+
+    private void end(boolean close) {
+<span class="fc bfc" id="L119" title="All 2 branches covered.">        if (n &gt;= 2) {</span>
+<span class="fc" id="L120">            double[] l = new double[n];</span>
+<span class="fc" id="L121">            System.arraycopy(cur, 0, l, 0, n);</span>
+<span class="fc" id="L122">            lines.add(l);</span>
+<span class="fc" id="L123">            closed.add(Boolean.valueOf(close));</span>
+        }
+<span class="fc" id="L125">        n = 0;</span>
+<span class="fc" id="L126">    }</span>
+
+    private void cubic(double x0, double y0, double x1, double y1, double x2, double y2,
+            double x3, double y3, double tol2, int depth) {
+<span class="fc" id="L130">        double dx = x3 - x0;</span>
+<span class="fc" id="L131">        double dy = y3 - y0;</span>
+<span class="fc" id="L132">        double d1 = Math.abs((x1 - x3) * dy - (y1 - y3) * dx);</span>
+<span class="fc" id="L133">        double d2 = Math.abs((x2 - x3) * dy - (y2 - y3) * dx);</span>
+<span class="fc" id="L134">        double dd = (d1 + d2) * (d1 + d2);</span>
+<span class="pc bpc" id="L135" title="2 of 6 branches missed.">        if (depth &gt;= MAX_DEPTH || dd &lt;= tol2 * (dx * dx + dy * dy)</span>
+<span class="nc" id="L136">                || (dx * dx + dy * dy &lt; 1e-12 &amp;&amp; Math.abs(x1 - x0) + Math.abs(y1 - y0)</span>
+<span class="nc bnc" id="L137" title="All 2 branches missed.">                + Math.abs(x2 - x0) + Math.abs(y2 - y0) &lt; tol2)) {</span>
+<span class="fc" id="L138">            add(x3, y3);</span>
+<span class="fc" id="L139">            return;</span>
+        }
+<span class="fc" id="L141">        double x01 = (x0 + x1) / 2;</span>
+<span class="fc" id="L142">        double y01 = (y0 + y1) / 2;</span>
+<span class="fc" id="L143">        double x12 = (x1 + x2) / 2;</span>
+<span class="fc" id="L144">        double y12 = (y1 + y2) / 2;</span>
+<span class="fc" id="L145">        double x23 = (x2 + x3) / 2;</span>
+<span class="fc" id="L146">        double y23 = (y2 + y3) / 2;</span>
+<span class="fc" id="L147">        double xa = (x01 + x12) / 2;</span>
+<span class="fc" id="L148">        double ya = (y01 + y12) / 2;</span>
+<span class="fc" id="L149">        double xb = (x12 + x23) / 2;</span>
+<span class="fc" id="L150">        double yb = (y12 + y23) / 2;</span>
+<span class="fc" id="L151">        double xm = (xa + xb) / 2;</span>
+<span class="fc" id="L152">        double ym = (ya + yb) / 2;</span>
+<span class="fc" id="L153">        cubic(x0, y0, x01, y01, xa, ya, xm, ym, tol2, depth + 1);</span>
+<span class="fc" id="L154">        cubic(xm, ym, xb, yb, x23, y23, x3, y3, tol2, depth + 1);</span>
+<span class="fc" id="L155">    }</span>
+
+    /// Bounds as `minX, minY, maxX, maxY`, or null when empty.
+    double[] bounds() {
+<span class="fc" id="L159">        double[] b = null;</span>
+<span class="fc bfc" id="L160" title="All 2 branches covered.">        for (double[] l : lines) {</span>
+<span class="fc bfc" id="L161" title="All 2 branches covered.">            for (int j = 0; j &lt; l.length; j += 2) {</span>
+<span class="fc bfc" id="L162" title="All 2 branches covered.">                if (b == null) {</span>
+<span class="fc" id="L163">                    b = new double[]{l[j], l[j + 1], l[j], l[j + 1]};</span>
+                } else {
+<span class="fc" id="L165">                    b[0] = Math.min(b[0], l[j]);</span>
+<span class="fc" id="L166">                    b[1] = Math.min(b[1], l[j + 1]);</span>
+<span class="fc" id="L167">                    b[2] = Math.max(b[2], l[j]);</span>
+<span class="fc" id="L168">                    b[3] = Math.max(b[3], l[j + 1]);</span>
+                }
+            }
+<span class="fc" id="L171">        }</span>
+<span class="fc" id="L172">        return b;</span>
+    }
+
+    /// True when the point is inside under this path's fill rule.
+    boolean contains(double px, double py) {
+<span class="fc" id="L177">        int wind = 0;</span>
+<span class="fc bfc" id="L178" title="All 2 branches covered.">        for (double[] l : lines) {</span>
+<span class="fc" id="L179">            int cnt = l.length / 2;</span>
+<span class="fc bfc" id="L180" title="All 2 branches covered.">            for (int j = 0; j &lt; cnt; j++) {</span>
+<span class="fc" id="L181">                double x0 = l[j * 2];</span>
+<span class="fc" id="L182">                double y0 = l[j * 2 + 1];</span>
+<span class="fc" id="L183">                int k = (j + 1) % cnt;</span>
+<span class="fc" id="L184">                double x1 = l[k * 2];</span>
+<span class="fc" id="L185">                double y1 = l[k * 2 + 1];</span>
+<span class="fc bfc" id="L186" title="All 6 branches covered.">                if ((y0 &lt;= py) != (y1 &lt;= py)) {</span>
+<span class="fc" id="L187">                    double x = x0 + (py - y0) * (x1 - x0) / (y1 - y0);</span>
+<span class="fc bfc" id="L188" title="All 2 branches covered.">                    if (x &gt; px) {</span>
+<span class="pc bpc" id="L189" title="1 of 2 branches missed.">                        wind += y1 &gt; y0 ? 1 : -1;</span>
+                    }
+                }
+            }
+<span class="fc" id="L193">        }</span>
+<span class="pc bpc" id="L194" title="4 of 6 branches missed.">        return evenOdd ? (wind &amp; 1) != 0 : wind != 0;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

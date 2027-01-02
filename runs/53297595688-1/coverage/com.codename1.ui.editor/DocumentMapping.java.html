@@ -1,0 +1,312 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DocumentMapping.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.editor</a> &gt; <span class="el_source">DocumentMapping.java</span></div><h1>DocumentMapping.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.ui.editor;
+
+import com.codename1.util.Base64;
+import com.codename1.util.StringUtil;
+import com.codename1.wordprocessing.Block;
+import com.codename1.wordprocessing.Document;
+import com.codename1.wordprocessing.EmbeddedComponent;
+import com.codename1.wordprocessing.EmbeddedComponents;
+import com.codename1.wordprocessing.Field;
+import com.codename1.wordprocessing.Inline;
+import com.codename1.wordprocessing.Note;
+import com.codename1.wordprocessing.Paragraph;
+import com.codename1.wordprocessing.Picture;
+import com.codename1.wordprocessing.RichText;
+import com.codename1.wordprocessing.Table;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// Maps between the editor's flat model and a word processing `Document`, directly: Markdown
+/// and RTF are read and written by `com.codename1.wordprocessing`, and an intermediate HTML
+/// string would lose what HTML parsing normalizes away (whitespace between styled runs).
+///
+/// The editor holds less than a document. Tables become one line per row with cells separated
+/// by tabs, a note becomes its mark in brackets, a field its result; nothing a document says
+/// is dropped as text.
+final class DocumentMapping {
+    /// The font name the word processing model gives code.
+    private static final String MONOSPACE = &quot;Monospace&quot;;
+
+    private DocumentMapping() {
+    }
+
+    static HtmlImporter.Result toEditor(Document d) {
+<span class="fc" id="L58">        Builder out = new Builder();</span>
+<span class="fc bfc" id="L59" title="All 2 branches covered.">        for (int i = 0; i &lt; d.size(); i++) {</span>
+<span class="fc" id="L60">            Block block = d.get(i);</span>
+<span class="fc bfc" id="L61" title="All 2 branches covered.">            if (block instanceof Paragraph) {</span>
+<span class="fc" id="L62">                paragraph(out, (Paragraph) block);</span>
+<span class="pc bpc" id="L63" title="1 of 2 branches missed.">            } else if (block instanceof Table) {</span>
+<span class="nc" id="L64">                table(out, (Table) block);</span>
+<span class="pc bpc" id="L65" title="1 of 2 branches missed.">            } else if (block instanceof Picture) {</span>
+<span class="fc" id="L66">                out.startBlock(new RichBlocks.BlockAttr());</span>
+<span class="fc" id="L67">                out.appendImage(source((Picture) block), null);</span>
+            }
+        }
+<span class="fc" id="L70">        return out.result();</span>
+    }
+
+    private static void paragraph(Builder out, Paragraph p) {
+<span class="fc" id="L74">        RichBlocks.BlockAttr attr = new RichBlocks.BlockAttr();</span>
+<span class="fc bfc" id="L75" title="All 2 branches covered.">        if (p.isHeading()) {</span>
+<span class="fc" id="L76">            attr.type = RichBlocks.H1 + Math.max(0, Math.min(5, p.headingLevel() - 1));</span>
+<span class="fc bfc" id="L77" title="All 2 branches covered.">        } else if (&quot;Quote&quot;.equals(p.style)) {</span>
+<span class="fc" id="L78">            attr.type = RichBlocks.BLOCKQUOTE;</span>
+<span class="fc bfc" id="L79" title="All 2 branches covered.">        } else if (&quot;Code&quot;.equals(p.style)) {</span>
+<span class="fc" id="L80">            attr.type = RichBlocks.PRE;</span>
+        }
+<span class="fc bfc" id="L82" title="All 2 branches covered.">        if (Paragraph.BULLET.equals(p.list)) {</span>
+<span class="fc" id="L83">            attr.listType = RichBlocks.LIST_UNORDERED;</span>
+<span class="fc" id="L84">            attr.indent = p.listLevel;</span>
+<span class="fc bfc" id="L85" title="All 2 branches covered.">        } else if (Paragraph.NUMBERED.equals(p.list)) {</span>
+<span class="fc" id="L86">            attr.listType = RichBlocks.LIST_ORDERED;</span>
+<span class="fc" id="L87">            attr.indent = p.listLevel;</span>
+        }
+<span class="pc bpc" id="L89" title="1 of 2 branches missed.">        attr.align = Paragraph.CENTER.equals(p.align) ? RichBlocks.ALIGN_CENTER</span>
+<span class="pc bpc" id="L90" title="1 of 2 branches missed.">                : Paragraph.RIGHT.equals(p.align) ? RichBlocks.ALIGN_RIGHT : RichBlocks.ALIGN_LEFT;</span>
+        // a hard line break inside a paragraph is a new editor line in the same block
+<span class="fc" id="L92">        RichText text = p.text;</span>
+<span class="fc" id="L93">        boolean heading = p.isHeading();</span>
+<span class="fc" id="L94">        out.startBlock(attr);</span>
+<span class="fc bfc" id="L95" title="All 2 branches covered.">        for (int r = 0; r &lt; text.runCount(); r++) {</span>
+<span class="fc" id="L96">            com.codename1.wordprocessing.TextStyle s = text.runStyle(r);</span>
+<span class="pc bpc" id="L97" title="3 of 4 branches missed.">            if (s.revision != null &amp;&amp; s.revision.isDeletion()) {</span>
+<span class="nc" id="L98">                continue;</span>
+            }
+<span class="fc bfc" id="L100" title="All 2 branches covered.">            String link = s.link.length() &gt; 0 ? s.link : null;</span>
+<span class="fc" id="L101">            Inline object = text.runObject(r);</span>
+<span class="fc bfc" id="L102" title="All 2 branches covered.">            if (object instanceof Picture) {</span>
+<span class="fc" id="L103">                out.appendImage(source((Picture) object), link);</span>
+<span class="pc bpc" id="L104" title="1 of 2 branches missed.">            } else if (object instanceof EmbeddedComponent) {</span>
+<span class="nc" id="L105">                out.appendImage(EmbeddedComponents.toSource((EmbeddedComponent) object), link);</span>
+<span class="pc bpc" id="L106" title="1 of 2 branches missed.">            } else if (object instanceof Note) {</span>
+<span class="nc" id="L107">                Note n = (Note) object;</span>
+<span class="nc bnc" id="L108" title="All 4 branches missed.">                out.appendText(&quot;[&quot; + (n.mark == null ? n.displayText() : n.mark) + &quot;]&quot;,</span>
+<span class="nc" id="L109">                        style(s, link != null, heading), link, attr);</span>
+<span class="pc bpc" id="L110" title="1 of 2 branches missed.">            } else if (object instanceof Field) {</span>
+<span class="nc bnc" id="L111" title="All 2 branches missed.">                out.appendText(((Field) object).result, style(s, link != null, heading), link, attr);</span>
+            } else {
+<span class="fc bfc" id="L113" title="All 2 branches covered.">                out.appendText(text.runText(r), style(s, link != null, heading), link, attr);</span>
+            }
+        }
+<span class="fc" id="L116">    }</span>
+
+    private static void table(Builder out, Table t) {
+<span class="nc bnc" id="L119" title="All 2 branches missed.">        for (int row = 0; row &lt; t.rows(); row++) {</span>
+<span class="nc" id="L120">            out.startBlock(new RichBlocks.BlockAttr());</span>
+<span class="nc" id="L121">            StringBuilder line = new StringBuilder();</span>
+<span class="nc bnc" id="L122" title="All 2 branches missed.">            for (int col = 0; col &lt; t.columns(); col++) {</span>
+<span class="nc bnc" id="L123" title="All 2 branches missed.">                if (col &gt; 0) {</span>
+<span class="nc" id="L124">                    line.append('\t');</span>
+                }
+<span class="nc bnc" id="L126" title="All 2 branches missed.">                if (!t.covered(row, col)) {</span>
+<span class="nc" id="L127">                    line.append(t.cellText(row, col).replace('\n', ' '));</span>
+                }
+            }
+<span class="nc" id="L130">            out.appendText(line.toString(), TextStyle.DEFAULT, null, null);</span>
+        }
+<span class="nc" id="L132">    }</span>
+
+    private static TextStyle style(com.codename1.wordprocessing.TextStyle s, boolean link,
+            boolean heading) {
+        // a heading block is bold already; the readers make its text bold so a page shows it
+<span class="fc bfc" id="L137" title="All 4 branches covered.">        TextStyle out = TextStyle.DEFAULT.withBold(s.bold &amp;&amp; !heading).withItalic(s.italic)</span>
+<span class="fc" id="L138">                .withStrike(s.strike).withMonospace(MONOSPACE.equals(s.font));</span>
+<span class="fc bfc" id="L139" title="All 2 branches covered.">        if (!link) {</span>
+            // a reader underlines and colors a link so a page shows it; the editor paints its
+            // links itself, and keeping those would write them back as formatting
+<span class="fc" id="L142">            out = out.withUnderline(s.underline);</span>
+<span class="pc bpc" id="L143" title="1 of 2 branches missed.">            if (s.color != com.codename1.wordprocessing.TextStyle.DEFAULT.color) {</span>
+<span class="nc" id="L144">                out = out.withForeColor(s.color);</span>
+            }
+        }
+<span class="pc bpc" id="L147" title="1 of 2 branches missed.">        if (s.background != com.codename1.wordprocessing.TextStyle.NO_BACKGROUND) {</span>
+<span class="nc" id="L148">            out = out.withHighlight(s.background);</span>
+        }
+<span class="fc" id="L150">        return out;</span>
+    }
+
+    private static String source(Picture p) {
+<span class="pc bpc" id="L154" title="1 of 2 branches missed.">        if (p.isLinked()) {</span>
+<span class="fc" id="L155">            return p.source;</span>
+        }
+<span class="nc" id="L157">        return &quot;data:&quot; + p.mimeType + &quot;;base64,&quot; + Base64.encodeNoNewline(p.data());</span>
+    }
+
+    static Document fromEditor(EditorDocument doc, InlineStyles inline, RichBlocks blocks,
+            List&lt;String&gt; links, List&lt;String&gt; imageSources) {
+<span class="fc" id="L162">        List&lt;Block&gt; out = new ArrayList&lt;Block&gt;();</span>
+<span class="fc" id="L163">        int ids = 0;</span>
+<span class="fc bfc" id="L164" title="All 2 branches covered.">        for (int line = 0; line &lt; doc.getLineCount(); line++) {</span>
+<span class="fc" id="L165">            RichBlocks.BlockAttr attr = blocks.get(line);</span>
+<span class="fc" id="L166">            int start = doc.getLineStart(line);</span>
+<span class="fc" id="L167">            String text = doc.getLineText(line);</span>
+<span class="fc" id="L168">            RichText.Builder b = new RichText.Builder();</span>
+<span class="fc bfc" id="L169" title="All 2 branches covered.">            for (int column = 0; column &lt; text.length();) {</span>
+<span class="fc" id="L170">                int offset = start + column;</span>
+<span class="fc" id="L171">                String href = valueAt(links, offset);</span>
+<span class="fc" id="L172">                String source = valueAt(imageSources, offset);</span>
+<span class="fc" id="L173">                com.codename1.wordprocessing.TextStyle style = style(inline.styleAt(offset), href);</span>
+<span class="fc bfc" id="L174" title="All 2 branches covered.">                if (text.charAt(column) == '\uFFFC') {</span>
+<span class="pc bpc" id="L175" title="1 of 2 branches missed.">                    Inline object = source == null ? null : image(source, &quot;i&quot; + (++ids));</span>
+<span class="pc bpc" id="L176" title="1 of 2 branches missed.">                    if (object != null) {</span>
+<span class="fc" id="L177">                        b.append(object, style);</span>
+                    }
+<span class="fc" id="L179">                    column++;</span>
+<span class="fc" id="L180">                    continue;</span>
+                }
+<span class="fc" id="L182">                int end = column + 1;</span>
+<span class="pc bpc" id="L183" title="1 of 4 branches missed.">                while (end &lt; text.length() &amp;&amp; text.charAt(end) != '\uFFFC'</span>
+<span class="fc bfc" id="L184" title="All 2 branches covered.">                        &amp;&amp; inline.styleAt(start + end).equals(inline.styleAt(offset))</span>
+<span class="fc bfc" id="L185" title="All 2 branches covered.">                        &amp;&amp; equal(href, valueAt(links, start + end))) {</span>
+<span class="fc" id="L186">                    end++;</span>
+                }
+<span class="fc" id="L188">                b.append(text.substring(column, end), style);</span>
+<span class="fc" id="L189">                column = end;</span>
+<span class="fc" id="L190">            }</span>
+<span class="fc" id="L191">            out.add(paragraph(&quot;p&quot; + (++ids), attr, b.build()));</span>
+        }
+<span class="fc" id="L193">        return new Document(out, null, &quot;&quot;, ids + 1L);</span>
+    }
+
+    private static Paragraph paragraph(String id, RichBlocks.BlockAttr attr, RichText text) {
+<span class="fc" id="L197">        String style = &quot;Normal&quot;;</span>
+<span class="fc bfc" id="L198" title="All 4 branches covered.">        if (attr.type &gt;= RichBlocks.H1 &amp;&amp; attr.type &lt;= RichBlocks.H1 + 5) {</span>
+<span class="fc" id="L199">            style = &quot;Heading&quot; + (attr.type - RichBlocks.H1 + 1);</span>
+<span class="fc bfc" id="L200" title="All 2 branches covered.">        } else if (attr.type == RichBlocks.BLOCKQUOTE) {</span>
+<span class="fc" id="L201">            style = &quot;Quote&quot;;</span>
+<span class="fc bfc" id="L202" title="All 2 branches covered.">        } else if (attr.type == RichBlocks.PRE) {</span>
+<span class="fc" id="L203">            style = &quot;Code&quot;;</span>
+        }
+<span class="pc bpc" id="L205" title="1 of 4 branches missed.">        String list = attr.listType == RichBlocks.LIST_ORDERED ? Paragraph.NUMBERED</span>
+                : attr.listType == RichBlocks.LIST_UNORDERED ? Paragraph.BULLET : Paragraph.NO_LIST;
+<span class="pc bpc" id="L207" title="2 of 4 branches missed.">        String align = attr.align == RichBlocks.ALIGN_CENTER ? Paragraph.CENTER</span>
+                : attr.align == RichBlocks.ALIGN_RIGHT ? Paragraph.RIGHT : Paragraph.LEFT;
+<span class="fc bfc" id="L209" title="All 2 branches covered.">        int level = list.length() == 0 ? 0 : Math.max(0, Math.min(8, attr.indent));</span>
+<span class="fc" id="L210">        return new Paragraph(id, style, align, list, level, 0, 0, 0, 0, 1.15f, false, false, text);</span>
+    }
+
+    private static com.codename1.wordprocessing.TextStyle style(TextStyle s, String href) {
+<span class="fc" id="L214">        com.codename1.wordprocessing.TextStyle out = com.codename1.wordprocessing.TextStyle.DEFAULT</span>
+<span class="fc" id="L215">                .withBold(s.isBold()).withItalic(s.isItalic()).withUnderline(s.isUnderline())</span>
+<span class="fc" id="L216">                .withStrike(s.isStrike());</span>
+<span class="fc bfc" id="L217" title="All 2 branches covered.">        if (s.isMonospace()) {</span>
+<span class="fc" id="L218">            out = out.withFont(MONOSPACE);</span>
+        }
+<span class="fc bfc" id="L220" title="All 2 branches covered.">        if (s.getForeColor() &gt;= 0) {</span>
+<span class="fc" id="L221">            out = out.withColor(s.getForeColor());</span>
+        }
+<span class="pc bpc" id="L223" title="1 of 2 branches missed.">        if (s.getHighlight() &gt;= 0) {</span>
+<span class="nc" id="L224">            out = out.withBackground(s.getHighlight());</span>
+        }
+<span class="fc bfc" id="L226" title="All 2 branches covered.">        return href == null ? out : out.withLink(href);</span>
+    }
+
+    private static Inline image(String source, String id) {
+<span class="fc" id="L230">        EmbeddedComponent component = EmbeddedComponents.fromSource(source);</span>
+<span class="pc bpc" id="L231" title="1 of 2 branches missed.">        if (component != null) {</span>
+<span class="nc" id="L232">            return component;</span>
+        }
+<span class="pc bpc" id="L234" title="1 of 2 branches missed.">        if (source.startsWith(&quot;data:&quot;)) {</span>
+<span class="nc" id="L235">            int comma = source.indexOf(',');</span>
+<span class="nc" id="L236">            int semi = source.indexOf(&quot;;base64&quot;);</span>
+<span class="nc bnc" id="L237" title="All 6 branches missed.">            byte[] data = comma &lt; 0 || semi &lt; 0 || semi &gt; comma ? null</span>
+<span class="nc" id="L238">                    : Base64.decode(StringUtil.getBytes(source.substring(comma + 1)));</span>
+<span class="nc bnc" id="L239" title="All 4 branches missed.">            return data == null || data.length == 0 ? null</span>
+<span class="nc" id="L240">                    : new Picture(id, data, source.substring(5, semi), 144, 144, null);</span>
+        }
+<span class="fc" id="L242">        return Picture.linked(id, source, 144, 144, null);</span>
+    }
+
+    private static String valueAt(List&lt;String&gt; values, int index) {
+<span class="pc bpc" id="L246" title="2 of 4 branches missed.">        return index &gt;= 0 &amp;&amp; index &lt; values.size() ? values.get(index) : null;</span>
+    }
+
+    private static boolean equal(String a, String b) {
+<span class="fc bfc" id="L250" title="All 4 branches covered.">        return a == null ? b == null : a.equals(b);</span>
+    }
+
+    /// Accumulates the flat model a `HtmlImporter.Result` holds.
+<span class="fc" id="L254">    private static final class Builder {</span>
+<span class="fc" id="L255">        @SuppressWarnings(&quot;PMD.AvoidStringBufferField&quot;)</span>
+        private final StringBuilder text = new StringBuilder();
+<span class="fc" id="L257">        private final List&lt;TextStyle&gt; styles = new ArrayList&lt;TextStyle&gt;();</span>
+<span class="fc" id="L258">        private final List&lt;RichBlocks.BlockAttr&gt; blocks = new ArrayList&lt;RichBlocks.BlockAttr&gt;();</span>
+<span class="fc" id="L259">        private final List&lt;String&gt; links = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L260">        private final List&lt;String&gt; imageSources = new ArrayList&lt;String&gt;();</span>
+
+        void startBlock(RichBlocks.BlockAttr attr) {
+<span class="fc bfc" id="L263" title="All 2 branches covered.">            if (!blocks.isEmpty()) {</span>
+<span class="fc" id="L264">                add('\n', TextStyle.DEFAULT, null, null);</span>
+            }
+<span class="fc" id="L266">            blocks.add(attr);</span>
+<span class="fc" id="L267">        }</span>
+
+        /// Appends text; a line break in it starts another line carrying `attr`.
+        void appendText(String value, TextStyle style, String href, RichBlocks.BlockAttr attr) {
+<span class="fc bfc" id="L271" title="All 2 branches covered.">            for (int i = 0; i &lt; value.length(); i++) {</span>
+<span class="fc" id="L272">                char c = value.charAt(i);</span>
+<span class="pc bpc" id="L273" title="1 of 2 branches missed.">                if (c == '\n') {</span>
+<span class="nc" id="L274">                    startBlock(copy(attr));</span>
+                } else {
+<span class="fc" id="L276">                    add(c, style, href, null);</span>
+                }
+            }
+<span class="fc" id="L279">        }</span>
+
+        void appendImage(String source, String href) {
+<span class="fc" id="L282">            add('\uFFFC', TextStyle.DEFAULT, href, source);</span>
+<span class="fc" id="L283">        }</span>
+
+        private void add(char c, TextStyle style, String href, String source) {
+<span class="fc" id="L286">            text.append(c);</span>
+<span class="fc" id="L287">            styles.add(style);</span>
+<span class="fc" id="L288">            links.add(href);</span>
+<span class="fc" id="L289">            imageSources.add(source);</span>
+<span class="fc" id="L290">        }</span>
+
+        private static RichBlocks.BlockAttr copy(RichBlocks.BlockAttr a) {
+<span class="nc" id="L293">            RichBlocks.BlockAttr b = new RichBlocks.BlockAttr();</span>
+<span class="nc bnc" id="L294" title="All 2 branches missed.">            if (a != null) {</span>
+<span class="nc" id="L295">                b.type = a.type;</span>
+<span class="nc" id="L296">                b.align = a.align;</span>
+<span class="nc" id="L297">                b.listType = a.listType;</span>
+<span class="nc" id="L298">                b.indent = a.indent;</span>
+            }
+<span class="nc" id="L300">            return b;</span>
+        }
+
+        HtmlImporter.Result result() {
+<span class="pc bpc" id="L304" title="1 of 2 branches missed.">            if (blocks.isEmpty()) {</span>
+<span class="nc" id="L305">                blocks.add(new RichBlocks.BlockAttr());</span>
+            }
+<span class="fc" id="L307">            return new HtmlImporter.Result(text.toString(), styles, blocks, links, imageSources,</span>
+                    true);
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ModuleRenderer.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.qrcode</a> &gt; <span class="el_source">ModuleRenderer.java</span></div><h1>ModuleRenderer.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.qrcode;
+
+import com.codename1.ui.Image;
+
+/// The one module-matrix-to-image renderer of the package: `QrCodeImage` and
+/// `BarcodeImage` both paint through it, so scaling, centering and the dark and
+/// light colours are decided in a single place.
+final class ModuleRenderer {
+    private ModuleRenderer() {
+    }
+
+    /// Paints a module matrix into a new image of `width` x `height`, every
+    /// module a `scale` x `scale` square, the symbol centred on a `light`
+    /// background.
+    ///
+    /// #### Parameters
+    ///
+    /// - `m`: the modules, `m[row][column]`, true for dark
+    /// - `width`: the image width in pixels
+    /// - `height`: the image height in pixels
+    /// - `scale`: the side of one module in pixels, at least 1
+    /// - `linear`: true for a 1D barcode: row 0 is stretched over the whole height
+    /// - `dark`: the ARGB colour of a dark module
+    /// - `light`: the ARGB colour of the background
+    ///
+    /// #### Returns
+    ///
+    /// the image
+    static Image render(boolean[][] m, int width, int height, int scale, boolean linear, int dark, int light) {
+<span class="nc" id="L52">        int rows = m.length;</span>
+<span class="nc" id="L53">        int cols = m[0].length;</span>
+<span class="nc" id="L54">        int[] argb = new int[width * height];</span>
+<span class="nc bnc" id="L55" title="All 2 branches missed.">        for (int i = 0; i &lt; argb.length; i++) {</span>
+<span class="nc" id="L56">            argb[i] = light;</span>
+        }
+<span class="nc" id="L58">        int symW = cols * scale;</span>
+<span class="nc bnc" id="L59" title="All 2 branches missed.">        int symH = linear ? height : rows * scale;</span>
+<span class="nc" id="L60">        int ox = (width - symW) / 2;</span>
+<span class="nc" id="L61">        int oy = (height - symH) / 2;</span>
+<span class="nc bnc" id="L62" title="All 2 branches missed.">        for (int py = 0; py &lt; symH; py++) {</span>
+<span class="nc bnc" id="L63" title="All 2 branches missed.">            boolean[] r = m[linear ? 0 : py / scale];</span>
+<span class="nc" id="L64">            int base = (oy + py) * width + ox;</span>
+<span class="nc bnc" id="L65" title="All 2 branches missed.">            for (int px = 0; px &lt; symW; px++) {</span>
+<span class="nc bnc" id="L66" title="All 2 branches missed.">                if (r[px / scale]) {</span>
+<span class="nc" id="L67">                    argb[base + px] = dark;</span>
+                }
+            }
+        }
+<span class="nc" id="L71">        return Image.createImage(argb, width, height);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

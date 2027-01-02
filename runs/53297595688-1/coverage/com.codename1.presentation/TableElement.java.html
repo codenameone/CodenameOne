@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TableElement.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.presentation</a> &gt; <span class="el_source">TableElement.java</span></div><h1>TableElement.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+import com.codename1.wordprocessing.Table;
+
+/// A table on a slide. The table is a word processing `Table` -- cells of blocks, merges and
+/// header rows -- laid out by `DocumentLayout` inside the element's box, so slide tables and
+/// document tables are one implementation.
+public final class TableElement extends SlideElement {
+    /// The table.
+    public final Table table;
+
+    /// A table element.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id
+    ///
+    /// - `table`: the table, not null
+    ///
+    /// - `x`: left edge in points
+    ///
+    /// - `y`: top edge
+    ///
+    /// - `width`: width
+    ///
+    /// - `height`: height
+    public TableElement(String id, Table table, float x, float y, float width, float height) {
+<span class="fc" id="L50">        this(id, null, table, x, y, width, height, 0);</span>
+<span class="fc" id="L51">    }</span>
+
+    /// A table element with a name and rotation.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id
+    ///
+    /// - `name`: a name, or null
+    ///
+    /// - `table`: the table
+    ///
+    /// - `x`: left edge
+    ///
+    /// - `y`: top edge
+    ///
+    /// - `width`: width
+    ///
+    /// - `height`: height
+    ///
+    /// - `rotation`: degrees clockwise
+    public TableElement(String id, String name, Table table, float x, float y, float width,
+            float height, float rotation) {
+<span class="fc" id="L74">        super(id, name, x, y, width, height, rotation, false, false);</span>
+<span class="pc bpc" id="L75" title="1 of 2 branches missed.">        if (table == null) {</span>
+<span class="nc" id="L76">            throw new IllegalArgumentException(&quot;A table element needs a table&quot;);</span>
+        }
+<span class="fc" id="L78">        this.table = table;</span>
+<span class="fc" id="L79">    }</span>
+
+    @Override
+    public SlideElement withTransform(float nx, float ny, float nw, float nh, float rot,
+            boolean fh, boolean fv) {
+<span class="nc" id="L84">        return new TableElement(id, name, table, nx, ny, nw, nh, rot);</span>
+    }
+
+    @Override
+    public SlideElement withId(String value) {
+<span class="nc" id="L89">        return new TableElement(value, name, table, x, y, width, height, rotation);</span>
+    }
+
+    /// This element with another table.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the table
+    ///
+    /// #### Returns
+    ///
+    /// the element
+    public TableElement withTable(Table value) {
+<span class="nc" id="L102">        return new TableElement(id, name, value, x, y, width, height, rotation);</span>
+    }
+
+    @Override
+    public String plainText() {
+<span class="fc" id="L107">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc bfc" id="L108" title="All 2 branches covered.">        for (int r = 0; r &lt; table.rows(); r++) {</span>
+<span class="fc bfc" id="L109" title="All 2 branches covered.">            for (int c = 0; c &lt; table.columns(); c++) {</span>
+<span class="fc bfc" id="L110" title="All 4 branches covered.">                if (r &gt; 0 || c &gt; 0) {</span>
+<span class="fc bfc" id="L111" title="All 2 branches covered.">                    sb.append(c == 0 ? '\n' : '\t');</span>
+                }
+<span class="fc" id="L113">                sb.append(table.cellText(r, c));</span>
+            }
+        }
+<span class="fc" id="L116">        return sb.toString();</span>
+    }
+
+    @Override
+    public boolean equals(Object o) {
+<span class="pc bpc" id="L121" title="2 of 4 branches missed.">        return o instanceof TableElement &amp;&amp; sameFrame((TableElement) o)</span>
+<span class="pc bpc" id="L122" title="1 of 2 branches missed.">                &amp;&amp; table.equals(((TableElement) o).table);</span>
+    }
+
+    @Override
+    public int hashCode() {
+<span class="nc" id="L127">        return frameHash() * 31 + table.hashCode();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

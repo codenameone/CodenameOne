@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>WestpayTerminal.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.payment.terminal.westpay</a> &gt; <span class="el_source">WestpayTerminal.java</span></div><h1>WestpayTerminal.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.payment.terminal.westpay;
+
+import com.codename1.payment.terminal.TerminalOperation;
+import com.codename1.payment.terminal.TerminalPaymentRequest;
+import com.codename1.payment.terminal.nexo.NexoMessages;
+import com.codename1.payment.terminal.nexo.NexoResponse;
+import com.codename1.payment.terminal.nexo.NexoTerminal;
+import java.io.IOException;
+import java.util.Map;
+import com.codename1.payment.terminal.ProviderSupport;
+
+/// A Westpay payment terminal on the local network, through Westpay's nexo
+/// HTTPS interface: JSON nexo Retailer 3.1 messages posted to
+/// `https://&lt;terminal&gt;:8443/nexo`, each answered in its HTTP response.
+///
+/// ```java
+/// WestpayTerminal terminal = new WestpayTerminal(&quot;https://192.168.1.30:8443&quot;, &quot;T-1&quot;);
+/// terminal.collect(new TerminalPaymentRequest(20000, &quot;SEK&quot;).setReference(&quot;order-7&quot;))
+///         .ready(result -&gt; System.out.println(result));
+/// ```
+///
+/// The terminal presents its own server certificate; the device must trust
+/// it (or the CA that issued it) for the HTTPS connection to open.
+///
+/// #### What it does
+///
+/// - Purchases, with tipping on the terminal (`DisableTip` false) or a
+///   known tip, and cashback.
+/// - Card-present refunds (`PaymentType` Refund) as unlinked refunds.
+/// - [#reverse(String)] reverses a payment this object approved.
+///
+/// Westpay's public guide documents no `AbortRequest` and no
+/// `TransactionStatusRequest`, so [#cancel()] does nothing (cancel on the
+/// terminal itself) and a payment whose answer is lost fails with
+/// [com.codename1.payment.terminal.TerminalOutcomeUnknownException]:
+/// check the terminal or Westpay's portal before charging again.
+public class WestpayTerminal extends NexoTerminal {
+    private final String endpoint;
+<span class="fc" id="L61">    private String applicationName = &quot;Codename One&quot;;</span>
+
+    /// Creates the terminal.
+    ///
+    /// #### Parameters
+    ///
+    /// - `baseUrl`: the terminal, such as https://192.168.1.30:8443
+    ///
+    /// - `poiId`: the terminal's POIID
+    public WestpayTerminal(String baseUrl, String poiId) {
+        // Westpay's messages carry no SaleID.
+<span class="fc" id="L72">        super(null, poiId);</span>
+<span class="fc" id="L73">        String b = baseUrl;</span>
+<span class="pc bpc" id="L74" title="1 of 2 branches missed.">        while (b.endsWith(&quot;/&quot;)) {</span>
+<span class="nc" id="L75">            b = b.substring(0, b.length() - 1);</span>
+        }
+<span class="fc" id="L77">        this.endpoint = b + &quot;/nexo&quot;;</span>
+<span class="fc" id="L78">    }</span>
+
+    /// The POS application name reported at login.
+    ///
+    /// #### Parameters
+    ///
+    /// - `applicationName`: the name
+    public void setApplicationName(String applicationName) {
+<span class="nc" id="L86">        this.applicationName = applicationName;</span>
+<span class="nc" id="L87">    }</span>
+
+    @Override
+    public boolean supports(TerminalOperation operation) {
+<span class="fc bfc" id="L91" title="All 4 branches covered.">        return operation == TerminalOperation.TIPPING || super.supports(operation);</span>
+    }
+
+    @Override
+    protected String endpoint() {
+<span class="fc" id="L96">        return endpoint;</span>
+    }
+
+    @Override
+    protected String contentType() {
+<span class="fc" id="L101">        return &quot;application/json&quot;;</span>
+    }
+
+    @Override
+    protected String render(Map&lt;String, Object&gt; message) {
+<span class="fc" id="L106">        return NexoMessages.toJson(message);</span>
+    }
+
+    @Override
+    protected Map&lt;String, Object&gt; parse(String body) throws IOException {
+<span class="fc" id="L111">        return NexoResponse.parseJson(body);</span>
+    }
+
+    @Override
+    protected Map&lt;String, Object&gt; loginRequest() {
+<span class="fc" id="L116">        Map&lt;String, Object&gt; software = NexoMessages.node();</span>
+<span class="fc" id="L117">        software.put(&quot;ProviderIdentification&quot;, &quot;Codename One&quot;);</span>
+<span class="fc" id="L118">        software.put(&quot;ApplicationName&quot;, applicationName);</span>
+<span class="fc" id="L119">        software.put(&quot;SoftwareVersion&quot;, &quot;1.0&quot;);</span>
+<span class="fc" id="L120">        Map&lt;String, Object&gt; login = NexoMessages.node();</span>
+<span class="fc" id="L121">        login.put(&quot;OperatorLanguage&quot;, &quot;en&quot;);</span>
+<span class="fc" id="L122">        login.put(&quot;DateTime&quot;, NexoMessages.timestamp());</span>
+<span class="fc" id="L123">        login.put(&quot;SaleSoftware&quot;, software);</span>
+<span class="fc" id="L124">        return login;</span>
+    }
+
+    @Override
+    protected boolean hasTransactionStatus() {
+<span class="fc" id="L129">        return false;</span>
+    }
+
+    @Override
+    protected boolean hasAbort() {
+<span class="fc" id="L134">        return false;</span>
+    }
+
+    /// Adds Westpay's `TipAmount` and `TransactionConditions.DisableTip`.
+    @Override
+    protected Map&lt;String, Object&gt; paymentRequest(String reference, String paymentType, long amount,
+            String currency, long cashback, TerminalPaymentRequest request) {
+<span class="fc" id="L141">        Map&lt;String, Object&gt; body = super.paymentRequest(reference, paymentType, amount, currency, cashback,</span>
+                request);
+<span class="fc bfc" id="L143" title="All 2 branches covered.">        if (request != null) {</span>
+<span class="fc" id="L144">            Map&lt;String, Object&gt; tx = ProviderSupport.map(body.get(&quot;PaymentTransaction&quot;));</span>
+<span class="fc" id="L145">            Map&lt;String, Object&gt; amounts = ProviderSupport.map(tx.get(&quot;AmountsReq&quot;));</span>
+<span class="pc bpc" id="L146" title="1 of 2 branches missed.">            if (request.getTipAmount() &gt; 0) {</span>
+<span class="nc" id="L147">                amounts.put(&quot;TipAmount&quot;, ProviderSupport.toDecimal(request.getTipAmount(),</span>
+<span class="nc" id="L148">                        ProviderSupport.asciiUpper(currency)));</span>
+            }
+<span class="fc" id="L150">            Map&lt;String, Object&gt; conditions = NexoMessages.node();</span>
+<span class="fc bfc" id="L151" title="All 2 branches covered.">            conditions.put(&quot;DisableTip&quot;, request.isAskForTip() ? &quot;false&quot; : &quot;true&quot;);</span>
+<span class="fc" id="L152">            tx.put(&quot;TransactionConditions&quot;, conditions);</span>
+        }
+<span class="fc" id="L154">        return body;</span>
+    }
+
+    /// Registers this provider with [com.codename1.payment.terminal.TerminalRegistry] as &quot;westpay&quot;.
+    /// Its settings:
+    ///
+    /// - `url`: the terminal, such as https://192.168.1.30:8443 (required)
+    /// - `poiId`: the terminal's POIID (required)
+    /// - `applicationName`: the POS name reported at login, optional
+    public static void register() {
+<span class="fc" id="L164">        com.codename1.payment.terminal.TerminalRegistry.register(&quot;westpay&quot;, new Factory());</span>
+<span class="fc" id="L165">    }</span>
+
+    private static final class Factory implements com.codename1.payment.terminal.TerminalFactory {
+        @Override
+        public com.codename1.payment.terminal.PaymentTerminal create(com.codename1.payment.terminal.TerminalSettings s) {
+<span class="fc" id="L170">            WestpayTerminal t = new WestpayTerminal(s.require(&quot;url&quot;), s.require(&quot;poiId&quot;));</span>
+<span class="pc bpc" id="L171" title="1 of 2 branches missed.">            if (s.get(&quot;applicationName&quot;) != null) {</span>
+<span class="nc" id="L172">                t.setApplicationName(s.get(&quot;applicationName&quot;));</span>
+            }
+<span class="fc" id="L174">            return t;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

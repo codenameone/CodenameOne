@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AnimationEvent.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.events</a> &gt; <span class="el_source">AnimationEvent.java</span></div><h1>AnimationEvent.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.events;
+
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+
+/// An event reported by an interactive animated image, such as a Rive
+/// animation, delivered to the listeners added with
+/// `Image.addAnimationListener(ActionListener)`.
+///
+/// The animation designer names each event and may attach custom properties
+/// to it. An event of type [#TYPE_OPEN_URL] asks the application to open
+/// [#getUrl()]; nothing is opened on its behalf.
+public class AnimationEvent extends ActionEvent {
+    /// A general event.
+    public static final int TYPE_GENERAL = 0;
+
+    /// An event asking the application to open a URL, see [#getUrl()].
+    public static final int TYPE_OPEN_URL = 1;
+
+    private final String name;
+    private final int animationEventType;
+    private final String url;
+    private final String target;
+    private final Map&lt;String, Object&gt; properties;
+
+    /// Creates an event.
+    ///
+    /// #### Parameters
+    ///
+    /// - `source`: the image that reported the event
+    /// - `name`: the name the designer gave the event
+    /// - `type`: [#TYPE_GENERAL] or [#TYPE_OPEN_URL]
+    /// - `url`: the URL of an open-URL event, or null
+    /// - `target`: the browser target of an open-URL event, or null
+    /// - `properties`: the custom properties of the event, or null for none
+    public AnimationEvent(Object source, String name, int type, String url, String target,
+                          Map&lt;String, Object&gt; properties) {
+<span class="fc" id="L61">        super(source, ActionEvent.Type.Other);</span>
+<span class="pc bpc" id="L62" title="1 of 2 branches missed.">        this.name = name == null ? &quot;&quot; : name;</span>
+<span class="fc" id="L63">        this.animationEventType = type;</span>
+<span class="fc" id="L64">        this.url = url;</span>
+<span class="fc" id="L65">        this.target = target;</span>
+<span class="pc bpc" id="L66" title="1 of 2 branches missed.">        this.properties = properties == null</span>
+<span class="pc" id="L67">                ? Collections.unmodifiableMap(new HashMap&lt;String, Object&gt;())</span>
+<span class="fc" id="L68">                : Collections.unmodifiableMap(new HashMap&lt;String, Object&gt;(properties));</span>
+<span class="fc" id="L69">    }</span>
+
+    /// The name the designer gave the event.
+    ///
+    /// #### Returns
+    ///
+    /// the name, never null
+    public String getName() {
+<span class="fc" id="L77">        return name;</span>
+    }
+
+    /// The kind of event, [#TYPE_GENERAL] or [#TYPE_OPEN_URL].
+    ///
+    /// #### Returns
+    ///
+    /// the type
+    public int getType() {
+<span class="nc" id="L86">        return animationEventType;</span>
+    }
+
+    /// The URL of an open-URL event.
+    ///
+    /// #### Returns
+    ///
+    /// the URL, or null for a general event
+    public String getUrl() {
+<span class="nc" id="L95">        return url;</span>
+    }
+
+    /// The browser target of an open-URL event: `_blank`, `_parent`, `_self`
+    /// or `_top`.
+    ///
+    /// #### Returns
+    ///
+    /// the target, or null for a general event
+    public String getTarget() {
+<span class="nc" id="L105">        return target;</span>
+    }
+
+    /// The custom properties of the event by name: a `Float` for a number, a
+    /// `Boolean` or a `String`.
+    ///
+    /// #### Returns
+    ///
+    /// an unmodifiable map, empty when the event has none
+    public Map&lt;String, Object&gt; getProperties() {
+<span class="fc" id="L115">        return properties;</span>
+    }
+
+    @Override
+    public String toString() {
+<span class="nc" id="L120">        return &quot;AnimationEvent[&quot; + name + &quot;]&quot;;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

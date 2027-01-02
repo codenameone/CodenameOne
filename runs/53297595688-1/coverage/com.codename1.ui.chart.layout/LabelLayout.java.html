@@ -1,0 +1,327 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LabelLayout.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart.layout</a> &gt; <span class="el_source">LabelLayout.java</span></div><h1>LabelLayout.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart.layout;
+
+import com.codename1.ui.Font;
+
+/// Places text so no two labels overlap. Every label is offered a list of candidate
+/// positions around its anchor; the first that stays inside the bounds and clear of every
+/// label already placed wins, and a label with no free position is dropped rather than
+/// drawn over another. Callers place the most important labels first.
+public final class LabelLayout {
+    /// Candidate: centred above the anchor.
+    public static final int ABOVE = 1;
+    /// Candidate: centred below the anchor.
+    public static final int BELOW = 2;
+    /// Candidate: right of the anchor, vertically centred.
+    public static final int RIGHT = 4;
+    /// Candidate: left of the anchor, vertically centred.
+    public static final int LEFT = 8;
+    /// Candidate: centred on the anchor.
+    public static final int CENTER = 16;
+
+<span class="fc" id="L43">    private int[] rects = new int[64];</span>
+    private int count;
+    private int boundsX;
+    private int boundsY;
+    private int boundsW;
+    private int boundsH;
+<span class="fc" id="L49">    private int gap = 2;</span>
+
+    // A uniform grid over the bounds: each cell lists the boxes that touch it, so `fits`
+    // compares a box only with its neighbours instead of every box placed so far. The arrays
+    // grow once and are reused by every later frame; a new frame invalidates every cell by
+    // bumping `generation` rather than clearing them.
+<span class="fc" id="L55">    private int cellSize = 1;</span>
+    private int cols;
+    private int rows;
+<span class="fc" id="L58">    private int[] cellHead = new int[0];</span>
+<span class="fc" id="L59">    private int[] cellGen = new int[0];</span>
+    private int generation;
+<span class="fc" id="L61">    private int[] entryRect = new int[64];</span>
+<span class="fc" id="L62">    private int[] entryNext = new int[64];</span>
+    private int entries;
+    // per box, the query that last compared it, so a box in several cells is compared once
+<span class="fc" id="L65">    private int[] seenBy = new int[16];</span>
+    private int query;
+    // box comparisons made by fits, for tests that hold the work linear
+    int comparisons;
+
+    /// Creates a layout confined to a rectangle.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: bounds left
+    ///
+    /// - `y`: bounds top
+    ///
+    /// - `w`: bounds width
+    ///
+    /// - `h`: bounds height
+<span class="fc" id="L81">    public LabelLayout(int x, int y, int w, int h) {</span>
+<span class="fc" id="L82">        setBounds(x, y, w, h);</span>
+<span class="fc" id="L83">    }</span>
+
+    /// Changes the bounds and forgets every placed label.
+    public void setBounds(int x, int y, int w, int h) {
+<span class="fc" id="L87">        boundsX = x;</span>
+<span class="fc" id="L88">        boundsY = y;</span>
+<span class="fc" id="L89">        boundsW = w;</span>
+<span class="fc" id="L90">        boundsH = h;</span>
+<span class="fc" id="L91">        count = 0;</span>
+<span class="fc" id="L92">        entries = 0;</span>
+<span class="fc" id="L93">        generation++;</span>
+<span class="fc" id="L94">        cellSize = Math.max(16, Math.max(w, h) / 64 + 1);</span>
+<span class="fc" id="L95">        cols = Math.max(1, w / cellSize + 1);</span>
+<span class="fc" id="L96">        rows = Math.max(1, h / cellSize + 1);</span>
+<span class="fc bfc" id="L97" title="All 2 branches covered.">        if (cols * rows &gt; cellHead.length) {</span>
+<span class="fc" id="L98">            cellHead = new int[cols * rows];</span>
+<span class="fc" id="L99">            cellGen = new int[cols * rows];</span>
+        }
+<span class="fc" id="L101">    }</span>
+
+    private int colOf(int x) {
+<span class="fc" id="L104">        return Math.max(0, Math.min(cols - 1, (x - boundsX) / cellSize));</span>
+    }
+
+    private int rowOf(int y) {
+<span class="fc" id="L108">        return Math.max(0, Math.min(rows - 1, (y - boundsY) / cellSize));</span>
+    }
+
+    /// The minimum clearance kept between labels, in pixels.
+    public void setGap(int gap) {
+<span class="nc" id="L113">        this.gap = gap;</span>
+<span class="nc" id="L114">    }</span>
+
+    /// The number of labels placed so far.
+    public int size() {
+<span class="fc" id="L118">        return count;</span>
+    }
+
+    /// The bounds of the `i`th placed or reserved box, as `{x, y, w, h}`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `i`: an index below `size()`
+    ///
+    /// #### Returns
+    ///
+    /// a new array holding the box
+    public int[] getRect(int i) {
+<span class="fc" id="L131">        int o = i * 4;</span>
+<span class="fc" id="L132">        return new int[]{rects[o], rects[o + 1], rects[o + 2], rects[o + 3]};</span>
+    }
+
+    /// Reserves an area (a legend, a marker) that labels must avoid.
+    public void reserve(int x, int y, int w, int h) {
+<span class="fc" id="L137">        add(x, y, w, h);</span>
+<span class="fc" id="L138">    }</span>
+
+    /// Tries to place a `w` by `h` box near an anchor.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ax`: anchor x
+    ///
+    /// - `ay`: anchor y
+    ///
+    /// - `w`: box width
+    ///
+    /// - `h`: box height
+    ///
+    /// - `offset`: distance kept from the anchor
+    ///
+    /// - `candidates`: a mask of `ABOVE`, `BELOW`, `RIGHT`, `LEFT`, `CENTER`, tried in that order
+    ///
+    /// - `out`: receives the chosen top-left `{x, y}`
+    ///
+    /// #### Returns
+    ///
+    /// true if placed, false if every candidate collided
+    public boolean place(int ax, int ay, int w, int h, int offset, int candidates, int[] out) {
+<span class="fc" id="L162">        int[] order = {ABOVE, BELOW, RIGHT, LEFT, CENTER};</span>
+<span class="fc bfc" id="L163" title="All 2 branches covered.">        for (int c : order) {</span>
+<span class="fc bfc" id="L164" title="All 2 branches covered.">            if ((candidates &amp; c) == 0) {</span>
+<span class="fc" id="L165">                continue;</span>
+            }
+            int x;
+            int y;
+<span class="pc bpc" id="L169" title="1 of 5 branches missed.">            switch (c) {</span>
+                case ABOVE:
+<span class="fc" id="L171">                    x = ax - w / 2;</span>
+<span class="fc" id="L172">                    y = ay - offset - h;</span>
+<span class="fc" id="L173">                    break;</span>
+                case BELOW:
+<span class="fc" id="L175">                    x = ax - w / 2;</span>
+<span class="fc" id="L176">                    y = ay + offset;</span>
+<span class="fc" id="L177">                    break;</span>
+                case RIGHT:
+<span class="fc" id="L179">                    x = ax + offset;</span>
+<span class="fc" id="L180">                    y = ay - h / 2;</span>
+<span class="fc" id="L181">                    break;</span>
+                case LEFT:
+<span class="fc" id="L183">                    x = ax - offset - w;</span>
+<span class="fc" id="L184">                    y = ay - h / 2;</span>
+<span class="fc" id="L185">                    break;</span>
+                default:
+<span class="nc" id="L187">                    x = ax - w / 2;</span>
+<span class="nc" id="L188">                    y = ay - h / 2;</span>
+                    break;
+            }
+<span class="fc bfc" id="L191" title="All 2 branches covered.">            if (fits(x, y, w, h)) {</span>
+<span class="fc" id="L192">                add(x, y, w, h);</span>
+<span class="fc" id="L193">                out[0] = x;</span>
+<span class="fc" id="L194">                out[1] = y;</span>
+<span class="fc" id="L195">                return true;</span>
+            }
+        }
+<span class="fc" id="L198">        return false;</span>
+    }
+
+    /// Places a box at an exact position if it is free.
+    ///
+    /// #### Returns
+    ///
+    /// true if the box was free and is now reserved
+    public boolean placeAt(int x, int y, int w, int h) {
+<span class="fc bfc" id="L207" title="All 2 branches covered.">        if (fits(x, y, w, h)) {</span>
+<span class="fc" id="L208">            add(x, y, w, h);</span>
+<span class="fc" id="L209">            return true;</span>
+        }
+<span class="fc" id="L211">        return false;</span>
+    }
+
+    /// True when the box is inside the bounds and clear of every placed label.
+    public boolean fits(int x, int y, int w, int h) {
+<span class="fc bfc" id="L216" title="All 8 branches covered.">        if (x &lt; boundsX || y &lt; boundsY || x + w &gt; boundsX + boundsW || y + h &gt; boundsY + boundsH) {</span>
+<span class="fc" id="L217">            return false;</span>
+        }
+<span class="fc" id="L219">        query++;</span>
+<span class="fc" id="L220">        int c1 = colOf(x - gap);</span>
+<span class="fc" id="L221">        int c2 = colOf(x + w + gap);</span>
+<span class="fc" id="L222">        int r1 = rowOf(y - gap);</span>
+<span class="fc" id="L223">        int r2 = rowOf(y + h + gap);</span>
+<span class="fc bfc" id="L224" title="All 2 branches covered.">        for (int r = r1; r &lt;= r2; r++) {</span>
+<span class="fc bfc" id="L225" title="All 2 branches covered.">            for (int c = c1; c &lt;= c2; c++) {</span>
+<span class="fc" id="L226">                int cell = r * cols + c;</span>
+<span class="fc bfc" id="L227" title="All 2 branches covered.">                if (cellGen[cell] != generation) {</span>
+<span class="fc" id="L228">                    continue;</span>
+                }
+<span class="fc bfc" id="L230" title="All 2 branches covered.">                for (int e = cellHead[cell]; e &gt;= 0; e = entryNext[e]) {</span>
+<span class="fc" id="L231">                    int i = entryRect[e];</span>
+<span class="fc bfc" id="L232" title="All 2 branches covered.">                    if (seenBy[i] == query) {</span>
+<span class="fc" id="L233">                        continue;</span>
+                    }
+<span class="fc" id="L235">                    seenBy[i] = query;</span>
+<span class="fc" id="L236">                    comparisons++;</span>
+<span class="fc" id="L237">                    int o = i * 4;</span>
+<span class="fc bfc" id="L238" title="All 8 branches covered.">                    if (x &lt; rects[o] + rects[o + 2] + gap &amp;&amp; x + w + gap &gt; rects[o]</span>
+                            &amp;&amp; y &lt; rects[o + 1] + rects[o + 3] + gap &amp;&amp; y + h + gap &gt; rects[o + 1]) {
+<span class="fc" id="L240">                        return false;</span>
+                    }
+                }
+            }
+        }
+<span class="fc" id="L245">        return true;</span>
+    }
+
+    private void add(int x, int y, int w, int h) {
+<span class="fc bfc" id="L249" title="All 2 branches covered.">        if ((count + 1) * 4 &gt; rects.length) {</span>
+<span class="fc" id="L250">            int[] n = new int[rects.length * 2];</span>
+<span class="fc" id="L251">            System.arraycopy(rects, 0, n, 0, rects.length);</span>
+<span class="fc" id="L252">            rects = n;</span>
+        }
+<span class="fc" id="L254">        int o = count * 4;</span>
+<span class="fc" id="L255">        rects[o] = x;</span>
+<span class="fc" id="L256">        rects[o + 1] = y;</span>
+<span class="fc" id="L257">        rects[o + 2] = w;</span>
+<span class="fc" id="L258">        rects[o + 3] = h;</span>
+<span class="fc bfc" id="L259" title="All 2 branches covered.">        if (count &gt;= seenBy.length) {</span>
+<span class="fc" id="L260">            int[] n = new int[seenBy.length * 2];</span>
+<span class="fc" id="L261">            System.arraycopy(seenBy, 0, n, 0, seenBy.length);</span>
+<span class="fc" id="L262">            seenBy = n;</span>
+        }
+<span class="fc" id="L264">        seenBy[count] = query;</span>
+<span class="fc" id="L265">        int c2 = colOf(x + w);</span>
+<span class="fc" id="L266">        int r2 = rowOf(y + h);</span>
+<span class="fc bfc" id="L267" title="All 2 branches covered.">        for (int r = rowOf(y); r &lt;= r2; r++) {</span>
+<span class="fc bfc" id="L268" title="All 2 branches covered.">            for (int c = colOf(x); c &lt;= c2; c++) {</span>
+<span class="fc" id="L269">                link(r * cols + c, count);</span>
+            }
+        }
+<span class="fc" id="L272">        count++;</span>
+<span class="fc" id="L273">    }</span>
+
+    private void link(int cell, int box) {
+<span class="fc bfc" id="L276" title="All 2 branches covered.">        if (entries &gt;= entryRect.length) {</span>
+<span class="fc" id="L277">            int[] a = new int[entryRect.length * 2];</span>
+<span class="fc" id="L278">            System.arraycopy(entryRect, 0, a, 0, entries);</span>
+<span class="fc" id="L279">            entryRect = a;</span>
+<span class="fc" id="L280">            int[] b = new int[entryNext.length * 2];</span>
+<span class="fc" id="L281">            System.arraycopy(entryNext, 0, b, 0, entries);</span>
+<span class="fc" id="L282">            entryNext = b;</span>
+        }
+<span class="fc" id="L284">        entryRect[entries] = box;</span>
+<span class="fc bfc" id="L285" title="All 2 branches covered.">        entryNext[entries] = cellGen[cell] == generation ? cellHead[cell] : -1;</span>
+<span class="fc" id="L286">        cellHead[cell] = entries;</span>
+<span class="fc" id="L287">        cellGen[cell] = generation;</span>
+<span class="fc" id="L288">        entries++;</span>
+<span class="fc" id="L289">    }</span>
+
+    /// Shortens text with a trailing ellipsis until it fits `maxWidth`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `f`: the font it is drawn in
+    ///
+    /// - `text`: the text
+    ///
+    /// - `maxWidth`: the space available
+    ///
+    /// #### Returns
+    ///
+    /// the text itself if it fits, a shortened copy, or an empty string when not even the
+    /// ellipsis fits
+    public static String ellipsize(Font f, String text, int maxWidth) {
+<span class="pc bpc" id="L306" title="1 of 4 branches missed.">        if (text == null || f.stringWidth(text) &lt;= maxWidth) {</span>
+<span class="pc bpc" id="L307" title="1 of 2 branches missed.">            return text == null ? &quot;&quot; : text;</span>
+        }
+<span class="fc" id="L309">        String dots = &quot;...&quot;;</span>
+<span class="fc" id="L310">        int dw = f.stringWidth(dots);</span>
+<span class="fc bfc" id="L311" title="All 2 branches covered.">        if (dw &gt; maxWidth) {</span>
+<span class="fc" id="L312">            return &quot;&quot;;</span>
+        }
+<span class="fc" id="L314">        int lo = 0;</span>
+<span class="fc" id="L315">        int hi = text.length();</span>
+<span class="fc bfc" id="L316" title="All 2 branches covered.">        while (lo &lt; hi) {</span>
+<span class="fc" id="L317">            int mid = (lo + hi + 1) / 2;</span>
+<span class="fc bfc" id="L318" title="All 2 branches covered.">            if (f.stringWidth(text.substring(0, mid)) + dw &lt;= maxWidth) {</span>
+<span class="fc" id="L319">                lo = mid;</span>
+            } else {
+<span class="fc" id="L321">                hi = mid - 1;</span>
+            }
+<span class="fc" id="L323">        }</span>
+<span class="fc bfc" id="L324" title="All 2 branches covered.">        return lo == 0 ? &quot;&quot; : text.substring(0, lo) + dots;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

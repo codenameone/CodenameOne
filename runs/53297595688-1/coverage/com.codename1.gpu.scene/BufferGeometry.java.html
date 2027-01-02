@@ -1,0 +1,788 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BufferGeometry.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">BufferGeometry.java</span></div><h1>BufferGeometry.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import com.codename1.gpu.GraphicsDevice;
+import com.codename1.gpu.IndexBuffer;
+import com.codename1.gpu.Mesh;
+import com.codename1.gpu.PrimitiveType;
+import com.codename1.gpu.VertexBuffer;
+import com.codename1.gpu.VertexFormat;
+
+import java.util.concurrent.atomic.AtomicReference;
+
+/// Vertex data on the CPU, shaped like three.js `BufferGeometry`: positions,
+/// normals and texture coordinates as flat float arrays, plus an optional
+/// index. The GPU mesh is built from it on first draw and rebuilt after
+/// `setNeedsUpdate()`.
+///
+/// Indices are 16 bit, as everywhere in `com.codename1.gpu`, so one geometry
+/// holds at most 65536 vertices.
+<span class="fc" id="L41">public class BufferGeometry {</span>
+<span class="fc" id="L42">    private float[] positions = new float[0];</span>
+    private float[] normals;
+    private float[] uvs;
+    private int[] index;
+    private Mesh mesh;
+    private boolean meshDirty;
+    // GPU meshes this layer replaced or dropped, as {device, mesh} pairs. A
+    // buffer has no finalizer, so one that is just forgotten keeps its native
+    // memory; each renderer frees its own device's entries on the GPU thread at
+    // the start of the next frame. dispose() may run on the EDT, so the list is
+    // an immutable array swapped atomically, never a shared mutable list.
+<span class="fc" id="L53">    private static final AtomicReference&lt;Object[]&gt; RETIRED = new AtomicReference&lt;Object[]&gt;(new Object[0]);</span>
+    // The device whose draw uploaded `mesh`; its handles belong to that device.
+    private GraphicsDevice meshDevice;
+<span class="fc" id="L56">    private PrimitiveType primitive = PrimitiveType.TRIANGLES;</span>
+<span class="fc" id="L57">    private float boundingRadius = -1f;</span>
+<span class="fc" id="L58">    private final Vector3 boundingCenter = new Vector3();</span>
+    private BufferGeometry wireframe;
+    private int revision;
+
+    /// Copies `xyz` into this geometry's own positions, marking it changed
+    /// only when a value differs; for helpers that refresh every frame.
+    ///
+    /// #### Parameters
+    ///
+    /// - `xyz`: the positions; the geometry keeps a copy
+    void updatePositions(float[] xyz) {
+<span class="pc bpc" id="L69" title="2 of 6 branches missed.">        if (positions == null || positions == xyz || positions.length != xyz.length) { // NOPMD CompareObjectsWithEquals - identity is the intent</span>
+<span class="fc" id="L70">            float[] own = new float[xyz.length];</span>
+<span class="fc" id="L71">            System.arraycopy(xyz, 0, own, 0, xyz.length);</span>
+<span class="fc" id="L72">            setPositions(own);</span>
+<span class="fc" id="L73">            return;</span>
+        }
+<span class="fc" id="L75">        boolean same = true;</span>
+<span class="fc bfc" id="L76" title="All 2 branches covered.">        for (int i = 0; i &lt; xyz.length; i++) {</span>
+<span class="pc bpc" id="L77" title="1 of 2 branches missed.">            if (positions[i] != xyz[i]) {</span>
+<span class="nc" id="L78">                positions[i] = xyz[i];</span>
+<span class="nc" id="L79">                same = false;</span>
+            }
+        }
+<span class="pc bpc" id="L82" title="1 of 2 branches missed.">        if (!same) {</span>
+<span class="nc" id="L83">            setNeedsUpdate();</span>
+        }
+<span class="fc" id="L85">    }</span>
+
+    /// Sets the positions, three floats per vertex (three.js
+    /// `setAttribute('position', ...)`).
+    ///
+    /// #### Parameters
+    ///
+    /// - `xyz`: the positions; kept, not copied
+    ///
+    /// #### Returns
+    ///
+    /// this geometry
+    public BufferGeometry setPositions(float[] xyz) {
+<span class="pc bpc" id="L98" title="1 of 2 branches missed.">        if (xyz.length % 3 != 0) {</span>
+<span class="nc" id="L99">            throw new IllegalArgumentException(&quot;positions must be a multiple of 3&quot;);</span>
+        }
+<span class="pc bpc" id="L101" title="1 of 2 branches missed.">        if (xyz.length / 3 &gt; 65536) {</span>
+<span class="nc" id="L102">            throw new IllegalArgumentException(&quot;more than 65536 vertices&quot;);</span>
+        }
+<span class="fc" id="L104">        positions = xyz;</span>
+<span class="fc" id="L105">        return setNeedsUpdate();</span>
+    }
+
+    /// Sets the normals, three floats per vertex.
+    ///
+    /// #### Parameters
+    ///
+    /// - `xyz`: the normals; kept, not copied
+    ///
+    /// #### Returns
+    ///
+    /// this geometry
+    public BufferGeometry setNormals(float[] xyz) {
+<span class="fc" id="L118">        normals = xyz;</span>
+<span class="fc" id="L119">        return setNeedsUpdate();</span>
+    }
+
+    /// Sets the texture coordinates, two floats per vertex.
+    ///
+    /// #### Parameters
+    ///
+    /// - `uv`: the coordinates; kept, not copied
+    ///
+    /// #### Returns
+    ///
+    /// this geometry
+    public BufferGeometry setUvs(float[] uv) {
+<span class="fc" id="L132">        uvs = uv;</span>
+<span class="fc" id="L133">        return setNeedsUpdate();</span>
+    }
+
+    /// Sets the triangle (or line) index (three.js `setIndex`).
+    ///
+    /// #### Parameters
+    ///
+    /// - `indices`: vertex indices; null for non-indexed drawing
+    ///
+    /// #### Returns
+    ///
+    /// this geometry
+    public BufferGeometry setIndex(int[] indices) {
+<span class="fc" id="L146">        index = indices;</span>
+<span class="fc" id="L147">        return setNeedsUpdate();</span>
+    }
+
+    // false for an indexed geometry whose index is empty (a shape with no
+    // outline): there is nothing to draw and no index buffer to make
+    boolean hasFaces() {
+<span class="pc bpc" id="L153" title="2 of 4 branches missed.">        return index == null || index.length &gt; 0;</span>
+    }
+
+    /// The positions array.
+    ///
+    /// #### Returns
+    ///
+    /// the live array
+    public float[] getPositions() {
+<span class="fc" id="L162">        return positions;</span>
+    }
+
+    /// The normals array, or null.
+    ///
+    /// #### Returns
+    ///
+    /// the live array
+    public float[] getNormals() {
+<span class="fc" id="L171">        return normals;</span>
+    }
+
+    /// The texture coordinate array, or null.
+    ///
+    /// #### Returns
+    ///
+    /// the live array
+    public float[] getUvs() {
+<span class="fc" id="L180">        return uvs;</span>
+    }
+
+    /// The index, or null.
+    ///
+    /// #### Returns
+    ///
+    /// the live array
+    public int[] getIndex() {
+<span class="fc" id="L189">        return index;</span>
+    }
+
+    /// The number of vertices.
+    ///
+    /// #### Returns
+    ///
+    /// positions / 3
+    public int getVertexCount() {
+<span class="fc" id="L198">        return positions.length / 3;</span>
+    }
+
+    /// Marks the arrays as changed, so the GPU copy is rebuilt (three.js
+    /// `attribute.needsUpdate = true`).
+    ///
+    /// #### Returns
+    ///
+    /// this geometry
+    public BufferGeometry setNeedsUpdate() {
+        // keep the mesh: toMesh() refills its buffers in place when the sizes
+        // still fit, so a geometry updated every frame allocates nothing
+<span class="fc" id="L210">        meshDirty = true;</span>
+<span class="fc" id="L211">        boundingRadius = -1f;</span>
+<span class="fc" id="L212">        dropWireframe();</span>
+<span class="fc" id="L213">        revision++;</span>
+<span class="fc" id="L214">        return this;</span>
+    }
+
+    /// Counts `setNeedsUpdate` calls, so derived geometry knows when to rebuild.
+    int getRevision() {
+<span class="fc" id="L219">        return revision;</span>
+    }
+
+    /// The edges of this geometry's triangles as line segments, built once
+    /// and reused until `setNeedsUpdate`; what a `wireframe` material draws.
+    ///
+    /// #### Returns
+    ///
+    /// the edge geometry
+    BufferGeometry wireframe() {
+<span class="pc bpc" id="L229" title="5 of 6 branches missed.">        if (wireframe == null || wireframe.getVertexCount() == 0 &amp;&amp; getVertexCount() &gt; 0) {</span>
+<span class="fc" id="L230">            wireframe = new WireframeGeometry(this);</span>
+        }
+<span class="fc" id="L232">        return wireframe;</span>
+    }
+
+    /// Recomputes smooth normals from the triangles, averaging the face
+    /// normals around each shared vertex.
+    ///
+    /// #### Returns
+    ///
+    /// this geometry
+    public BufferGeometry computeVertexNormals() {
+<span class="fc" id="L242">        int vc = getVertexCount();</span>
+<span class="fc" id="L243">        float[] n = new float[vc * 3];</span>
+<span class="fc bfc" id="L244" title="All 2 branches covered.">        int triCount = index != null ? index.length / 3 : vc / 3;</span>
+<span class="fc bfc" id="L245" title="All 2 branches covered.">        for (int t = 0; t &lt; triCount; t++) {</span>
+<span class="fc bfc" id="L246" title="All 2 branches covered.">            int a = index != null ? index[t * 3] : t * 3;</span>
+<span class="fc bfc" id="L247" title="All 2 branches covered.">            int b = index != null ? index[t * 3 + 1] : t * 3 + 1;</span>
+<span class="fc bfc" id="L248" title="All 2 branches covered.">            int c = index != null ? index[t * 3 + 2] : t * 3 + 2;</span>
+<span class="fc" id="L249">            float ux = positions[b * 3] - positions[a * 3];</span>
+<span class="fc" id="L250">            float uy = positions[b * 3 + 1] - positions[a * 3 + 1];</span>
+<span class="fc" id="L251">            float uz = positions[b * 3 + 2] - positions[a * 3 + 2];</span>
+<span class="fc" id="L252">            float vx = positions[c * 3] - positions[a * 3];</span>
+<span class="fc" id="L253">            float vy = positions[c * 3 + 1] - positions[a * 3 + 1];</span>
+<span class="fc" id="L254">            float vz = positions[c * 3 + 2] - positions[a * 3 + 2];</span>
+<span class="fc" id="L255">            float nx = uy * vz - uz * vy;</span>
+<span class="fc" id="L256">            float ny = uz * vx - ux * vz;</span>
+<span class="fc" id="L257">            float nz = ux * vy - uy * vx;</span>
+<span class="fc" id="L258">            int[] corners = {a, b, c};</span>
+<span class="fc bfc" id="L259" title="All 2 branches covered.">            for (int k = 0; k &lt; 3; k++) {</span>
+<span class="fc" id="L260">                n[corners[k] * 3] += nx;</span>
+<span class="fc" id="L261">                n[corners[k] * 3 + 1] += ny;</span>
+<span class="fc" id="L262">                n[corners[k] * 3 + 2] += nz;</span>
+            }
+        }
+<span class="fc bfc" id="L265" title="All 2 branches covered.">        for (int i = 0; i &lt; vc; i++) {</span>
+<span class="fc" id="L266">            float x = n[i * 3];</span>
+<span class="fc" id="L267">            float y = n[i * 3 + 1];</span>
+<span class="fc" id="L268">            float z = n[i * 3 + 2];</span>
+<span class="fc" id="L269">            float l = (float) Math.sqrt(x * x + y * y + z * z);</span>
+<span class="fc bfc" id="L270" title="All 2 branches covered.">            if (l &gt; 0f) {</span>
+<span class="fc" id="L271">                n[i * 3] = x / l;</span>
+<span class="fc" id="L272">                n[i * 3 + 1] = y / l;</span>
+<span class="fc" id="L273">                n[i * 3 + 2] = z / l;</span>
+            }
+        }
+<span class="fc" id="L276">        return setNormals(n);</span>
+    }
+
+    /// Moves every vertex (three.js `translate`).
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: offset x
+    ///
+    /// - `y`: offset y
+    ///
+    /// - `z`: offset z
+    ///
+    /// #### Returns
+    ///
+    /// this geometry
+    public BufferGeometry translate(float x, float y, float z) {
+<span class="nc bnc" id="L293" title="All 2 branches missed.">        for (int i = 0; i &lt; positions.length; i += 3) {</span>
+<span class="nc" id="L294">            positions[i] += x;</span>
+<span class="nc" id="L295">            positions[i + 1] += y;</span>
+<span class="nc" id="L296">            positions[i + 2] += z;</span>
+        }
+<span class="nc" id="L298">        return setNeedsUpdate();</span>
+    }
+
+    /// Scales every vertex (three.js `scale`); normals are renormalized.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: factor x
+    ///
+    /// - `y`: factor y
+    ///
+    /// - `z`: factor z
+    ///
+    /// #### Returns
+    ///
+    /// this geometry
+    public BufferGeometry scale(float x, float y, float z) {
+<span class="nc bnc" id="L315" title="All 2 branches missed.">        for (int i = 0; i &lt; positions.length; i += 3) {</span>
+<span class="nc" id="L316">            positions[i] *= x;</span>
+<span class="nc" id="L317">            positions[i + 1] *= y;</span>
+<span class="nc" id="L318">            positions[i + 2] *= z;</span>
+        }
+<span class="nc bnc" id="L320" title="All 2 branches missed.">        if (normals != null) {</span>
+<span class="nc bnc" id="L321" title="All 2 branches missed.">            for (int i = 0; i &lt; normals.length; i += 3) {</span>
+<span class="nc" id="L322">                float nx = normals[i] / x;</span>
+<span class="nc" id="L323">                float ny = normals[i + 1] / y;</span>
+<span class="nc" id="L324">                float nz = normals[i + 2] / z;</span>
+<span class="nc" id="L325">                float l = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);</span>
+<span class="nc bnc" id="L326" title="All 2 branches missed.">                if (l &gt; 0f) {</span>
+<span class="nc" id="L327">                    normals[i] = nx / l;</span>
+<span class="nc" id="L328">                    normals[i + 1] = ny / l;</span>
+<span class="nc" id="L329">                    normals[i + 2] = nz / l;</span>
+                }
+            }
+        }
+<span class="nc" id="L333">        return setNeedsUpdate();</span>
+    }
+
+    /// Centre of the bounding sphere in local space.
+    ///
+    /// #### Returns
+    ///
+    /// the live centre
+    public Vector3 getBoundingSphereCenter() {
+<span class="fc" id="L342">        computeBounds();</span>
+<span class="fc" id="L343">        return boundingCenter;</span>
+    }
+
+    /// Radius of the bounding sphere in local space.
+    ///
+    /// #### Returns
+    ///
+    /// the radius
+    public float getBoundingSphereRadius() {
+<span class="fc" id="L352">        computeBounds();</span>
+<span class="fc" id="L353">        return boundingRadius;</span>
+    }
+
+    private void computeBounds() {
+<span class="fc bfc" id="L357" title="All 2 branches covered.">        if (boundingRadius &gt;= 0f) {</span>
+<span class="fc" id="L358">            return;</span>
+        }
+<span class="fc" id="L360">        float minX = Float.POSITIVE_INFINITY;</span>
+<span class="fc" id="L361">        float minY = Float.POSITIVE_INFINITY;</span>
+<span class="fc" id="L362">        float minZ = Float.POSITIVE_INFINITY;</span>
+<span class="fc" id="L363">        float maxX = Float.NEGATIVE_INFINITY;</span>
+<span class="fc" id="L364">        float maxY = Float.NEGATIVE_INFINITY;</span>
+<span class="fc" id="L365">        float maxZ = Float.NEGATIVE_INFINITY;</span>
+<span class="fc bfc" id="L366" title="All 2 branches covered.">        for (int i = 0; i &lt; positions.length; i += 3) {</span>
+<span class="fc" id="L367">            minX = Math.min(minX, positions[i]);</span>
+<span class="fc" id="L368">            minY = Math.min(minY, positions[i + 1]);</span>
+<span class="fc" id="L369">            minZ = Math.min(minZ, positions[i + 2]);</span>
+<span class="fc" id="L370">            maxX = Math.max(maxX, positions[i]);</span>
+<span class="fc" id="L371">            maxY = Math.max(maxY, positions[i + 1]);</span>
+<span class="fc" id="L372">            maxZ = Math.max(maxZ, positions[i + 2]);</span>
+        }
+<span class="pc bpc" id="L374" title="1 of 2 branches missed.">        if (positions.length == 0) {</span>
+<span class="nc" id="L375">            boundingCenter.set(0f, 0f, 0f);</span>
+<span class="nc" id="L376">            boundingRadius = 0f;</span>
+<span class="nc" id="L377">            return;</span>
+        }
+<span class="fc" id="L379">        boundingCenter.set((minX + maxX) / 2f, (minY + maxY) / 2f, (minZ + maxZ) / 2f);</span>
+<span class="fc" id="L380">        float r2 = 0f;</span>
+<span class="fc bfc" id="L381" title="All 2 branches covered.">        for (int i = 0; i &lt; positions.length; i += 3) {</span>
+<span class="fc" id="L382">            float dx = positions[i] - boundingCenter.x;</span>
+<span class="fc" id="L383">            float dy = positions[i + 1] - boundingCenter.y;</span>
+<span class="fc" id="L384">            float dz = positions[i + 2] - boundingCenter.z;</span>
+<span class="fc" id="L385">            r2 = Math.max(r2, dx * dx + dy * dy + dz * dz);</span>
+        }
+<span class="fc" id="L387">        boundingRadius = (float) Math.sqrt(r2);</span>
+<span class="fc" id="L388">    }</span>
+
+    /// How the vertices are assembled; triangles unless a line or point
+    /// object says otherwise.
+    ///
+    /// #### Parameters
+    ///
+    /// - `type`: the primitive type
+    ///
+    /// #### Returns
+    ///
+    /// this geometry
+    public BufferGeometry setPrimitiveType(PrimitiveType type) {
+<span class="fc bfc" id="L401" title="All 2 branches covered.">        if (type != primitive) {</span>
+<span class="fc" id="L402">            primitive = type;</span>
+<span class="fc bfc" id="L403" title="All 2 branches covered.">            if (mesh != null) {</span>
+                // Same buffers, assembled differently: a geometry shared by a
+                // mesh and a Points or LineSegments must not re-upload per draw.
+<span class="fc" id="L406">                mesh = new Mesh(mesh.getVertices(), mesh.getIndices(), type);</span>
+            }
+        }
+<span class="fc" id="L409">        return this;</span>
+    }
+
+    /// The GPU mesh for these arrays, built on first use.
+    ///
+    /// #### Returns
+    ///
+    /// the mesh
+    public Mesh toMesh() {
+<span class="fc bfc" id="L418" title="All 4 branches covered.">        if (mesh != null &amp;&amp; !meshDirty) {</span>
+<span class="fc" id="L419">            return mesh;</span>
+        }
+<span class="fc" id="L421">        meshDirty = false;</span>
+<span class="fc" id="L422">        int vc = getVertexCount();</span>
+<span class="fc bfc" id="L423" title="All 6 branches covered.">        if (normals == null &amp;&amp; primitive == PrimitiveType.TRIANGLES &amp;&amp; vc &gt;= 3) {</span>
+<span class="fc" id="L424">            computeVertexNormals();</span>
+        }
+<span class="fc" id="L426">        float[] v = new float[vc * 8];</span>
+<span class="fc bfc" id="L427" title="All 2 branches covered.">        for (int i = 0; i &lt; vc; i++) {</span>
+<span class="fc" id="L428">            int o = i * 8;</span>
+<span class="fc" id="L429">            v[o] = positions[i * 3];</span>
+<span class="fc" id="L430">            v[o + 1] = positions[i * 3 + 1];</span>
+<span class="fc" id="L431">            v[o + 2] = positions[i * 3 + 2];</span>
+<span class="fc bfc" id="L432" title="All 2 branches covered.">            if (normals != null) {</span>
+<span class="fc" id="L433">                v[o + 3] = normals[i * 3];</span>
+<span class="fc" id="L434">                v[o + 4] = normals[i * 3 + 1];</span>
+<span class="fc" id="L435">                v[o + 5] = normals[i * 3 + 2];</span>
+            } else {
+<span class="fc" id="L437">                v[o + 4] = 1f;</span>
+            }
+<span class="fc bfc" id="L439" title="All 2 branches covered.">            if (uvs != null) {</span>
+<span class="fc" id="L440">                v[o + 6] = uvs[i * 2];</span>
+<span class="fc" id="L441">                v[o + 7] = uvs[i * 2 + 1];</span>
+            }
+        }
+<span class="fc bfc" id="L444" title="All 2 branches covered.">        if (mesh != null) {</span>
+<span class="fc" id="L445">            IndexBuffer old = mesh.getIndices();</span>
+<span class="pc bpc" id="L446" title="6 of 8 branches missed.">            boolean sameIndex = index == null ? old == null : old != null &amp;&amp; old.getIndexCount() == index.length;</span>
+<span class="pc bpc" id="L447" title="1 of 4 branches missed.">            if (sameIndex &amp;&amp; mesh.getVertices().getVertexCount() == Math.max(1, vc)) {</span>
+<span class="fc" id="L448">                mesh.getVertices().setData(v);</span>
+<span class="pc bpc" id="L449" title="1 of 2 branches missed.">                if (index != null) {</span>
+<span class="nc" id="L450">                    old.setData(index);</span>
+                }
+<span class="fc" id="L452">                return mesh;</span>
+            }
+<span class="fc" id="L454">            retire(meshDevice, mesh);</span>
+        }
+<span class="fc" id="L456">        VertexBuffer vb = new VertexBuffer(VertexFormat.POSITION_NORMAL_TEXCOORD, Math.max(1, vc));</span>
+<span class="fc" id="L457">        vb.setData(v);</span>
+<span class="fc bfc" id="L458" title="All 2 branches covered.">        if (index != null) {</span>
+<span class="fc" id="L459">            IndexBuffer ib = new IndexBuffer(index.length);</span>
+<span class="fc" id="L460">            ib.setData(index);</span>
+<span class="fc" id="L461">            mesh = new Mesh(vb, ib, primitive);</span>
+<span class="fc" id="L462">        } else {</span>
+<span class="fc" id="L463">            mesh = new Mesh(vb, primitive);</span>
+        }
+<span class="fc" id="L465">        return mesh;</span>
+    }
+
+    /// Drops the GPU copy (three.js `dispose()`); it is rebuilt if the
+    /// geometry is drawn again. Safe from any thread: it only queues the
+    /// geometry, and the next frame of the device that uploaded it frees the
+    /// buffers on the GPU thread, whether or not it is drawn again.
+    public void dispose() {
+<span class="fc" id="L473">        enqueue(null, this);</span>
+<span class="fc" id="L474">    }</span>
+
+    /// Queues an object whose GPU resources the next frame frees: a geometry
+    /// or a material that asked to be disposed.
+    static void requestRelease(Object o) {
+<span class="fc" id="L479">        enqueue(null, o);</span>
+<span class="fc" id="L480">    }</span>
+
+    // GPU thread only: frees this geometry's buffers on the device that owns them.
+    private void dropNow(GraphicsDevice device) {
+<span class="pc bpc" id="L484" title="3 of 4 branches missed.">        if (mesh != null &amp;&amp; meshDevice == device) { // NOPMD CompareObjectsWithEquals - identity is the intent</span>
+<span class="nc" id="L485">            freeMesh(device, mesh);</span>
+        }
+<span class="fc" id="L487">        mesh = null;</span>
+<span class="fc" id="L488">        meshDevice = null;</span>
+<span class="pc bpc" id="L489" title="1 of 2 branches missed.">        if (wireframe != null) {</span>
+<span class="nc" id="L490">            wireframe.dropNow(device);</span>
+<span class="nc" id="L491">            wireframe = null;</span>
+        }
+<span class="fc" id="L493">    }</span>
+
+    private static void freeMesh(GraphicsDevice device, Mesh m) {
+<span class="fc" id="L496">        device.dispose(m.getVertices());</span>
+<span class="pc bpc" id="L497" title="1 of 2 branches missed.">        if (m.getIndices() != null) {</span>
+<span class="nc" id="L498">            device.dispose(m.getIndices());</span>
+        }
+<span class="fc" id="L500">    }</span>
+
+    // Whether a queued dispose request belongs to `device`'s frame: the device
+    // that uploaded it, or any device when nothing was uploaded.
+    private static boolean ownedBy(Object o, GraphicsDevice device) {
+<span class="fc" id="L505">        GraphicsDevice owner = null;</span>
+<span class="fc bfc" id="L506" title="All 2 branches covered.">        if (o instanceof BufferGeometry) {</span>
+<span class="fc" id="L507">            owner = ((BufferGeometry) o).meshDevice;</span>
+<span class="pc bpc" id="L508" title="1 of 2 branches missed.">        } else if (o instanceof SceneMaterial) {</span>
+<span class="fc" id="L509">            owner = ((SceneMaterial) o).textureDevice();</span>
+        }
+<span class="pc bpc" id="L511" title="1 of 4 branches missed.">        return owner == null || owner == device; // NOPMD CompareObjectsWithEquals - identity is the intent</span>
+    }
+
+    /// Called on the GPU thread as `device` is torn down, while its context is
+    /// still current: frees everything queued for it. A dispose or move that
+    /// names it afterwards waits for that device's next frame. The GPU layer
+    /// has no notion of a lost context, so nothing else may free its handles
+    /// on its behalf.
+    ///
+    /// #### Parameters
+    ///
+    /// - `device`: the device going away
+    static void deviceDisposed(GraphicsDevice device) {
+<span class="nc" id="L524">        releaseRetired(device);</span>
+<span class="nc" id="L525">    }</span>
+
+    private void dropWireframe() {
+<span class="pc bpc" id="L528" title="1 of 2 branches missed.">        if (wireframe != null) {</span>
+<span class="nc" id="L529">            wireframe.dispose();</span>
+<span class="nc" id="L530">            wireframe = null;</span>
+        }
+<span class="fc" id="L532">    }</span>
+
+    private static void retire(GraphicsDevice device, Mesh m) {
+<span class="pc bpc" id="L535" title="2 of 4 branches missed.">        if (m == null || device == null) {</span>
+            // never drawn, so it holds no GPU handles
+<span class="nc" id="L537">            return;</span>
+        }
+<span class="fc" id="L539">        enqueue(device, m);</span>
+<span class="fc" id="L540">    }</span>
+
+    /// Queues a texture uploaded on `device` for its next frame to free.
+    static void retireTexture(GraphicsDevice device, com.codename1.gpu.Texture t) {
+<span class="nc bnc" id="L544" title="All 4 branches missed.">        if (device != null &amp;&amp; t != null) {</span>
+<span class="nc" id="L545">            enqueue(device, t);</span>
+        }
+<span class="nc" id="L547">    }</span>
+
+    private static void enqueue(GraphicsDevice device, Object m) {
+        while (true) {
+<span class="fc" id="L551">            Object[] cur = RETIRED.get();</span>
+<span class="fc" id="L552">            Object[] next = new Object[cur.length + 2];</span>
+<span class="fc" id="L553">            System.arraycopy(cur, 0, next, 0, cur.length);</span>
+<span class="fc" id="L554">            next[cur.length] = device;</span>
+<span class="fc" id="L555">            next[cur.length + 1] = m;</span>
+<span class="pc bpc" id="L556" title="1 of 2 branches missed.">            if (RETIRED.compareAndSet(cur, next)) {</span>
+<span class="fc" id="L557">                return;</span>
+            }
+<span class="nc" id="L559">        }</span>
+    }
+
+    /// The GPU mesh for these arrays, recording `device` as the owner of its
+    /// buffers so that a later drop frees them on that device only.
+    ///
+    /// #### Parameters
+    ///
+    /// - `device`: the device about to draw it
+    ///
+    /// #### Returns
+    ///
+    /// the mesh
+    Mesh toMesh(GraphicsDevice device) {
+<span class="fc bfc" id="L573" title="All 4 branches covered.">        if (meshDevice != device &amp;&amp; mesh != null) { // NOPMD CompareObjectsWithEquals - identity is the intent</span>
+<span class="fc" id="L574">            retire(meshDevice, mesh);</span>
+<span class="fc" id="L575">            mesh = null;</span>
+        }
+<span class="fc" id="L577">        meshDevice = device;</span>
+<span class="fc" id="L578">        return toMesh();</span>
+    }
+
+    /// Frees the GPU buffers of meshes `device` uploaded and that were dropped
+    /// since the last call. The renderer calls it on the GPU thread once per
+    /// frame; entries of other devices are left for their own renderers.
+    ///
+    /// #### Parameters
+    ///
+    /// - `device`: the device that owns the buffers
+    static void releaseRetired(GraphicsDevice device) {
+        while (true) {
+<span class="fc" id="L590">            Object[] cur = RETIRED.get();</span>
+<span class="fc bfc" id="L591" title="All 2 branches covered.">            if (cur.length == 0) {</span>
+<span class="fc" id="L592">                return;</span>
+            }
+<span class="fc" id="L594">            int keep = 0;</span>
+<span class="fc bfc" id="L595" title="All 2 branches covered.">            for (int i = 0; i &lt; cur.length; i += 2) {</span>
+<span class="fc bfc" id="L596" title="All 2 branches covered.">                if (!mine(cur, i, device)) {</span>
+<span class="fc" id="L597">                    keep += 2;</span>
+                }
+            }
+<span class="fc bfc" id="L600" title="All 2 branches covered.">            if (keep == cur.length) {</span>
+<span class="fc" id="L601">                return;</span>
+            }
+<span class="fc" id="L603">            Object[] next = new Object[keep];</span>
+<span class="fc" id="L604">            int k = 0;</span>
+<span class="fc bfc" id="L605" title="All 2 branches covered.">            for (int i = 0; i &lt; cur.length; i += 2) {</span>
+<span class="fc bfc" id="L606" title="All 2 branches covered.">                if (!mine(cur, i, device)) {</span>
+<span class="fc" id="L607">                    next[k++] = cur[i];</span>
+<span class="fc" id="L608">                    next[k++] = cur[i + 1];</span>
+                }
+            }
+<span class="pc bpc" id="L611" title="1 of 2 branches missed.">            if (RETIRED.compareAndSet(cur, next)) {</span>
+<span class="fc bfc" id="L612" title="All 2 branches covered.">                for (int i = 0; i &lt; cur.length; i += 2) {</span>
+<span class="fc bfc" id="L613" title="All 2 branches covered.">                    if (mine(cur, i, device)) {</span>
+<span class="fc" id="L614">                        release(cur[i + 1], device);</span>
+                    }
+                }
+<span class="fc" id="L617">                return;</span>
+            }
+<span class="nc" id="L619">        }</span>
+    }
+
+    // Ownership is decided on the GPU thread, which is the only writer of
+    // meshDevice and of a material's texture device, so the decision made
+    // while filtering still holds when the entry is released. That holds
+    // because a geometry or material is drawn by one view at a time: moving
+    // it to another view is supported (toMesh(device) retires the old
+    // upload), drawing it in two live views on two GPU threads at once is
+    // not, as every other GPU-thread field here would race too.
+    private static boolean mine(Object[] cur, int i, GraphicsDevice device) {
+<span class="fc bfc" id="L630" title="All 2 branches covered.">        if (cur[i] != null) {</span>
+<span class="fc bfc" id="L631" title="All 2 branches covered.">            return cur[i] == device; // NOPMD CompareObjectsWithEquals - identity is the intent</span>
+        }
+<span class="fc" id="L633">        return ownedBy(cur[i + 1], device);</span>
+    }
+
+    private static void release(Object o, GraphicsDevice device) {
+<span class="fc bfc" id="L637" title="All 2 branches covered.">        if (o instanceof Mesh) {</span>
+<span class="fc" id="L638">            freeMesh(device, (Mesh) o);</span>
+<span class="fc bfc" id="L639" title="All 2 branches covered.">        } else if (o instanceof BufferGeometry) {</span>
+<span class="fc" id="L640">            ((BufferGeometry) o).dropNow(device);</span>
+<span class="pc bpc" id="L641" title="1 of 2 branches missed.">        } else if (o instanceof SceneMaterial) {</span>
+<span class="fc" id="L642">            ((SceneMaterial) o).releaseTextures(device);</span>
+<span class="nc bnc" id="L643" title="All 2 branches missed.">        } else if (o instanceof com.codename1.gpu.Texture) {</span>
+<span class="nc" id="L644">            device.dispose((com.codename1.gpu.Texture) o);</span>
+        }
+<span class="fc" id="L646">    }</span>
+
+    /// Fills this geometry from a parametric surface: `(u, v)` over a grid of
+    /// `uSegments` by `vSegments` cells. The shape generators are built on it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `uSegments`: cells along u
+    ///
+    /// - `vSegments`: cells along v
+    ///
+    /// - `surface`: writes position and normal for each grid point
+    ///
+    /// #### Returns
+    ///
+    /// this geometry
+    public BufferGeometry fromSurface(int uSegments, int vSegments, Surface surface) {
+<span class="fc" id="L663">        int vc = (uSegments + 1) * (vSegments + 1);</span>
+<span class="fc" id="L664">        float[] p = new float[vc * 3];</span>
+<span class="fc" id="L665">        float[] n = new float[vc * 3];</span>
+<span class="fc" id="L666">        float[] t = new float[vc * 2];</span>
+<span class="fc" id="L667">        float[] pn = new float[6];</span>
+<span class="fc" id="L668">        int k = 0;</span>
+<span class="fc bfc" id="L669" title="All 2 branches covered.">        for (int j = 0; j &lt;= vSegments; j++) {</span>
+<span class="fc" id="L670">            float v = (float) j / vSegments;</span>
+<span class="fc bfc" id="L671" title="All 2 branches covered.">            for (int i = 0; i &lt;= uSegments; i++) {</span>
+<span class="fc" id="L672">                float u = (float) i / uSegments;</span>
+<span class="fc" id="L673">                surface.point(u, v, pn);</span>
+<span class="fc" id="L674">                p[k * 3] = pn[0];</span>
+<span class="fc" id="L675">                p[k * 3 + 1] = pn[1];</span>
+<span class="fc" id="L676">                p[k * 3 + 2] = pn[2];</span>
+<span class="fc" id="L677">                n[k * 3] = pn[3];</span>
+<span class="fc" id="L678">                n[k * 3 + 1] = pn[4];</span>
+<span class="fc" id="L679">                n[k * 3 + 2] = pn[5];</span>
+<span class="fc" id="L680">                t[k * 2] = u;</span>
+<span class="fc" id="L681">                t[k * 2 + 1] = v;</span>
+<span class="fc" id="L682">                k++;</span>
+            }
+        }
+<span class="fc" id="L685">        int[] idx = new int[uSegments * vSegments * 6];</span>
+<span class="fc" id="L686">        int o = 0;</span>
+<span class="fc bfc" id="L687" title="All 2 branches covered.">        for (int j = 0; j &lt; vSegments; j++) {</span>
+<span class="fc bfc" id="L688" title="All 2 branches covered.">            for (int i = 0; i &lt; uSegments; i++) {</span>
+<span class="fc" id="L689">                int a = j * (uSegments + 1) + i;</span>
+<span class="fc" id="L690">                int b = a + uSegments + 1;</span>
+<span class="fc" id="L691">                idx[o++] = a;</span>
+<span class="fc" id="L692">                idx[o++] = b;</span>
+<span class="fc" id="L693">                idx[o++] = a + 1;</span>
+<span class="fc" id="L694">                idx[o++] = b;</span>
+<span class="fc" id="L695">                idx[o++] = b + 1;</span>
+<span class="fc" id="L696">                idx[o++] = a + 1;</span>
+            }
+        }
+<span class="fc" id="L699">        orientOutward(p, n, idx);</span>
+<span class="fc" id="L700">        setPositions(p);</span>
+<span class="fc" id="L701">        setNormals(n);</span>
+<span class="fc" id="L702">        setUvs(t);</span>
+<span class="fc" id="L703">        return setIndex(idx);</span>
+    }
+
+    /// Flips the winding of every triangle when, on balance, the triangles
+    /// face against the supplied normals. Generators then need not derive
+    /// which parameter direction is counter clockwise for each surface.
+    static void orientOutward(float[] p, float[] n, int[] idx) {
+<span class="fc" id="L710">        double sum = 0;</span>
+<span class="fc bfc" id="L711" title="All 2 branches covered.">        for (int t = 0; t + 2 &lt; idx.length; t += 3) {</span>
+<span class="fc" id="L712">            int a = idx[t] * 3;</span>
+<span class="fc" id="L713">            int b = idx[t + 1] * 3;</span>
+<span class="fc" id="L714">            int c = idx[t + 2] * 3;</span>
+<span class="fc" id="L715">            float ux = p[b] - p[a];</span>
+<span class="fc" id="L716">            float uy = p[b + 1] - p[a + 1];</span>
+<span class="fc" id="L717">            float uz = p[b + 2] - p[a + 2];</span>
+<span class="fc" id="L718">            float vx = p[c] - p[a];</span>
+<span class="fc" id="L719">            float vy = p[c + 1] - p[a + 1];</span>
+<span class="fc" id="L720">            float vz = p[c + 2] - p[a + 2];</span>
+<span class="fc" id="L721">            float fx = uy * vz - uz * vy;</span>
+<span class="fc" id="L722">            float fy = uz * vx - ux * vz;</span>
+<span class="fc" id="L723">            float fz = ux * vy - uy * vx;</span>
+<span class="fc" id="L724">            sum += fx * (n[a] + n[b] + n[c]) + fy * (n[a + 1] + n[b + 1] + n[c + 1])</span>
+                    + fz * (n[a + 2] + n[b + 2] + n[c + 2]);
+        }
+<span class="fc bfc" id="L727" title="All 2 branches covered.">        if (sum &lt; 0) {</span>
+<span class="fc bfc" id="L728" title="All 2 branches covered.">            for (int t = 0; t + 2 &lt; idx.length; t += 3) {</span>
+<span class="fc" id="L729">                int tmp = idx[t + 1];</span>
+<span class="fc" id="L730">                idx[t + 1] = idx[t + 2];</span>
+<span class="fc" id="L731">                idx[t + 2] = tmp;</span>
+            }
+        }
+<span class="fc" id="L734">    }</span>
+
+    /// Appends another geometry's triangles to this one; both must carry
+    /// normals and texture coordinates and be indexed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `other`: the geometry to append
+    ///
+    /// #### Returns
+    ///
+    /// this geometry
+    public BufferGeometry merge(BufferGeometry other) {
+<span class="pc bpc" id="L747" title="6 of 14 branches missed.">        if (other.normals == null || other.uvs == null || other.index == null</span>
+                || (positions.length &gt; 0 &amp;&amp; (normals == null || uvs == null || index == null))) {
+<span class="nc" id="L749">            throw new IllegalArgumentException(&quot;merge needs indexed geometries with normals and uvs&quot;);</span>
+        }
+<span class="fc" id="L751">        int base = getVertexCount();</span>
+<span class="fc" id="L752">        float[] p = concat(positions, other.positions);</span>
+<span class="fc bfc" id="L753" title="All 2 branches covered.">        float[] n = concat(normals == null ? new float[0] : normals, other.normals);</span>
+<span class="fc bfc" id="L754" title="All 2 branches covered.">        float[] t = concat(uvs == null ? new float[0] : uvs, other.uvs);</span>
+<span class="fc bfc" id="L755" title="All 2 branches covered.">        int[] own = index == null ? new int[0] : index;</span>
+<span class="fc" id="L756">        int[] idx = new int[own.length + other.index.length];</span>
+<span class="fc" id="L757">        System.arraycopy(own, 0, idx, 0, own.length);</span>
+<span class="fc bfc" id="L758" title="All 2 branches covered.">        for (int i = 0; i &lt; other.index.length; i++) {</span>
+<span class="fc" id="L759">            idx[own.length + i] = other.index[i] + base;</span>
+        }
+<span class="fc" id="L761">        setPositions(p);</span>
+<span class="fc" id="L762">        setNormals(n);</span>
+<span class="fc" id="L763">        setUvs(t);</span>
+<span class="fc" id="L764">        return setIndex(idx);</span>
+    }
+
+    private static float[] concat(float[] a, float[] b) {
+<span class="fc" id="L768">        float[] r = new float[a.length + b.length];</span>
+<span class="fc" id="L769">        System.arraycopy(a, 0, r, 0, a.length);</span>
+<span class="fc" id="L770">        System.arraycopy(b, 0, r, a.length, b.length);</span>
+<span class="fc" id="L771">        return r;</span>
+    }
+
+    /// A parametric surface for `fromSurface`.
+    public interface Surface {
+        /// Writes the point at `(u, v)`.
+        ///
+        /// #### Parameters
+        ///
+        /// - `u`: 0 to 1
+        ///
+        /// - `v`: 0 to 1
+        ///
+        /// - `out`: position x, y, z then normal x, y, z
+        void point(float u, float v, float[] out);
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

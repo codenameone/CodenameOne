@@ -1,0 +1,228 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>FoldAvoidingLayout.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.layouts</a> &gt; <span class="el_source">FoldAvoidingLayout.java</span></div><h1>FoldAvoidingLayout.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.layouts;
+
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.FoldState;
+import com.codename1.ui.geom.Dimension;
+
+/// Wraps any layout so that its children stay off the hinge of a foldable device.
+///
+/// The wrapped layout arranges the container as usual. When there is a separating fold, the
+/// container's axis across the hinge is then divided at its middle and each half is mapped onto
+/// the screen area on its own side of the hinge: a child wholly on one side is scaled into that
+/// side, and a child straddling the middle goes to the side holding its center and stops at the
+/// hinge. Content whose columns (or rows) divide evenly at the middle, such as a
+/// `GridLayout` with an even number of columns, therefore splits cleanly into the two halves of a
+/// book foldable or a half-opened flip phone, with nothing drawn under the crease.
+///
+/// Its `#getFoldBehavior()` is `#FOLD_ANIMATE`, so the form animates the content into place when
+/// the device folds or unfolds.
+///
+/// ```java
+/// Container gallery = new Container(new FoldAvoidingLayout(new GridLayout(3, 2)));
+/// ```
+public class FoldAvoidingLayout extends Layout {
+    private final Layout delegate;
+<span class="fc" id="L48">    private int foldBehavior = FOLD_ANIMATE;</span>
+<span class="fc" id="L49">    private int foldAnimationDuration = 300;</span>
+
+    /// Wraps a layout.
+    ///
+    /// #### Parameters
+    ///
+    /// - `delegate`: the layout that arranges the children
+<span class="fc" id="L56">    public FoldAvoidingLayout(Layout delegate) {</span>
+<span class="fc" id="L57">        this.delegate = delegate;</span>
+<span class="fc" id="L58">    }</span>
+
+    /// The wrapped layout.
+    ///
+    /// #### Returns
+    ///
+    /// the layout that arranges the children
+    public Layout getDelegate() {
+<span class="nc" id="L66">        return delegate;</span>
+    }
+
+    /// Sets how the form responds to a fold change, see `Layout#getFoldBehavior()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `foldBehavior`: `#FOLD_IGNORE`, `#FOLD_REVALIDATE` or `#FOLD_ANIMATE`
+    public void setFoldBehavior(int foldBehavior) {
+<span class="nc" id="L75">        this.foldBehavior = foldBehavior;</span>
+<span class="nc" id="L76">    }</span>
+
+    @Override
+    public int getFoldBehavior() {
+<span class="fc" id="L80">        return foldBehavior;</span>
+    }
+
+    /// Sets the duration of the fold animation.
+    ///
+    /// #### Parameters
+    ///
+    /// - `foldAnimationDuration`: the duration in milliseconds
+    public void setFoldAnimationDuration(int foldAnimationDuration) {
+<span class="nc" id="L89">        this.foldAnimationDuration = foldAnimationDuration;</span>
+<span class="nc" id="L90">    }</span>
+
+    @Override
+    public int getFoldAnimationDuration() {
+<span class="nc" id="L94">        return foldAnimationDuration;</span>
+    }
+
+    @Override
+    public void layoutContainer(Container parent) {
+<span class="fc" id="L99">        delegate.layoutContainer(parent);</span>
+<span class="fc" id="L100">        FoldState fold = getFoldState(parent);</span>
+<span class="fc" id="L101">        boolean vertical = fold.isVerticalSeparation();</span>
+<span class="fc bfc" id="L102" title="All 4 branches covered.">        if (!vertical &amp;&amp; !fold.isHorizontalSeparation()) {</span>
+<span class="fc" id="L103">            return;</span>
+        }
+        // Map over the padded inner range, so asymmetric padding does not move the split.
+<span class="fc" id="L106">        com.codename1.ui.plaf.Style st = parent.getStyle();</span>
+<span class="fc" id="L107">        boolean rtl = parent.isRTL();</span>
+<span class="fc bfc" id="L108" title="All 2 branches covered.">        int lo = vertical ? st.getPaddingLeft(rtl) : st.getPaddingTop();</span>
+<span class="fc bfc" id="L109" title="All 2 branches covered.">        int hi = vertical ? parent.getLayoutWidth() - parent.getSideGap() - st.getPaddingRight(rtl)</span>
+<span class="fc" id="L110">                : parent.getLayoutHeight() - parent.getBottomGap() - st.getPaddingBottom();</span>
+<span class="pc bpc" id="L111" title="1 of 2 branches missed.">        if (hi - lo &lt;= 1) {</span>
+<span class="nc" id="L112">            return;</span>
+        }
+<span class="fc" id="L114">        int fs = Math.max(lo, Math.min(hi, fold.getFoldStart()));</span>
+<span class="fc" id="L115">        int fe = Math.max(fs, Math.min(hi, fold.getFoldEnd()));</span>
+<span class="fc" id="L116">        int mid = lo + (hi - lo) / 2;</span>
+<span class="fc" id="L117">        int count = parent.getComponentCount();</span>
+<span class="fc bfc" id="L118" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L119">            Component c = parent.getComponentAt(i);</span>
+<span class="fc bfc" id="L120" title="All 2 branches covered.">            int start = vertical ? c.getX() : c.getY();</span>
+<span class="fc bfc" id="L121" title="All 2 branches covered.">            int end = start + (vertical ? c.getWidth() : c.getHeight());</span>
+            int newStart;
+            int newEnd;
+<span class="fc bfc" id="L124" title="All 2 branches covered.">            if (start + end &lt;= 2 * mid) {</span>
+<span class="fc" id="L125">                newStart = mapLow(start, lo, mid, fs);</span>
+<span class="fc" id="L126">                newEnd = Math.min(mapLow(end, lo, mid, fs), fs);</span>
+            } else {
+<span class="fc" id="L128">                newStart = Math.max(mapHigh(start, mid, fe, hi), fe);</span>
+<span class="fc" id="L129">                newEnd = mapHigh(end, mid, fe, hi);</span>
+            }
+<span class="fc" id="L131">            int len = Math.max(0, newEnd - newStart);</span>
+<span class="fc bfc" id="L132" title="All 2 branches covered.">            if (vertical) {</span>
+<span class="fc" id="L133">                c.setX(newStart);</span>
+<span class="fc" id="L134">                c.setWidth(len);</span>
+            } else {
+<span class="fc" id="L136">                c.setY(newStart);</span>
+<span class="fc" id="L137">                c.setHeight(len);</span>
+            }
+        }
+<span class="fc" id="L140">    }</span>
+
+    private static int mapLow(int v, int lo, int mid, int foldStart) {
+<span class="fc bfc" id="L143" title="All 2 branches covered.">        if (v &gt;= mid) {</span>
+<span class="fc" id="L144">            return foldStart;</span>
+        }
+<span class="fc bfc" id="L146" title="All 2 branches covered.">        if (v &lt;= lo) {</span>
+<span class="fc" id="L147">            return v;</span>
+        }
+<span class="fc" id="L149">        return lo + (int) ((long) (v - lo) * (foldStart - lo) / (mid - lo));</span>
+    }
+
+    private static int mapHigh(int v, int mid, int foldEnd, int hi) {
+<span class="fc bfc" id="L153" title="All 2 branches covered.">        if (v &lt;= mid) {</span>
+<span class="fc" id="L154">            return foldEnd;</span>
+        }
+<span class="fc bfc" id="L156" title="All 2 branches covered.">        if (v &gt;= hi) {</span>
+<span class="fc" id="L157">            return v;</span>
+        }
+<span class="fc" id="L159">        return foldEnd + (int) ((long) (v - mid) * (hi - foldEnd) / (hi - mid));</span>
+    }
+
+    @Override
+    public Dimension getPreferredSize(Container parent) {
+<span class="nc" id="L164">        Dimension d = delegate.getPreferredSize(parent);</span>
+<span class="nc" id="L165">        FoldState fold = getFoldState(parent);</span>
+<span class="nc" id="L166">        int hinge = Math.max(0, fold.getFoldEnd() - fold.getFoldStart());</span>
+<span class="nc bnc" id="L167" title="All 2 branches missed.">        if (fold.isVerticalSeparation()) {</span>
+<span class="nc" id="L168">            return new Dimension(d.getWidth() + hinge, d.getHeight());</span>
+        }
+<span class="nc bnc" id="L170" title="All 2 branches missed.">        if (fold.isHorizontalSeparation()) {</span>
+<span class="nc" id="L171">            return new Dimension(d.getWidth(), d.getHeight() + hinge);</span>
+        }
+<span class="nc" id="L173">        return d;</span>
+    }
+
+    @Override
+    public void addLayoutComponent(Object value, Component comp, Container c) {
+<span class="fc" id="L178">        delegate.addLayoutComponent(value, comp, c);</span>
+<span class="fc" id="L179">    }</span>
+
+    @Override
+    public void removeLayoutComponent(Component comp) {
+<span class="nc" id="L183">        delegate.removeLayoutComponent(comp);</span>
+<span class="nc" id="L184">    }</span>
+
+    @Override
+    public Object getComponentConstraint(Component comp) {
+<span class="nc" id="L188">        return delegate.getComponentConstraint(comp);</span>
+    }
+
+    @Override
+    public Object cloneConstraint(Object constraint) {
+<span class="nc" id="L193">        return delegate.cloneConstraint(constraint);</span>
+    }
+
+    @Override
+    public boolean isConstraintTracking() {
+<span class="nc" id="L198">        return delegate.isConstraintTracking();</span>
+    }
+
+    @Override
+    public boolean isOverlapSupported() {
+<span class="nc" id="L203">        return delegate.isOverlapSupported();</span>
+    }
+
+    @Override
+    public boolean obscuresPotential(Container parent) {
+<span class="nc" id="L208">        return delegate.obscuresPotential(parent);</span>
+    }
+
+    @Override
+    public boolean equals(Object o) {
+<span class="nc bnc" id="L213" title="All 8 branches missed.">        return super.equals(o) &amp;&amp; delegate.equals(((FoldAvoidingLayout) o).delegate)</span>
+                &amp;&amp; foldBehavior == ((FoldAvoidingLayout) o).foldBehavior
+                &amp;&amp; foldAnimationDuration == ((FoldAvoidingLayout) o).foldAnimationDuration;
+    }
+
+    @Override
+    public int hashCode() {
+<span class="nc" id="L220">        return delegate.hashCode() * 31 + foldBehavior;</span>
+    }
+
+    @Override
+    public String toString() {
+<span class="nc" id="L225">        return &quot;FoldAvoidingLayout(&quot; + delegate + &quot;)&quot;;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,275 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>VideoClips.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ai.edit</a> &gt; <span class="el_source">VideoClips.java</span></div><h1>VideoClips.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ai.edit;
+
+import com.codename1.art.ArtDocument;
+import com.codename1.art.ArtNode;
+import com.codename1.art.GroupNode;
+import com.codename1.art.Raster;
+import com.codename1.art.RasterNode;
+import com.codename1.media.VideoFrame;
+import com.codename1.media.VideoIO;
+import com.codename1.media.VideoReader;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+
+/// Video clips on the timeline of an `ArtDocument`.
+///
+/// A clip is a `RasterNode` whose attributes name a video file and say which part of it
+/// plays when: `in` and `out` are positions in the file, `start` is where the clip begins
+/// on the timeline, all in milliseconds. The node shows the clip's current frame, so a clip
+/// is moved, scaled, masked and given effects like any image layer, and `NativeFormat`
+/// saves the timing with the document. Overlapping clips stack in layer order, which is
+/// how picture in picture and overlays are made.
+public final class VideoClips {
+    /// Attribute holding the video's file path.
+    public static final String SOURCE = &quot;cn1.clip.src&quot;;
+    /// Attribute holding the first played position in the file, in milliseconds.
+    public static final String IN = &quot;cn1.clip.in&quot;;
+    /// Attribute holding the position in the file where playing stops, in milliseconds.
+    public static final String OUT = &quot;cn1.clip.out&quot;;
+    /// Attribute holding the timeline position where the clip starts, in milliseconds.
+    public static final String START = &quot;cn1.clip.start&quot;;
+    /// Attribute holding the clip's audio volume, 0 to 1.
+    public static final String VOLUME = &quot;cn1.clip.volume&quot;;
+    /// Attribute set to `true` when the user hid the clip.
+    public static final String HIDDEN = &quot;cn1.clip.hidden&quot;;
+
+    private VideoClips() {
+    }
+
+    /// Opens a video and creates a clip layer for all of it, showing its first frame.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: a `FileSystemStorage` path
+    /// - `start`: where it starts on the timeline, in milliseconds
+    ///
+    /// #### Returns
+    ///
+    /// the layer; add it to the document
+    public static RasterNode open(String path, long start) throws IOException {
+<span class="nc bnc" id="L74" title="All 2 branches missed.">        if (!VideoIO.isSupported()) {</span>
+<span class="nc" id="L75">            throw new IOException(&quot;Video is not supported on this platform&quot;);</span>
+        }
+<span class="nc" id="L77">        VideoReader r = VideoIO.getVideoIO().openReader(path);</span>
+        try {
+<span class="nc" id="L79">            VideoFrame f = r.frameAt(0);</span>
+<span class="nc" id="L80">            RasterNode n = new RasterNode(toRaster(f, r.getWidth(), r.getHeight()));</span>
+<span class="nc" id="L81">            n.setAttribute(SOURCE, path);</span>
+<span class="nc" id="L82">            n.setAttribute(IN, &quot;0&quot;);</span>
+<span class="nc" id="L83">            n.setAttribute(OUT, String.valueOf(r.getDurationMillis()));</span>
+<span class="nc" id="L84">            n.setAttribute(START, String.valueOf(Math.max(0, start)));</span>
+<span class="nc" id="L85">            int slash = path.lastIndexOf('/');</span>
+<span class="nc bnc" id="L86" title="All 2 branches missed.">            n.setName(slash &lt; 0 ? path : path.substring(slash + 1));</span>
+<span class="nc" id="L87">            return n;</span>
+        } finally {
+<span class="nc" id="L89">            r.close();</span>
+        }
+    }
+
+    static Raster toRaster(VideoFrame f, int w, int h) {
+<span class="nc bnc" id="L94" title="All 2 branches missed.">        if (f == null) {</span>
+<span class="nc" id="L95">            return new Raster(0, 0, w, h);</span>
+        }
+<span class="nc" id="L97">        return new Raster(0, 0, f.getWidth(), f.getHeight(), f.getARGB());</span>
+    }
+
+    /// True when the user hid a clip (see `setHidden`).
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: a layer
+    public static boolean isHidden(ArtNode n) {
+<span class="fc" id="L106">        return &quot;true&quot;.equals(n.getAttribute(HIDDEN));</span>
+    }
+
+    /// Records whether the user hid a clip. A clip's visibility flag is rewritten for every
+    /// frame shown (it is off whenever the clip does not play), so the user's choice lives in
+    /// this attribute instead and showing a frame honours it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: the clip
+    /// - `hidden`: true to keep it out of every frame
+    public static void setHidden(ArtNode n, boolean hidden) {
+<span class="pc bpc" id="L118" title="1 of 2 branches missed.">        n.setAttribute(HIDDEN, hidden ? &quot;true&quot; : null);</span>
+<span class="fc" id="L119">    }</span>
+
+    /// True when `n` is a clip.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: a layer
+    public static boolean isClip(ArtNode n) {
+<span class="fc bfc" id="L127" title="All 4 branches covered.">        return n instanceof RasterNode &amp;&amp; n.getAttribute(SOURCE) != null;</span>
+    }
+
+    /// The clip's file.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: a clip
+    public static String getSource(ArtNode n) {
+<span class="nc" id="L136">        return n.getAttribute(SOURCE);</span>
+    }
+
+    /// The first played position in the file.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: a clip
+    public static long getIn(ArtNode n) {
+<span class="fc" id="L145">        return attr(n, IN, 0);</span>
+    }
+
+    /// Where playing stops in the file.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: a clip
+    public static long getOut(ArtNode n) {
+<span class="fc" id="L154">        return attr(n, OUT, 0);</span>
+    }
+
+    /// Where the clip starts on the timeline.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: a clip
+    public static long getStart(ArtNode n) {
+<span class="fc" id="L163">        return attr(n, START, 0);</span>
+    }
+
+    /// Where the clip ends on the timeline.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: a clip
+    public static long getEnd(ArtNode n) {
+<span class="fc" id="L172">        return getStart(n) + Math.max(0, getOut(n) - getIn(n));</span>
+    }
+
+    /// The clip's volume, 0 to 1.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: a clip
+    public static float getVolume(ArtNode n) {
+<span class="nc" id="L181">        String v = n.getAttribute(VOLUME);</span>
+<span class="nc bnc" id="L182" title="All 2 branches missed.">        if (v == null) {</span>
+<span class="nc" id="L183">            return 1f;</span>
+        }
+        try {
+<span class="nc" id="L186">            return Float.parseFloat(v);</span>
+<span class="nc" id="L187">        } catch (NumberFormatException e) {</span>
+<span class="nc" id="L188">            return 1f;</span>
+        }
+    }
+
+    /// Sets which part of the file plays. Change it inside `ArtModel.edit` to make it undoable.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: a clip
+    /// - `in`: first played position, milliseconds
+    /// - `out`: where playing stops, milliseconds, after `in`
+    public static void setRange(ArtNode n, long in, long out) {
+<span class="pc bpc" id="L200" title="2 of 4 branches missed.">        if (in &lt; 0 || out &lt;= in) {</span>
+<span class="nc" id="L201">            throw new IllegalArgumentException(&quot;Clip range must have 0 &lt;= in &lt; out&quot;);</span>
+        }
+<span class="fc" id="L203">        n.setAttribute(IN, String.valueOf(in));</span>
+<span class="fc" id="L204">        n.setAttribute(OUT, String.valueOf(out));</span>
+<span class="fc" id="L205">    }</span>
+
+    /// Moves the clip on the timeline.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: a clip
+    /// - `start`: new start, milliseconds
+    public static void setStart(ArtNode n, long start) {
+<span class="fc" id="L214">        n.setAttribute(START, String.valueOf(Math.max(0, start)));</span>
+<span class="fc" id="L215">    }</span>
+
+    /// Sets the clip's volume.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: a clip
+    /// - `volume`: 0 (silent) to 1
+    public static void setVolume(ArtNode n, float volume) {
+<span class="nc" id="L224">        n.setAttribute(VOLUME, String.valueOf(Math.max(0f, Math.min(1f, volume))));</span>
+<span class="nc" id="L225">    }</span>
+
+    /// Every clip of the document, in layer order, bottom first.
+    ///
+    /// #### Parameters
+    ///
+    /// - `doc`: the document
+    public static List&lt;RasterNode&gt; clips(ArtDocument doc) {
+<span class="fc" id="L233">        List&lt;RasterNode&gt; out = new ArrayList&lt;RasterNode&gt;();</span>
+<span class="fc" id="L234">        collect(doc.getRoot(), out);</span>
+<span class="fc" id="L235">        return out;</span>
+    }
+
+    private static void collect(GroupNode g, List&lt;RasterNode&gt; out) {
+<span class="fc bfc" id="L239" title="All 2 branches covered.">        for (ArtNode n : g.getChildren()) {</span>
+<span class="fc bfc" id="L240" title="All 2 branches covered.">            if (isClip(n)) {</span>
+<span class="fc" id="L241">                out.add((RasterNode) n);</span>
+<span class="pc bpc" id="L242" title="1 of 2 branches missed.">            } else if (n instanceof GroupNode) {</span>
+<span class="nc" id="L243">                collect((GroupNode) n, out);</span>
+            }
+<span class="fc" id="L245">        }</span>
+<span class="fc" id="L246">    }</span>
+
+    /// The timeline's length: where the last clip ends; 0 for a still document.
+    ///
+    /// #### Parameters
+    ///
+    /// - `doc`: the document
+    public static long duration(ArtDocument doc) {
+<span class="fc" id="L254">        long d = 0;</span>
+<span class="fc bfc" id="L255" title="All 2 branches covered.">        for (RasterNode n : clips(doc)) {</span>
+<span class="fc bfc" id="L256" title="All 2 branches covered.">            if (!isHidden(n)) {</span>
+<span class="fc" id="L257">                d = Math.max(d, getEnd(n));</span>
+            }
+<span class="fc" id="L259">        }</span>
+<span class="fc" id="L260">        return d;</span>
+    }
+
+    private static long attr(ArtNode n, String key, long def) {
+<span class="fc" id="L264">        String v = n.getAttribute(key);</span>
+<span class="fc bfc" id="L265" title="All 2 branches covered.">        if (v == null) {</span>
+<span class="fc" id="L266">            return def;</span>
+        }
+        try {
+<span class="fc" id="L269">            return (long) Double.parseDouble(v);</span>
+<span class="nc" id="L270">        } catch (NumberFormatException e) {</span>
+<span class="nc" id="L271">            return def;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,472 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>EscPosPrinter.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.pos</a> &gt; <span class="el_source">EscPosPrinter.java</span></div><h1>EscPosPrinter.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.pos;
+
+import com.codename1.io.link.ByteLink;
+import com.codename1.ui.CN;
+import com.codename1.ui.Image;
+import com.codename1.util.AsyncResource;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+
+/// A receipt printer that speaks ESC/POS -- Epson, Star in ESC/POS mode,
+/// Bixolon, Xprinter and most thermal printers -- over the network (port
+/// 9100), a serial line or USB.
+///
+/// Calls build a job in memory; [#print()] sends it.
+///
+/// ```java
+/// EscPosPrinter p = new EscPosPrinter(new TcpLink(&quot;192.168.1.60&quot;, 9100));
+/// p.align(EscPosPrinter.CENTER).bold(true).size(2, 2).line(&quot;CAFE&quot;)
+///  .size(1, 1).bold(false).align(EscPosPrinter.LEFT)
+///  .line(&quot;Latte          3.50&quot;)
+///  .qr(&quot;https://example.com/r/1042&quot;)
+///  .feed(3).cut().openDrawer();
+/// p.print().except(err -&gt; Dialog.show(&quot;Printer&quot;, err.getMessage(), &quot;OK&quot;, null));
+/// ```
+///
+/// Text goes out one byte per character in the printer's current code page
+/// (code page 0, PC437, after [#reset()]); characters above 255 print as
+/// `?`.
+public class EscPosPrinter implements ReceiptPrinter, CashDrawer {
+    /// Left alignment, for [#align(int)].
+    public static final int LEFT = 0;
+    /// Centered, for [#align(int)].
+    public static final int CENTER = 1;
+    /// Right alignment, for [#align(int)].
+    public static final int RIGHT = 2;
+
+    private final ByteLink link;
+<span class="fc" id="L60">    private ByteArrayOutputStream job = new ByteArrayOutputStream();</span>
+
+    /// #### Parameters
+    ///
+    /// - `link`: the connection to the printer; opened when printing
+<span class="fc" id="L65">    public EscPosPrinter(ByteLink link) {</span>
+<span class="fc" id="L66">        this.link = link;</span>
+<span class="fc" id="L67">        reset();</span>
+<span class="fc" id="L68">    }</span>
+
+    private EscPosPrinter raw(int... bytes) {
+<span class="fc bfc" id="L71" title="All 2 branches covered.">        for (int b : bytes) {</span>
+<span class="fc" id="L72">            job.write(b);</span>
+        }
+<span class="fc" id="L74">        return this;</span>
+    }
+
+    /// Restores the printer's defaults (ESC @).
+    ///
+    /// #### Returns
+    ///
+    /// this printer
+    public final EscPosPrinter reset() {
+<span class="fc" id="L83">        return raw(0x1b, 0x40);</span>
+    }
+
+    /// Appends text without a line break.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text
+    ///
+    /// #### Returns
+    ///
+    /// this printer
+    public EscPosPrinter text(String text) {
+<span class="fc bfc" id="L96" title="All 2 branches covered.">        for (int i = 0; i &lt; text.length(); i++) {</span>
+<span class="fc" id="L97">            char c = text.charAt(i);</span>
+<span class="pc bpc" id="L98" title="1 of 2 branches missed.">            job.write(c &lt; 256 ? c : '?');</span>
+        }
+<span class="fc" id="L100">        return this;</span>
+    }
+
+    /// Appends a line of text.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text
+    ///
+    /// #### Returns
+    ///
+    /// this printer
+    public EscPosPrinter line(String text) {
+<span class="fc" id="L113">        return text(text).raw(0x0a);</span>
+    }
+
+    /// Bold on or off (ESC E).
+    ///
+    /// #### Parameters
+    ///
+    /// - `on`: true for bold
+    ///
+    /// #### Returns
+    ///
+    /// this printer
+    public EscPosPrinter bold(boolean on) {
+<span class="pc bpc" id="L126" title="1 of 2 branches missed.">        return raw(0x1b, 0x45, on ? 1 : 0);</span>
+    }
+
+    /// Underline on or off (ESC -).
+    ///
+    /// #### Parameters
+    ///
+    /// - `on`: true to underline
+    ///
+    /// #### Returns
+    ///
+    /// this printer
+    public EscPosPrinter underline(boolean on) {
+<span class="nc bnc" id="L139" title="All 2 branches missed.">        return raw(0x1b, 0x2d, on ? 1 : 0);</span>
+    }
+
+    /// Alignment of the following lines (ESC a).
+    ///
+    /// #### Parameters
+    ///
+    /// - `alignment`: [#LEFT], [#CENTER] or [#RIGHT]
+    ///
+    /// #### Returns
+    ///
+    /// this printer
+    public EscPosPrinter align(int alignment) {
+<span class="fc" id="L152">        return raw(0x1b, 0x61, alignment);</span>
+    }
+
+    /// Character size as multiples of normal (GS !).
+    ///
+    /// #### Parameters
+    ///
+    /// - `width`: 1 to 8
+    ///
+    /// - `height`: 1 to 8
+    ///
+    /// #### Returns
+    ///
+    /// this printer
+    public EscPosPrinter size(int width, int height) {
+<span class="fc" id="L167">        int w = Math.max(1, Math.min(8, width)) - 1;</span>
+<span class="fc" id="L168">        int h = Math.max(1, Math.min(8, height)) - 1;</span>
+<span class="fc" id="L169">        return raw(0x1d, 0x21, (w &lt;&lt; 4) | h);</span>
+    }
+
+    /// Feeds blank lines (ESC d).
+    ///
+    /// #### Parameters
+    ///
+    /// - `lines`: how many
+    ///
+    /// #### Returns
+    ///
+    /// this printer
+    public EscPosPrinter feed(int lines) {
+<span class="fc" id="L182">        return raw(0x1b, 0x64, Math.max(0, Math.min(255, lines)));</span>
+    }
+
+    /// Cuts the paper, partially where the printer supports it (GS V 1).
+    ///
+    /// #### Returns
+    ///
+    /// this printer
+    public EscPosPrinter cut() {
+<span class="fc" id="L191">        return raw(0x1d, 0x56, 0x01);</span>
+    }
+
+    /// Kicks the cash drawer on the printer's drawer port (ESC p), pin 2.
+    ///
+    /// #### Returns
+    ///
+    /// this printer
+    public EscPosPrinter openDrawer() {
+<span class="fc" id="L200">        return openDrawer(0);</span>
+    }
+
+    /// Kicks a cash drawer (ESC p).
+    ///
+    /// #### Parameters
+    ///
+    /// - `pin`: 0 for connector pin 2, 1 for pin 5 (a second drawer)
+    ///
+    /// #### Returns
+    ///
+    /// this printer
+    public EscPosPrinter openDrawer(int pin) {
+<span class="fc" id="L213">        return raw(0x1b, 0x70, pin, 25, 250);</span>
+    }
+
+    /// A QR code (GS ( k, model 2, error correction M).
+    ///
+    /// #### Parameters
+    ///
+    /// - `data`: what it encodes, ASCII
+    ///
+    /// #### Returns
+    ///
+    /// this printer
+    public EscPosPrinter qr(String data) {
+<span class="fc" id="L226">        return qr(data, 6);</span>
+    }
+
+    /// A QR code with a chosen module size.
+    ///
+    /// #### Parameters
+    ///
+    /// - `data`: what it encodes, ASCII
+    ///
+    /// - `moduleSize`: dots per module, 1 to 16
+    ///
+    /// #### Returns
+    ///
+    /// this printer
+    public EscPosPrinter qr(String data, int moduleSize) {
+<span class="fc" id="L241">        raw(0x1d, 0x28, 0x6b, 4, 0, 0x31, 0x41, 0x32, 0x00);</span>
+<span class="fc" id="L242">        raw(0x1d, 0x28, 0x6b, 3, 0, 0x31, 0x43, Math.max(1, Math.min(16, moduleSize)));</span>
+<span class="fc" id="L243">        raw(0x1d, 0x28, 0x6b, 3, 0, 0x31, 0x45, 0x31);</span>
+<span class="fc" id="L244">        int len = data.length() + 3;</span>
+<span class="fc" id="L245">        raw(0x1d, 0x28, 0x6b, len &amp; 0xff, (len &gt;&gt; 8) &amp; 0xff, 0x31, 0x50, 0x30);</span>
+<span class="fc" id="L246">        text(data);</span>
+<span class="fc" id="L247">        return raw(0x1d, 0x28, 0x6b, 3, 0, 0x31, 0x51, 0x30);</span>
+    }
+
+    /// A raster image (GS v 0), thresholded to black and white. Scale it to
+    /// the paper's width in dots first -- 384 for 58mm paper, 576 for 80mm.
+    ///
+    /// #### Parameters
+    ///
+    /// - `image`: the image
+    ///
+    /// #### Returns
+    ///
+    /// this printer
+    public EscPosPrinter image(Image image) {
+<span class="fc" id="L261">        int w = image.getWidth();</span>
+<span class="fc" id="L262">        int h = image.getHeight();</span>
+<span class="fc" id="L263">        int[] rgb = image.getRGB();</span>
+<span class="fc" id="L264">        int bytesPerRow = (w + 7) / 8;</span>
+<span class="fc" id="L265">        raw(0x1d, 0x76, 0x30, 0, bytesPerRow &amp; 0xff, bytesPerRow &gt;&gt; 8, h &amp; 0xff, h &gt;&gt; 8);</span>
+<span class="fc bfc" id="L266" title="All 2 branches covered.">        for (int y = 0; y &lt; h; y++) {</span>
+<span class="fc bfc" id="L267" title="All 2 branches covered.">            for (int bx = 0; bx &lt; bytesPerRow; bx++) {</span>
+<span class="fc" id="L268">                int b = 0;</span>
+<span class="fc bfc" id="L269" title="All 2 branches covered.">                for (int bit = 0; bit &lt; 8; bit++) {</span>
+<span class="fc" id="L270">                    int x = bx * 8 + bit;</span>
+<span class="fc bfc" id="L271" title="All 4 branches covered.">                    if (x &lt; w &amp;&amp; dark(rgb[y * w + x])) {</span>
+<span class="fc" id="L272">                        b |= 0x80 &gt;&gt; bit;</span>
+                    }
+                }
+<span class="fc" id="L275">                job.write(b);</span>
+            }
+        }
+<span class="fc" id="L278">        return this;</span>
+    }
+
+    /// The image as 1-bit rows, most significant bit first, dark pixels set.
+    static byte[] monoRaster(Image image) {
+<span class="nc" id="L283">        int w = image.getWidth();</span>
+<span class="nc" id="L284">        int h = image.getHeight();</span>
+<span class="nc" id="L285">        int[] rgb = image.getRGB();</span>
+<span class="nc" id="L286">        int bytesPerRow = (w + 7) / 8;</span>
+<span class="nc" id="L287">        byte[] out = new byte[bytesPerRow * h];</span>
+<span class="nc bnc" id="L288" title="All 2 branches missed.">        for (int y = 0; y &lt; h; y++) {</span>
+<span class="nc bnc" id="L289" title="All 2 branches missed.">            for (int x = 0; x &lt; w; x++) {</span>
+<span class="nc bnc" id="L290" title="All 2 branches missed.">                if (dark(rgb[y * w + x])) {</span>
+<span class="nc" id="L291">                    out[y * bytesPerRow + x / 8] |= (byte) (0x80 &gt;&gt; (x % 8));</span>
+                }
+            }
+        }
+<span class="nc" id="L295">        return out;</span>
+    }
+
+    private static boolean dark(int argb) {
+<span class="fc" id="L299">        int a = (argb &gt;&gt;&gt; 24) &amp; 0xff;</span>
+<span class="fc" id="L300">        int lum = (((argb &gt;&gt; 16) &amp; 0xff) * 299 + ((argb &gt;&gt; 8) &amp; 0xff) * 587 + (argb &amp; 0xff) * 114) / 1000;</span>
+<span class="pc bpc" id="L301" title="1 of 4 branches missed.">        return a &gt; 127 &amp;&amp; lum &lt; 128;</span>
+    }
+
+    /// Appends raw bytes, for commands this class does not cover.
+    ///
+    /// #### Parameters
+    ///
+    /// - `bytes`: the bytes
+    ///
+    /// #### Returns
+    ///
+    /// this printer
+    public EscPosPrinter bytes(byte[] bytes) {
+<span class="nc" id="L314">        job.write(bytes, 0, bytes.length);</span>
+<span class="nc" id="L315">        return this;</span>
+    }
+
+    /// The job built so far.
+    ///
+    /// #### Returns
+    ///
+    /// the bytes [#print()] would send
+    public byte[] getJob() {
+<span class="fc" id="L324">        return job.toByteArray();</span>
+    }
+
+    /// Sends the job on the calling thread, which must not be the EDT, and
+    /// starts a new one.
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the printer cannot be reached
+    public void send() throws IOException {
+<span class="fc" id="L334">        byte[] data = job.toByteArray();</span>
+<span class="fc" id="L335">        job = new ByteArrayOutputStream();</span>
+<span class="fc" id="L336">        link.open();</span>
+<span class="fc" id="L337">        link.write(data);</span>
+<span class="fc" id="L338">    }</span>
+
+    /// Sends the job on a thread of its own and starts a new one.
+    ///
+    /// #### Returns
+    ///
+    /// completes on the EDT once the bytes are handed to the printer
+    public AsyncResource&lt;Boolean&gt; print() {
+<span class="nc" id="L346">        final AsyncResource&lt;Boolean&gt; out = new AsyncResource&lt;Boolean&gt;();</span>
+<span class="nc" id="L347">        final byte[] data = job.toByteArray();</span>
+<span class="nc" id="L348">        job = new ByteArrayOutputStream();</span>
+<span class="nc" id="L349">        new Thread(new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="nc" id="L352">                Throwable err = null;</span>
+                try {
+<span class="nc" id="L354">                    link.open();</span>
+<span class="nc" id="L355">                    link.write(data);</span>
+<span class="nc" id="L356">                } catch (IOException e) {</span>
+<span class="nc" id="L357">                    link.close();</span>
+<span class="nc" id="L358">                    err = e;</span>
+<span class="nc" id="L359">                }</span>
+<span class="nc" id="L360">                final Throwable e = err;</span>
+<span class="nc" id="L361">                CN.callSerially(new Runnable() {</span>
+                    @Override
+                    public void run() {
+<span class="nc bnc" id="L364" title="All 2 branches missed.">                        if (e != null) {</span>
+<span class="nc" id="L365">                            out.error(e);</span>
+                        } else {
+<span class="nc" id="L367">                            out.complete(Boolean.TRUE);</span>
+                        }
+<span class="nc" id="L369">                    }</span>
+                });
+<span class="nc" id="L371">            }</span>
+<span class="nc" id="L372">        }, &quot;Printer&quot;).start();</span>
+<span class="nc" id="L373">        return out;</span>
+    }
+
+    /// Adds a CODE128 barcode with its text printed below (GS k 73).
+    ///
+    /// #### Parameters
+    ///
+    /// - `data`: the encoded text, ASCII, up to 253 characters
+    ///
+    /// #### Returns
+    ///
+    /// this printer
+    public EscPosPrinter barcode(String data) {
+<span class="pc bpc" id="L386" title="1 of 2 branches missed.">        String d = data == null ? &quot;&quot; : data;</span>
+<span class="fc" id="L387">        int n = Math.min(253, d.length());</span>
+<span class="fc" id="L388">        raw(0x1d, 0x68, 80, 0x1d, 0x77, 2, 0x1d, 0x48, 2, 0x1d, 0x6b, 73, n + 2, '{', 'B');</span>
+<span class="fc bfc" id="L389" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L390">            char c = d.charAt(i);</span>
+<span class="pc bpc" id="L391" title="1 of 2 branches missed.">            job.write(c &lt; 128 ? c : '?');</span>
+        }
+<span class="fc" id="L393">        return this;</span>
+    }
+
+    /// Adds a device-neutral receipt to the job.
+    ///
+    /// #### Parameters
+    ///
+    /// - `receipt`: the receipt
+    ///
+    /// #### Returns
+    ///
+    /// this printer
+    public EscPosPrinter render(ReceiptDocument receipt) {
+<span class="fc bfc" id="L406" title="All 2 branches covered.">        for (ReceiptDocument.Op op : receipt.getOps()) {</span>
+<span class="pc bpc" id="L407" title="7 of 11 branches missed.">            switch (op.getType()) {</span>
+                case ReceiptDocument.Op.LINE:
+<span class="fc" id="L409">                    line(op.getText());</span>
+<span class="fc" id="L410">                    break;</span>
+                case ReceiptDocument.Op.BOLD:
+<span class="pc bpc" id="L412" title="1 of 2 branches missed.">                    bold(op.getValue() != 0);</span>
+<span class="fc" id="L413">                    break;</span>
+                case ReceiptDocument.Op.UNDERLINE:
+<span class="nc bnc" id="L415" title="All 2 branches missed.">                    underline(op.getValue() != 0);</span>
+<span class="nc" id="L416">                    break;</span>
+                case ReceiptDocument.Op.ALIGN:
+<span class="nc" id="L418">                    align(op.getValue());</span>
+<span class="nc" id="L419">                    break;</span>
+                case ReceiptDocument.Op.SIZE:
+<span class="nc" id="L421">                    size(op.getValue(), op.getValue());</span>
+<span class="nc" id="L422">                    break;</span>
+                case ReceiptDocument.Op.FEED:
+<span class="nc" id="L424">                    feed(op.getValue());</span>
+<span class="nc" id="L425">                    break;</span>
+                case ReceiptDocument.Op.QR:
+<span class="nc" id="L427">                    qr(op.getText());</span>
+<span class="nc" id="L428">                    break;</span>
+                case ReceiptDocument.Op.BARCODE:
+<span class="fc" id="L430">                    barcode(op.getText());</span>
+<span class="fc" id="L431">                    break;</span>
+                case ReceiptDocument.Op.IMAGE:
+<span class="nc" id="L433">                    image(op.getImage());</span>
+<span class="nc" id="L434">                    break;</span>
+                case ReceiptDocument.Op.CUT:
+<span class="fc" id="L436">                    feed(3);</span>
+<span class="fc" id="L437">                    cut();</span>
+<span class="fc" id="L438">                    break;</span>
+                default:
+                    break;
+            }
+<span class="fc" id="L442">        }</span>
+<span class="fc" id="L443">        return this;</span>
+    }
+
+    /// Prints a device-neutral receipt, after anything already in the job.
+    ///
+    /// #### Parameters
+    ///
+    /// - `receipt`: the receipt
+    ///
+    /// #### Returns
+    ///
+    /// completes on the EDT once the bytes are handed to the printer
+    @Override
+    public AsyncResource&lt;Boolean&gt; print(ReceiptDocument receipt) {
+<span class="nc" id="L457">        render(receipt);</span>
+<span class="nc" id="L458">        return print();</span>
+    }
+
+    /// Opens the cash drawer connected to the printer at once.
+    ///
+    /// #### Returns
+    ///
+    /// completes on the EDT once the command is handed to the printer
+    @Override
+    public AsyncResource&lt;Boolean&gt; open() {
+<span class="nc" id="L468">        openDrawer();</span>
+<span class="nc" id="L469">        return print();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

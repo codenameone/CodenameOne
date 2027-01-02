@@ -1,0 +1,217 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ByteSink.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.io</a> &gt; <span class="el_source">ByteSink.java</span></div><h1>ByteSink.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.io;
+
+/// A growable byte buffer that callers reuse.
+///
+/// This exists because building output as a String and then encoding it is the
+/// single most expensive thing a server can do per request. Measured on this
+/// server: the response head alone, built with a StringBuilder, turned into a
+/// String and then into bytes, was a third of all allocation; the JSON body was
+/// most of the rest. Written as bytes into a buffer that lives as long as the
+/// connection, both cost nothing.
+///
+/// Deliberately not java.io.ByteArrayOutputStream: that one cannot be reset
+/// without discarding its buffer on some implementations, has synchronized
+/// methods, and hands out a COPY of its contents -- three allocations where this
+/// has none.
+///
+/// Not thread safe. One per connection, used by the worker that owns it.
+@com.codename1.impl.SharedWithBackend
+public class ByteSink {
+    private byte[] data;
+    private int length;
+
+<span class="fc" id="L45">    public ByteSink(int initialCapacity) {</span>
+<span class="pc bpc" id="L46" title="1 of 2 branches missed.">        data = new byte[initialCapacity &lt; 16 ? 16 : initialCapacity];</span>
+<span class="fc" id="L47">    }</span>
+
+    /// The backing array. Valid up to [#length]; not a copy.
+    public byte[] bytes() {
+<span class="fc" id="L51">        return data;</span>
+    }
+
+    public int length() {
+<span class="fc" id="L55">        return length;</span>
+    }
+
+    public void reset() {
+<span class="fc" id="L59">        length = 0;</span>
+<span class="fc" id="L60">    }</span>
+
+    public void ensure(int extra) {
+<span class="pc bpc" id="L63" title="1 of 2 branches missed.">        if (length + extra &lt;= data.length) {</span>
+<span class="fc" id="L64">            return;</span>
+        }
+<span class="nc" id="L66">        int size = data.length * 2;</span>
+<span class="nc bnc" id="L67" title="All 2 branches missed.">        while (size &lt; length + extra) {</span>
+<span class="nc" id="L68">            size *= 2;</span>
+        }
+<span class="nc" id="L70">        byte[] grown = new byte[size];</span>
+<span class="nc" id="L71">        System.arraycopy(data, 0, grown, 0, length);</span>
+<span class="nc" id="L72">        data = grown;</span>
+<span class="nc" id="L73">    }</span>
+
+    /// Counts `count` bytes as written that the caller put into [#bytes] itself,
+    /// from [#length] on, after an [#ensure] that made room for them. For a
+    /// writer that fills the array directly -- a bulk copy, a native encoder --
+    /// instead of a [#put(int)] per byte.
+    ///
+    /// @param count how many bytes were written; no more than the last
+    ///     [#ensure] asked for
+    public void advance(int count) {
+<span class="nc bnc" id="L83" title="All 4 branches missed.">        if (count &lt; 0 || count &gt; data.length - length) {</span>
+<span class="nc" id="L84">            throw new IllegalArgumentException(&quot;advance past the buffer: &quot; + count);</span>
+        }
+<span class="nc" id="L86">        length += count;</span>
+<span class="nc" id="L87">    }</span>
+
+    public void put(int b) {
+<span class="fc" id="L90">        ensure(1);</span>
+<span class="fc" id="L91">        data[length++] = (byte) b;</span>
+<span class="fc" id="L92">    }</span>
+
+    public void put(byte[] source, int offset, int count) {
+<span class="fc" id="L95">        ensure(count);</span>
+<span class="fc" id="L96">        System.arraycopy(source, offset, data, length, count);</span>
+<span class="fc" id="L97">        length += count;</span>
+<span class="fc" id="L98">    }</span>
+
+    public void put(ByteSink other) {
+<span class="nc" id="L101">        put(other.data, 0, other.length);</span>
+<span class="nc" id="L102">    }</span>
+
+    /// ASCII only, one byte per character. For header names, JSON punctuation and
+    /// other text this code owns; anything from outside goes through
+    /// [#putUtf8].
+    public void putAscii(String ascii) {
+<span class="fc" id="L108">        int n = ascii.length();</span>
+<span class="fc" id="L109">        ensure(n);</span>
+<span class="fc bfc" id="L110" title="All 2 branches covered.">        for (int iter = 0 ; iter &lt; n ; iter++) {</span>
+<span class="fc" id="L111">            data[length++] = (byte) ascii.charAt(iter);</span>
+        }
+<span class="fc" id="L113">    }</span>
+
+    /// UTF-8, encoded in place.
+    ///
+    /// String.getBytes(&quot;UTF-8&quot;) would allocate the array this exists to avoid, and
+    /// on the translated target it goes through the platform's encoder for every
+    /// call. Surrogate pairs are combined; an unpaired surrogate becomes U+FFFD,
+    /// because emitting a lone surrogate produces bytes no decoder will accept.
+    public void putUtf8(String value) {
+<span class="fc" id="L122">        int n = value.length();</span>
+<span class="fc" id="L123">        ensure(n);                       // exact for ASCII, grown below otherwise</span>
+<span class="fc bfc" id="L124" title="All 2 branches covered.">        for (int iter = 0 ; iter &lt; n ; iter++) {</span>
+<span class="fc" id="L125">            int c = value.charAt(iter);</span>
+<span class="pc bpc" id="L126" title="1 of 2 branches missed.">            if (c &lt; 0x80) {</span>
+<span class="fc" id="L127">                ensure(1);</span>
+<span class="fc" id="L128">                data[length++] = (byte) c;</span>
+<span class="nc bnc" id="L129" title="All 2 branches missed.">            } else if (c &lt; 0x800) {</span>
+<span class="nc" id="L130">                ensure(2);</span>
+<span class="nc" id="L131">                data[length++] = (byte) (0xc0 | (c &gt;&gt; 6));</span>
+<span class="nc" id="L132">                data[length++] = (byte) (0x80 | (c &amp; 0x3f));</span>
+<span class="nc bnc" id="L133" title="All 6 branches missed.">            } else if (c &gt;= 0xd800 &amp;&amp; c &lt;= 0xdbff &amp;&amp; iter + 1 &lt; n</span>
+<span class="nc bnc" id="L134" title="All 4 branches missed.">                    &amp;&amp; value.charAt(iter + 1) &gt;= 0xdc00 &amp;&amp; value.charAt(iter + 1) &lt;= 0xdfff) {</span>
+<span class="nc" id="L135">                int code = 0x10000 + ((c - 0xd800) &lt;&lt; 10) + (value.charAt(iter + 1) - 0xdc00);</span>
+<span class="nc" id="L136">                iter++;</span>
+<span class="nc" id="L137">                ensure(4);</span>
+<span class="nc" id="L138">                data[length++] = (byte) (0xf0 | (code &gt;&gt; 18));</span>
+<span class="nc" id="L139">                data[length++] = (byte) (0x80 | ((code &gt;&gt; 12) &amp; 0x3f));</span>
+<span class="nc" id="L140">                data[length++] = (byte) (0x80 | ((code &gt;&gt; 6) &amp; 0x3f));</span>
+<span class="nc" id="L141">                data[length++] = (byte) (0x80 | (code &amp; 0x3f));</span>
+<span class="nc bnc" id="L142" title="All 4 branches missed.">            } else if (c &gt;= 0xd800 &amp;&amp; c &lt;= 0xdfff) {</span>
+<span class="nc" id="L143">                ensure(3);               // unpaired surrogate -&gt; U+FFFD</span>
+<span class="nc" id="L144">                data[length++] = (byte) 0xef;</span>
+<span class="nc" id="L145">                data[length++] = (byte) 0xbf;</span>
+<span class="nc" id="L146">                data[length++] = (byte) 0xbd;</span>
+            } else {
+<span class="nc" id="L148">                ensure(3);</span>
+<span class="nc" id="L149">                data[length++] = (byte) (0xe0 | (c &gt;&gt; 12));</span>
+<span class="nc" id="L150">                data[length++] = (byte) (0x80 | ((c &gt;&gt; 6) &amp; 0x3f));</span>
+<span class="nc" id="L151">                data[length++] = (byte) (0x80 | (c &amp; 0x3f));</span>
+            }
+        }
+<span class="fc" id="L154">    }</span>
+
+    /// One code point as UTF-8.
+    ///
+    /// Separate from [#putUtf8] because a caller walking a String character
+    /// by character has to combine a surrogate PAIR itself -- handing the halves
+    /// over one at a time turns an emoji into two replacement characters, which is
+    /// what the JSON writer did until its output was compared against the String
+    /// form byte for byte.
+    public void putCodePoint(int code) {
+<span class="nc bnc" id="L164" title="All 2 branches missed.">        if (code &lt; 0x80) {</span>
+<span class="nc" id="L165">            ensure(1);</span>
+<span class="nc" id="L166">            data[length++] = (byte) code;</span>
+<span class="nc bnc" id="L167" title="All 2 branches missed.">        } else if (code &lt; 0x800) {</span>
+<span class="nc" id="L168">            ensure(2);</span>
+<span class="nc" id="L169">            data[length++] = (byte) (0xc0 | (code &gt;&gt; 6));</span>
+<span class="nc" id="L170">            data[length++] = (byte) (0x80 | (code &amp; 0x3f));</span>
+<span class="nc bnc" id="L171" title="All 2 branches missed.">        } else if (code &lt; 0x10000) {</span>
+<span class="nc" id="L172">            ensure(3);</span>
+<span class="nc" id="L173">            data[length++] = (byte) (0xe0 | (code &gt;&gt; 12));</span>
+<span class="nc" id="L174">            data[length++] = (byte) (0x80 | ((code &gt;&gt; 6) &amp; 0x3f));</span>
+<span class="nc" id="L175">            data[length++] = (byte) (0x80 | (code &amp; 0x3f));</span>
+        } else {
+<span class="nc" id="L177">            ensure(4);</span>
+<span class="nc" id="L178">            data[length++] = (byte) (0xf0 | (code &gt;&gt; 18));</span>
+<span class="nc" id="L179">            data[length++] = (byte) (0x80 | ((code &gt;&gt; 12) &amp; 0x3f));</span>
+<span class="nc" id="L180">            data[length++] = (byte) (0x80 | ((code &gt;&gt; 6) &amp; 0x3f));</span>
+<span class="nc" id="L181">            data[length++] = (byte) (0x80 | (code &amp; 0x3f));</span>
+        }
+<span class="nc" id="L183">    }</span>
+
+    /// A number as ASCII digits, written in place. Long.toString would allocate a
+    /// String and its char\[\], and this is on the path of every response (the
+    /// status and the content length) and every JSON number.
+    public void putNumber(long value) {
+<span class="nc bnc" id="L189" title="All 2 branches missed.">        if (value &lt; 0) {</span>
+<span class="nc" id="L190">            put('-');</span>
+<span class="nc bnc" id="L191" title="All 2 branches missed.">            if (value == Long.MIN_VALUE) {</span>
+                // Negating it overflows; it has no positive counterpart.
+<span class="nc" id="L193">                putAscii(&quot;9223372036854775808&quot;);</span>
+<span class="nc" id="L194">                return;</span>
+            }
+<span class="nc" id="L196">            value = -value;</span>
+        }
+<span class="nc bnc" id="L198" title="All 2 branches missed.">        if (value == 0) {</span>
+<span class="nc" id="L199">            put('0');</span>
+<span class="nc" id="L200">            return;</span>
+        }
+<span class="nc" id="L202">        int digits = 0;</span>
+<span class="nc" id="L203">        long counter = value;</span>
+<span class="nc bnc" id="L204" title="All 2 branches missed.">        while (counter &gt; 0) {</span>
+<span class="nc" id="L205">            digits++;</span>
+<span class="nc" id="L206">            counter /= 10;</span>
+        }
+<span class="nc" id="L208">        ensure(digits);</span>
+<span class="nc" id="L209">        length += digits;</span>
+<span class="nc" id="L210">        int at = length;</span>
+<span class="nc bnc" id="L211" title="All 2 branches missed.">        while (value &gt; 0) {</span>
+<span class="nc" id="L212">            data[--at] = (byte) ('0' + (int) (value % 10));</span>
+<span class="nc" id="L213">            value /= 10;</span>
+        }
+<span class="nc" id="L215">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

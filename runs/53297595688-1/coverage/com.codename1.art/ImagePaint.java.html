@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ImagePaint.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art</a> &gt; <span class="el_source">ImagePaint.java</span></div><h1>ImagePaint.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art;
+
+/// Fills with an image, stretched or tiled.
+///
+/// The image's pixel grid is placed in paint space by `getTransform`; one image pixel is one
+/// unit before that transform.
+public final class ImagePaint extends ArtPaint {
+    private final Raster image;
+<span class="nc" id="L31">    private Matrix transform = Matrix.IDENTITY;</span>
+    private boolean tiled;
+    private boolean objectBoundingBox;
+
+    /// Creates an image paint.
+    ///
+    /// #### Parameters
+    ///
+    /// - `image`: the pixels
+<span class="nc" id="L40">    public ImagePaint(Raster image) {</span>
+<span class="nc" id="L41">        this.image = image;</span>
+<span class="nc" id="L42">    }</span>
+
+    @Override
+    public ArtPaint copy() {
+<span class="nc" id="L46">        ImagePaint p = new ImagePaint(image);</span>
+<span class="nc" id="L47">        p.transform = transform;</span>
+<span class="nc" id="L48">        p.tiled = tiled;</span>
+<span class="nc" id="L49">        p.objectBoundingBox = objectBoundingBox;</span>
+<span class="nc" id="L50">        return copyBase(p);</span>
+    }
+
+    /// The image.
+    public Raster getImage() {
+<span class="nc" id="L55">        return image;</span>
+    }
+
+    /// The image transform.
+    public Matrix getTransform() {
+<span class="nc" id="L60">        return transform;</span>
+    }
+
+    /// Sets the image transform.
+    ///
+    /// #### Parameters
+    ///
+    /// - `transform`: places the image in paint space
+    public void setTransform(Matrix transform) {
+<span class="nc bnc" id="L69" title="All 2 branches missed.">        this.transform = transform == null ? Matrix.IDENTITY : transform;</span>
+<span class="nc" id="L70">    }</span>
+
+    /// True when the image repeats.
+    public boolean isTiled() {
+<span class="nc" id="L74">        return tiled;</span>
+    }
+
+    /// Sets whether the image repeats.
+    ///
+    /// #### Parameters
+    ///
+    /// - `tiled`: true to repeat
+    public void setTiled(boolean tiled) {
+<span class="nc" id="L83">        this.tiled = tiled;</span>
+<span class="nc" id="L84">    }</span>
+
+    /// True when the transform maps the unit square onto the bounding box first, so a
+    /// transform of `scale(1/w, 1/h)` stretches the image over the shape.
+    public boolean isObjectBoundingBox() {
+<span class="nc" id="L89">        return objectBoundingBox;</span>
+    }
+
+    /// Sets whether the transform is relative to the bounding box.
+    ///
+    /// #### Parameters
+    ///
+    /// - `objectBoundingBox`: true to stretch over the shape's bounds
+    public void setObjectBoundingBox(boolean objectBoundingBox) {
+<span class="nc" id="L98">        this.objectBoundingBox = objectBoundingBox;</span>
+<span class="nc" id="L99">    }</span>
+
+    /// Stretches the image over a rectangle.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: left
+    /// - `y`: top
+    /// - `w`: width
+    /// - `h`: height
+    public void fit(double x, double y, double w, double h) {
+<span class="nc" id="L110">        int iw = Math.max(1, image.getWidth());</span>
+<span class="nc" id="L111">        int ih = Math.max(1, image.getHeight());</span>
+<span class="nc" id="L112">        transform = new Matrix(w / iw, 0, 0, h / ih, x - image.getX() * w / iw, y - image.getY() * h / ih);</span>
+<span class="nc" id="L113">    }</span>
+
+    @Override
+    public int colorAt(double x, double y, double[] bbox) {
+<span class="nc" id="L117">        Matrix m = transform;</span>
+<span class="nc bnc" id="L118" title="All 4 branches missed.">        if (objectBoundingBox &amp;&amp; bbox != null) {</span>
+<span class="nc" id="L119">            m = new Matrix(bbox[2], 0, 0, bbox[3], bbox[0], bbox[1]).multiply(transform);</span>
+        }
+<span class="nc" id="L121">        Matrix inv = m.invert();</span>
+<span class="nc bnc" id="L122" title="All 6 branches missed.">        if (inv == null || image.getWidth() == 0 || image.getHeight() == 0) {</span>
+<span class="nc" id="L123">            return 0;</span>
+        }
+<span class="nc" id="L125">        double ix = inv.mapX(x, y) - 0.5;</span>
+<span class="nc" id="L126">        double iy = inv.mapY(x, y) - 0.5;</span>
+<span class="nc bnc" id="L127" title="All 2 branches missed.">        if (tiled) {</span>
+<span class="nc" id="L128">            double w = image.getWidth();</span>
+<span class="nc" id="L129">            double h = image.getHeight();</span>
+<span class="nc" id="L130">            ix = image.getX() + mod(ix - image.getX(), w);</span>
+<span class="nc" id="L131">            iy = image.getY() + mod(iy - image.getY(), h);</span>
+        }
+<span class="nc" id="L133">        return image.sample(ix, iy);</span>
+    }
+
+    private static double mod(double v, double m) {
+<span class="nc" id="L137">        double r = v % m;</span>
+<span class="nc bnc" id="L138" title="All 2 branches missed.">        return r &lt; 0 ? r + m : r;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

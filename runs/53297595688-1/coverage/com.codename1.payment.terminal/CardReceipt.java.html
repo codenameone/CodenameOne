@@ -1,0 +1,255 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CardReceipt.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.payment.terminal</a> &gt; <span class="el_source">CardReceipt.java</span></div><h1>CardReceipt.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.payment.terminal;
+
+/// What a card receipt has to show, as the terminal reported it.
+///
+/// Card schemes require a printed or emailed receipt to carry the
+/// application identifier, the application label, the masked card number,
+/// how the card was read and the authorization code. Each getter answers
+/// null when the terminal did not report that field.
+///
+/// Some terminals compose the whole receipt themselves; those lines are in
+/// [#getMerchantReceipt()] and [#getCustomerReceipt()], ready to print as
+/// they are. Print those when present -- they carry everything the
+/// acquirer requires, including fields this class does not model.
+<span class="fc" id="L36">public final class CardReceipt {</span>
+    /// How the card was read.
+<span class="fc" id="L38">    public enum EntryMode {</span>
+        /// Tapped: a contactless card, phone or watch.
+<span class="fc" id="L40">        CONTACTLESS,</span>
+        /// Inserted: the chip was read.
+<span class="fc" id="L42">        CHIP,</span>
+        /// Swiped: the magnetic stripe was read.
+<span class="fc" id="L44">        MAGSTRIPE,</span>
+        /// Typed in by hand.
+<span class="fc" id="L46">        MANUAL,</span>
+        /// The terminal did not say, or said something else.
+<span class="fc" id="L48">        UNKNOWN</span>
+    }
+
+    /// How the cardholder proved they hold the card.
+<span class="fc" id="L52">    public enum Verification {</span>
+        /// A PIN, checked online or by the chip.
+<span class="fc" id="L54">        PIN,</span>
+        /// A signature, which the merchant must collect on the receipt.
+<span class="fc" id="L56">        SIGNATURE,</span>
+        /// The device the customer tapped verified them (a phone's
+        /// biometrics or passcode).
+<span class="fc" id="L59">        CONSUMER_DEVICE,</span>
+        /// No verification: a low-value contactless payment.
+<span class="fc" id="L61">        NONE,</span>
+        /// The terminal did not say.
+<span class="fc" id="L63">        UNKNOWN</span>
+    }
+
+    private String brand;
+    private String maskedPan;
+    private String applicationId;
+    private String applicationLabel;
+<span class="fc" id="L70">    private EntryMode entryMode = EntryMode.UNKNOWN;</span>
+<span class="fc" id="L71">    private Verification verification = Verification.UNKNOWN;</span>
+    private String authorizationCode;
+    private String terminalId;
+    private String merchantId;
+    private String[] merchantReceipt;
+    private String[] customerReceipt;
+
+    /// The card brand as the terminal named it, such as `visa`.
+    public String getBrand() {
+<span class="fc" id="L80">        return brand;</span>
+    }
+
+    /// Sets [#getBrand()].
+    ///
+    /// #### Returns
+    ///
+    /// this receipt
+    public CardReceipt setBrand(String brand) {
+<span class="fc" id="L89">        this.brand = brand;</span>
+<span class="fc" id="L90">        return this;</span>
+    }
+
+    /// The card number with all but the last four digits hidden, as the
+    /// terminal formatted it.
+    public String getMaskedPan() {
+<span class="fc" id="L96">        return maskedPan;</span>
+    }
+
+    /// Sets [#getMaskedPan()].
+    ///
+    /// #### Returns
+    ///
+    /// this receipt
+    public CardReceipt setMaskedPan(String maskedPan) {
+<span class="fc" id="L105">        this.maskedPan = maskedPan;</span>
+<span class="fc" id="L106">        return this;</span>
+    }
+
+    /// The EMV application identifier (AID), such as `A0000000031010`.
+    public String getApplicationId() {
+<span class="nc" id="L111">        return applicationId;</span>
+    }
+
+    /// Sets [#getApplicationId()].
+    ///
+    /// #### Returns
+    ///
+    /// this receipt
+    public CardReceipt setApplicationId(String applicationId) {
+<span class="fc" id="L120">        this.applicationId = applicationId;</span>
+<span class="fc" id="L121">        return this;</span>
+    }
+
+    /// The EMV application label, such as `VISA CREDIT`.
+    public String getApplicationLabel() {
+<span class="fc" id="L126">        return applicationLabel;</span>
+    }
+
+    /// Sets [#getApplicationLabel()].
+    ///
+    /// #### Returns
+    ///
+    /// this receipt
+    public CardReceipt setApplicationLabel(String applicationLabel) {
+<span class="fc" id="L135">        this.applicationLabel = applicationLabel;</span>
+<span class="fc" id="L136">        return this;</span>
+    }
+
+    /// How the card was read; never null.
+    public EntryMode getEntryMode() {
+<span class="fc" id="L141">        return entryMode;</span>
+    }
+
+    /// Sets [#getEntryMode()].
+    ///
+    /// #### Returns
+    ///
+    /// this receipt
+    public CardReceipt setEntryMode(EntryMode entryMode) {
+<span class="pc bpc" id="L150" title="1 of 2 branches missed.">        this.entryMode = entryMode == null ? EntryMode.UNKNOWN : entryMode;</span>
+<span class="fc" id="L151">        return this;</span>
+    }
+
+    /// How the cardholder was verified; never null.
+    public Verification getVerification() {
+<span class="fc" id="L156">        return verification;</span>
+    }
+
+    /// Sets [#getVerification()].
+    ///
+    /// #### Returns
+    ///
+    /// this receipt
+    public CardReceipt setVerification(Verification verification) {
+<span class="pc bpc" id="L165" title="1 of 2 branches missed.">        this.verification = verification == null ? Verification.UNKNOWN : verification;</span>
+<span class="fc" id="L166">        return this;</span>
+    }
+
+    /// The issuer's authorization code.
+    public String getAuthorizationCode() {
+<span class="fc" id="L171">        return authorizationCode;</span>
+    }
+
+    /// Sets [#getAuthorizationCode()].
+    ///
+    /// #### Returns
+    ///
+    /// this receipt
+    public CardReceipt setAuthorizationCode(String authorizationCode) {
+<span class="fc" id="L180">        this.authorizationCode = authorizationCode;</span>
+<span class="fc" id="L181">        return this;</span>
+    }
+
+    /// The terminal's ID at the acquirer (the TID).
+    public String getTerminalId() {
+<span class="fc" id="L186">        return terminalId;</span>
+    }
+
+    /// Sets [#getTerminalId()].
+    ///
+    /// #### Returns
+    ///
+    /// this receipt
+    public CardReceipt setTerminalId(String terminalId) {
+<span class="fc" id="L195">        this.terminalId = terminalId;</span>
+<span class="fc" id="L196">        return this;</span>
+    }
+
+    /// The merchant's ID at the acquirer (the MID).
+    public String getMerchantId() {
+<span class="nc" id="L201">        return merchantId;</span>
+    }
+
+    /// Sets [#getMerchantId()].
+    ///
+    /// #### Returns
+    ///
+    /// this receipt
+    public CardReceipt setMerchantId(String merchantId) {
+<span class="fc" id="L210">        this.merchantId = merchantId;</span>
+<span class="fc" id="L211">        return this;</span>
+    }
+
+    /// The merchant's copy of the receipt, line by line, as the terminal
+    /// composed it; null when it composed none.
+    public String[] getMerchantReceipt() {
+<span class="fc" id="L217">        return copy(merchantReceipt);</span>
+    }
+
+    /// Sets [#getMerchantReceipt()].
+    ///
+    /// #### Returns
+    ///
+    /// this receipt
+    public CardReceipt setMerchantReceipt(String[] lines) {
+<span class="fc" id="L226">        this.merchantReceipt = copy(lines);</span>
+<span class="fc" id="L227">        return this;</span>
+    }
+
+    /// The customer's copy of the receipt, line by line, as the terminal
+    /// composed it; null when it composed none.
+    public String[] getCustomerReceipt() {
+<span class="fc" id="L233">        return copy(customerReceipt);</span>
+    }
+
+    /// Sets [#getCustomerReceipt()].
+    ///
+    /// #### Returns
+    ///
+    /// this receipt
+    public CardReceipt setCustomerReceipt(String[] lines) {
+<span class="fc" id="L242">        this.customerReceipt = copy(lines);</span>
+<span class="fc" id="L243">        return this;</span>
+    }
+
+    private static String[] copy(String[] lines) {
+<span class="fc bfc" id="L247" title="All 2 branches covered.">        if (lines == null) {</span>
+<span class="fc" id="L248">            return null;</span>
+        }
+<span class="fc" id="L250">        String[] out = new String[lines.length];</span>
+<span class="fc" id="L251">        System.arraycopy(lines, 0, out, 0, lines.length);</span>
+<span class="fc" id="L252">        return out;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

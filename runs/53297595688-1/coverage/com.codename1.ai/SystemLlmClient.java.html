@@ -1,0 +1,541 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SystemLlmClient.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ai</a> &gt; <span class="el_source">SystemLlmClient.java</span></div><h1>SystemLlmClient.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ai;
+
+import com.codename1.impl.SystemLlmImpl;
+import com.codename1.ui.Display;
+import com.codename1.util.AsyncResource;
+import com.codename1.util.EasyThread;
+
+import java.util.List;
+
+/// An [LlmClient] backed by the language model the operating system ships:
+/// Apple's Foundation Models (Apple Intelligence) on iOS and macOS, and Gemini
+/// Nano through ML Kit GenAI on Android. Create one with [LlmClient#system()].
+///
+/// Nothing leaves the device, nothing is bundled with the application, and the
+/// OS keeps the model up to date. In exchange the model is small, and whether
+/// it exists at all depends on the device, the OS version and the user's
+/// settings, so an application asks first:
+///
+/// ```java
+/// SystemLlmClient llm = LlmClient.system();
+/// SystemLlmStatus s = SystemLlmClient.getStatus(SystemLlmFeature.CHAT);
+/// if (s == SystemLlmStatus.DOWNLOADABLE) {
+///     llm.download(SystemLlmFeature.CHAT);
+/// } else if (s.isAvailable()) {
+///     llm.chat(ChatRequest.builder()
+///             .addMessage(ChatMessage.user(&quot;Suggest a title for this note: ...&quot;))
+///             .build()).ready(r -&gt; Log.p(r.getText()));
+/// }
+/// ```
+///
+/// Each capability is answered separately ([SystemLlmFeature]): a device can
+/// summarize without accepting images in chat. Besides [#chat(ChatRequest)],
+/// the client has [#summarize(String, int)], [#proofread(String)],
+/// [#rewrite(String, RewriteStyle)] and [#describeImage(byte[])]. On Android
+/// these use ML Kit's dedicated task models; on Apple platforms they are
+/// prompts to the same general model.
+///
+/// #### Availability
+///
+/// - **iOS and macOS 26 or newer**, on a device with Apple Intelligence turned
+///   on. Images are not accepted. Older OS versions answer
+///   [SystemLlmStatus#UNSUPPORTED], as do applications built with an Xcode that
+///   predates Foundation Models.
+/// - **Android 8 or newer**, on a device AICore supports with Gemini Nano --
+///   recent Pixel, Samsung Galaxy and other flagship phones. Using this class
+///   raises the application's minimum SDK to 23; older
+///   Android versions report [SystemLlmStatus#UNSUPPORTED].
+/// - Everywhere else, the simulator included, every feature is
+///   [SystemLlmStatus#UNSUPPORTED] and requests fail with
+///   [LlmException.ErrorType#INVALID_REQUEST]. Use [LlmClient#ollama()] to
+///   develop against a local model on the desktop.
+///
+/// The builders add the platform bridge only to applications that call
+/// [LlmClient#system()]; an application that checks the status here without
+/// ever calling it has no bridge and is told [SystemLlmStatus#UNSUPPORTED].
+/// A request's seed has no effect on Apple platforms, whose model takes none.
+/// Tools, [ResponseFormat#JSON_OBJECT] and embeddings are not supported
+/// and fail the request with [LlmException.ErrorType#INVALID_REQUEST]. For a
+/// structured answer use [ChatRequest.Builder#responseJsonSchema(String)]
+/// where [SystemLlmFeature#RESPONSE_SCHEMA] is available, which today is on
+/// Apple platforms. Such an answer arrives as one piece, also when streamed.
+///
+/// Requests run one at a time on a background thread, in the order they were
+/// made. Results and streaming callbacks arrive on the EDT.
+public final class SystemLlmClient extends LlmClient {
+    private EasyThread worker;
+
+    SystemLlmClient() {
+<span class="fc" id="L91">        super(&quot;&quot;);</span>
+<span class="fc" id="L92">    }</span>
+
+    /// Whether this device can chat with an OS model, now or after a download.
+    /// Blocks briefly while the OS is asked; prefer
+    /// [#checkStatus(SystemLlmFeature)] on the EDT.
+    ///
+    /// @return `true` when [#getStatus(SystemLlmFeature)] for
+    /// [SystemLlmFeature#CHAT] is supported
+    public static boolean isSupported() {
+<span class="fc" id="L101">        return getStatus(SystemLlmFeature.CHAT).isSupported();</span>
+    }
+
+    /// Asks the OS what it can do for a feature. Blocks briefly while the OS
+    /// answers; prefer [#checkStatus(SystemLlmFeature)] on the EDT.
+    ///
+    /// @param feature the capability
+    /// @return its status on this device
+    public static SystemLlmStatus getStatus(SystemLlmFeature feature) {
+<span class="fc" id="L110">        SystemLlmImpl impl = Display.getInstance().getSystemLlmBackend();</span>
+<span class="fc bfc" id="L111" title="All 2 branches covered.">        if (impl == null) {</span>
+<span class="fc" id="L112">            return SystemLlmStatus.UNSUPPORTED;</span>
+        }
+<span class="fc" id="L114">        return toStatus(impl.getStatus(feature.ordinal()));</span>
+    }
+
+    /// Explains the status of a feature: why it is unsupported or disabled.
+    ///
+    /// @param feature the capability
+    /// @return a human readable reason, or `null` when there is nothing to add
+    public static String getStatusReason(SystemLlmFeature feature) {
+<span class="fc" id="L122">        SystemLlmImpl impl = Display.getInstance().getSystemLlmBackend();</span>
+<span class="pc bpc" id="L123" title="1 of 2 branches missed.">        if (impl == null) {</span>
+<span class="nc" id="L124">            return &quot;No operating system language model is available on this platform&quot;;</span>
+        }
+<span class="fc" id="L126">        return impl.getStatusReason(feature.ordinal());</span>
+    }
+
+    /// Asks the OS what it can do for a feature without blocking the caller.
+    ///
+    /// @param feature the capability
+    /// @return the status, delivered on the EDT
+    public static AsyncResource&lt;SystemLlmStatus&gt; checkStatus(final SystemLlmFeature feature) {
+<span class="nc" id="L134">        final AsyncResource&lt;SystemLlmStatus&gt; result = new AsyncResource&lt;SystemLlmStatus&gt;();</span>
+<span class="nc" id="L135">        EasyThread t = EasyThread.start(&quot;system-llm-status&quot;);</span>
+<span class="nc" id="L136">        t.run(new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="nc" id="L139">                final SystemLlmStatus s = getStatus(feature);</span>
+<span class="nc" id="L140">                Display.getInstance().callSerially(new Runnable() {</span>
+                    @Override
+                    public void run() {
+<span class="nc" id="L143">                        result.complete(s);</span>
+<span class="nc" id="L144">                    }</span>
+                });
+<span class="nc" id="L146">            }</span>
+        });
+        // killWhenIdle, not kill: kill() drops a task the new thread has not
+        // picked up yet, which here is always, and the status never arrived.
+<span class="nc" id="L150">        t.killWhenIdle();</span>
+<span class="nc" id="L151">        return result;</span>
+    }
+
+    /// Every feature this device supports, now or after a download.
+    /// Blocks briefly while the OS is asked.
+    ///
+    /// @return the supported features, in declaration order
+    public static SystemLlmFeature[] getSupportedFeatures() {
+<span class="fc" id="L159">        SystemLlmFeature[] all = SystemLlmFeature.values();</span>
+<span class="fc" id="L160">        int count = 0;</span>
+<span class="fc" id="L161">        boolean[] keep = new boolean[all.length];</span>
+<span class="fc bfc" id="L162" title="All 2 branches covered.">        for (int i = 0; i &lt; all.length; i++) {</span>
+<span class="fc" id="L163">            keep[i] = getStatus(all[i]).isSupported();</span>
+<span class="fc bfc" id="L164" title="All 2 branches covered.">            if (keep[i]) {</span>
+<span class="fc" id="L165">                count++;</span>
+            }
+        }
+<span class="fc" id="L168">        SystemLlmFeature[] out = new SystemLlmFeature[count];</span>
+<span class="fc" id="L169">        int n = 0;</span>
+<span class="fc bfc" id="L170" title="All 2 branches covered.">        for (int i = 0; i &lt; all.length; i++) {</span>
+<span class="fc bfc" id="L171" title="All 2 branches covered.">            if (keep[i]) {</span>
+<span class="fc" id="L172">                out[n++] = all[i];</span>
+            }
+        }
+<span class="fc" id="L175">        return out;</span>
+    }
+
+    /// The model behind this client, such as `apple-foundation-models` or
+    /// `gemini-nano`, or `none` where there is none.
+    @Override
+    public String getProvider() {
+<span class="fc" id="L182">        SystemLlmImpl impl = Display.getInstance().getSystemLlmBackend();</span>
+<span class="fc bfc" id="L183" title="All 2 branches covered.">        return impl == null ? &quot;none&quot; : impl.getProvider();</span>
+    }
+
+    /// Asks the OS to download the model behind a feature, for a status of
+    /// [SystemLlmStatus#DOWNLOADABLE]. On Android it completes when the
+    /// model is ready. Apple platforms download on their own: there it
+    /// completes at once, with `true` while the OS is still fetching the model
+    /// too, so check [#getStatus(SystemLlmFeature)] before relying on it.
+    ///
+    /// @param feature the capability
+    /// @return completes with `true`, or fails with an [LlmException]
+    public AsyncResource&lt;Boolean&gt; download(final SystemLlmFeature feature) {
+<span class="nc" id="L195">        final AsyncResource&lt;Boolean&gt; result = new AsyncResource&lt;Boolean&gt;();</span>
+<span class="nc" id="L196">        submit(new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="nc" id="L199">                SystemLlmImpl impl = Display.getInstance().getSystemLlmBackend();</span>
+<span class="nc bnc" id="L200" title="All 2 branches missed.">                if (impl.download(feature.ordinal())) {</span>
+<span class="nc" id="L201">                    complete(result, Boolean.TRUE);</span>
+                } else {
+<span class="nc" id="L203">                    String err = impl.getLastError(0);</span>
+<span class="nc bnc" id="L204" title="All 2 branches missed.">                    fail(result, failure(err == null ? &quot;The model download failed&quot; : err));</span>
+                }
+<span class="nc" id="L206">            }</span>
+        }, result, null);
+<span class="nc" id="L208">        return result;</span>
+    }
+
+    @Override
+    public AsyncResource&lt;ChatResponse&gt; chat(ChatRequest req) {
+<span class="fc" id="L213">        return chatStream(req, null);</span>
+    }
+
+    @Override
+    public AsyncResource&lt;ChatResponse&gt; chatStream(final ChatRequest req,
+            final StreamingListener listener) {
+<span class="fc" id="L219">        final AsyncResource&lt;ChatResponse&gt; result = new AsyncResource&lt;ChatResponse&gt;();</span>
+<span class="fc" id="L220">        String reject = runSafetyFilter(req);</span>
+<span class="pc bpc" id="L221" title="1 of 2 branches missed.">        if (reject != null) {</span>
+<span class="nc" id="L222">            fail(result, listener, new LlmException(&quot;Blocked by safety filter: &quot; + reject,</span>
+                    400, &quot;safety_filter&quot;, null, null, LlmException.ErrorType.INVALID_REQUEST));
+<span class="nc" id="L224">            return result;</span>
+        }
+<span class="fc" id="L226">        String unsupported = unsupportedFeature(req);</span>
+<span class="pc bpc" id="L227" title="1 of 2 branches missed.">        if (unsupported != null) {</span>
+<span class="nc" id="L228">            fail(result, listener, invalid(unsupported));</span>
+<span class="nc" id="L229">            return result;</span>
+        }
+        // Read on the caller's thread: a generic get() is a cast, and a cast
+        // under a RuntimeException handler is one ParparVM never fails
+        // (scripts/check-cast-semantics.sh).
+<span class="fc" id="L234">        List&lt;ChatMessage&gt; messages = req.getMessages();</span>
+<span class="fc" id="L235">        final String[] roles = new String[messages.size()];</span>
+<span class="fc" id="L236">        final String[] contents = new String[messages.size()];</span>
+<span class="fc" id="L237">        byte[] image = null;</span>
+<span class="fc" id="L238">        int lastUser = -1;</span>
+<span class="fc bfc" id="L239" title="All 2 branches covered.">        for (int i = 0; i &lt; roles.length; i++) {</span>
+<span class="fc" id="L240">            roles[i] = roleName(messages.get(i).getRole());</span>
+<span class="pc bpc" id="L241" title="1 of 2 branches missed.">            if (&quot;user&quot;.equals(roles[i])) {</span>
+<span class="fc" id="L242">                lastUser = i;</span>
+            }
+        }
+<span class="fc bfc" id="L245" title="All 2 branches covered.">        for (int i = 0; i &lt; roles.length; i++) {</span>
+<span class="fc" id="L246">            ChatMessage m = messages.get(i);</span>
+            // getText() is never null (an image-only message answers &quot;&quot;),
+            // which matters: the ports hand it to APIs that refuse null.
+<span class="fc" id="L249">            contents[i] = m.getText();</span>
+<span class="fc bfc" id="L250" title="All 2 branches covered.">            for (MessagePart part : m.getParts()) {</span>
+<span class="pc bpc" id="L251" title="1 of 2 branches missed.">                if (part instanceof ImagePart) {</span>
+                    // The OS models take the image with the newest user turn
+                    // only; anywhere else it would be moved silently.
+<span class="nc bnc" id="L254" title="All 2 branches missed.">                    if (i != lastUser) {</span>
+<span class="nc" id="L255">                        fail(result, listener, invalid(</span>
+                                &quot;The system model accepts an image only in the last user message&quot;));
+<span class="nc" id="L257">                        return result;</span>
+                    }
+<span class="nc" id="L259">                    image = ((ImagePart) part).getData();</span>
+                }
+<span class="fc" id="L261">            }</span>
+        }
+<span class="fc" id="L263">        final byte[] img = image;</span>
+<span class="pc bpc" id="L264" title="1 of 2 branches missed.">        final int feature = img == null ? SystemLlmImpl.FEATURE_CHAT</span>
+                : SystemLlmImpl.FEATURE_IMAGE_INPUT;
+<span class="pc bpc" id="L266" title="1 of 2 branches missed.">        final int maxTokens = req.getMaxTokens() == null ? 0 : req.getMaxTokens().intValue();</span>
+<span class="pc bpc" id="L267" title="1 of 2 branches missed.">        final float temperature = req.getTemperature() == null ? -1f</span>
+<span class="pc" id="L268">                : req.getTemperature().floatValue();</span>
+<span class="pc bpc" id="L269" title="1 of 2 branches missed.">        final int seed = req.getSeed() == null ? -1 : (int) req.getSeed().longValue();</span>
+<span class="fc" id="L270">        final List&lt;String&gt; stopSequences = req.getStopSequences();</span>
+<span class="fc" id="L271">        final String schema = req.getResponseJsonSchema();</span>
+<span class="fc" id="L272">        submit(new Runnable() {</span>
+            @Override
+            public void run() {
+                try {
+<span class="fc" id="L276">                    LocalLlmClient.StopScanner stops = new LocalLlmClient.StopScanner(stopSequences);</span>
+<span class="fc" id="L277">                    generate(feature, roles, contents, img, 0, maxTokens,</span>
+                            temperature, seed, schema, stops, listener);
+<span class="fc" id="L279">                    final ChatResponse r = new ChatResponse(ChatMessage.assistant(stops.text()),</span>
+<span class="fc" id="L280">                            null, &quot;stop&quot;, null, getProvider());</span>
+<span class="fc" id="L281">                    complete(result, r);</span>
+<span class="fc" id="L282">                } catch (LlmException ex) {</span>
+<span class="fc" id="L283">                    fail(result, listener, ex);</span>
+<span class="nc" id="L284">                } catch (RuntimeException ex) {</span>
+<span class="nc" id="L285">                    fail(result, listener, failure(String.valueOf(ex)));</span>
+<span class="fc" id="L286">                }</span>
+<span class="fc" id="L287">            }</span>
+        }, result, listener);
+<span class="fc" id="L289">        return result;</span>
+    }
+
+    /// Embeddings are not offered by OS models; always fails with
+    /// [LlmException.ErrorType#INVALID_REQUEST].
+    @Override
+    public AsyncResource&lt;EmbeddingResponse&gt; embed(EmbeddingRequest req) {
+<span class="nc" id="L296">        AsyncResource&lt;EmbeddingResponse&gt; result = new AsyncResource&lt;EmbeddingResponse&gt;();</span>
+<span class="nc" id="L297">        result.error(invalid(&quot;Embeddings are not supported by operating system models&quot;));</span>
+<span class="nc" id="L298">        return result;</span>
+    }
+
+    /// Summarizes a text.
+    ///
+    /// @param text the text, an article or a conversation
+    /// @param bullets how many bullet points, 1 to 3
+    /// @return the summary
+    public AsyncResource&lt;String&gt; summarize(String text, int bullets) {
+<span class="pc bpc" id="L307" title="2 of 4 branches missed.">        int b = bullets &lt; 1 ? 1 : (bullets &gt; 3 ? 3 : bullets);</span>
+<span class="fc" id="L308">        return runTask(SystemLlmImpl.FEATURE_SUMMARIZE, text, null, b);</span>
+    }
+
+    /// Corrects grammar and spelling, keeping the meaning and the voice.
+    ///
+    /// @param text the text
+    /// @return the corrected text
+    public AsyncResource&lt;String&gt; proofread(String text) {
+<span class="nc" id="L316">        return runTask(SystemLlmImpl.FEATURE_PROOFREAD, text, null, 0);</span>
+    }
+
+    /// Rewrites a text in another style.
+    ///
+    /// @param text the text
+    /// @param style the style to rewrite it in
+    /// @return the rewritten text
+    public AsyncResource&lt;String&gt; rewrite(String text, RewriteStyle style) {
+<span class="fc" id="L325">        return runTask(SystemLlmImpl.FEATURE_REWRITE, text, null, style.ordinal());</span>
+    }
+
+    /// Describes an image in a sentence or two, for example as alternative text.
+    ///
+    /// @param image an encoded PNG or JPEG
+    /// @return the description
+    public AsyncResource&lt;String&gt; describeImage(byte[] image) {
+<span class="nc" id="L333">        return runTask(SystemLlmImpl.FEATURE_DESCRIBE_IMAGE, &quot;&quot;, image, 0);</span>
+    }
+
+    /// Stops the worker thread. Requests already queued still run first.
+    public void close() {
+<span class="fc bfc" id="L338" title="All 2 branches covered.">        if (worker != null) {</span>
+            // kill() would drop queued requests and leave their results
+            // unsettled forever; the documented contract is that they run.
+<span class="fc" id="L341">            worker.killWhenIdle();</span>
+<span class="fc" id="L342">            worker = null;</span>
+        }
+<span class="fc" id="L344">    }</span>
+
+    private AsyncResource&lt;String&gt; runTask(final int feature, final String text,
+            final byte[] image, final int option) {
+<span class="fc" id="L348">        final AsyncResource&lt;String&gt; result = new AsyncResource&lt;String&gt;();</span>
+<span class="pc bpc" id="L349" title="1 of 2 branches missed.">        if (text == null) {</span>
+<span class="nc" id="L350">            result.error(invalid(&quot;text is required&quot;));</span>
+<span class="nc" id="L351">            return result;</span>
+        }
+<span class="fc" id="L353">        submit(new Runnable() {</span>
+            @Override
+            public void run() {
+                try {
+<span class="fc" id="L357">                    LocalLlmClient.StopScanner out = new LocalLlmClient.StopScanner(null);</span>
+<span class="fc" id="L358">                    generate(feature, new String[] {&quot;user&quot;}, new String[] {text}, image, option,</span>
+                            0, -1f, -1, null, out, null);
+<span class="fc" id="L360">                    complete(result, out.text().trim());</span>
+<span class="nc" id="L361">                } catch (LlmException ex) {</span>
+<span class="nc" id="L362">                    fail(result, ex);</span>
+<span class="nc" id="L363">                } catch (RuntimeException ex) {</span>
+<span class="nc" id="L364">                    fail(result, failure(String.valueOf(ex)));</span>
+<span class="pc" id="L365">                }</span>
+<span class="fc" id="L366">            }</span>
+        }, result, null);
+<span class="fc" id="L368">        return result;</span>
+    }
+
+    /// Runs on the worker thread.
+    ///
+    /// @return `true` when a stop sequence ended the text
+    private boolean generate(int feature, String[] roles, String[] contents, byte[] image,
+            int option, int maxTokens, float temperature, int seed, String schema,
+            LocalLlmClient.StopScanner stops, StreamingListener listener) throws LlmException {
+<span class="fc" id="L377">        SystemLlmImpl impl = Display.getInstance().getSystemLlmBackend();</span>
+<span class="fc" id="L378">        require(impl, feature);</span>
+<span class="fc bfc" id="L379" title="All 2 branches covered.">        if (schema != null) {</span>
+<span class="fc" id="L380">            require(impl, SystemLlmImpl.FEATURE_RESPONSE_SCHEMA);</span>
+        }
+<span class="fc" id="L382">        int handle = impl.start(feature, roles, contents, image, option, maxTokens,</span>
+                temperature, seed, schema);
+<span class="pc bpc" id="L384" title="1 of 2 branches missed.">        if (handle == 0) {</span>
+<span class="nc" id="L385">            String err = impl.getLastError(0);</span>
+<span class="nc bnc" id="L386" title="All 2 branches missed.">            throw failure(err == null ? &quot;The request could not be started&quot; : err);</span>
+        }
+        try {
+<span class="fc" id="L389">            String piece = impl.next(handle);</span>
+<span class="fc bfc" id="L390" title="All 2 branches covered.">            while (piece != null) {</span>
+<span class="fc" id="L391">                emit(listener, stops.append(piece));</span>
+<span class="pc bpc" id="L392" title="1 of 2 branches missed.">                if (stops.isStopped()) {</span>
+<span class="nc" id="L393">                    return true;</span>
+                }
+<span class="fc" id="L395">                piece = impl.next(handle);</span>
+            }
+<span class="fc" id="L397">            emit(listener, stops.flush());</span>
+<span class="fc" id="L398">            String err = impl.getLastError(handle);</span>
+<span class="pc bpc" id="L399" title="1 of 2 branches missed.">            if (err != null) {</span>
+<span class="nc" id="L400">                throw failure(err);</span>
+            }
+<span class="fc" id="L402">            return false;</span>
+        } finally {
+<span class="fc" id="L404">            impl.close(handle);</span>
+        }
+    }
+
+    private void submit(Runnable task, AsyncResource&lt;?&gt; result, StreamingListener listener) {
+<span class="fc bfc" id="L409" title="All 2 branches covered.">        if (Display.getInstance().getSystemLlmBackend() == null) {</span>
+<span class="fc" id="L410">            LlmException ex = invalid(&quot;No operating system language model is available on &quot;</span>
+                    + &quot;this platform; it needs iOS or macOS 26 with Apple Intelligence, or an &quot;
+                    + &quot;Android device with Gemini Nano. Use LlmClient.ollama() on the desktop.&quot;);
+<span class="pc bpc" id="L413" title="1 of 2 branches missed.">            if (listener != null) {</span>
+<span class="nc" id="L414">                listener.onError(ex);</span>
+            }
+<span class="fc" id="L416">            result.error(ex);</span>
+<span class="fc" id="L417">            return;</span>
+        }
+<span class="fc bfc" id="L419" title="All 2 branches covered.">        if (worker == null) {</span>
+<span class="fc" id="L420">            worker = EasyThread.start(&quot;system-llm&quot;);</span>
+        }
+<span class="fc" id="L422">        worker.run(task);</span>
+<span class="fc" id="L423">    }</span>
+
+    private static void require(SystemLlmImpl impl, int feature) throws LlmException {
+<span class="fc" id="L426">        SystemLlmStatus status = toStatus(impl.getStatus(feature));</span>
+<span class="fc bfc" id="L427" title="All 2 branches covered.">        if (!status.isAvailable()) {</span>
+<span class="fc" id="L428">            String reason = impl.getStatusReason(feature);</span>
+<span class="pc bpc" id="L429" title="1 of 2 branches missed.">            throw invalid(&quot;The operating system model cannot run this request (&quot;</span>
+                    + status + &quot;)&quot; + (reason == null ? &quot;&quot; : &quot;: &quot; + reason));
+        }
+<span class="fc" id="L432">    }</span>
+
+    static String unsupportedFeature(ChatRequest req) {
+<span class="pc bpc" id="L435" title="2 of 4 branches missed.">        if (req.getTools() != null &amp;&amp; !req.getTools().isEmpty()) {</span>
+<span class="nc" id="L436">            return &quot;Tools are not supported by operating system models&quot;;</span>
+        }
+<span class="pc bpc" id="L438" title="1 of 2 branches missed.">        if (req.getResponseJsonSchema() == null</span>
+<span class="nc bnc" id="L439" title="All 2 branches missed.">                &amp;&amp; req.getResponseFormat() == ResponseFormat.JSON_OBJECT) {</span>
+<span class="nc" id="L440">            return &quot;JSON output without a schema is not supported by operating system models; &quot;</span>
+                    + &quot;use responseJsonSchema&quot;;
+        }
+<span class="fc" id="L443">        List&lt;ChatMessage&gt; messages = req.getMessages();</span>
+<span class="fc" id="L444">        int images = 0;</span>
+<span class="fc bfc" id="L445" title="All 2 branches covered.">        for (ChatMessage m : messages) {</span>
+<span class="pc bpc" id="L446" title="1 of 2 branches missed.">            if (m.getRole() == Role.TOOL) {</span>
+<span class="nc" id="L447">                return &quot;Tool results are not supported by operating system models&quot;;</span>
+            }
+<span class="fc" id="L449">            List&lt;MessagePart&gt; parts = m.getParts();</span>
+<span class="fc bfc" id="L450" title="All 2 branches covered.">            for (MessagePart part : parts) {</span>
+<span class="pc bpc" id="L451" title="1 of 2 branches missed.">                if (part instanceof ImagePart) {</span>
+<span class="nc" id="L452">                    ImagePart ip = (ImagePart) part;</span>
+<span class="nc bnc" id="L453" title="All 2 branches missed.">                    if (ip.isUrl()) {</span>
+<span class="nc" id="L454">                        return &quot;Image URLs are not supported by operating system models; &quot;</span>
+                                + &quot;pass the image bytes&quot;;
+                    }
+<span class="nc" id="L457">                    images++;</span>
+<span class="pc bpc" id="L458" title="1 of 2 branches missed.">                } else if (!(part instanceof TextPart)) {</span>
+<span class="nc" id="L459">                    return &quot;Only text and image parts are supported by operating system models&quot;;</span>
+                }
+<span class="fc" id="L461">            }</span>
+<span class="fc" id="L462">        }</span>
+<span class="pc bpc" id="L463" title="1 of 2 branches missed.">        if (images &gt; 1) {</span>
+<span class="nc" id="L464">            return &quot;Operating system models accept one image per request&quot;;</span>
+        }
+<span class="fc" id="L466">        return null;</span>
+    }
+
+    static SystemLlmStatus toStatus(int s) {
+<span class="pc bpc" id="L470" title="2 of 5 branches missed.">        switch (s) {</span>
+            case SystemLlmImpl.STATUS_DISABLED:
+<span class="nc" id="L472">                return SystemLlmStatus.DISABLED;</span>
+            case SystemLlmImpl.STATUS_DOWNLOADABLE:
+<span class="fc" id="L474">                return SystemLlmStatus.DOWNLOADABLE;</span>
+            case SystemLlmImpl.STATUS_DOWNLOADING:
+<span class="nc" id="L476">                return SystemLlmStatus.DOWNLOADING;</span>
+            case SystemLlmImpl.STATUS_AVAILABLE:
+<span class="fc" id="L478">                return SystemLlmStatus.AVAILABLE;</span>
+            default:
+<span class="fc" id="L480">                return SystemLlmStatus.UNSUPPORTED;</span>
+        }
+    }
+
+    private static String roleName(Role r) {
+<span class="pc bpc" id="L485" title="1 of 2 branches missed.">        if (r == Role.SYSTEM) {</span>
+<span class="nc" id="L486">            return &quot;system&quot;;</span>
+        }
+<span class="pc bpc" id="L488" title="1 of 2 branches missed.">        if (r == Role.ASSISTANT) {</span>
+<span class="nc" id="L489">            return &quot;assistant&quot;;</span>
+        }
+<span class="fc" id="L491">        return &quot;user&quot;;</span>
+    }
+
+    private static void emit(final StreamingListener listener, final String delta) {
+<span class="pc bpc" id="L495" title="3 of 4 branches missed.">        if (listener == null || delta.length() == 0) {</span>
+<span class="fc" id="L496">            return;</span>
+        }
+<span class="nc" id="L498">        Display.getInstance().callSerially(new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="nc" id="L501">                listener.onContentDelta(delta);</span>
+<span class="nc" id="L502">            }</span>
+        });
+<span class="nc" id="L504">    }</span>
+
+    private static &lt;T&gt; void complete(final AsyncResource&lt;T&gt; result, final T value) {
+<span class="fc" id="L507">        Display.getInstance().callSerially(new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="fc" id="L510">                result.complete(value);</span>
+<span class="fc" id="L511">            }</span>
+        });
+<span class="fc" id="L513">    }</span>
+
+    private static void fail(final AsyncResource&lt;?&gt; result, final LlmException ex) {
+<span class="nc" id="L516">        fail(result, null, ex);</span>
+<span class="nc" id="L517">    }</span>
+
+    private static void fail(final AsyncResource&lt;?&gt; result, final StreamingListener listener,
+            final LlmException ex) {
+<span class="fc" id="L521">        Display.getInstance().callSerially(new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="pc bpc" id="L524" title="1 of 2 branches missed.">                if (listener != null) {</span>
+<span class="nc" id="L525">                    listener.onError(ex);</span>
+                }
+<span class="fc" id="L527">                result.error(ex);</span>
+<span class="fc" id="L528">            }</span>
+        });
+<span class="fc" id="L530">    }</span>
+
+    private static LlmException invalid(String message) {
+<span class="fc" id="L533">        return new LlmException(message, -1, null, null, null,</span>
+                LlmException.ErrorType.INVALID_REQUEST);
+    }
+
+    private static LlmException failure(String message) {
+<span class="nc" id="L538">        return new LlmException(message, -1, null, null, null, LlmException.ErrorType.UNKNOWN);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

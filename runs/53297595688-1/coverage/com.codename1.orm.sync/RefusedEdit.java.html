@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RefusedEdit.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.orm.sync</a> &gt; <span class="el_source">RefusedEdit.java</span></div><h1>RefusedEdit.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.orm.sync;
+
+import com.codename1.impl.orm.sync.SyncStore;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Date;
+import java.util.List;
+
+/// A transaction of this device the server did not accept.
+///
+/// Its changes are still shown on the device. Until it is settled with
+/// [EntitySync#retry(RefusedEdit)] or [EntitySync#discard(RefusedEdit)], every later
+/// transaction waits behind it that changes one of its rows or refers to a row it
+/// creates, and so does what builds on those in the same way. All the rest goes on.
+public final class RefusedEdit {
+    private final SyncStore.Tx tx;
+
+<span class="fc" id="L41">    RefusedEdit(SyncStore.Tx tx) {</span>
+<span class="fc" id="L42">        this.tx = tx;</span>
+<span class="fc" id="L43">    }</span>
+
+    long id() {
+<span class="fc" id="L46">        return tx.id;</span>
+    }
+
+    /// Why, in the words of the server's rules; or in English when the edit never
+    /// got to them: it is too large to be sent, or the server failed at it.
+    public String getReason() {
+<span class="fc" id="L52">        return tx.reason;</span>
+    }
+
+    /// When the change was made on the device.
+    public Date getTime() {
+<span class="nc" id="L57">        return new Date(tx.created);</span>
+    }
+
+    /// The rows it changed. Those of an entity this version of the app no longer
+    /// has are left out, so the list can be empty after an update.
+    public List&lt;EditedRow&gt; getRows() {
+<span class="fc" id="L63">        List&lt;EditedRow&gt; rows = new ArrayList&lt;EditedRow&gt;();</span>
+<span class="fc bfc" id="L64" title="All 2 branches covered.">        for (SyncStore.Edit edit : tx.edits) {</span>
+<span class="pc bpc" id="L65" title="1 of 2 branches missed.">            if (edit.model != null) {</span>
+<span class="fc" id="L66">                rows.add(new EditedRow(edit));</span>
+            }
+<span class="fc" id="L68">        }</span>
+<span class="fc" id="L69">        return Collections.unmodifiableList(rows);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

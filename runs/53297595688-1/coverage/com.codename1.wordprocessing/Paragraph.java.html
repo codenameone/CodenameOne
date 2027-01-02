@@ -1,0 +1,468 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Paragraph.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.wordprocessing</a> &gt; <span class="el_source">Paragraph.java</span></div><h1>Paragraph.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.wordprocessing;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/// An immutable paragraph: styled text plus the paragraph's own layout. Distances are in points.
+///
+/// Every `with...` method returns a copy that keeps the id, so the copy replaces the original in
+/// a document:
+///
+/// ```java
+/// Paragraph p = new Paragraph(&quot;p1&quot;, RichText.of(&quot;Hello&quot;)).withAlign(Paragraph.CENTER);
+/// ```
+public final class Paragraph implements Block {
+    /// Start-aligned text.
+    public static final String LEFT = &quot;left&quot;;
+
+    /// Centered text.
+    public static final String CENTER = &quot;center&quot;;
+
+    /// End-aligned text.
+    public static final String RIGHT = &quot;right&quot;;
+
+    /// Text stretched to both margins.
+    public static final String JUSTIFY = &quot;justify&quot;;
+
+    /// Not a list item.
+    public static final String NO_LIST = &quot;&quot;;
+
+    /// A bulleted list item.
+    public static final String BULLET = &quot;bullet&quot;;
+
+    /// A numbered list item.
+    public static final String NUMBERED = &quot;number&quot;;
+
+    /// The block id.
+    public final String id;
+
+    /// The named paragraph style (`Normal`, `Heading1` ... `Heading6`, `Title`, `Quote`, `Code`
+    /// or an application's own).
+    public final String style;
+
+    /// One of `LEFT`, `CENTER`, `RIGHT` or `JUSTIFY`.
+    public final String align;
+
+    /// One of `NO_LIST`, `BULLET` or `NUMBERED`.
+    public final String list;
+
+    /// The list nesting level, from zero.
+    public final int listLevel;
+
+    /// The number a numbered list restarts at, or zero to continue the previous list.
+    public final int listStart;
+
+    /// Space above the paragraph.
+    public final float before;
+
+    /// Space below the paragraph.
+    public final float after;
+
+    /// Left indent.
+    public final float indent;
+
+    /// Line spacing as a multiple of the single line height.
+    public final float lineSpacing;
+
+    /// Whether a page break precedes the paragraph.
+    public final boolean pageBreak;
+
+    /// Whether the paragraph stays on the page of the one that follows it.
+    public final boolean keepNext;
+
+    /// The paragraph's text.
+    public final RichText text;
+
+    /// The first line's indent relative to `indent`; negative for a hanging indent.
+    public final float firstLine;
+
+    /// The right indent, in points.
+    public final float rightIndent;
+
+    /// The tab stops, ordered by position; empty for the default stops every half inch.
+    public final List&lt;TabStop&gt; tabs;
+
+    /// A `Normal` paragraph with default layout.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the block id
+    ///
+    /// - `text`: the text
+    public Paragraph(String id, RichText text) {
+<span class="fc" id="L116">        this(id, &quot;Normal&quot;, LEFT, NO_LIST, 0, 0, 0, 8, 0, 1.15f, false, false, text);</span>
+<span class="fc" id="L117">    }</span>
+
+    /// A paragraph with every attribute given.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the block id
+    ///
+    /// - `style`: the named style
+    ///
+    /// - `align`: the alignment
+    ///
+    /// - `list`: the list kind
+    ///
+    /// - `listLevel`: the list level, 0 to 8
+    ///
+    /// - `listStart`: the restart number, or zero
+    ///
+    /// - `before`: space above
+    ///
+    /// - `after`: space below
+    ///
+    /// - `indent`: left indent
+    ///
+    /// - `lineSpacing`: the line spacing multiple
+    ///
+    /// - `pageBreak`: page break before
+    ///
+    /// - `keepNext`: keep with next
+    ///
+    /// - `text`: the text
+    public Paragraph(String id, String style, String align, String list, int listLevel,
+            int listStart, float before, float after, float indent, float lineSpacing,
+            boolean pageBreak, boolean keepNext, RichText text) {
+<span class="fc" id="L151">        this(id, style, align, list, listLevel, listStart, before, after, indent, lineSpacing,</span>
+                pageBreak, keepNext, text, 0, 0, null);
+<span class="fc" id="L153">    }</span>
+
+    private Paragraph(String id, String style, String align, String list, int listLevel,
+            int listStart, float before, float after, float indent, float lineSpacing,
+            boolean pageBreak, boolean keepNext, RichText text, float firstLine,
+<span class="fc" id="L158">            float rightIndent, List&lt;TabStop&gt; tabs) {</span>
+<span class="pc bpc" id="L159" title="2 of 4 branches missed.">        if (id == null || id.length() == 0) {</span>
+<span class="nc" id="L160">            throw new IllegalArgumentException(&quot;Paragraph id is required&quot;);</span>
+        }
+<span class="fc" id="L162">        this.id = id;</span>
+<span class="pc bpc" id="L163" title="1 of 4 branches missed.">        this.style = style == null || style.length() == 0 ? &quot;Normal&quot; : style;</span>
+<span class="fc bfc" id="L164" title="All 6 branches covered.">        this.align = CENTER.equals(align) || RIGHT.equals(align) || JUSTIFY.equals(align)</span>
+                ? align : LEFT;
+<span class="fc bfc" id="L166" title="All 4 branches covered.">        this.list = BULLET.equals(list) || NUMBERED.equals(list) ? list : NO_LIST;</span>
+<span class="fc" id="L167">        this.listLevel = Math.max(0, Math.min(8, listLevel));</span>
+<span class="fc" id="L168">        this.listStart = Math.max(0, listStart);</span>
+<span class="fc" id="L169">        this.before = Math.max(0, before);</span>
+<span class="fc" id="L170">        this.after = Math.max(0, after);</span>
+<span class="fc" id="L171">        this.indent = indent;</span>
+<span class="fc bfc" id="L172" title="All 2 branches covered.">        this.lineSpacing = lineSpacing &gt; 0 ? lineSpacing : 1;</span>
+<span class="fc" id="L173">        this.pageBreak = pageBreak;</span>
+<span class="fc" id="L174">        this.keepNext = keepNext;</span>
+<span class="pc bpc" id="L175" title="1 of 2 branches missed.">        this.text = text == null ? RichText.EMPTY : text;</span>
+<span class="fc" id="L176">        this.firstLine = finite(firstLine);</span>
+<span class="fc" id="L177">        this.rightIndent = finite(rightIndent);</span>
+<span class="fc" id="L178">        List&lt;TabStop&gt; t = new ArrayList&lt;TabStop&gt;();</span>
+<span class="fc bfc" id="L179" title="All 2 branches covered.">        if (tabs != null) {</span>
+<span class="fc bfc" id="L180" title="All 2 branches covered.">            for (TabStop s : tabs) {</span>
+<span class="pc bpc" id="L181" title="2 of 4 branches missed.">                if (s == null || t.size() &gt;= 64) {</span>
+<span class="nc" id="L182">                    continue;</span>
+                }
+<span class="fc" id="L184">                int i = 0;</span>
+<span class="fc bfc" id="L185" title="All 4 branches covered.">                while (i &lt; t.size() &amp;&amp; t.get(i).position &lt; s.position) {</span>
+<span class="fc" id="L186">                    i++;</span>
+                }
+<span class="pc bpc" id="L188" title="1 of 4 branches missed.">                if (i &lt; t.size() &amp;&amp; Float.compare(t.get(i).position, s.position) == 0) {</span>
+<span class="nc" id="L189">                    t.set(i, s);</span>
+                } else {
+<span class="fc" id="L191">                    t.add(i, s);</span>
+                }
+<span class="fc" id="L193">            }</span>
+        }
+<span class="fc" id="L195">        this.tabs = Collections.unmodifiableList(t);</span>
+<span class="fc" id="L196">    }</span>
+
+    private static float finite(float v) {
+<span class="pc bpc" id="L199" title="2 of 4 branches missed.">        return Float.isNaN(v) || Float.isInfinite(v) ? 0 : Math.max(-2000, Math.min(2000, v));</span>
+    }
+
+    /// A copy with different indents.
+    ///
+    /// #### Parameters
+    ///
+    /// - `left`: the left indent
+    ///
+    /// - `first`: the first line's indent relative to `left`; negative hangs
+    ///
+    /// - `right`: the right indent
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Paragraph withIndents(float left, float first, float right) {
+<span class="fc" id="L216">        return new Paragraph(id, style, align, list, listLevel, listStart, before, after, left,</span>
+                lineSpacing, pageBreak, keepNext, text, first, right, tabs);
+    }
+
+    /// A copy with different tab stops.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the stops in any order, or null for the default ones; at most 64 are kept and
+    /// a later stop at the same position replaces an earlier one
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Paragraph withTabs(List&lt;TabStop&gt; value) {
+<span class="fc" id="L231">        return new Paragraph(id, style, align, list, listLevel, listStart, before, after, indent,</span>
+                lineSpacing, pageBreak, keepNext, text, firstLine, rightIndent, value);
+    }
+
+    /// The block id.
+    ///
+    /// #### Returns
+    ///
+    /// the id
+    @Override
+    public String id() {
+<span class="fc" id="L242">        return id;</span>
+    }
+
+    /// The text without formatting.
+    ///
+    /// #### Returns
+    ///
+    /// the characters
+    public String plainText() {
+<span class="fc" id="L251">        return text.plainText();</span>
+    }
+
+    /// Whether the paragraph is a heading, that is its style is `Heading1` to `Heading6` or
+    /// `Title`.
+    ///
+    /// #### Returns
+    ///
+    /// true for a heading
+    public boolean isHeading() {
+<span class="fc bfc" id="L261" title="All 2 branches covered.">        return headingLevel() &gt; 0;</span>
+    }
+
+    /// The heading level: 1 to 6 for `Heading1` to `Heading6`, 1 for `Title`, 0 otherwise.
+    ///
+    /// #### Returns
+    ///
+    /// the level
+    public int headingLevel() {
+<span class="fc bfc" id="L270" title="All 2 branches covered.">        if (&quot;Title&quot;.equals(style)) {</span>
+<span class="fc" id="L271">            return 1;</span>
+        }
+<span class="pc bpc" id="L273" title="1 of 4 branches missed.">        if (style.length() == 8 &amp;&amp; style.startsWith(&quot;Heading&quot;)) {</span>
+<span class="fc" id="L274">            char c = style.charAt(7);</span>
+<span class="pc bpc" id="L275" title="1 of 4 branches missed.">            if (c &gt;= '1' &amp;&amp; c &lt;= '6') {</span>
+<span class="fc" id="L276">                return c - '0';</span>
+            }
+        }
+<span class="fc" id="L279">        return 0;</span>
+    }
+
+    /// A copy with different text.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the text
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Paragraph withText(RichText value) {
+<span class="fc" id="L292">        return new Paragraph(id, style, align, list, listLevel, listStart, before, after, indent,</span>
+                lineSpacing, pageBreak, keepNext, value, firstLine, rightIndent, tabs);
+    }
+
+    /// A copy with a different named style.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the style
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Paragraph withStyle(String value) {
+<span class="fc" id="L306">        return new Paragraph(id, value, align, list, listLevel, listStart, before, after, indent,</span>
+                lineSpacing, pageBreak, keepNext, text, firstLine, rightIndent, tabs);
+    }
+
+    /// A copy with a different alignment.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: `LEFT`, `CENTER`, `RIGHT` or `JUSTIFY`
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Paragraph withAlign(String value) {
+<span class="fc" id="L320">        return new Paragraph(id, style, value, list, listLevel, listStart, before, after, indent,</span>
+                lineSpacing, pageBreak, keepNext, text, firstLine, rightIndent, tabs);
+    }
+
+    /// A copy with different list membership.
+    ///
+    /// #### Parameters
+    ///
+    /// - `kind`: `NO_LIST`, `BULLET` or `NUMBERED`
+    ///
+    /// - `level`: the nesting level
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Paragraph withList(String kind, int level) {
+<span class="fc" id="L336">        return new Paragraph(id, style, align, kind, level, listStart, before, after, indent,</span>
+                lineSpacing, pageBreak, keepNext, text, firstLine, rightIndent, tabs);
+    }
+
+    /// A copy whose numbered list restarts.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the first number, or zero to continue
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Paragraph withListStart(int value) {
+<span class="fc" id="L350">        return new Paragraph(id, style, align, list, listLevel, value, before, after, indent,</span>
+                lineSpacing, pageBreak, keepNext, text, firstLine, rightIndent, tabs);
+    }
+
+    /// A copy with different spacing.
+    ///
+    /// #### Parameters
+    ///
+    /// - `spaceBefore`: space above
+    ///
+    /// - `spaceAfter`: space below
+    ///
+    /// - `lines`: the line spacing multiple
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Paragraph withSpacing(float spaceBefore, float spaceAfter, float lines) {
+<span class="nc" id="L368">        return new Paragraph(id, style, align, list, listLevel, listStart, spaceBefore, spaceAfter,</span>
+                indent, lines, pageBreak, keepNext, text, firstLine, rightIndent, tabs);
+    }
+
+    /// A copy with a different left indent.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the indent
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Paragraph withIndent(float value) {
+<span class="nc" id="L382">        return new Paragraph(id, style, align, list, listLevel, listStart, before, after, value,</span>
+                lineSpacing, pageBreak, keepNext, text, firstLine, rightIndent, tabs);
+    }
+
+    /// A copy with the page break switched.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: break before or not
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Paragraph withPageBreak(boolean value) {
+<span class="fc" id="L396">        return new Paragraph(id, style, align, list, listLevel, listStart, before, after, indent,</span>
+                lineSpacing, value, keepNext, text, firstLine, rightIndent, tabs);
+    }
+
+    /// A copy with keep-with-next switched.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: keep or not
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Paragraph withKeepNext(boolean value) {
+<span class="fc" id="L410">        return new Paragraph(id, style, align, list, listLevel, listStart, before, after, indent,</span>
+                lineSpacing, pageBreak, value, text, firstLine, rightIndent, tabs);
+    }
+
+    /// A copy with another id, used when a paragraph is duplicated.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the new id
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Paragraph withId(String value) {
+<span class="fc" id="L424">        return new Paragraph(value, style, align, list, listLevel, listStart, before, after, indent,</span>
+                lineSpacing, pageBreak, keepNext, text, firstLine, rightIndent, tabs);
+    }
+
+    /// Two paragraphs are equal when every attribute, the id included, is.
+    ///
+    /// #### Parameters
+    ///
+    /// - `o`: the other object
+    ///
+    /// #### Returns
+    ///
+    /// true when equal
+    @Override
+    public boolean equals(Object o) {
+<span class="fc bfc" id="L439" title="All 2 branches covered.">        if (this == o) {</span>
+<span class="fc" id="L440">            return true;</span>
+        }
+<span class="pc bpc" id="L442" title="1 of 2 branches missed.">        if (!(o instanceof Paragraph)) {</span>
+<span class="nc" id="L443">            return false;</span>
+        }
+<span class="fc" id="L445">        Paragraph p = (Paragraph) o;</span>
+<span class="pc bpc" id="L446" title="2 of 6 branches missed.">        return id.equals(p.id) &amp;&amp; style.equals(p.style) &amp;&amp; align.equals(p.align)</span>
+<span class="pc bpc" id="L447" title="3 of 6 branches missed.">                &amp;&amp; list.equals(p.list) &amp;&amp; listLevel == p.listLevel &amp;&amp; listStart == p.listStart</span>
+<span class="pc bpc" id="L448" title="1 of 2 branches missed.">                &amp;&amp; Float.floatToIntBits(before) == Float.floatToIntBits(p.before)</span>
+<span class="pc bpc" id="L449" title="1 of 2 branches missed.">                &amp;&amp; Float.floatToIntBits(after) == Float.floatToIntBits(p.after)</span>
+<span class="pc bpc" id="L450" title="1 of 2 branches missed.">                &amp;&amp; Float.floatToIntBits(indent) == Float.floatToIntBits(p.indent)</span>
+<span class="pc bpc" id="L451" title="3 of 6 branches missed.">                &amp;&amp; Float.floatToIntBits(lineSpacing) == Float.floatToIntBits(p.lineSpacing)</span>
+<span class="fc bfc" id="L452" title="All 2 branches covered.">                &amp;&amp; pageBreak == p.pageBreak &amp;&amp; keepNext == p.keepNext &amp;&amp; text.equals(p.text)</span>
+<span class="pc bpc" id="L453" title="1 of 2 branches missed.">                &amp;&amp; Float.floatToIntBits(firstLine) == Float.floatToIntBits(p.firstLine)</span>
+<span class="pc bpc" id="L454" title="1 of 2 branches missed.">                &amp;&amp; Float.floatToIntBits(rightIndent) == Float.floatToIntBits(p.rightIndent)</span>
+<span class="pc bpc" id="L455" title="1 of 2 branches missed.">                &amp;&amp; tabs.equals(p.tabs);</span>
+    }
+
+    /// A hash consistent with `equals`.
+    ///
+    /// #### Returns
+    ///
+    /// the hash
+    @Override
+    public int hashCode() {
+<span class="fc" id="L465">        return (id.hashCode() * 31 + style.hashCode()) * 31 + text.hashCode();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

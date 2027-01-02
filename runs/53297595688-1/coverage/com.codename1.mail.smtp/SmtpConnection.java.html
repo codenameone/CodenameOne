@@ -1,0 +1,607 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SmtpConnection.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.mail.smtp</a> &gt; <span class="el_source">SmtpConnection.java</span></div><h1>SmtpConnection.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.mail.smtp;
+
+import com.codename1.io.StreamConnection;
+import com.codename1.mail.StreamConnector;
+import com.codename1.impl.backend.StrictBase64;
+import com.codename1.mail.MailAuthenticationException;
+import com.codename1.mail.MailException;
+import com.codename1.mail.MailSendException;
+import com.codename1.mail.MailServerSettings;
+import com.codename1.impl.backend.WireBuffer;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+
+/// One session with an SMTP server: RFC 5321 with the extensions a mail
+/// provider expects of a client today.
+///
+/// - **STARTTLS** (RFC 3207). The connection is upgraded where it stands and
+///   the greeting repeated, since nothing learned before the upgrade can be
+///   trusted. Bytes that arrive between the server's go-ahead and the
+///   handshake are an injection -- a response planted in the clear to be read
+///   as if it came over TLS -- and end the session.
+/// - **AUTH** `PLAIN`, `LOGIN` and `XOAUTH2`, and only over TLS.
+/// - **PIPELINING** (RFC 2920): the sender, every recipient and `DATA` leave
+///   in one write and their replies are read in order, which makes a mail two
+///   round trips rather than three plus one per recipient.
+/// - **SIZE**: a mail larger than the server accepts is refused before a byte
+///   of it is sent.
+/// - **SMTPUTF8** (RFC 6531), asked for only by a mail with an address that
+///   needs it.
+///
+/// Not thread safe; `SmtpTransport` lends one to a thread at a time.
+@com.codename1.impl.SharedWithBackend
+public final class SmtpConnection {
+    /// The most staged before a write: the body leaves in pieces this size
+    /// rather than being copied whole into the buffer first.
+    private static final int CHUNK = 32768;
+
+    private final StreamConnection tcp;
+    private WireBuffer wire;
+    private boolean broken;
+    private boolean pipelining;
+    private boolean startTls;
+    private boolean smtpUtf8;
+    private boolean sizeOffered;
+    private long maxSize;
+<span class="fc" id="L69">    private String mechanisms = &quot;&quot;;</span>
+    /// More lines than any server's reply has; an EHLO lists a dozen or two.
+    private static final int MAX_REPLY_LINES = 100;
+    private long lastUsed;
+    // One reply at a time, emptied before each and capped per line where it is
+    // filled: kept so reading a reply allocates nothing.
+<span class="fc" id="L75">    private final StringBuilder text = new StringBuilder(128); // NOPMD AvoidStringBufferField - bounded, see above</span>
+    /// The lines of the last reply, each without its code.
+<span class="fc" id="L77">    private final List&lt;String&gt; lines = new ArrayList&lt;String&gt;();</span>
+
+<span class="fc" id="L79">    private SmtpConnection(StreamConnection tcp) {</span>
+<span class="fc" id="L80">        this.tcp = tcp;</span>
+<span class="fc" id="L81">        this.wire = new WireBuffer(tcp);</span>
+<span class="fc" id="L82">    }</span>
+
+    /// Connects, secures the connection and signs in as `settings` describes:
+    /// TLS from the first byte on port 465, STARTTLS on 587 (required), or
+    /// neither. An access token signs in with XOAUTH2, a password with the
+    /// settings' mechanism. A password or token over an unencrypted connection
+    /// is refused unless [MailServerSettings#isAllowInsecureAuth()].
+    ///
+    /// #### Parameters
+    ///
+    /// - `settings`: the server
+    ///
+    /// - `helo`: the name this client gives for itself
+    ///
+    /// #### Returns
+    ///
+    /// the connection
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: if the server cannot be reached, refuses TLS or the sign-in
+    public static SmtpConnection open(MailServerSettings settings, String helo)
+            throws IOException {
+<span class="fc" id="L105">        MailServerSettings.Security security = settings.getSecurity();</span>
+<span class="fc" id="L106">        String user = settings.getUsername();</span>
+<span class="pc bpc" id="L107" title="1 of 2 branches missed.">        String secret = settings.getAccessToken() != null ? settings.getAccessToken()</span>
+<span class="fc" id="L108">                : settings.getPassword();</span>
+<span class="pc bpc" id="L109" title="2 of 4 branches missed.">        if (user != null &amp;&amp; security == MailServerSettings.Security.NONE</span>
+<span class="pc bpc" id="L110" title="1 of 2 branches missed.">                &amp;&amp; !settings.isAllowInsecureAuth()) {</span>
+<span class="nc" id="L111">            throw new MailAuthenticationException(&quot;Refusing to send a mail password over an &quot;</span>
+                    + &quot;unencrypted connection; use TLS or STARTTLS&quot;, 0);
+        }
+<span class="pc bpc" id="L114" title="1 of 2 branches missed.">        String mechanism = settings.getAccessToken() != null ? &quot;xoauth2&quot;</span>
+<span class="fc" id="L115">                : settings.getAuthMechanism();</span>
+<span class="pc bpc" id="L116" title="2 of 4 branches missed.">        return open(settings.getHost(), settings.getPort(465, 587),</span>
+                security == MailServerSettings.Security.TLS,
+<span class="fc" id="L118">                security == MailServerSettings.Security.STARTTLS, settings.getConnector(), helo,</span>
+<span class="fc" id="L119">                user, secret, mechanism, settings.getConnectTimeout(), settings.getReadTimeout(),</span>
+<span class="fc" id="L120">                settings.isAllowInsecureAuth());</span>
+    }
+
+    /// Connects, secures the connection and signs in.
+    ///
+    /// - `implicitTls`: TLS from the first byte, as port 465 speaks it
+    /// - `requireTls`: fail when the server offers no STARTTLS, rather than
+    ///   carry on in the clear
+    /// - `connector`: what opens the connection
+    /// - `helo`: the name this client gives for itself
+    /// - `mechanism`: `plain`, `login`, `xoauth2`, or null to take the first
+    ///   of plain and login the server offers
+    public static SmtpConnection open(String host, int port, boolean implicitTls,
+                               boolean requireTls, StreamConnector connector, String helo, String user, String password,
+                               String mechanism, int connectTimeoutMillis,
+                               int readTimeoutMillis) throws IOException {
+<span class="nc" id="L136">        return open(host, port, implicitTls, requireTls, connector, helo, user, password,</span>
+                mechanism, connectTimeoutMillis, readTimeoutMillis, false);
+    }
+
+    private static SmtpConnection open(String host, int port, boolean implicitTls,
+            boolean requireTls, StreamConnector connector, String helo, String user,
+            String password, String mechanism, int connectTimeoutMillis, int readTimeoutMillis,
+            boolean allowInsecureAuth) throws IOException {
+<span class="fc" id="L144">        StreamConnection tcp = connector.connect(host, port, connectTimeoutMillis);</span>
+        try {
+<span class="pc bpc" id="L146" title="1 of 2 branches missed.">            if (readTimeoutMillis &gt; 0) {</span>
+<span class="fc" id="L147">                tcp.setReadTimeout(readTimeoutMillis);</span>
+            }
+<span class="pc bpc" id="L149" title="1 of 2 branches missed.">            if (implicitTls) {</span>
+<span class="nc" id="L150">                tcp.startTls(host);</span>
+            }
+<span class="fc" id="L152">            SmtpConnection c = new SmtpConnection(tcp);</span>
+<span class="fc" id="L153">            c.allowInsecureAuth = allowInsecureAuth;</span>
+<span class="fc" id="L154">            c.expect(c.reply(), 220, &quot;greeting&quot;);</span>
+<span class="fc" id="L155">            c.ehlo(helo);</span>
+<span class="pc bpc" id="L156" title="1 of 2 branches missed.">            if (!tcp.isSecure()) {</span>
+<span class="pc bpc" id="L157" title="1 of 2 branches missed.">                if (c.startTls) {</span>
+<span class="nc" id="L158">                    c.command(&quot;STARTTLS&quot;);</span>
+<span class="nc" id="L159">                    c.expect(c.reply(), 220, &quot;STARTTLS&quot;);</span>
+<span class="nc bnc" id="L160" title="All 2 branches missed.">                    if (c.wire.hasBuffered()) {</span>
+<span class="nc" id="L161">                        throw new MailException(&quot;The mail server sent data after agreeing to &quot;</span>
+                                + &quot;STARTTLS and before the handshake; that is a response &quot;
+                                + &quot;injected in the clear, and the connection was dropped&quot;);
+                    }
+<span class="nc" id="L165">                    tcp.startTls(host);</span>
+<span class="nc" id="L166">                    c.wire = new WireBuffer(tcp);</span>
+<span class="nc" id="L167">                    c.ehlo(helo);</span>
+<span class="pc bpc" id="L168" title="1 of 2 branches missed.">                } else if (requireTls) {</span>
+<span class="nc" id="L169">                    throw new MailException(&quot;The mail server at &quot; + host + &quot;:&quot; + port</span>
+                            + &quot; offers no STARTTLS. Use smtps:// for a port that speaks TLS &quot;
+                            + &quot;from the start, or set plain SMTP to send in the clear&quot;);
+                }
+            }
+<span class="pc bpc" id="L174" title="1 of 2 branches missed.">            if (user != null) {</span>
+<span class="pc bpc" id="L175" title="1 of 2 branches missed.">                c.authenticate(user, password == null ? &quot;&quot; : password, mechanism);</span>
+            }
+<span class="fc" id="L177">            c.lastUsed = System.currentTimeMillis();</span>
+<span class="fc" id="L178">            return c;</span>
+<span class="nc" id="L179">        } catch (IOException err) {</span>
+<span class="nc" id="L180">            tcp.close();</span>
+<span class="nc" id="L181">            throw err;</span>
+<span class="nc" id="L182">        } catch (RuntimeException err) {</span>
+<span class="nc" id="L183">            tcp.close();</span>
+<span class="nc" id="L184">            throw new IOException(&quot;Malformed reply from the mail server: &quot; + err, err);</span>
+        }
+    }
+
+    /// Set only from settings that opted in with
+    /// [MailServerSettings#setAllowInsecureAuth(boolean)].
+    private boolean allowInsecureAuth;
+
+    public boolean isBroken() {
+<span class="nc" id="L193">        return broken;</span>
+    }
+
+    /// When this connection last finished an exchange.
+    public long lastUsed() {
+<span class="nc" id="L198">        return lastUsed;</span>
+    }
+
+    private void command(String line) throws IOException {
+<span class="fc" id="L202">        stage(line);</span>
+<span class="fc" id="L203">        flush();</span>
+<span class="fc" id="L204">    }</span>
+
+    private void stage(String line) {
+<span class="fc" id="L207">        wire.writeBytes(WireBuffer.utf8(line));</span>
+<span class="fc" id="L208">        wire.writeByte('\r');</span>
+<span class="fc" id="L209">        wire.writeByte('\n');</span>
+<span class="fc" id="L210">    }</span>
+
+    private void flush() throws IOException {
+        try {
+<span class="fc" id="L214">            wire.flush();</span>
+<span class="nc" id="L215">        } catch (IOException err) {</span>
+<span class="nc" id="L216">            broken = true;</span>
+<span class="nc" id="L217">            throw err;</span>
+<span class="fc" id="L218">        }</span>
+<span class="fc" id="L219">    }</span>
+
+    /// Reads one reply, of however many lines, and answers its code; its text
+    /// is left in [#text].
+    private int reply() throws IOException {
+<span class="fc" id="L224">        text.setLength(0);</span>
+<span class="fc" id="L225">        lines.clear();</span>
+        try {
+            while (true) {
+<span class="fc" id="L228">                String line = wire.readLine();</span>
+<span class="pc bpc" id="L229" title="1 of 2 branches missed.">                if (lines.size() &gt;= MAX_REPLY_LINES) {</span>
+                    // A server that never ends its reply would hold the one
+                    // thread every mail leaves on.
+<span class="nc" id="L232">                    throw new IOException(&quot;The mail server's reply has no end&quot;);</span>
+                }
+                // Whole, for the extensions an EHLO lists: the text below is
+                // capped, and an extension past the cap would read as one
+                // the server does not have.
+<span class="pc bpc" id="L237" title="1 of 2 branches missed.">                lines.add(line.length() &gt; 4 ? line.substring(4) : &quot;&quot;);</span>
+<span class="pc bpc" id="L238" title="1 of 2 branches missed.">                if (line.length() &lt; 3) {</span>
+<span class="nc" id="L239">                    throw new IOException(&quot;Malformed reply from the mail server&quot;);</span>
+                }
+<span class="fc" id="L241">                int code = 0;</span>
+<span class="fc bfc" id="L242" title="All 2 branches covered.">                for (int i = 0; i &lt; 3; i++) {</span>
+<span class="fc" id="L243">                    char c = line.charAt(i);</span>
+<span class="pc bpc" id="L244" title="2 of 4 branches missed.">                    if (c &lt; '0' || c &gt; '9') {</span>
+<span class="nc" id="L245">                        throw new IOException(&quot;Malformed reply from the mail server&quot;);</span>
+                    }
+<span class="fc" id="L247">                    code = code * 10 + (c - '0');</span>
+                }
+<span class="pc bpc" id="L249" title="1 of 2 branches missed.">                if (line.length() &gt; 4) {</span>
+<span class="fc bfc" id="L250" title="All 2 branches covered.">                    if (text.length() &gt; 0) {</span>
+<span class="fc" id="L251">                        text.append('\n');</span>
+                    }
+                    // A reply is the server's to word: what is quoted from it
+                    // is capped, so it cannot fill a log or a table.
+<span class="pc bpc" id="L255" title="1 of 2 branches missed.">                    if (text.length() &lt; 400) {</span>
+<span class="fc" id="L256">                        text.append(line, 4, Math.min(line.length(), 204));</span>
+                    }
+                }
+<span class="pc bpc" id="L259" title="1 of 4 branches missed.">                if (line.length() == 3 || line.charAt(3) == ' ') {</span>
+<span class="fc" id="L260">                    return code;</span>
+                }
+<span class="pc bpc" id="L262" title="1 of 2 branches missed.">                if (line.charAt(3) != '-') {</span>
+<span class="nc" id="L263">                    throw new IOException(&quot;Malformed reply from the mail server&quot;);</span>
+                }
+<span class="fc" id="L265">            }</span>
+<span class="nc" id="L266">        } catch (IOException err) {</span>
+<span class="nc" id="L267">            broken = true;</span>
+<span class="nc" id="L268">            throw err;</span>
+        }
+    }
+
+    private MailSendException refused(String what, int code) {
+<span class="nc" id="L273">        return new MailSendException(&quot;The mail server refused &quot; + what + &quot;: &quot; + code + &quot; &quot;</span>
+<span class="nc bnc" id="L274" title="All 2 branches missed.">                + firstLine(), code, code &gt;= 500);</span>
+    }
+
+    private String firstLine() {
+<span class="nc" id="L278">        int nl = text.indexOf(&quot;\n&quot;);</span>
+<span class="nc bnc" id="L279" title="All 2 branches missed.">        return nl &lt; 0 ? text.toString() : text.substring(0, nl);</span>
+    }
+
+    /// For the replies before any mail is named -- the greeting, EHLO,
+    /// STARTTLS. A refusal there says the server is not taking mail now: a
+    /// 554 from one under maintenance, or one that has listed this host.
+    /// It is the server that is refused, not the mail, so the mail is tried
+    /// again, where a 5xx to the mail itself is final.
+    private void expect(int code, int wanted, String what) throws IOException {
+<span class="pc bpc" id="L288" title="1 of 2 branches missed.">        if (code != wanted) {</span>
+<span class="nc" id="L289">            broken = true;</span>
+<span class="nc" id="L290">            throw new MailSendException(&quot;The mail server refused &quot; + what + &quot;: &quot; + code + &quot; &quot;</span>
+<span class="nc" id="L291">                    + firstLine(), code, false);</span>
+        }
+<span class="fc" id="L293">    }</span>
+
+    private void ehlo(String helo) throws IOException {
+<span class="fc" id="L296">        command(&quot;EHLO &quot; + helo);</span>
+<span class="fc" id="L297">        int code = reply();</span>
+<span class="fc" id="L298">        expect(code, 250, &quot;EHLO&quot;);</span>
+<span class="fc" id="L299">        pipelining = false;</span>
+<span class="fc" id="L300">        startTls = false;</span>
+<span class="fc" id="L301">        smtpUtf8 = false;</span>
+<span class="fc" id="L302">        sizeOffered = false;</span>
+<span class="fc" id="L303">        maxSize = 0;</span>
+<span class="fc" id="L304">        mechanisms = &quot;&quot;;</span>
+        // The first line is the server's name; each one after it an extension.
+<span class="fc bfc" id="L306" title="All 2 branches covered.">        for (int i = 1; i &lt; lines.size(); i++) {</span>
+<span class="fc" id="L307">            extension(lines.get(i));</span>
+        }
+<span class="fc" id="L309">    }</span>
+
+    private static boolean keyword(String line, String word) {
+<span class="fc bfc" id="L312" title="All 2 branches covered.">        return line.regionMatches(true, 0, word, 0, word.length())</span>
+<span class="pc bpc" id="L313" title="2 of 4 branches missed.">                &amp;&amp; (line.length() == word.length() || line.charAt(word.length()) == ' '</span>
+<span class="pc bnc" id="L314" title="All 2 branches missed.">                || line.charAt(word.length()) == '=');</span>
+    }
+
+    private void extension(String line) {
+<span class="pc bpc" id="L318" title="1 of 2 branches missed.">        if (keyword(line, &quot;PIPELINING&quot;)) {</span>
+<span class="nc" id="L319">            pipelining = true;</span>
+<span class="pc bpc" id="L320" title="1 of 2 branches missed.">        } else if (keyword(line, &quot;STARTTLS&quot;)) {</span>
+<span class="nc" id="L321">            startTls = true;</span>
+<span class="pc bpc" id="L322" title="1 of 2 branches missed.">        } else if (keyword(line, &quot;SMTPUTF8&quot;)) {</span>
+<span class="nc" id="L323">            smtpUtf8 = true;</span>
+<span class="pc bpc" id="L324" title="1 of 2 branches missed.">        } else if (keyword(line, &quot;SIZE&quot;)) {</span>
+<span class="nc" id="L325">            sizeOffered = true;</span>
+<span class="nc" id="L326">            long n = 0;</span>
+<span class="nc bnc" id="L327" title="All 2 branches missed.">            for (int i = 5; i &lt; line.length(); i++) {</span>
+<span class="nc" id="L328">                char c = line.charAt(i);</span>
+<span class="nc bnc" id="L329" title="All 6 branches missed.">                if (c &lt; '0' || c &gt; '9' || n &gt; Long.MAX_VALUE / 20) {</span>
+<span class="nc" id="L330">                    break;</span>
+                }
+<span class="nc" id="L332">                n = n * 10 + (c - '0');</span>
+            }
+<span class="nc" id="L334">            maxSize = n;</span>
+<span class="pc bfc" id="L335" title="All 2 branches covered.">        } else if (keyword(line, &quot;AUTH&quot;)) {</span>
+<span class="fc" id="L336">            mechanisms = &quot; &quot; + line.substring(4).replace('=', ' ') + &quot; &quot;;</span>
+        }
+<span class="fc" id="L338">    }</span>
+
+    private boolean offers(String mechanism) {
+<span class="fc" id="L341">        String wanted = &quot; &quot; + mechanism + &quot; &quot;;</span>
+<span class="pc bpc" id="L342" title="1 of 2 branches missed.">        for (int i = 0; i + wanted.length() &lt;= mechanisms.length(); i++) {</span>
+<span class="fc bfc" id="L343" title="All 2 branches covered.">            if (mechanisms.regionMatches(true, i, wanted, 0, wanted.length())) {</span>
+<span class="fc" id="L344">                return true;</span>
+            }
+        }
+<span class="nc" id="L347">        return false;</span>
+    }
+
+    private void authenticate(String user, String password, String mechanism)
+            throws IOException {
+<span class="pc bpc" id="L352" title="2 of 4 branches missed.">        if (!tcp.isSecure() &amp;&amp; !allowInsecureAuth) {</span>
+<span class="nc" id="L353">            throw new MailAuthenticationException(&quot;The connection to the mail server is not &quot;</span>
+                    + &quot;encrypted, and a password is not sent over one that is not. Use &quot;
+                    + &quot;smtps://, or a server that offers STARTTLS&quot;, 0);
+        }
+<span class="fc" id="L357">        String chosen = mechanism;</span>
+<span class="pc bpc" id="L358" title="1 of 2 branches missed.">        if (chosen == null) {</span>
+<span class="pc bpc" id="L359" title="3 of 4 branches missed.">            chosen = offers(&quot;PLAIN&quot;) ? &quot;plain&quot; : offers(&quot;LOGIN&quot;) ? &quot;login&quot; : null;</span>
+<span class="pc bpc" id="L360" title="1 of 2 branches missed.">            if (chosen == null) {</span>
+<span class="nc" id="L361">                throw new MailAuthenticationException(&quot;The mail server offers none of the &quot;</span>
+                        + &quot;sign-in mechanisms PLAIN and LOGIN; use the xoauth2 mechanism &quot;
+                        + &quot;when the password is an OAuth 2 access token&quot;, 0);
+            }
+        }
+        int code;
+<span class="pc bpc" id="L367" title="1 of 2 branches missed.">        if (&quot;xoauth2&quot;.equalsIgnoreCase(chosen)) {</span>
+<span class="nc" id="L368">            command(&quot;AUTH XOAUTH2 &quot; + StrictBase64.encode(WireBuffer.utf8(&quot;user=&quot; + user</span>
+                    + &quot;\001auth=Bearer &quot; + password + &quot;\001\001&quot;)));
+<span class="nc" id="L370">            code = reply();</span>
+<span class="nc bnc" id="L371" title="All 2 branches missed.">            if (code == 334) {</span>
+                // The server's explanation of the failure; an empty line asks
+                // for the verdict.
+<span class="nc" id="L374">                command(&quot;&quot;);</span>
+<span class="nc" id="L375">                code = reply();</span>
+            }
+<span class="pc bpc" id="L377" title="1 of 2 branches missed.">        } else if (&quot;login&quot;.equalsIgnoreCase(chosen)) {</span>
+<span class="nc" id="L378">            command(&quot;AUTH LOGIN&quot;);</span>
+<span class="nc" id="L379">            code = reply();</span>
+<span class="nc bnc" id="L380" title="All 2 branches missed.">            if (code == 334) {</span>
+<span class="nc" id="L381">                command(StrictBase64.encode(WireBuffer.utf8(user)));</span>
+<span class="nc" id="L382">                code = reply();</span>
+            }
+<span class="nc bnc" id="L384" title="All 2 branches missed.">            if (code == 334) {</span>
+<span class="nc" id="L385">                command(StrictBase64.encode(WireBuffer.utf8(password)));</span>
+<span class="nc" id="L386">                code = reply();</span>
+            }
+<span class="pc bpc" id="L388" title="1 of 2 branches missed.">        } else if (&quot;plain&quot;.equalsIgnoreCase(chosen)) {</span>
+<span class="fc" id="L389">            command(&quot;AUTH PLAIN &quot; + StrictBase64.encode(WireBuffer.utf8(&quot;\000&quot; + user + &quot;\000&quot;</span>
+                    + password)));
+<span class="fc" id="L391">            code = reply();</span>
+        } else {
+<span class="nc" id="L393">            throw new MailAuthenticationException(&quot;The sign-in mechanism &quot; + chosen + &quot; is not a &quot;</span>
+                    + &quot;mechanism this client has; it has plain, login and xoauth2&quot;, 0);
+        }
+<span class="pc bpc" id="L396" title="1 of 2 branches missed.">        if (code != 235) {</span>
+<span class="nc" id="L397">            broken = true;</span>
+<span class="nc" id="L398">            throw new MailAuthenticationException(&quot;The mail server refused the sign-in: &quot;</span>
+<span class="nc" id="L399">                    + code + &quot; &quot; + firstLine(), code);</span>
+        }
+<span class="fc" id="L401">    }</span>
+
+    private static boolean ascii(String value) {
+<span class="fc bfc" id="L404" title="All 2 branches covered.">        for (int i = 0; i &lt; value.length(); i++) {</span>
+<span class="pc bpc" id="L405" title="1 of 2 branches missed.">            if (value.charAt(i) &gt; 126) {</span>
+<span class="nc" id="L406">                return false;</span>
+            }
+        }
+<span class="fc" id="L409">        return true;</span>
+    }
+
+    /// Sends one mail. When it returns the server has taken it for every
+    /// recipient. A [MailSendException] that is not permanent means nothing
+    /// was sent to anyone; one that is permanent means the server will not
+    /// take the mail, or took it for some recipients and refused the others
+    /// for good.
+    public void send(String from, String[] recipients, byte[] mime) throws IOException {
+<span class="pc bpc" id="L418" title="3 of 4 branches missed.">        if (maxSize &gt; 0 &amp;&amp; mime.length &gt; maxSize) {</span>
+<span class="nc" id="L419">            throw new MailSendException(&quot;The mail is &quot; + mime.length + &quot; bytes and the mail &quot;</span>
+                    + &quot;server accepts &quot; + maxSize, 552, true);
+        }
+<span class="pc bpc" id="L422" title="1 of 2 branches missed.">        boolean utf8 = !ascii(from);</span>
+<span class="fc bfc" id="L423" title="All 2 branches covered.">        for (String r : recipients) {</span>
+<span class="pc bpc" id="L424" title="1 of 2 branches missed.">            utf8 |= !ascii(r);</span>
+        }
+<span class="pc bpc" id="L426" title="3 of 4 branches missed.">        if (utf8 &amp;&amp; !smtpUtf8) {</span>
+<span class="nc" id="L427">            throw new MailSendException(&quot;An address of the mail is not ASCII and the mail &quot;</span>
+                    + &quot;server does not offer SMTPUTF8&quot;, 553, true);
+        }
+<span class="fc" id="L430">        StringBuilder mailFrom = new StringBuilder(64).append(&quot;MAIL FROM:&lt;&quot;).append(from)</span>
+<span class="fc" id="L431">                .append('&gt;');</span>
+<span class="pc bpc" id="L432" title="1 of 2 branches missed.">        if (sizeOffered) {</span>
+<span class="nc" id="L433">            mailFrom.append(&quot; SIZE=&quot;).append(mime.length);</span>
+        }
+<span class="pc bpc" id="L435" title="1 of 2 branches missed.">        if (utf8) {</span>
+<span class="nc" id="L436">            mailFrom.append(&quot; SMTPUTF8&quot;);</span>
+        }
+<span class="fc" id="L438">        int[] codes = new int[recipients.length];</span>
+        int mailCode;
+<span class="fc" id="L440">        int dataCode = 0;</span>
+<span class="fc" id="L441">        String firstRefusal = null;</span>
+<span class="pc bpc" id="L442" title="1 of 2 branches missed.">        if (pipelining) {</span>
+<span class="nc" id="L443">            stage(mailFrom.toString());</span>
+<span class="nc bnc" id="L444" title="All 2 branches missed.">            for (String r : recipients) {</span>
+<span class="nc" id="L445">                stage(&quot;RCPT TO:&lt;&quot; + r + &quot;&gt;&quot;);</span>
+            }
+<span class="nc" id="L447">            stage(&quot;DATA&quot;);</span>
+<span class="nc" id="L448">            flush();</span>
+<span class="nc" id="L449">            mailCode = reply();</span>
+<span class="nc" id="L450">            String mailText = firstLine();</span>
+<span class="nc bnc" id="L451" title="All 2 branches missed.">            for (int i = 0; i &lt; codes.length; i++) {</span>
+<span class="nc" id="L452">                codes[i] = reply();</span>
+<span class="nc bnc" id="L453" title="All 4 branches missed.">                if (firstRefusal == null &amp;&amp; codes[i] / 100 != 2) {</span>
+<span class="nc" id="L454">                    firstRefusal = codes[i] + &quot; &quot; + firstLine();</span>
+                }
+            }
+<span class="nc" id="L457">            dataCode = reply();</span>
+<span class="nc bnc" id="L458" title="All 2 branches missed.">            if (mailCode != 250) {</span>
+<span class="nc" id="L459">                abandon(dataCode);</span>
+<span class="nc" id="L460">                text.setLength(0);</span>
+<span class="nc" id="L461">                text.append(mailText);</span>
+<span class="nc" id="L462">                throw refused(&quot;the sender&quot;, mailCode);</span>
+            }
+<span class="nc" id="L464">        } else {</span>
+<span class="fc" id="L465">            command(mailFrom.toString());</span>
+<span class="fc" id="L466">            mailCode = reply();</span>
+<span class="pc bpc" id="L467" title="1 of 2 branches missed.">            if (mailCode != 250) {</span>
+<span class="nc" id="L468">                MailSendException err = refused(&quot;the sender&quot;, mailCode);</span>
+<span class="nc" id="L469">                reset();</span>
+<span class="nc" id="L470">                throw err;</span>
+            }
+<span class="fc bfc" id="L472" title="All 2 branches covered.">            for (int i = 0; i &lt; codes.length; i++) {</span>
+<span class="fc" id="L473">                command(&quot;RCPT TO:&lt;&quot; + recipients[i] + &quot;&gt;&quot;);</span>
+<span class="fc" id="L474">                codes[i] = reply();</span>
+<span class="pc bpc" id="L475" title="2 of 4 branches missed.">                if (firstRefusal == null &amp;&amp; codes[i] / 100 != 2) {</span>
+<span class="nc" id="L476">                    firstRefusal = codes[i] + &quot; &quot; + firstLine();</span>
+                }
+            }
+        }
+<span class="fc" id="L480">        int accepted = 0;</span>
+<span class="fc" id="L481">        int later = 0;</span>
+<span class="fc" id="L482">        int refusedCode = 0;</span>
+<span class="fc bfc" id="L483" title="All 2 branches covered.">        for (int code : codes) {</span>
+<span class="pc bpc" id="L484" title="1 of 2 branches missed.">            if (code / 100 == 2) {</span>
+<span class="fc" id="L485">                accepted++;</span>
+<span class="nc bnc" id="L486" title="All 2 branches missed.">            } else if (code / 100 == 4) {</span>
+<span class="nc" id="L487">                later++;</span>
+<span class="nc" id="L488">                refusedCode = code;</span>
+<span class="nc bnc" id="L489" title="All 2 branches missed.">            } else if (later == 0) {</span>
+<span class="nc" id="L490">                refusedCode = code;</span>
+            }
+        }
+<span class="pc bpc" id="L493" title="2 of 4 branches missed.">        if (accepted == 0 || later &gt; 0) {</span>
+            // Nothing is sent to anyone: a recipient the server may take
+            // later means the whole mail is tried again, and sending it now
+            // to the others would send it to them twice.
+<span class="nc" id="L497">            abandon(dataCode);</span>
+<span class="nc bnc" id="L498" title="All 4 branches missed.">            throw new MailSendException(&quot;The mail server &quot; + (later &gt; 0 ? &quot;deferred &quot; : &quot;refused &quot;)</span>
+                    + (codes.length - accepted) + &quot; of &quot; + codes.length + &quot; recipient(s): &quot;
+                    + firstRefusal, refusedCode, later == 0);
+        }
+<span class="pc bpc" id="L502" title="1 of 2 branches missed.">        if (!pipelining) {</span>
+<span class="fc" id="L503">            command(&quot;DATA&quot;);</span>
+<span class="fc" id="L504">            dataCode = reply();</span>
+        }
+<span class="pc bpc" id="L506" title="1 of 2 branches missed.">        if (dataCode != 354) {</span>
+<span class="nc" id="L507">            MailSendException err = refused(&quot;the message&quot;, dataCode);</span>
+<span class="nc bnc" id="L508" title="All 2 branches missed.">            if (!broken) {</span>
+<span class="nc" id="L509">                reset();</span>
+            }
+<span class="nc" id="L511">            throw err;</span>
+        }
+<span class="fc" id="L513">        body(mime);</span>
+<span class="fc" id="L514">        int code = reply();</span>
+<span class="pc bpc" id="L515" title="1 of 2 branches missed.">        if (code != 250) {</span>
+<span class="nc" id="L516">            throw refused(&quot;the message&quot;, code);</span>
+        }
+<span class="fc" id="L518">        lastUsed = System.currentTimeMillis();</span>
+<span class="pc bpc" id="L519" title="1 of 2 branches missed.">        if (accepted &lt; codes.length) {</span>
+<span class="nc" id="L520">            throw new MailSendException(&quot;The mail was sent to &quot; + accepted + &quot; of &quot;</span>
+                    + codes.length + &quot; recipients; the mail server refused the rest: &quot;
+                    + firstRefusal, refusedCode, true);
+        }
+<span class="fc" id="L524">    }</span>
+
+    /// Gives up on a transaction. One that reached `DATA` and was told to go
+    /// ahead cannot be taken back with a command -- anything sent now is the
+    /// message -- so the connection is closed, which discards it.
+    private void abandon(int dataCode) throws IOException {
+<span class="nc bnc" id="L530" title="All 2 branches missed.">        if (dataCode == 354) {</span>
+<span class="nc" id="L531">            close();</span>
+<span class="nc bnc" id="L532" title="All 2 branches missed.">        } else if (!broken) {</span>
+<span class="nc" id="L533">            reset();</span>
+        }
+<span class="nc" id="L535">    }</span>
+
+    private void reset() throws IOException {
+<span class="nc" id="L538">        command(&quot;RSET&quot;);</span>
+<span class="nc bnc" id="L539" title="All 2 branches missed.">        if (reply() != 250) {</span>
+<span class="nc" id="L540">            broken = true;</span>
+        }
+<span class="nc" id="L542">    }</span>
+
+    /// Writes the message and the line that ends it. A line that begins with
+    /// a dot is given a second one, which the server takes off again: alone
+    /// on a line, a dot is the end of the message.
+    private void body(byte[] mime) throws IOException {
+<span class="fc" id="L548">        int run = 0;</span>
+<span class="fc" id="L549">        boolean lineStart = true;</span>
+<span class="fc bfc" id="L550" title="All 2 branches covered.">        for (int i = 0; i &lt; mime.length; i++) {</span>
+<span class="fc" id="L551">            byte b = mime[i];</span>
+<span class="pc bpc" id="L552" title="1 of 4 branches missed.">            if (lineStart &amp;&amp; b == '.') {</span>
+<span class="nc" id="L553">                wire.writeBytes(mime, run, i - run);</span>
+<span class="nc" id="L554">                wire.writeByte('.');</span>
+<span class="nc" id="L555">                run = i;</span>
+            }
+<span class="fc bfc" id="L557" title="All 2 branches covered.">            lineStart = b == '\n';</span>
+<span class="pc bpc" id="L558" title="1 of 4 branches missed.">            if (lineStart &amp;&amp; wire.pending() + (i + 1 - run) &gt;= CHUNK) {</span>
+<span class="nc" id="L559">                wire.writeBytes(mime, run, i + 1 - run);</span>
+<span class="nc" id="L560">                run = i + 1;</span>
+<span class="nc" id="L561">                flush();</span>
+            }
+        }
+<span class="fc" id="L564">        wire.writeBytes(mime, run, mime.length - run);</span>
+<span class="pc bpc" id="L565" title="1 of 2 branches missed.">        if (!lineStart) {</span>
+<span class="nc" id="L566">            wire.writeByte('\r');</span>
+<span class="nc" id="L567">            wire.writeByte('\n');</span>
+        }
+<span class="fc" id="L569">        wire.writeByte('.');</span>
+<span class="fc" id="L570">        wire.writeByte('\r');</span>
+<span class="fc" id="L571">        wire.writeByte('\n');</span>
+<span class="fc" id="L572">        flush();</span>
+<span class="fc" id="L573">    }</span>
+
+    /// Whether the server still answers; a connection that sat idle may have
+    /// been closed from the other side.
+    public boolean alive() {
+<span class="nc bnc" id="L578" title="All 2 branches missed.">        if (broken) {</span>
+<span class="nc" id="L579">            return false;</span>
+        }
+        try {
+<span class="nc" id="L582">            command(&quot;NOOP&quot;);</span>
+<span class="nc bnc" id="L583" title="All 2 branches missed.">            if (reply() != 250) {</span>
+<span class="nc" id="L584">                broken = true;</span>
+            }
+<span class="nc" id="L586">        } catch (IOException err) {</span>
+<span class="nc" id="L587">            broken = true;</span>
+<span class="nc" id="L588">        }</span>
+<span class="nc bnc" id="L589" title="All 2 branches missed.">        return !broken;</span>
+    }
+
+    /// Says goodbye when the session is in a state to, and closes the socket.
+    /// Never throws.
+    public void close() {
+<span class="pc bpc" id="L595" title="1 of 2 branches missed.">        if (!broken) {</span>
+<span class="fc" id="L596">            broken = true;</span>
+            try {
+<span class="fc" id="L598">                wire.writeBytes(WireBuffer.ascii(&quot;QUIT\r\n&quot;));</span>
+<span class="fc" id="L599">                wire.flush();</span>
+<span class="nc" id="L600">            } catch (IOException | RuntimeException err) {</span>
+                // The socket is closed next either way.
+<span class="fc" id="L602">            }</span>
+        }
+<span class="fc" id="L604">        tcp.close();</span>
+<span class="fc" id="L605">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

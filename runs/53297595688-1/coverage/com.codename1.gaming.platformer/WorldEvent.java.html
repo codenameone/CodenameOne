@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>WorldEvent.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gaming.platformer</a> &gt; <span class="el_source">WorldEvent.java</span></div><h1>WorldEvent.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.gaming.platformer;
+
+/// Something that happened in a tick that a view should show or play: a jump, a
+/// coin, a hit. The simulation never calls into a view; it records events, and the
+/// view reads `PlatformWorld#getEvents()` after each step to trigger sounds,
+/// particles and screen shake.
+@com.codename1.impl.SharedWithBackend
+public final class WorldEvent {
+    /// An actor jumped.
+    public static final int JUMP = 1;
+    /// An actor landed.
+    public static final int LAND = 2;
+    /// A pickup was collected; `detail` is its kind name.
+    public static final int PICKUP = 3;
+    /// An actor was hurt.
+    public static final int HURT = 4;
+    /// An actor died.
+    public static final int DEATH = 5;
+    /// The player stomped an enemy.
+    public static final int STOMP = 6;
+    /// A weapon fired.
+    public static final int FIRE = 7;
+    /// A projectile hit something.
+    public static final int IMPACT = 8;
+    /// A checkpoint was reached.
+    public static final int CHECKPOINT = 9;
+    /// A spring launched an actor.
+    public static final int BOUNCE = 10;
+    /// A door opened or a gate changed.
+    public static final int OPEN = 11;
+    /// A block crumbled.
+    public static final int CRUMBLE = 12;
+    /// An actor dashed.
+    public static final int DASH = 13;
+    /// The level was completed.
+    public static final int COMPLETE = 14;
+    /// The player ran out of lives.
+    public static final int GAME_OVER = 15;
+    /// A switch was activated.
+    public static final int SWITCH = 16;
+
+    private final int type;
+    private final int x;
+    private final int y;
+    private final String subject;
+    private final String detail;
+
+    /// Creates an event.
+    ///
+    /// #### Parameters
+    ///
+    /// - `type`: one of the constants
+    /// - `x`: where, fixed point
+    /// - `y`: where, fixed point
+    /// - `subject`: the id of the actor or entity involved, may be null
+    /// - `detail`: extra information such as a pickup kind, may be null
+<span class="fc" id="L80">    public WorldEvent(int type, int x, int y, String subject, String detail) {</span>
+<span class="fc" id="L81">        this.type = type;</span>
+<span class="fc" id="L82">        this.x = x;</span>
+<span class="fc" id="L83">        this.y = y;</span>
+<span class="fc" id="L84">        this.subject = subject;</span>
+<span class="fc" id="L85">        this.detail = detail;</span>
+<span class="fc" id="L86">    }</span>
+
+    /// The event type.
+    ///
+    /// #### Returns
+    ///
+    /// one of the constants
+    public int getType() {
+<span class="fc" id="L94">        return type;</span>
+    }
+
+    /// Where it happened.
+    ///
+    /// #### Returns
+    ///
+    /// x, fixed point
+    public int getX() {
+<span class="fc" id="L103">        return x;</span>
+    }
+
+    /// Where it happened.
+    ///
+    /// #### Returns
+    ///
+    /// y, fixed point
+    public int getY() {
+<span class="fc" id="L112">        return y;</span>
+    }
+
+    /// The id of the actor or entity involved.
+    ///
+    /// #### Returns
+    ///
+    /// the id, or null
+    public String getSubject() {
+<span class="nc" id="L121">        return subject;</span>
+    }
+
+    /// Extra information.
+    ///
+    /// #### Returns
+    ///
+    /// the detail, or null
+    public String getDetail() {
+<span class="nc" id="L130">        return detail;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

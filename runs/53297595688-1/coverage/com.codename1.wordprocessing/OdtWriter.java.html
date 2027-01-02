@@ -1,0 +1,922 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OdtWriter.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.wordprocessing</a> &gt; <span class="el_source">OdtWriter.java</span></div><h1>OdtWriter.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.wordprocessing;
+
+import com.codename1.impl.office.OdfText;
+import com.codename1.util.StringUtil;
+import com.codename1.io.zip.ZipArchiveOutputStream;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.zip.CRC32;
+import java.util.zip.ZipEntry;
+
+/// Writes a document as OpenDocument text (`.odt`).
+///
+/// Every span carries an automatic style with its complete formatting. Fields ODF has no
+/// element for are written as their result; embedded components as their snapshot.
+final class OdtWriter {
+    private static final String MIME = &quot;application/vnd.oasis.opendocument.text&quot;;
+    private static final String XML = &quot;&lt;?xml version=\&quot;1.0\&quot; encoding=\&quot;UTF-8\&quot;?&gt;\n&quot;;
+    private static final String NS = &quot; xmlns:office=\&quot;urn:oasis:names:tc:opendocument:xmlns:office:1.0\&quot;&quot;
+            + &quot; xmlns:style=\&quot;urn:oasis:names:tc:opendocument:xmlns:style:1.0\&quot;&quot;
+            + &quot; xmlns:text=\&quot;urn:oasis:names:tc:opendocument:xmlns:text:1.0\&quot;&quot;
+            + &quot; xmlns:table=\&quot;urn:oasis:names:tc:opendocument:xmlns:table:1.0\&quot;&quot;
+            + &quot; xmlns:draw=\&quot;urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\&quot;&quot;
+            + &quot; xmlns:fo=\&quot;urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\&quot;&quot;
+            + &quot; xmlns:xlink=\&quot;http://www.w3.org/1999/xlink\&quot;&quot;
+            + &quot; xmlns:dc=\&quot;http://purl.org/dc/elements/1.1/\&quot;&quot;
+            + &quot; xmlns:meta=\&quot;urn:oasis:names:tc:opendocument:xmlns:meta:1.0\&quot;&quot;
+            + &quot; xmlns:svg=\&quot;urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\&quot;&quot;
+            + &quot; xmlns:config=\&quot;urn:oasis:names:tc:opendocument:xmlns:config:1.0\&quot;&quot;
+            + &quot; xmlns:cn1=\&quot;https://www.codenameone.com/ns/wordprocessing\&quot;&quot;
+            + &quot; office:version=\&quot;1.3\&quot;&quot;;
+
+<span class="fc" id="L59">    private static final String[] FIELDS = {&quot;PAGE&quot;, &quot;page-number&quot;, &quot;NUMPAGES&quot;, &quot;page-count&quot;,</span>
+        &quot;DATE&quot;, &quot;date&quot;, &quot;TIME&quot;, &quot;time&quot;, &quot;TITLE&quot;, &quot;title&quot;, &quot;AUTHOR&quot;, &quot;author-name&quot;,
+        &quot;FILENAME&quot;, &quot;file-name&quot;, &quot;NUMWORDS&quot;, &quot;word-count&quot;, &quot;SUBJECT&quot;, &quot;subject&quot;};
+
+    private final Document doc;
+<span class="fc" id="L64">    private final Map&lt;TextStyle, String&gt; textStyles = new LinkedHashMap&lt;TextStyle, String&gt;();</span>
+<span class="fc" id="L65">    private final Map&lt;String, String&gt; paraStyles = new LinkedHashMap&lt;String, String&gt;();</span>
+<span class="fc" id="L66">    private final Map&lt;String, String&gt; namedStyles = new LinkedHashMap&lt;String, String&gt;();</span>
+<span class="fc" id="L67">    private final List&lt;String&gt; pictureNames = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L68">    private final List&lt;byte[]&gt; pictureData = new ArrayList&lt;byte[]&gt;();</span>
+<span class="fc" id="L69">    private final List&lt;String&gt; pictureTypes = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L70">    private final StringBuilder changes = new StringBuilder(); //NOPMD AvoidStringBufferField - a single-use writer owns its output</span>
+    private int changeCount;
+    private int noteCount;
+    private int frameCount;
+    private int tableCount;
+    private boolean lastSpace;
+<span class="fc" id="L76">    private final Map&lt;String, String&gt; graphicStyles = new LinkedHashMap&lt;String, String&gt;();</span>
+    /// Table column styles by width (`12.5pt`), written to both parts like the graphic ones
+    /// since a table can sit in a header too.
+<span class="fc" id="L79">    private final Map&lt;String, String&gt; columnStyles = new LinkedHashMap&lt;String, String&gt;();</span>
+    /// The page of every section that starts on a new page, by its master page's name.
+<span class="fc" id="L81">    private final Map&lt;String, PageSpec&gt; masters = new LinkedHashMap&lt;String, PageSpec&gt;();</span>
+<span class="fc" id="L82">    private final List&lt;String&gt; sectionStyles = new ArrayList&lt;String&gt;();</span>
+    /// The master page the next paragraph starts, or null.
+    private String pendingMaster;
+<span class="fc" id="L85">    private String headerXml = &quot;&quot;;</span>
+
+<span class="fc" id="L87">    private OdtWriter(Document doc) {</span>
+<span class="fc" id="L88">        this.doc = doc;</span>
+<span class="fc" id="L89">    }</span>
+
+    static void write(Document doc, OutputStream out) throws IOException {
+<span class="fc" id="L92">        new OdtWriter(doc).write(out);</span>
+<span class="fc" id="L93">    }</span>
+
+    private void write(OutputStream out) throws IOException {
+<span class="fc" id="L96">        headerXml = furniture();</span>
+<span class="fc" id="L97">        masters.put(&quot;Standard&quot;, doc.page);</span>
+<span class="fc" id="L98">        StringBuilder body = new StringBuilder();</span>
+        // a section on a new page is a master page its first paragraph names; one that
+        // continues on the page is a text:section with its own columns
+<span class="fc" id="L101">        List&lt;Block&gt; section = new ArrayList&lt;Block&gt;();</span>
+<span class="fc" id="L102">        boolean inSection = false;</span>
+<span class="fc bfc" id="L103" title="All 2 branches covered.">        for (Block block : doc.blocks) {</span>
+<span class="fc bfc" id="L104" title="All 2 branches covered.">            if (!(block instanceof SectionBreak)) {</span>
+<span class="fc" id="L105">                section.add(block);</span>
+<span class="fc" id="L106">                continue;</span>
+            }
+<span class="fc" id="L108">            blocks(body, section);</span>
+<span class="fc" id="L109">            section.clear();</span>
+<span class="fc bfc" id="L110" title="All 2 branches covered.">            if (inSection) {</span>
+<span class="fc" id="L111">                body.append(&quot;&lt;/text:section&gt;&quot;);</span>
+<span class="fc" id="L112">                inSection = false;</span>
+            }
+<span class="fc" id="L114">            SectionBreak br = (SectionBreak) block;</span>
+<span class="fc bfc" id="L115" title="All 2 branches covered.">            if (br.newPage) {</span>
+<span class="fc" id="L116">                String name = &quot;M&quot; + (masters.size() + 1);</span>
+<span class="fc" id="L117">                masters.put(name, br.page);</span>
+<span class="fc" id="L118">                pendingMaster = name;</span>
+<span class="fc" id="L119">            } else {</span>
+<span class="fc" id="L120">                String name = &quot;Sect&quot; + (sectionStyles.size() + 1);</span>
+<span class="fc" id="L121">                sectionStyles.add(&quot;&lt;style:style style:name=\&quot;&quot; + name + &quot;\&quot; style:family=\&quot;section\&quot;&gt;&quot;</span>
+                        + &quot;&lt;style:section-properties text:dont-balance-text-columns=\&quot;false\&quot;&gt;&quot;
+<span class="fc" id="L123">                        + columns(br.page) + &quot;&lt;/style:section-properties&gt;&lt;/style:style&gt;&quot;);</span>
+<span class="fc" id="L124">                body.append(&quot;&lt;text:section text:style-name=\&quot;&quot;).append(name)</span>
+<span class="fc" id="L125">                        .append(&quot;\&quot; text:name=\&quot;&quot;).append(name).append(&quot;\&quot;&gt;&quot;);</span>
+<span class="fc" id="L126">                inSection = true;</span>
+            }
+<span class="fc" id="L128">        }</span>
+<span class="fc" id="L129">        blocks(body, section);</span>
+<span class="pc bpc" id="L130" title="1 of 2 branches missed.">        if (pendingMaster != null) {</span>
+            // a break with nothing after it still starts its page
+<span class="nc" id="L132">            Paragraph empty = new Paragraph(&quot;odt-end&quot;, RichText.EMPTY);</span>
+<span class="nc" id="L133">            paragraph(body, empty);</span>
+        }
+<span class="pc bpc" id="L135" title="1 of 2 branches missed.">        if (inSection) {</span>
+<span class="nc" id="L136">            body.append(&quot;&lt;/text:section&gt;&quot;);</span>
+        }
+<span class="fc" id="L138">        StringBuilder content = new StringBuilder(XML);</span>
+<span class="fc" id="L139">        content.append(&quot;&lt;office:document-content&quot;).append(NS).append(&quot;&gt;&lt;office:automatic-styles&gt;&quot;);</span>
+<span class="fc bfc" id="L140" title="All 2 branches covered.">        for (Map.Entry&lt;String, String&gt; e : paraStyles.entrySet()) {</span>
+<span class="fc" id="L141">            content.append(e.getValue());</span>
+<span class="fc" id="L142">        }</span>
+<span class="fc bfc" id="L143" title="All 2 branches covered.">        for (Map.Entry&lt;TextStyle, String&gt; e : textStyles.entrySet()) {</span>
+<span class="fc" id="L144">            textStyle(content, e.getValue(), e.getKey());</span>
+<span class="fc" id="L145">        }</span>
+<span class="fc" id="L146">        listStyle(content, &quot;L1&quot;, true);</span>
+<span class="fc" id="L147">        listStyle(content, &quot;L2&quot;, false);</span>
+<span class="fc bfc" id="L148" title="All 2 branches covered.">        for (Map.Entry&lt;String, String&gt; g : graphicStyles.entrySet()) {</span>
+<span class="fc" id="L149">            content.append(&quot;&lt;style:style style:name=\&quot;&quot;).append(g.getValue()).append('&quot;')</span>
+<span class="fc" id="L150">                    .append(g.getKey());</span>
+<span class="fc" id="L151">        }</span>
+<span class="fc" id="L152">        columnStyles(content);</span>
+<span class="fc bfc" id="L153" title="All 2 branches covered.">        for (String g : sectionStyles) {</span>
+<span class="fc" id="L154">            content.append(g);</span>
+<span class="fc" id="L155">        }</span>
+<span class="fc" id="L156">        content.append(&quot;&lt;/office:automatic-styles&gt;&lt;office:body&gt;&lt;office:text&gt;&quot;);</span>
+<span class="fc bfc" id="L157" title="All 2 branches covered.">        if (changes.length() &gt; 0) {</span>
+<span class="fc" id="L158">            content.append(&quot;&lt;text:tracked-changes text:track-changes=\&quot;&quot;)</span>
+<span class="fc" id="L159">                    .append(doc.trackChanges).append(&quot;\&quot;&gt;&quot;).append(changes)</span>
+<span class="fc" id="L160">                    .append(&quot;&lt;/text:tracked-changes&gt;&quot;);</span>
+        }
+<span class="fc" id="L162">        content.append(body).append(&quot;&lt;/office:text&gt;&lt;/office:body&gt;&lt;/office:document-content&gt;&quot;);</span>
+
+<span class="fc" id="L164">        ZipArchiveOutputStream zip = new ZipArchiveOutputStream(out);</span>
+<span class="fc" id="L165">        byte[] mime = StringUtil.getBytes(MIME);</span>
+<span class="fc" id="L166">        ZipEntry first = new ZipEntry(&quot;mimetype&quot;);</span>
+<span class="fc" id="L167">        first.setMethod(ZipArchiveOutputStream.STORED);</span>
+<span class="fc" id="L168">        first.setSize(mime.length);</span>
+<span class="fc" id="L169">        first.setCompressedSize(mime.length);</span>
+<span class="fc" id="L170">        CRC32 crc = new CRC32();</span>
+<span class="fc" id="L171">        crc.update(mime, 0, mime.length);</span>
+<span class="fc" id="L172">        first.setCrc(crc.getValue());</span>
+<span class="fc" id="L173">        zip.putNextEntry(first);</span>
+<span class="fc" id="L174">        zip.write(mime, 0, mime.length);</span>
+<span class="fc" id="L175">        zip.closeEntry();</span>
+<span class="fc" id="L176">        entry(zip, &quot;content.xml&quot;, content.toString());</span>
+<span class="fc" id="L177">        entry(zip, &quot;styles.xml&quot;, styles());</span>
+<span class="fc" id="L178">        entry(zip, &quot;meta.xml&quot;, meta());</span>
+<span class="fc" id="L179">        entry(zip, &quot;settings.xml&quot;, XML + &quot;&lt;office:document-settings&quot; + NS + &quot;&gt;&lt;office:settings&gt;&quot;</span>
+                + &quot;&lt;config:config-item-set config:name=\&quot;ooo:configuration-settings\&quot;&gt;&quot;
+                + &quot;&lt;config:config-item config:name=\&quot;RecordChanges\&quot; config:type=\&quot;boolean\&quot;&gt;&quot;
+                + doc.trackChanges + &quot;&lt;/config:config-item&gt;&lt;/config:config-item-set&gt;&quot;
+                + &quot;&lt;/office:settings&gt;&lt;/office:document-settings&gt;&quot;);
+<span class="fc bfc" id="L184" title="All 2 branches covered.">        for (int i = 0; i &lt; pictureNames.size(); i++) {</span>
+<span class="fc" id="L185">            byte[] data = pictureData.get(i);</span>
+<span class="fc" id="L186">            zip.putNextEntry(new ZipEntry(pictureNames.get(i)));</span>
+<span class="fc" id="L187">            zip.write(data, 0, data.length);</span>
+<span class="fc" id="L188">            zip.closeEntry();</span>
+        }
+<span class="fc" id="L190">        entry(zip, &quot;META-INF/manifest.xml&quot;, manifest());</span>
+<span class="fc" id="L191">        zip.finish();</span>
+<span class="fc" id="L192">    }</span>
+
+    private static void entry(ZipArchiveOutputStream zip, String name, String content)
+            throws IOException {
+<span class="fc" id="L196">        byte[] b = StringUtil.getBytes(content);</span>
+<span class="fc" id="L197">        zip.putNextEntry(new ZipEntry(name));</span>
+<span class="fc" id="L198">        zip.write(b, 0, b.length);</span>
+<span class="fc" id="L199">        zip.closeEntry();</span>
+<span class="fc" id="L200">    }</span>
+
+    private static String pt(float v) {
+<span class="fc" id="L203">        return Ids.fmt(v) + &quot;pt&quot;;</span>
+    }
+
+    // ------------------------------------------------------------------ package parts
+
+    private String manifest() {
+<span class="fc" id="L209">        StringBuilder b = new StringBuilder(XML);</span>
+<span class="fc" id="L210">        b.append(&quot;&lt;manifest:manifest xmlns:manifest=\&quot;urn:oasis:names:tc:opendocument:xmlns:&quot;)</span>
+<span class="fc" id="L211">                .append(&quot;manifest:1.0\&quot; manifest:version=\&quot;1.3\&quot;&gt;&lt;manifest:file-entry &quot;)</span>
+<span class="fc" id="L212">                .append(&quot;manifest:full-path=\&quot;/\&quot; manifest:version=\&quot;1.3\&quot; manifest:media-type=\&quot;&quot;)</span>
+<span class="fc" id="L213">                .append(MIME).append(&quot;\&quot;/&gt;&quot;);</span>
+<span class="fc" id="L214">        String[] xml = {&quot;content.xml&quot;, &quot;styles.xml&quot;, &quot;meta.xml&quot;, &quot;settings.xml&quot;};</span>
+<span class="fc bfc" id="L215" title="All 2 branches covered.">        for (String part : xml) {</span>
+<span class="fc" id="L216">            b.append(&quot;&lt;manifest:file-entry manifest:full-path=\&quot;&quot;).append(part)</span>
+<span class="fc" id="L217">                    .append(&quot;\&quot; manifest:media-type=\&quot;text/xml\&quot;/&gt;&quot;);</span>
+        }
+<span class="fc bfc" id="L219" title="All 2 branches covered.">        for (int i = 0; i &lt; pictureNames.size(); i++) {</span>
+<span class="fc" id="L220">            b.append(&quot;&lt;manifest:file-entry manifest:full-path=\&quot;&quot;).append(pictureNames.get(i))</span>
+<span class="fc" id="L221">                    .append(&quot;\&quot; manifest:media-type=\&quot;&quot;).append(pictureTypes.get(i))</span>
+<span class="fc" id="L222">                    .append(&quot;\&quot;/&gt;&quot;);</span>
+        }
+<span class="fc" id="L224">        return b.append(&quot;&lt;/manifest:manifest&gt;&quot;).toString();</span>
+    }
+
+    private String meta() {
+<span class="fc" id="L228">        StringBuilder b = new StringBuilder(XML);</span>
+<span class="fc" id="L229">        b.append(&quot;&lt;office:document-meta&quot;).append(NS).append(&quot;&gt;&lt;office:meta&gt;&quot;)</span>
+<span class="fc" id="L230">                .append(&quot;&lt;meta:generator&gt;Codename One&lt;/meta:generator&gt;&quot;);</span>
+<span class="pc bpc" id="L231" title="1 of 4 branches missed.">        if (doc.title != null &amp;&amp; doc.title.length() &gt; 0) {</span>
+<span class="fc" id="L232">            b.append(&quot;&lt;dc:title&gt;&quot;);</span>
+<span class="fc" id="L233">            DocxWriter.esc(b, doc.title);</span>
+<span class="fc" id="L234">            b.append(&quot;&lt;/dc:title&gt;&quot;);</span>
+        }
+<span class="fc" id="L236">        return b.append(&quot;&lt;/office:meta&gt;&lt;/office:document-meta&gt;&quot;).toString();</span>
+    }
+
+    private static String columns(PageSpec p) {
+<span class="fc bfc" id="L240" title="All 2 branches covered.">        if (p.columns &lt; 2) {</span>
+<span class="fc" id="L241">            return &quot;&quot;;</span>
+        }
+<span class="fc" id="L243">        return &quot;&lt;style:columns fo:column-count=\&quot;&quot; + p.columns + &quot;\&quot; fo:column-gap=\&quot;&quot;</span>
+<span class="fc" id="L244">                + pt(p.columnGap) + &quot;\&quot;/&gt;&quot;;</span>
+    }
+
+    /// The header and footer elements every master page carries. They are written first, so
+    /// the automatic styles they use are in the maps when styles.xml copies them.
+    private String furniture() {
+<span class="fc" id="L250">        StringBuilder b = new StringBuilder();</span>
+<span class="fc bfc" id="L251" title="All 2 branches covered.">        if (!doc.header.isEmpty()) {</span>
+<span class="fc" id="L252">            b.append(&quot;&lt;style:header&gt;&quot;);</span>
+<span class="fc" id="L253">            blocks(b, doc.header);</span>
+<span class="fc" id="L254">            b.append(&quot;&lt;/style:header&gt;&quot;);</span>
+        }
+<span class="fc bfc" id="L256" title="All 2 branches covered.">        if (doc.firstHeader != null) {</span>
+<span class="fc" id="L257">            b.append(&quot;&lt;style:header-first&gt;&quot;);</span>
+<span class="fc" id="L258">            blocks(b, doc.firstHeader);</span>
+<span class="fc" id="L259">            b.append(&quot;&lt;/style:header-first&gt;&quot;);</span>
+        }
+<span class="fc bfc" id="L261" title="All 2 branches covered.">        if (!doc.footer.isEmpty()) {</span>
+<span class="fc" id="L262">            b.append(&quot;&lt;style:footer&gt;&quot;);</span>
+<span class="fc" id="L263">            blocks(b, doc.footer);</span>
+<span class="fc" id="L264">            b.append(&quot;&lt;/style:footer&gt;&quot;);</span>
+        }
+<span class="pc bpc" id="L266" title="1 of 2 branches missed.">        if (doc.firstFooter != null) {</span>
+<span class="nc" id="L267">            b.append(&quot;&lt;style:footer-first&gt;&quot;);</span>
+<span class="nc" id="L268">            blocks(b, doc.firstFooter);</span>
+<span class="nc" id="L269">            b.append(&quot;&lt;/style:footer-first&gt;&quot;);</span>
+        }
+<span class="fc" id="L271">        return b.toString();</span>
+    }
+
+    private String styles() {
+<span class="fc" id="L275">        StringBuilder b = new StringBuilder(XML);</span>
+<span class="fc" id="L276">        b.append(&quot;&lt;office:document-styles&quot;).append(NS).append(&quot;&gt;&lt;office:styles&gt;&quot;)</span>
+<span class="fc" id="L277">                .append(&quot;&lt;style:default-style style:family=\&quot;paragraph\&quot;&gt;&lt;style:text-properties &quot;)</span>
+<span class="fc" id="L278">                .append(&quot;fo:font-family=\&quot;'Times New Roman'\&quot; fo:font-size=\&quot;12pt\&quot;/&gt;&quot;)</span>
+<span class="fc" id="L279">                .append(&quot;&lt;/style:default-style&gt;&quot;)</span>
+<span class="fc" id="L280">                .append(&quot;&lt;style:style style:name=\&quot;Standard\&quot; style:family=\&quot;paragraph\&quot;/&gt;&quot;);</span>
+<span class="fc" id="L281">        String[] sizes = {&quot;&quot;, &quot;20pt&quot;, &quot;16pt&quot;, &quot;14pt&quot;, &quot;13pt&quot;, &quot;12pt&quot;, &quot;11pt&quot;};</span>
+<span class="fc bfc" id="L282" title="All 2 branches covered.">        for (int i = 1; i &lt;= 6; i++) {</span>
+<span class="fc" id="L283">            b.append(&quot;&lt;style:style style:name=\&quot;Heading_20_&quot;).append(i)</span>
+<span class="fc" id="L284">                    .append(&quot;\&quot; style:display-name=\&quot;Heading &quot;).append(i)</span>
+<span class="fc" id="L285">                    .append(&quot;\&quot; style:family=\&quot;paragraph\&quot; style:parent-style-name=\&quot;Standard\&quot; &quot;)</span>
+<span class="fc" id="L286">                    .append(&quot;style:default-outline-level=\&quot;&quot;).append(i)</span>
+<span class="fc" id="L287">                    .append(&quot;\&quot;&gt;&lt;style:text-properties fo:font-size=\&quot;&quot;).append(sizes[i])</span>
+<span class="fc" id="L288">                    .append(&quot;\&quot; fo:font-weight=\&quot;bold\&quot;/&gt;&lt;/style:style&gt;&quot;);</span>
+        }
+<span class="fc" id="L290">        b.append(&quot;&lt;style:style style:name=\&quot;Title\&quot; style:family=\&quot;paragraph\&quot; &quot;)</span>
+<span class="fc" id="L291">                .append(&quot;style:parent-style-name=\&quot;Standard\&quot;&gt;&lt;style:text-properties &quot;)</span>
+<span class="fc" id="L292">                .append(&quot;fo:font-size=\&quot;28pt\&quot;/&gt;&lt;/style:style&gt;&quot;)</span>
+<span class="fc" id="L293">                .append(&quot;&lt;style:style style:name=\&quot;Quotations\&quot; style:family=\&quot;paragraph\&quot; &quot;)</span>
+<span class="fc" id="L294">                .append(&quot;style:parent-style-name=\&quot;Standard\&quot;/&gt;&quot;)</span>
+<span class="fc" id="L295">                .append(&quot;&lt;style:style style:name=\&quot;Preformatted_20_Text\&quot; style:display-name=&quot;)</span>
+<span class="fc" id="L296">                .append(&quot;\&quot;Preformatted Text\&quot; style:family=\&quot;paragraph\&quot; &quot;)</span>
+<span class="fc" id="L297">                .append(&quot;style:parent-style-name=\&quot;Standard\&quot;/&gt;&quot;);</span>
+<span class="fc bfc" id="L298" title="All 2 branches covered.">        for (Map.Entry&lt;String, String&gt; e : namedStyles.entrySet()) {</span>
+<span class="fc" id="L299">            b.append(&quot;&lt;style:style style:name=\&quot;&quot;);</span>
+<span class="fc" id="L300">            DocxWriter.esc(b, e.getValue());</span>
+<span class="fc" id="L301">            b.append(&quot;\&quot; style:display-name=\&quot;&quot;);</span>
+<span class="fc" id="L302">            DocxWriter.esc(b, e.getKey());</span>
+<span class="fc" id="L303">            b.append(&quot;\&quot; style:family=\&quot;paragraph\&quot; style:parent-style-name=\&quot;Standard\&quot;/&gt;&quot;);</span>
+<span class="fc" id="L304">        }</span>
+<span class="fc" id="L305">        b.append(&quot;&lt;/office:styles&gt;&lt;office:automatic-styles&gt;&quot;);</span>
+        // the header's paragraphs name automatic styles, and styles.xml cannot see those of
+        // content.xml: the same definitions are written into both
+<span class="fc bfc" id="L308" title="All 2 branches covered.">        for (Map.Entry&lt;String, String&gt; e : paraStyles.entrySet()) {</span>
+<span class="fc" id="L309">            b.append(e.getValue());</span>
+<span class="fc" id="L310">        }</span>
+<span class="fc bfc" id="L311" title="All 2 branches covered.">        for (Map.Entry&lt;TextStyle, String&gt; e : textStyles.entrySet()) {</span>
+<span class="fc" id="L312">            textStyle(b, e.getValue(), e.getKey());</span>
+<span class="fc" id="L313">        }</span>
+<span class="fc bfc" id="L314" title="All 2 branches covered.">        for (Map.Entry&lt;String, String&gt; g : graphicStyles.entrySet()) {</span>
+<span class="fc" id="L315">            b.append(&quot;&lt;style:style style:name=\&quot;&quot;).append(g.getValue()).append('&quot;')</span>
+<span class="fc" id="L316">                    .append(g.getKey());</span>
+<span class="fc" id="L317">        }</span>
+<span class="fc" id="L318">        columnStyles(b);</span>
+<span class="fc" id="L319">        int n = 0;</span>
+<span class="fc bfc" id="L320" title="All 2 branches covered.">        for (PageSpec p : masters.values()) {</span>
+<span class="fc" id="L321">            n++;</span>
+<span class="fc" id="L322">            b.append(&quot;&lt;style:page-layout style:name=\&quot;pm&quot;).append(n).append(&quot;\&quot;&gt;&quot;)</span>
+<span class="fc" id="L323">                    .append(&quot;&lt;style:page-layout-properties fo:page-width=\&quot;&quot;).append(pt(p.width))</span>
+<span class="fc" id="L324">                    .append(&quot;\&quot; fo:page-height=\&quot;&quot;).append(pt(p.height))</span>
+<span class="fc bfc" id="L325" title="All 2 branches covered.">                    .append(&quot;\&quot; style:print-orientation=\&quot;&quot;)</span>
+<span class="fc" id="L326">                    .append(p.width &gt; p.height ? &quot;landscape&quot; : &quot;portrait&quot;)</span>
+<span class="fc" id="L327">                    .append(&quot;\&quot; fo:margin-top=\&quot;&quot;).append(pt(p.top))</span>
+<span class="fc" id="L328">                    .append(&quot;\&quot; fo:margin-right=\&quot;&quot;).append(pt(p.right))</span>
+<span class="fc" id="L329">                    .append(&quot;\&quot; fo:margin-bottom=\&quot;&quot;).append(pt(p.bottom))</span>
+<span class="fc" id="L330">                    .append(&quot;\&quot; fo:margin-left=\&quot;&quot;).append(pt(p.left)).append(&quot;\&quot;&gt;&quot;)</span>
+<span class="fc" id="L331">                    .append(columns(p)).append(&quot;&lt;/style:page-layout-properties&gt;&quot;)</span>
+<span class="fc" id="L332">                    .append(&quot;&lt;/style:page-layout&gt;&quot;);</span>
+<span class="fc" id="L333">        }</span>
+<span class="fc" id="L334">        b.append(&quot;&lt;/office:automatic-styles&gt;&lt;office:master-styles&gt;&quot;);</span>
+<span class="fc" id="L335">        n = 0;</span>
+<span class="fc bfc" id="L336" title="All 2 branches covered.">        for (String name : masters.keySet()) {</span>
+<span class="fc" id="L337">            n++;</span>
+<span class="fc" id="L338">            b.append(&quot;&lt;style:master-page style:name=\&quot;&quot;).append(name)</span>
+<span class="fc" id="L339">                    .append(&quot;\&quot; style:page-layout-name=\&quot;pm&quot;).append(n).append(&quot;\&quot;&gt;&quot;)</span>
+<span class="fc" id="L340">                    .append(headerXml).append(&quot;&lt;/style:master-page&gt;&quot;);</span>
+<span class="fc" id="L341">        }</span>
+<span class="fc" id="L342">        b.append(&quot;&lt;/office:master-styles&gt;&quot;);</span>
+<span class="fc" id="L343">        return b.append(&quot;&lt;/office:document-styles&gt;&quot;).toString();</span>
+    }
+
+    private static void listStyle(StringBuilder b, String name, boolean bullet) {
+<span class="fc" id="L347">        String[] bullets = {&quot;\u2022&quot;, &quot;\u25e6&quot;, &quot;\u25aa&quot;};</span>
+<span class="fc" id="L348">        String[] formats = {&quot;1&quot;, &quot;a&quot;, &quot;i&quot;};</span>
+<span class="fc" id="L349">        b.append(&quot;&lt;text:list-style style:name=\&quot;&quot;).append(name).append(&quot;\&quot;&gt;&quot;);</span>
+<span class="fc bfc" id="L350" title="All 2 branches covered.">        for (int l = 1; l &lt;= 10; l++) {</span>
+<span class="fc bfc" id="L351" title="All 2 branches covered.">            if (bullet) {</span>
+<span class="fc" id="L352">                b.append(&quot;&lt;text:list-level-style-bullet text:level=\&quot;&quot;).append(l)</span>
+<span class="fc" id="L353">                        .append(&quot;\&quot; text:bullet-char=\&quot;&quot;).append(bullets[(l - 1) % 3]).append('&quot;');</span>
+            } else {
+<span class="fc" id="L355">                b.append(&quot;&lt;text:list-level-style-number text:level=\&quot;&quot;).append(l)</span>
+<span class="fc" id="L356">                        .append(&quot;\&quot; style:num-suffix=\&quot;.\&quot; style:num-format=\&quot;&quot;)</span>
+<span class="fc" id="L357">                        .append(formats[(l - 1) % 3]).append('&quot;');</span>
+            }
+<span class="fc" id="L359">            b.append(&quot;&gt;&lt;style:list-level-properties text:list-level-position-and-space-mode=&quot;)</span>
+<span class="fc" id="L360">                    .append(&quot;\&quot;label-alignment\&quot;&gt;&lt;style:list-level-label-alignment &quot;)</span>
+<span class="fc" id="L361">                    .append(&quot;text:label-followed-by=\&quot;listtab\&quot; fo:text-indent=\&quot;-18pt\&quot; &quot;)</span>
+<span class="fc" id="L362">                    .append(&quot;fo:margin-left=\&quot;&quot;).append(18 * l).append(&quot;pt\&quot;/&gt;&quot;)</span>
+<span class="fc bfc" id="L363" title="All 2 branches covered.">                    .append(&quot;&lt;/style:list-level-properties&gt;&quot;)</span>
+<span class="fc" id="L364">                    .append(bullet ? &quot;&lt;/text:list-level-style-bullet&gt;&quot;</span>
+                            : &quot;&lt;/text:list-level-style-number&gt;&quot;);
+        }
+<span class="fc" id="L367">        b.append(&quot;&lt;/text:list-style&gt;&quot;);</span>
+<span class="fc" id="L368">    }</span>
+
+    private static void textStyle(StringBuilder b, String name, TextStyle s) {
+<span class="fc" id="L371">        b.append(&quot;&lt;style:style style:name=\&quot;&quot;).append(name).append(&quot;\&quot; style:family=\&quot;text\&quot;&gt;&quot;);</span>
+<span class="fc" id="L372">        OdfText.textProperties(b, s);</span>
+<span class="fc" id="L373">        b.append(&quot;&lt;/style:style&gt;&quot;);</span>
+<span class="fc" id="L374">    }</span>
+
+    private String textStyleName(TextStyle s) {
+<span class="fc" id="L377">        TextStyle key = s.withLink(null).withRevision(null);</span>
+<span class="fc" id="L378">        String name = textStyles.get(key);</span>
+<span class="fc bfc" id="L379" title="All 2 branches covered.">        if (name == null) {</span>
+<span class="fc" id="L380">            name = &quot;T&quot; + (textStyles.size() + 1);</span>
+<span class="fc" id="L381">            textStyles.put(key, name);</span>
+        }
+<span class="fc" id="L383">        return name;</span>
+    }
+
+    private String parentName(String style) {
+<span class="fc bfc" id="L387" title="All 2 branches covered.">        if (&quot;Normal&quot;.equals(style)) {</span>
+<span class="fc" id="L388">            return &quot;Standard&quot;;</span>
+        }
+<span class="pc bpc" id="L390" title="1 of 4 branches missed.">        if (style.length() == 8 &amp;&amp; style.startsWith(&quot;Heading&quot;)) {</span>
+<span class="fc" id="L391">            char c = style.charAt(7);</span>
+<span class="pc bpc" id="L392" title="2 of 4 branches missed.">            if (c &gt;= '1' &amp;&amp; c &lt;= '6') {</span>
+<span class="fc" id="L393">                return &quot;Heading_20_&quot; + c;</span>
+            }
+        }
+<span class="pc bpc" id="L396" title="1 of 2 branches missed.">        if (&quot;Title&quot;.equals(style)) {</span>
+<span class="nc" id="L397">            return &quot;Title&quot;;</span>
+        }
+<span class="pc bpc" id="L399" title="1 of 2 branches missed.">        if (&quot;Quote&quot;.equals(style)) {</span>
+<span class="nc" id="L400">            return &quot;Quotations&quot;;</span>
+        }
+<span class="pc bpc" id="L402" title="1 of 2 branches missed.">        if (&quot;Code&quot;.equals(style)) {</span>
+<span class="nc" id="L403">            return &quot;Preformatted_20_Text&quot;;</span>
+        }
+<span class="fc" id="L405">        String name = namedStyles.get(style);</span>
+<span class="fc bfc" id="L406" title="All 2 branches covered.">        if (name == null) {</span>
+<span class="fc" id="L407">            StringBuilder b = new StringBuilder(&quot;U&quot;);</span>
+<span class="fc bfc" id="L408" title="All 2 branches covered.">            for (int i = 0; i &lt; style.length(); i++) {</span>
+<span class="fc" id="L409">                char c = style.charAt(i);</span>
+<span class="pc bpc" id="L410" title="1 of 4 branches missed.">                if (c &lt; 0x80 &amp;&amp; Character.isLetterOrDigit(c)) {</span>
+<span class="fc" id="L411">                    b.append(c);</span>
+                } else {
+<span class="fc" id="L413">                    b.append('_').append(Integer.toHexString(c)).append('_');</span>
+                }
+            }
+<span class="fc" id="L416">            name = b.toString();</span>
+<span class="fc" id="L417">            namedStyles.put(style, name);</span>
+        }
+<span class="fc" id="L419">        return name;</span>
+    }
+
+    private String paraStyleName(Paragraph p, String master) {
+<span class="fc" id="L423">        StringBuilder key = new StringBuilder();</span>
+<span class="fc" id="L424">        key.append(&quot; style:parent-style-name=\&quot;&quot;);</span>
+<span class="fc" id="L425">        DocxWriter.esc(key, parentName(p.style));</span>
+<span class="fc" id="L426">        key.append(&quot;\&quot;&gt;&lt;style:paragraph-properties fo:margin-top=\&quot;&quot;).append(pt(p.before))</span>
+<span class="fc" id="L427">                .append(&quot;\&quot; fo:margin-bottom=\&quot;&quot;).append(pt(p.after))</span>
+<span class="fc" id="L428">                .append(&quot;\&quot; fo:margin-left=\&quot;&quot;).append(pt(p.indent))</span>
+<span class="fc" id="L429">                .append(&quot;\&quot; fo:margin-right=\&quot;&quot;).append(pt(p.rightIndent))</span>
+<span class="fc" id="L430">                .append(&quot;\&quot; fo:text-indent=\&quot;&quot;).append(pt(p.firstLine))</span>
+<span class="fc" id="L431">                .append(&quot;\&quot; fo:line-height=\&quot;&quot;).append(Math.round(p.lineSpacing * 100))</span>
+<span class="fc" id="L432">                .append(&quot;%\&quot; fo:text-align=\&quot;&quot;)</span>
+<span class="fc bfc" id="L433" title="All 4 branches covered.">                .append(Paragraph.CENTER.equals(p.align) ? &quot;center&quot; : Paragraph.RIGHT.equals(p.align)</span>
+<span class="pc bpc" id="L434" title="1 of 2 branches missed.">                        ? &quot;end&quot; : Paragraph.JUSTIFY.equals(p.align) ? &quot;justify&quot; : &quot;start&quot;)</span>
+<span class="fc" id="L435">                .append('&quot;');</span>
+<span class="fc bfc" id="L436" title="All 2 branches covered.">        if (p.pageBreak) {</span>
+<span class="fc" id="L437">            key.append(&quot; fo:break-before=\&quot;page\&quot;&quot;);</span>
+        }
+<span class="fc bfc" id="L439" title="All 2 branches covered.">        if (p.keepNext) {</span>
+<span class="fc" id="L440">            key.append(&quot; fo:keep-with-next=\&quot;always\&quot;&quot;);</span>
+        }
+<span class="fc bfc" id="L442" title="All 2 branches covered.">        if (p.tabs.isEmpty()) {</span>
+<span class="fc" id="L443">            key.append(&quot;/&gt;&lt;/style:style&gt;&quot;);</span>
+        } else {
+<span class="fc" id="L445">            key.append(&quot;&gt;&lt;style:tab-stops&gt;&quot;);</span>
+<span class="fc bfc" id="L446" title="All 2 branches covered.">            for (TabStop t : p.tabs) {</span>
+<span class="fc" id="L447">                key.append(&quot;&lt;style:tab-stop style:position=\&quot;&quot;).append(pt(t.position))</span>
+<span class="pc bpc" id="L448" title="1 of 2 branches missed.">                        .append(&quot;\&quot; style:type=\&quot;&quot;).append(TabStop.DECIMAL.equals(t.alignment)</span>
+<span class="fc" id="L449">                        ? &quot;char&quot; : t.alignment).append('&quot;');</span>
+<span class="pc bpc" id="L450" title="1 of 2 branches missed.">                if (TabStop.DECIMAL.equals(t.alignment)) {</span>
+<span class="nc" id="L451">                    key.append(&quot; style:char=\&quot;.\&quot;&quot;);</span>
+                }
+<span class="fc bfc" id="L453" title="All 2 branches covered.">                if (t.leader != 0) {</span>
+<span class="pc bpc" id="L454" title="1 of 2 branches missed.">                    key.append(&quot; style:leader-style=\&quot;&quot;).append(t.leader == '.' ? &quot;dotted&quot;</span>
+<span class="fc" id="L455">                            : &quot;solid&quot;).append(&quot;\&quot; style:leader-text=\&quot;&quot;).append(t.leader)</span>
+<span class="fc" id="L456">                            .append('&quot;');</span>
+                }
+<span class="fc" id="L458">                key.append(&quot;/&gt;&quot;);</span>
+<span class="fc" id="L459">            }</span>
+<span class="fc" id="L460">            key.append(&quot;&lt;/style:tab-stops&gt;&lt;/style:paragraph-properties&gt;&lt;/style:style&gt;&quot;);</span>
+        }
+<span class="fc bfc" id="L462" title="All 2 branches covered.">        if (master != null) {</span>
+<span class="fc" id="L463">            key.insert(0, &quot; style:master-page-name=\&quot;&quot; + master + &quot;\&quot;&quot;);</span>
+        }
+<span class="fc" id="L465">        String k = key.toString();</span>
+<span class="fc" id="L466">        String name = null;</span>
+<span class="fc bfc" id="L467" title="All 2 branches covered.">        for (Map.Entry&lt;String, String&gt; e : paraStyles.entrySet()) {</span>
+<span class="fc bfc" id="L468" title="All 2 branches covered.">            if (e.getKey().equals(k)) {</span>
+                // the value opens with &lt;style:style style:name=&quot; -- 25 characters
+<span class="fc" id="L470">                int from = &quot;&lt;style:style style:name=\&quot;&quot;.length();</span>
+<span class="fc" id="L471">                name = e.getValue().substring(from, e.getValue().indexOf('&quot;', from));</span>
+<span class="fc" id="L472">                break;</span>
+            }
+<span class="fc" id="L474">        }</span>
+<span class="fc bfc" id="L475" title="All 2 branches covered.">        if (name == null) {</span>
+<span class="fc" id="L476">            name = &quot;P&quot; + (paraStyles.size() + 1);</span>
+<span class="fc" id="L477">            paraStyles.put(k, &quot;&lt;style:style style:name=\&quot;&quot; + name</span>
+                    + &quot;\&quot; style:family=\&quot;paragraph\&quot;&quot; + k);
+        }
+<span class="fc" id="L480">        return name;</span>
+    }
+
+    // ------------------------------------------------------------------ blocks
+
+    private void blocks(StringBuilder b, List&lt;Block&gt; list) {
+        // open lists, one entry per level: the kind of the list at that level
+<span class="fc" id="L487">        List&lt;String&gt; open = new ArrayList&lt;String&gt;();</span>
+<span class="fc bfc" id="L488" title="All 2 branches covered.">        for (Block block : list) {</span>
+<span class="fc bfc" id="L489" title="All 2 branches covered.">            Paragraph p = block instanceof Paragraph ? (Paragraph) block : null;</span>
+<span class="fc bfc" id="L490" title="All 4 branches covered.">            boolean listed = p != null &amp;&amp; !Paragraph.NO_LIST.equals(p.list);</span>
+<span class="fc bfc" id="L491" title="All 2 branches covered.">            if (!listed) {</span>
+<span class="fc" id="L492">                closeLists(b, open, 0);</span>
+            } else {
+<span class="fc" id="L494">                int level = p.listLevel;</span>
+<span class="fc" id="L495">                closeLists(b, open, level + 1);</span>
+<span class="fc bfc" id="L496" title="All 6 branches covered.">                if (open.size() == level + 1 &amp;&amp; (!open.get(level).equals(p.list)</span>
+                        || p.listStart &gt; 0)) {
+<span class="fc" id="L498">                    closeLists(b, open, level);</span>
+                }
+<span class="fc bfc" id="L500" title="All 2 branches covered.">                if (open.size() == level + 1) {</span>
+<span class="fc" id="L501">                    b.append(&quot;&lt;/text:list-item&gt;&lt;text:list-item&gt;&quot;);</span>
+                } else {
+<span class="fc bfc" id="L503" title="All 2 branches covered.">                    while (open.size() &lt;= level) {</span>
+<span class="pc bpc" id="L504" title="1 of 2 branches missed.">                        boolean last = open.size() == level;</span>
+<span class="pc bpc" id="L505" title="1 of 2 branches missed.">                        String kind = last ? p.list : Paragraph.BULLET;</span>
+<span class="fc" id="L506">                        b.append(&quot;&lt;text:list text:style-name=\&quot;&quot;)</span>
+<span class="fc bfc" id="L507" title="All 2 branches covered.">                                .append(Paragraph.BULLET.equals(kind) ? &quot;L1&quot; : &quot;L2&quot;).append('&quot;');</span>
+<span class="pc bpc" id="L508" title="1 of 6 branches missed.">                        if (last &amp;&amp; Paragraph.NUMBERED.equals(kind) &amp;&amp; p.listStart == 0) {</span>
+<span class="fc" id="L509">                            b.append(&quot; text:continue-numbering=\&quot;true\&quot;&quot;);</span>
+                        }
+<span class="fc" id="L511">                        b.append(&quot;&gt;&lt;text:list-item&quot;);</span>
+<span class="pc bpc" id="L512" title="1 of 4 branches missed.">                        if (last &amp;&amp; p.listStart &gt; 0) {</span>
+<span class="fc" id="L513">                            b.append(&quot; text:start-value=\&quot;&quot;).append(p.listStart).append('&quot;');</span>
+                        }
+<span class="fc" id="L515">                        b.append('&gt;');</span>
+<span class="fc" id="L516">                        open.add(kind);</span>
+<span class="fc" id="L517">                    }</span>
+                }
+            }
+<span class="fc bfc" id="L520" title="All 2 branches covered.">            if (p != null) {</span>
+<span class="fc" id="L521">                paragraph(b, p);</span>
+<span class="fc bfc" id="L522" title="All 2 branches covered.">            } else if (block instanceof Table) {</span>
+<span class="fc" id="L523">                table(b, (Table) block);</span>
+<span class="pc bpc" id="L524" title="1 of 2 branches missed.">            } else if (block instanceof Picture) {</span>
+<span class="fc" id="L525">                paragraph(b, new Paragraph(block.id() + &quot;-p&quot;, RichText.of((Picture) block,</span>
+                        TextStyle.DEFAULT)));
+            }
+<span class="fc" id="L528">        }</span>
+<span class="fc" id="L529">        closeLists(b, open, 0);</span>
+<span class="fc" id="L530">    }</span>
+
+    private static void closeLists(StringBuilder b, List&lt;String&gt; open, int keep) {
+<span class="fc bfc" id="L533" title="All 2 branches covered.">        while (open.size() &gt; keep) {</span>
+<span class="fc" id="L534">            b.append(&quot;&lt;/text:list-item&gt;&lt;/text:list&gt;&quot;);</span>
+<span class="fc" id="L535">            open.remove(open.size() - 1);</span>
+        }
+<span class="fc" id="L537">    }</span>
+
+    private void paragraph(StringBuilder b, Paragraph p) {
+<span class="pc bpc" id="L540" title="1 of 4 branches missed.">        int heading = p.style.length() == 8 &amp;&amp; p.style.startsWith(&quot;Heading&quot;)</span>
+<span class="fc" id="L541">                ? p.headingLevel() : 0;</span>
+<span class="fc bfc" id="L542" title="All 2 branches covered.">        String element = heading &gt; 0 ? &quot;text:h&quot; : &quot;text:p&quot;;</span>
+<span class="fc" id="L543">        String master = pendingMaster;</span>
+<span class="fc" id="L544">        pendingMaster = null;</span>
+<span class="fc" id="L545">        b.append('&lt;').append(element).append(&quot; text:style-name=\&quot;&quot;).append(paraStyleName(p,</span>
+<span class="fc" id="L546">                master)).append('&quot;');</span>
+<span class="fc bfc" id="L547" title="All 2 branches covered.">        if (heading &gt; 0) {</span>
+<span class="fc" id="L548">            b.append(&quot; text:outline-level=\&quot;&quot;).append(heading).append('&quot;');</span>
+        }
+<span class="fc" id="L550">        b.append('&gt;');</span>
+<span class="fc" id="L551">        lastSpace = true;</span>
+<span class="fc" id="L552">        Map&lt;Integer, StringBuilder&gt; anchors = anchors(p.id);</span>
+<span class="fc" id="L553">        RichText t = p.text;</span>
+<span class="fc" id="L554">        int offset = 0;</span>
+<span class="fc bfc" id="L555" title="All 2 branches covered.">        for (int i = 0; i &lt; t.runCount(); i++) {</span>
+<span class="fc" id="L556">            String s = t.runText(i);</span>
+<span class="fc" id="L557">            TextStyle style = t.runStyle(i);</span>
+<span class="fc" id="L558">            Inline object = t.runObject(i);</span>
+<span class="fc" id="L559">            int start = 0;</span>
+<span class="fc bfc" id="L560" title="All 2 branches covered.">            while (start &lt; s.length()) {</span>
+<span class="fc" id="L561">                StringBuilder a = anchors.remove(Integer.valueOf(offset + start));</span>
+<span class="fc bfc" id="L562" title="All 2 branches covered.">                if (a != null) {</span>
+<span class="fc" id="L563">                    b.append(a);</span>
+                }
+<span class="fc" id="L565">                int end = s.length();</span>
+<span class="fc bfc" id="L566" title="All 2 branches covered.">                for (Integer k : anchors.keySet()) {</span>
+<span class="fc" id="L567">                    int rel = k.intValue() - offset;</span>
+<span class="pc bpc" id="L568" title="2 of 4 branches missed.">                    if (rel &gt; start &amp;&amp; rel &lt; end) {</span>
+<span class="fc" id="L569">                        end = rel;</span>
+                    }
+<span class="fc" id="L571">                }</span>
+<span class="fc bfc" id="L572" title="All 2 branches covered.">                if (object != null) {</span>
+<span class="fc" id="L573">                    inline(b, object, style);</span>
+                } else {
+<span class="fc" id="L575">                    span(b, s.substring(start, end), style);</span>
+                }
+<span class="fc" id="L577">                start = end;</span>
+<span class="fc" id="L578">            }</span>
+<span class="fc" id="L579">            offset += s.length();</span>
+        }
+<span class="pc bpc" id="L581" title="1 of 2 branches missed.">        for (StringBuilder rest : anchors.values()) {</span>
+<span class="nc" id="L582">            b.append(rest);</span>
+<span class="nc" id="L583">        }</span>
+<span class="fc" id="L584">        b.append(&quot;&lt;/&quot;).append(element).append('&gt;');</span>
+<span class="fc" id="L585">    }</span>
+
+    private Map&lt;Integer, StringBuilder&gt; anchors(String paragraphId) {
+<span class="fc" id="L588">        Map&lt;Integer, StringBuilder&gt; out = new LinkedHashMap&lt;Integer, StringBuilder&gt;();</span>
+<span class="fc" id="L589">        int n = 0;</span>
+<span class="fc bfc" id="L590" title="All 2 branches covered.">        for (Comment c : doc.comments) {</span>
+<span class="fc" id="L591">            n++;</span>
+<span class="fc" id="L592">            String name = &quot;__Annotation__&quot; + n;</span>
+<span class="pc bpc" id="L593" title="2 of 4 branches missed.">            boolean ranged = !(c.startId.equals(c.endId) &amp;&amp; c.start == c.end);</span>
+<span class="fc bfc" id="L594" title="All 2 branches covered.">            if (paragraphId.equals(c.startId)) {</span>
+<span class="fc" id="L595">                StringBuilder a = marker(out, c.start);</span>
+<span class="fc" id="L596">                a.append(&quot;&lt;office:annotation&quot;);</span>
+<span class="pc bpc" id="L597" title="1 of 2 branches missed.">                if (ranged) {</span>
+<span class="fc" id="L598">                    a.append(&quot; office:name=\&quot;&quot;).append(name).append('&quot;');</span>
+                }
+<span class="fc" id="L600">                a.append('&gt;');</span>
+<span class="pc bpc" id="L601" title="1 of 2 branches missed.">                if (c.author != null) {</span>
+<span class="fc" id="L602">                    a.append(&quot;&lt;dc:creator&gt;&quot;);</span>
+<span class="fc" id="L603">                    DocxWriter.esc(a, c.author);</span>
+<span class="fc" id="L604">                    a.append(&quot;&lt;/dc:creator&gt;&quot;);</span>
+                }
+<span class="pc bpc" id="L606" title="1 of 2 branches missed.">                if (c.date != null) {</span>
+<span class="fc" id="L607">                    a.append(&quot;&lt;dc:date&gt;&quot;);</span>
+<span class="fc" id="L608">                    DocxWriter.esc(a, c.date);</span>
+<span class="fc" id="L609">                    a.append(&quot;&lt;/dc:date&gt;&quot;);</span>
+                }
+<span class="pc bpc" id="L611" title="1 of 2 branches missed.">                String text = c.text == null ? &quot;&quot; : c.text;</span>
+<span class="fc" id="L612">                int from = 0;</span>
+                while (true) {
+<span class="fc" id="L614">                    int nl = text.indexOf('\n', from);</span>
+<span class="fc" id="L615">                    a.append(&quot;&lt;text:p&gt;&quot;);</span>
+<span class="fc bfc" id="L616" title="All 2 branches covered.">                    DocxWriter.esc(a, nl &lt; 0 ? text.substring(from) : text.substring(from, nl));</span>
+<span class="fc" id="L617">                    a.append(&quot;&lt;/text:p&gt;&quot;);</span>
+<span class="fc bfc" id="L618" title="All 2 branches covered.">                    if (nl &lt; 0) {</span>
+<span class="fc" id="L619">                        break;</span>
+                    }
+<span class="fc" id="L621">                    from = nl + 1;</span>
+<span class="fc" id="L622">                }</span>
+<span class="fc" id="L623">                a.append(&quot;&lt;/office:annotation&gt;&quot;);</span>
+            }
+<span class="pc bpc" id="L625" title="1 of 4 branches missed.">            if (ranged &amp;&amp; paragraphId.equals(c.endId)) {</span>
+<span class="fc" id="L626">                marker(out, c.end).append(&quot;&lt;office:annotation-end office:name=\&quot;&quot;).append(name)</span>
+<span class="fc" id="L627">                        .append(&quot;\&quot;/&gt;&quot;);</span>
+            }
+<span class="fc" id="L629">        }</span>
+<span class="fc" id="L630">        return out;</span>
+    }
+
+    private static StringBuilder marker(Map&lt;Integer, StringBuilder&gt; m, int offset) {
+<span class="fc" id="L634">        Integer k = Integer.valueOf(Math.max(0, offset));</span>
+<span class="fc" id="L635">        StringBuilder b = m.get(k);</span>
+<span class="pc bpc" id="L636" title="1 of 2 branches missed.">        if (b == null) {</span>
+<span class="fc" id="L637">            b = new StringBuilder();</span>
+<span class="fc" id="L638">            m.put(k, b);</span>
+        }
+<span class="fc" id="L640">        return b;</span>
+    }
+
+    private String change(Revision r, String deletedText) {
+<span class="fc" id="L644">        String id = &quot;ct&quot; + ++changeCount;</span>
+<span class="fc" id="L645">        changes.append(&quot;&lt;text:changed-region text:id=\&quot;&quot;).append(id).append(&quot;\&quot;&gt;&quot;)</span>
+<span class="fc bfc" id="L646" title="All 2 branches covered.">                .append(r.isDeletion() ? &quot;&lt;text:deletion&gt;&quot; : &quot;&lt;text:insertion&gt;&quot;)</span>
+<span class="fc" id="L647">                .append(&quot;&lt;office:change-info&gt;&lt;dc:creator&gt;&quot;);</span>
+<span class="pc bpc" id="L648" title="1 of 2 branches missed.">        DocxWriter.esc(changes, r.author == null ? &quot;&quot; : r.author);</span>
+<span class="fc" id="L649">        changes.append(&quot;&lt;/dc:creator&gt;&lt;dc:date&gt;&quot;);</span>
+<span class="pc bpc" id="L650" title="1 of 2 branches missed.">        DocxWriter.esc(changes, r.date == null ? &quot;1970-01-01T00:00:00&quot; : r.date);</span>
+<span class="fc" id="L651">        changes.append(&quot;&lt;/dc:date&gt;&lt;/office:change-info&gt;&quot;);</span>
+<span class="fc bfc" id="L652" title="All 2 branches covered.">        if (r.isDeletion()) {</span>
+<span class="fc" id="L653">            changes.append(&quot;&lt;text:p&gt;&quot;);</span>
+<span class="fc" id="L654">            DocxWriter.esc(changes, deletedText);</span>
+<span class="fc" id="L655">            changes.append(&quot;&lt;/text:p&gt;&lt;/text:deletion&gt;&quot;);</span>
+        } else {
+<span class="fc" id="L657">            changes.append(&quot;&lt;/text:insertion&gt;&quot;);</span>
+        }
+<span class="fc" id="L659">        changes.append(&quot;&lt;/text:changed-region&gt;&quot;);</span>
+<span class="fc" id="L660">        return id;</span>
+    }
+
+    private void span(StringBuilder b, String s, TextStyle style) {
+<span class="fc bfc" id="L664" title="All 4 branches covered.">        if (style.revision != null &amp;&amp; style.revision.isDeletion()) {</span>
+<span class="fc" id="L665">            b.append(&quot;&lt;text:change text:change-id=\&quot;&quot;).append(change(style.revision, s))</span>
+<span class="fc" id="L666">                    .append(&quot;\&quot;/&gt;&quot;);</span>
+<span class="fc" id="L667">            return;</span>
+        }
+<span class="fc bfc" id="L669" title="All 2 branches covered.">        String change = style.revision == null ? null : change(style.revision, null);</span>
+<span class="fc bfc" id="L670" title="All 2 branches covered.">        if (change != null) {</span>
+<span class="fc" id="L671">            b.append(&quot;&lt;text:change-start text:change-id=\&quot;&quot;).append(change).append(&quot;\&quot;/&gt;&quot;);</span>
+        }
+<span class="pc bpc" id="L673" title="1 of 4 branches missed.">        boolean link = style.link != null &amp;&amp; style.link.length() &gt; 0;</span>
+<span class="fc bfc" id="L674" title="All 2 branches covered.">        if (link) {</span>
+<span class="fc" id="L675">            b.append(&quot;&lt;text:a xlink:type=\&quot;simple\&quot; xlink:href=\&quot;&quot;);</span>
+<span class="fc" id="L676">            DocxWriter.esc(b, style.link);</span>
+<span class="fc" id="L677">            b.append(&quot;\&quot;&gt;&quot;);</span>
+        }
+<span class="fc" id="L679">        b.append(&quot;&lt;text:span text:style-name=\&quot;&quot;).append(textStyleName(style)).append(&quot;\&quot;&gt;&quot;);</span>
+<span class="fc" id="L680">        int i = 0;</span>
+<span class="fc bfc" id="L681" title="All 2 branches covered.">        while (i &lt; s.length()) {</span>
+<span class="fc" id="L682">            char c = s.charAt(i);</span>
+<span class="fc bfc" id="L683" title="All 2 branches covered.">            if (c == ' ') {</span>
+<span class="fc" id="L684">                int j = i;</span>
+<span class="fc bfc" id="L685" title="All 4 branches covered.">                while (j &lt; s.length() &amp;&amp; s.charAt(j) == ' ') {</span>
+<span class="fc" id="L686">                    j++;</span>
+                }
+<span class="fc" id="L688">                int count = j - i;</span>
+<span class="pc bpc" id="L689" title="1 of 2 branches missed.">                if (!lastSpace) {</span>
+<span class="fc" id="L690">                    b.append(' ');</span>
+<span class="fc" id="L691">                    count--;</span>
+                }
+<span class="pc bpc" id="L693" title="1 of 2 branches missed.">                if (count &gt; 0) {</span>
+<span class="nc" id="L694">                    b.append(&quot;&lt;text:s&quot;);</span>
+<span class="nc bnc" id="L695" title="All 2 branches missed.">                    if (count &gt; 1) {</span>
+<span class="nc" id="L696">                        b.append(&quot; text:c=\&quot;&quot;).append(count).append('&quot;');</span>
+                    }
+<span class="nc" id="L698">                    b.append(&quot;/&gt;&quot;);</span>
+                }
+<span class="fc" id="L700">                lastSpace = true;</span>
+<span class="fc" id="L701">                i = j;</span>
+<span class="fc" id="L702">                continue;</span>
+            }
+<span class="fc bfc" id="L704" title="All 2 branches covered.">            if (c == '\t') {</span>
+<span class="fc" id="L705">                b.append(&quot;&lt;text:tab/&gt;&quot;);</span>
+<span class="fc" id="L706">                lastSpace = false;</span>
+<span class="fc bfc" id="L707" title="All 2 branches covered.">            } else if (c == '\n') {</span>
+<span class="fc" id="L708">                b.append(&quot;&lt;text:line-break/&gt;&quot;);</span>
+<span class="fc" id="L709">                lastSpace = true;</span>
+            } else {
+<span class="fc" id="L711">                int at = b.length();</span>
+<span class="fc" id="L712">                DocxWriter.esc(b, String.valueOf(c));</span>
+<span class="pc bpc" id="L713" title="1 of 2 branches missed.">                if (b.length() == at) {</span>
+<span class="nc" id="L714">                    b.append(' ');</span>
+                }
+<span class="fc" id="L716">                lastSpace = false;</span>
+            }
+<span class="fc" id="L718">            i++;</span>
+<span class="fc" id="L719">        }</span>
+<span class="fc" id="L720">        b.append(&quot;&lt;/text:span&gt;&quot;);</span>
+<span class="fc bfc" id="L721" title="All 2 branches covered.">        if (link) {</span>
+<span class="fc" id="L722">            b.append(&quot;&lt;/text:a&gt;&quot;);</span>
+        }
+<span class="fc bfc" id="L724" title="All 2 branches covered.">        if (change != null) {</span>
+<span class="fc" id="L725">            b.append(&quot;&lt;text:change-end text:change-id=\&quot;&quot;).append(change).append(&quot;\&quot;/&gt;&quot;);</span>
+        }
+<span class="fc" id="L727">    }</span>
+
+    private void inline(StringBuilder b, Inline o, TextStyle style) {
+<span class="fc bfc" id="L730" title="All 2 branches covered.">        if (o instanceof Field) {</span>
+<span class="fc" id="L731">            Field f = (Field) o;</span>
+<span class="fc" id="L732">            String element = null;</span>
+<span class="fc" id="L733">            String type = f.type();</span>
+<span class="fc bfc" id="L734" title="All 2 branches covered.">            for (int i = 0; i &lt; FIELDS.length; i += 2) {</span>
+<span class="fc bfc" id="L735" title="All 2 branches covered.">                if (FIELDS[i].equals(type)) {</span>
+<span class="fc" id="L736">                    element = FIELDS[i + 1];</span>
+                }
+            }
+<span class="pc bpc" id="L739" title="1 of 2 branches missed.">            if (element == null) {</span>
+<span class="nc bnc" id="L740" title="All 2 branches missed.">                span(b, f.result == null ? &quot;&quot; : f.result, style);</span>
+<span class="nc" id="L741">                return;</span>
+            }
+<span class="fc" id="L743">            b.append(&quot;&lt;text:span text:style-name=\&quot;&quot;).append(textStyleName(style))</span>
+<span class="fc" id="L744">                    .append(&quot;\&quot;&gt;&lt;text:&quot;).append(element);</span>
+<span class="fc bfc" id="L745" title="All 2 branches covered.">            if (f.locked) {</span>
+<span class="fc" id="L746">                b.append(&quot; text:fixed=\&quot;true\&quot;&quot;);</span>
+            }
+<span class="fc bfc" id="L748" title="All 2 branches covered.">            if (!f.instruction.equals(type)) {</span>
+                // ODF has no place for Word's switches; keep them for our own reader
+<span class="fc" id="L750">                b.append(&quot; cn1:instruction=\&quot;&quot;);</span>
+<span class="fc" id="L751">                DocxWriter.esc(b, f.instruction);</span>
+<span class="fc" id="L752">                b.append('&quot;');</span>
+            }
+<span class="fc" id="L754">            b.append('&gt;');</span>
+<span class="fc" id="L755">            DocxWriter.esc(b, f.result);</span>
+<span class="fc" id="L756">            b.append(&quot;&lt;/text:&quot;).append(element).append(&quot;&gt;&lt;/text:span&gt;&quot;);</span>
+<span class="fc" id="L757">            lastSpace = false;</span>
+<span class="fc bfc" id="L758" title="All 2 branches covered.">        } else if (o instanceof Note) {</span>
+<span class="fc" id="L759">            Note n = (Note) o;</span>
+<span class="fc" id="L760">            int id = ++noteCount;</span>
+<span class="fc" id="L761">            boolean end = Note.ENDNOTE.equals(n.kind);</span>
+<span class="fc" id="L762">            b.append(&quot;&lt;text:span text:style-name=\&quot;&quot;).append(textStyleName(style))</span>
+<span class="fc bfc" id="L763" title="All 2 branches covered.">                    .append(&quot;\&quot;&gt;&lt;text:note text:id=\&quot;&quot;).append(end ? &quot;edn&quot; : &quot;ftn&quot;).append(id)</span>
+<span class="fc bfc" id="L764" title="All 2 branches covered.">                    .append(&quot;\&quot; text:note-class=\&quot;&quot;).append(end ? &quot;endnote&quot; : &quot;footnote&quot;)</span>
+<span class="fc" id="L765">                    .append(&quot;\&quot;&gt;&lt;text:note-citation&quot;);</span>
+<span class="pc bpc" id="L766" title="1 of 4 branches missed.">            if (n.mark != null &amp;&amp; n.mark.length() &gt; 0) {</span>
+<span class="fc" id="L767">                b.append(&quot; text:label=\&quot;&quot;);</span>
+<span class="fc" id="L768">                DocxWriter.esc(b, n.mark);</span>
+<span class="fc" id="L769">                b.append(&quot;\&quot;&gt;&quot;);</span>
+<span class="fc" id="L770">                DocxWriter.esc(b, n.mark);</span>
+            } else {
+<span class="fc" id="L772">                b.append('&gt;').append(id);</span>
+            }
+<span class="fc" id="L774">            b.append(&quot;&lt;/text:note-citation&gt;&lt;text:note-body&gt;&quot;);</span>
+<span class="fc" id="L775">            boolean saved = lastSpace;</span>
+<span class="pc bpc" id="L776" title="1 of 2 branches missed.">            if (n.blocks.isEmpty()) {</span>
+<span class="nc" id="L777">                b.append(&quot;&lt;text:p/&gt;&quot;);</span>
+            } else {
+<span class="fc" id="L779">                blocks(b, n.blocks);</span>
+            }
+<span class="fc" id="L781">            lastSpace = saved;</span>
+<span class="fc" id="L782">            b.append(&quot;&lt;/text:note-body&gt;&lt;/text:note&gt;&lt;/text:span&gt;&quot;);</span>
+<span class="fc" id="L783">            lastSpace = false;</span>
+<span class="fc bfc" id="L784" title="All 2 branches covered.">        } else if (o instanceof Picture) {</span>
+<span class="pc bpc" id="L785" title="2 of 4 branches missed.">            if (style.link != null &amp;&amp; style.link.length() &gt; 0) {</span>
+<span class="nc" id="L786">                b.append(&quot;&lt;text:a xlink:type=\&quot;simple\&quot; xlink:href=\&quot;&quot;);</span>
+<span class="nc" id="L787">                DocxWriter.esc(b, style.link);</span>
+<span class="nc" id="L788">                b.append(&quot;\&quot;&gt;&quot;);</span>
+<span class="nc" id="L789">                frame(b, (Picture) o);</span>
+<span class="nc" id="L790">                b.append(&quot;&lt;/text:a&gt;&quot;);</span>
+            } else {
+<span class="fc" id="L792">                frame(b, (Picture) o);</span>
+            }
+<span class="fc" id="L794">            lastSpace = false;</span>
+<span class="pc bpc" id="L795" title="1 of 2 branches missed.">        } else if (o instanceof EmbeddedComponent) {</span>
+<span class="fc" id="L796">            Picture p = ((EmbeddedComponent) o).toPicture(&quot;component&quot;);</span>
+<span class="pc bpc" id="L797" title="1 of 2 branches missed.">            if (p != null) {</span>
+<span class="fc" id="L798">                inline(b, p, style);</span>
+            }
+        }
+<span class="fc" id="L801">    }</span>
+
+    private String graphicStyle(Picture p) {
+<span class="fc" id="L804">        StringBuilder k = new StringBuilder();</span>
+<span class="fc" id="L805">        k.append(&quot; style:family=\&quot;graphic\&quot;&gt;&lt;style:graphic-properties style:wrap=\&quot;&quot;)</span>
+<span class="pc bpc" id="L806" title="1 of 2 branches missed.">                .append(Picture.SQUARE.equals(p.wrap) ? &quot;parallel&quot; : Picture.TOP_BOTTOM</span>
+<span class="pc bnc" id="L807" title="All 2 branches missed.">                        .equals(p.wrap) ? &quot;none&quot; : &quot;run-through&quot;).append('&quot;');</span>
+<span class="pc bpc" id="L808" title="2 of 4 branches missed.">        if (Picture.BEHIND.equals(p.wrap) || Picture.IN_FRONT.equals(p.wrap)) {</span>
+<span class="nc bnc" id="L809" title="All 2 branches missed.">            k.append(&quot; style:run-through=\&quot;&quot;).append(Picture.BEHIND.equals(p.wrap)</span>
+<span class="nc" id="L810">                    ? &quot;background&quot; : &quot;foreground&quot;).append('&quot;');</span>
+        }
+<span class="fc" id="L812">        k.append(&quot; style:horizontal-pos=\&quot;&quot;).append(p.align)</span>
+<span class="fc" id="L813">                .append(&quot;\&quot; style:horizontal-rel=\&quot;paragraph\&quot; style:vertical-pos=\&quot;from-top\&quot;&quot;)</span>
+<span class="fc" id="L814">                .append(&quot; style:vertical-rel=\&quot;paragraph\&quot; fo:margin-left=\&quot;&quot;).append(pt(p.distance))</span>
+<span class="fc" id="L815">                .append(&quot;\&quot; fo:margin-right=\&quot;&quot;).append(pt(p.distance))</span>
+<span class="fc" id="L816">                .append(&quot;\&quot; fo:margin-bottom=\&quot;&quot;).append(pt(p.distance))</span>
+<span class="fc" id="L817">                .append(&quot;\&quot;/&gt;&lt;/style:style&gt;&quot;);</span>
+<span class="fc" id="L818">        String key = k.toString();</span>
+<span class="fc" id="L819">        String name = graphicStyles.get(key);</span>
+<span class="pc bpc" id="L820" title="1 of 2 branches missed.">        if (name == null) {</span>
+<span class="fc" id="L821">            name = &quot;fr&quot; + (graphicStyles.size() + 1);</span>
+<span class="fc" id="L822">            graphicStyles.put(key, name);</span>
+        }
+<span class="fc" id="L824">        return name;</span>
+    }
+
+    private void frame(StringBuilder b, Picture p) {
+<span class="pc bpc" id="L828" title="1 of 2 branches missed.">        if (p.isLinked()) {</span>
+            // a linked picture has no bytes to embed; its alternative text stands in for it
+<span class="nc" id="L830">            DocxWriter.esc(b, p.description);</span>
+<span class="nc" id="L831">            return;</span>
+        }
+<span class="pc bpc" id="L833" title="3 of 4 branches missed.">        String ext = &quot;image/png&quot;.equals(p.mimeType) ? &quot;png&quot; : &quot;image/jpeg&quot;.equals(p.mimeType)</span>
+<span class="pc bnc" id="L834" title="All 2 branches missed.">                ? &quot;jpg&quot; : &quot;image/gif&quot;.equals(p.mimeType) ? &quot;gif&quot; : &quot;bin&quot;;</span>
+<span class="fc" id="L835">        String name = &quot;Pictures/image&quot; + pictureNames.size() + &quot;.&quot; + ext;</span>
+<span class="fc" id="L836">        pictureNames.add(name);</span>
+<span class="fc" id="L837">        pictureData.add(p.data());</span>
+<span class="fc" id="L838">        pictureTypes.add(p.mimeType);</span>
+<span class="fc" id="L839">        int n = ++frameCount;</span>
+<span class="fc" id="L840">        b.append(&quot;&lt;draw:frame draw:name=\&quot;Image&quot;).append(n);</span>
+<span class="fc bfc" id="L841" title="All 2 branches covered.">        if (p.isFloating()) {</span>
+<span class="fc" id="L842">            b.append(&quot;\&quot; draw:style-name=\&quot;&quot;).append(graphicStyle(p))</span>
+<span class="fc" id="L843">                    .append(&quot;\&quot; text:anchor-type=\&quot;paragraph\&quot; svg:y=\&quot;&quot;).append(pt(p.offsetY));</span>
+        } else {
+<span class="fc" id="L845">            b.append(&quot;\&quot; text:anchor-type=\&quot;as-char&quot;);</span>
+        }
+<span class="fc" id="L847">        b.append(&quot;\&quot; svg:width=\&quot;&quot;).append(pt(p.width))</span>
+<span class="fc" id="L848">                .append(&quot;\&quot; svg:height=\&quot;&quot;).append(pt(p.height))</span>
+<span class="fc" id="L849">                .append(&quot;\&quot; draw:z-index=\&quot;0\&quot;&gt;&lt;draw:image xlink:href=\&quot;&quot;).append(name)</span>
+<span class="fc" id="L850">                .append(&quot;\&quot; xlink:type=\&quot;simple\&quot; xlink:show=\&quot;embed\&quot; xlink:actuate=\&quot;onLoad\&quot;/&gt;&quot;);</span>
+<span class="pc bpc" id="L851" title="1 of 2 branches missed.">        if (p.description.length() &gt; 0) {</span>
+<span class="fc" id="L852">            b.append(&quot;&lt;svg:desc&gt;&quot;);</span>
+<span class="fc" id="L853">            DocxWriter.esc(b, p.description);</span>
+<span class="fc" id="L854">            b.append(&quot;&lt;/svg:desc&gt;&quot;);</span>
+        }
+<span class="fc" id="L856">        b.append(&quot;&lt;/draw:frame&gt;&quot;);</span>
+<span class="fc" id="L857">    }</span>
+
+    // ------------------------------------------------------------------ tables
+
+    private void columnStyles(StringBuilder b) {
+<span class="fc bfc" id="L862" title="All 2 branches covered.">        for (Map.Entry&lt;String, String&gt; c : columnStyles.entrySet()) {</span>
+<span class="fc" id="L863">            b.append(&quot;&lt;style:style style:name=\&quot;&quot;).append(c.getValue())</span>
+<span class="fc" id="L864">                    .append(&quot;\&quot; style:family=\&quot;table-column\&quot;&gt;&lt;style:table-column-properties&quot;)</span>
+<span class="fc" id="L865">                    .append(&quot; style:column-width=\&quot;&quot;).append(c.getKey()).append(&quot;\&quot;/&gt;&lt;/style:style&gt;&quot;);</span>
+<span class="fc" id="L866">        }</span>
+<span class="fc" id="L867">    }</span>
+
+    private void table(StringBuilder b, Table t) {
+<span class="fc" id="L870">        int columns = t.columns();</span>
+<span class="fc" id="L871">        b.append(&quot;&lt;table:table table:name=\&quot;Table&quot;).append(++tableCount).append(&quot;\&quot;&gt;&quot;);</span>
+<span class="fc" id="L872">        List&lt;Float&gt; widths = t.columnWidths();</span>
+<span class="fc bfc" id="L873" title="All 2 branches covered.">        if (widths.size() == columns) {</span>
+<span class="fc bfc" id="L874" title="All 2 branches covered.">            for (Float w : widths) {</span>
+<span class="fc" id="L875">                String key = pt(w.floatValue());</span>
+<span class="fc" id="L876">                String name = columnStyles.get(key);</span>
+<span class="pc bpc" id="L877" title="1 of 2 branches missed.">                if (name == null) {</span>
+<span class="fc" id="L878">                    name = &quot;co&quot; + (columnStyles.size() + 1);</span>
+<span class="fc" id="L879">                    columnStyles.put(key, name);</span>
+                }
+<span class="fc" id="L881">                b.append(&quot;&lt;table:table-column table:style-name=\&quot;&quot;).append(name).append(&quot;\&quot;/&gt;&quot;);</span>
+<span class="fc" id="L882">            }</span>
+        } else {
+<span class="fc" id="L884">            b.append(&quot;&lt;table:table-column table:number-columns-repeated=\&quot;&quot;)</span>
+<span class="fc" id="L885">                    .append(Math.max(1, columns)).append(&quot;\&quot;/&gt;&quot;);</span>
+        }
+<span class="fc bfc" id="L887" title="All 2 branches covered.">        for (int r = 0; r &lt; t.rows(); r++) {</span>
+<span class="fc bfc" id="L888" title="All 4 branches covered.">            if (r == 0 &amp;&amp; t.headerRows &gt; 0) {</span>
+<span class="fc" id="L889">                b.append(&quot;&lt;table:table-header-rows&gt;&quot;);</span>
+            }
+<span class="fc" id="L891">            b.append(&quot;&lt;table:table-row&gt;&quot;);</span>
+<span class="fc bfc" id="L892" title="All 2 branches covered.">            for (int c = 0; c &lt; columns; c++) {</span>
+<span class="fc bfc" id="L893" title="All 2 branches covered.">                if (t.covered(r, c)) {</span>
+<span class="fc" id="L894">                    b.append(&quot;&lt;table:covered-table-cell/&gt;&quot;);</span>
+<span class="fc" id="L895">                    continue;</span>
+                }
+<span class="fc" id="L897">                Table.Merge m = t.span(r, c);</span>
+<span class="fc" id="L898">                b.append(&quot;&lt;table:table-cell office:value-type=\&quot;string\&quot;&quot;);</span>
+<span class="fc bfc" id="L899" title="All 4 branches covered.">                if (m != null &amp;&amp; m.columns &gt; 1) {</span>
+<span class="fc" id="L900">                    b.append(&quot; table:number-columns-spanned=\&quot;&quot;).append(m.columns).append('&quot;');</span>
+                }
+<span class="fc bfc" id="L902" title="All 4 branches covered.">                if (m != null &amp;&amp; m.rows &gt; 1) {</span>
+<span class="fc" id="L903">                    b.append(&quot; table:number-rows-spanned=\&quot;&quot;).append(m.rows).append('&quot;');</span>
+                }
+<span class="fc" id="L905">                b.append('&gt;');</span>
+<span class="fc" id="L906">                List&lt;Block&gt; cell = t.cell(r, c);</span>
+<span class="pc bpc" id="L907" title="1 of 2 branches missed.">                if (cell.isEmpty()) {</span>
+<span class="nc" id="L908">                    b.append(&quot;&lt;text:p/&gt;&quot;);</span>
+                } else {
+<span class="fc" id="L910">                    blocks(b, cell);</span>
+                }
+<span class="fc" id="L912">                b.append(&quot;&lt;/table:table-cell&gt;&quot;);</span>
+            }
+<span class="fc" id="L914">            b.append(&quot;&lt;/table:table-row&gt;&quot;);</span>
+<span class="fc bfc" id="L915" title="All 2 branches covered.">            if (r == t.headerRows - 1) {</span>
+<span class="fc" id="L916">                b.append(&quot;&lt;/table:table-header-rows&gt;&quot;);</span>
+            }
+        }
+<span class="fc" id="L919">        b.append(&quot;&lt;/table:table&gt;&quot;);</span>
+<span class="fc" id="L920">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

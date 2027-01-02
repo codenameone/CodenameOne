@@ -1,0 +1,398 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CalendarSyncEngine.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.calendar</a> &gt; <span class="el_source">CalendarSyncEngine.java</span></div><h1>CalendarSyncEngine.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.calendar;
+
+import com.codename1.util.AsyncResource;
+import com.codename1.util.SuccessCallback;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/// Opt-in local-first mutation queue. It deliberately does not own credentials
+/// or silently schedule work; applications call `sync()` or connect it to a
+/// platform background-work callback.
+public final class CalendarSyncEngine {
+
+    private static final String MUTATIONS = &quot;mutations&quot;;
+
+    private final CalendarSource source;
+
+    private final CalendarCache cache;
+
+    private Map&lt;String, Object&gt; state;
+
+    private long nextId;
+
+    private AsyncResource&lt;CalendarSyncResult&gt; syncInFlight;
+
+<span class="fc" id="L51">    public CalendarSyncEngine(CalendarSource source, CalendarCache cache) throws CalendarException {</span>
+<span class="pc bpc" id="L52" title="2 of 4 branches missed.">        if (source == null || cache == null) {</span>
+<span class="nc" id="L53">            throw new IllegalArgumentException(&quot;source and cache required&quot;);</span>
+        }
+<span class="fc" id="L55">        this.source = source;</span>
+<span class="fc" id="L56">        this.cache = cache;</span>
+<span class="fc" id="L57">        state = cache.load(source.getId());</span>
+<span class="pc bpc" id="L58" title="1 of 2 branches missed.">        if (!(state.get(MUTATIONS) instanceof List)) {</span>
+<span class="fc" id="L59">            state.put(MUTATIONS, new ArrayList&lt;Object&gt;());</span>
+        }
+        // Seed above every persisted mutation id: reseeding from the clock
+        // alone can mint duplicate ids after a restart (queue bursts advance
+        // nextId past the clock) or after a clock rollback, and duplicate ids
+        // break find()/resolveConflict and the cn1.mutationId dedup key.
+<span class="fc" id="L65">        long seed = System.currentTimeMillis();</span>
+<span class="fc" id="L66">        String prefix = source.getId() + &quot;-&quot;;</span>
+<span class="pc bpc" id="L67" title="1 of 2 branches missed.">        for (Object value : mutations()) {</span>
+<span class="nc" id="L68">            Object id = ((Map&lt;String, Object&gt;) value).get(&quot;id&quot;);</span>
+<span class="nc bnc" id="L69" title="All 4 branches missed.">            if (id instanceof String &amp;&amp; ((String) id).startsWith(prefix)) {</span>
+                try {
+<span class="nc" id="L71">                    long suffix = Long.parseLong(((String) id).substring(prefix.length()));</span>
+<span class="nc bnc" id="L72" title="All 2 branches missed.">                    if (suffix &gt;= seed) {</span>
+<span class="nc" id="L73">                        seed = suffix + 1;</span>
+                    }
+<span class="nc" id="L75">                } catch (NumberFormatException ignored) {</span>
+<span class="nc" id="L76">                }</span>
+            }
+<span class="nc" id="L78">        }</span>
+<span class="fc" id="L79">        nextId = seed;</span>
+<span class="fc" id="L80">    }</span>
+
+    public synchronized String queueEventSave(CalendarEvent event, CalendarMutationScope scope) throws CalendarException {
+<span class="fc bfc" id="L83" title="All 2 branches covered.">        if (event == null) {</span>
+<span class="fc" id="L84">            throw new IllegalArgumentException(&quot;event required&quot;);</span>
+        }
+<span class="fc bfc" id="L86" title="All 2 branches covered.">        if (event.getCalendarId() == null) {</span>
+<span class="fc" id="L87">            throw new IllegalArgumentException(&quot;event calendarId required&quot;);</span>
+        }
+<span class="fc" id="L89">        return queue(&quot;saveEvent&quot;, event.getCalendarId(), event.getId(), event.getVersion(), CalendarModelCodec.encodeEvent(event), scope);</span>
+    }
+
+    public synchronized String queueEventDelete(String calendarId, String eventId, String version, CalendarMutationScope scope) throws CalendarException {
+<span class="fc bfc" id="L93" title="All 2 branches covered.">        if (calendarId == null) {</span>
+<span class="fc" id="L94">            throw new IllegalArgumentException(&quot;calendarId required&quot;);</span>
+        }
+<span class="fc bfc" id="L96" title="All 2 branches covered.">        if (eventId == null) {</span>
+<span class="fc" id="L97">            throw new IllegalArgumentException(&quot;eventId required&quot;);</span>
+        }
+<span class="fc" id="L99">        return queue(&quot;deleteEvent&quot;, calendarId, eventId, version, null, scope);</span>
+    }
+
+    public synchronized String queueTaskSave(CalendarTask task, CalendarMutationScope scope) throws CalendarException {
+<span class="fc bfc" id="L103" title="All 2 branches covered.">        if (task == null) {</span>
+<span class="fc" id="L104">            throw new IllegalArgumentException(&quot;task required&quot;);</span>
+        }
+<span class="pc bpc" id="L106" title="1 of 2 branches missed.">        if (task.getCalendarId() == null) {</span>
+<span class="fc" id="L107">            throw new IllegalArgumentException(&quot;task calendarId required&quot;);</span>
+        }
+<span class="nc" id="L109">        return queue(&quot;saveTask&quot;, task.getCalendarId(), task.getId(), task.getVersion(), CalendarModelCodec.encodeTask(task), scope);</span>
+    }
+
+    public synchronized String queueTaskDelete(String calendarId, String taskId, String version, CalendarMutationScope scope) throws CalendarException {
+<span class="fc bfc" id="L113" title="All 2 branches covered.">        if (calendarId == null) {</span>
+<span class="fc" id="L114">            throw new IllegalArgumentException(&quot;calendarId required&quot;);</span>
+        }
+<span class="pc bpc" id="L116" title="1 of 2 branches missed.">        if (taskId == null) {</span>
+<span class="fc" id="L117">            throw new IllegalArgumentException(&quot;taskId required&quot;);</span>
+        }
+<span class="nc" id="L119">        return queue(&quot;deleteTask&quot;, calendarId, taskId, version, null, scope);</span>
+    }
+
+    /// What is sent to create it says which mutation it is, so that one sent again,
+    /// after its answer was lost, creates no second.
+    private static void markNew(Map payload, String id) {
+<span class="fc" id="L125">        Map providerData = (Map) payload.get(&quot;providerData&quot;);</span>
+<span class="pc bpc" id="L126" title="1 of 2 branches missed.">        if (providerData == null) {</span>
+<span class="nc" id="L127">            providerData = new HashMap();</span>
+<span class="nc" id="L128">            payload.put(&quot;providerData&quot;, providerData);</span>
+        }
+<span class="fc" id="L130">        providerData.put(&quot;cn1.mutationId&quot;, id);</span>
+<span class="fc" id="L131">    }</span>
+
+    private String queue(String type, String calendarId, String itemId, String version, Map&lt;String, Object&gt; payload, CalendarMutationScope scope) throws CalendarException {
+<span class="fc" id="L134">        String id = source.getId() + &quot;-&quot; + (++nextId);</span>
+<span class="fc" id="L135">        Map&lt;String, Object&gt; mutation = new HashMap&lt;String, Object&gt;();</span>
+<span class="fc" id="L136">        mutation.put(&quot;id&quot;, id);</span>
+<span class="fc" id="L137">        mutation.put(&quot;type&quot;, type);</span>
+<span class="fc" id="L138">        mutation.put(&quot;calendarId&quot;, calendarId);</span>
+<span class="fc" id="L139">        mutation.put(&quot;itemId&quot;, itemId);</span>
+<span class="fc" id="L140">        mutation.put(&quot;version&quot;, version);</span>
+<span class="fc" id="L141">        mutation.put(&quot;payload&quot;, payload);</span>
+<span class="fc bfc" id="L142" title="All 4 branches covered.">        if (payload != null &amp;&amp; itemId == null) {</span>
+<span class="fc" id="L143">            markNew(payload, id);</span>
+        }
+<span class="pc bpc" id="L145" title="1 of 2 branches missed.">        mutation.put(&quot;scope&quot;, (scope == null ? CalendarMutationScope.ALL : scope).name());</span>
+<span class="fc" id="L146">        mutations().add(mutation);</span>
+<span class="fc" id="L147">        persist();</span>
+<span class="fc" id="L148">        return id;</span>
+    }
+
+    public synchronized int getPendingCount() {
+<span class="fc" id="L152">        return mutations().size();</span>
+    }
+
+    public synchronized AsyncResource&lt;CalendarSyncResult&gt; sync() {
+<span class="fc bfc" id="L156" title="All 2 branches covered.">        if (syncInFlight != null) {</span>
+<span class="fc" id="L157">            return syncInFlight;</span>
+        }
+<span class="fc" id="L159">        final AsyncResource&lt;CalendarSyncResult&gt; out = new AsyncResource&lt;CalendarSyncResult&gt;();</span>
+<span class="fc" id="L160">        syncInFlight = out;</span>
+<span class="fc" id="L161">        out.ready(new SuccessCallback&lt;CalendarSyncResult&gt;() {</span>
+            @Override
+            public void onSucess(CalendarSyncResult value) {
+<span class="fc" id="L164">                clearSync(out);</span>
+<span class="fc" id="L165">            }</span>
+<span class="fc" id="L166">        }).except(new SuccessCallback&lt;Throwable&gt;() {</span>
+            @Override
+            public void onSucess(Throwable error) {
+<span class="fc" id="L169">                clearSync(out);</span>
+<span class="fc" id="L170">            }</span>
+        });
+<span class="fc" id="L172">        final CalendarSyncResult result = new CalendarSyncResult();</span>
+<span class="fc" id="L173">        syncNext(out, result);</span>
+<span class="fc" id="L174">        return out;</span>
+    }
+
+    private synchronized void clearSync(AsyncResource&lt;CalendarSyncResult&gt; completed) {
+<span class="pc bpc" id="L178" title="1 of 2 branches missed.">        if (syncInFlight == completed) { //NOPMD CompareObjectsWithEquals</span>
+<span class="fc" id="L179">            syncInFlight = null;</span>
+        }
+<span class="fc" id="L181">    }</span>
+
+    private void syncNext(final AsyncResource&lt;CalendarSyncResult&gt; out, final CalendarSyncResult result) {
+        final Map&lt;String, Object&gt; mutation;
+<span class="fc" id="L185">        synchronized (this) {</span>
+<span class="fc" id="L186">            mutation = firstRunnableMutation();</span>
+<span class="fc bfc" id="L187" title="All 2 branches covered.">            if (mutation == null) {</span>
+<span class="fc" id="L188">                result.setRemaining(mutations().size());</span>
+<span class="fc" id="L189">                out.complete(result);</span>
+<span class="fc" id="L190">                return;</span>
+            }
+<span class="fc" id="L192">        }</span>
+<span class="fc" id="L193">        AsyncResource operation = execute(mutation);</span>
+<span class="fc" id="L194">        operation.ready(new SuccessCallback&lt;Object&gt;() {</span>
+
+            @Override
+            public void onSucess(Object value) {
+<span class="fc" id="L198">                applied(mutation, out, result);</span>
+<span class="fc" id="L199">            }</span>
+<span class="fc" id="L200">        }).except(new SuccessCallback&lt;Throwable&gt;() {</span>
+
+            @Override
+            public void onSucess(Throwable error) {
+<span class="pc bpc" id="L204" title="1 of 2 branches missed.">                CalendarError reason = error instanceof CalendarException ? ((CalendarException) error).getError() : null;</span>
+<span class="fc bfc" id="L205" title="All 4 branches covered.">                if (reason == CalendarError.NOT_FOUND &amp;&amp; string(mutation, &quot;type&quot;).startsWith(&quot;delete&quot;)) {</span>
+                    // Somebody else was first.
+<span class="fc" id="L207">                    applied(mutation, out, result);</span>
+<span class="fc" id="L208">                    return;</span>
+                }
+<span class="pc bpc" id="L210" title="1 of 4 branches missed.">                if (reason == CalendarError.CONFLICT || reason == CalendarError.NOT_FOUND) {</span>
+                    // What was to be saved is gone there, which is a conflict too. As
+                    // a failure it would stay in front of all that is still to be sent.
+<span class="fc" id="L213">                    loadConflict(mutation, out, result);</span>
+<span class="fc" id="L214">                    return;</span>
+                }
+<span class="nc" id="L216">                result.setRemaining(getPendingCount());</span>
+<span class="nc" id="L217">                out.error(error);</span>
+<span class="nc" id="L218">            }</span>
+        });
+<span class="fc" id="L220">    }</span>
+
+    private AsyncResource execute(Map&lt;String, Object&gt; m) {
+<span class="fc" id="L223">        String type = string(m, &quot;type&quot;);</span>
+<span class="fc" id="L224">        String cal = string(m, &quot;calendarId&quot;);</span>
+<span class="fc" id="L225">        String item = string(m, &quot;itemId&quot;);</span>
+<span class="fc" id="L226">        String version = string(m, &quot;version&quot;);</span>
+        CalendarMutationScope scope;
+        try {
+<span class="fc" id="L229">            scope = CalendarMutationScope.valueOf(string(m, &quot;scope&quot;));</span>
+<span class="nc" id="L230">        } catch (Exception e) {</span>
+<span class="nc" id="L231">            scope = CalendarMutationScope.ALL;</span>
+<span class="fc" id="L232">        }</span>
+<span class="fc bfc" id="L233" title="All 2 branches covered.">        if (&quot;saveEvent&quot;.equals(type)) {</span>
+<span class="fc" id="L234">            return source.saveEvent(CalendarModelCodec.decodeEvent((Map) m.get(&quot;payload&quot;)), scope);</span>
+        }
+<span class="pc bpc" id="L236" title="1 of 2 branches missed.">        if (&quot;deleteEvent&quot;.equals(type)) {</span>
+<span class="fc" id="L237">            return source.deleteEvent(cal, item, scope, version);</span>
+        }
+<span class="nc bnc" id="L239" title="All 2 branches missed.">        if (&quot;saveTask&quot;.equals(type)) {</span>
+<span class="nc" id="L240">            return source.saveTask(CalendarModelCodec.decodeTask((Map) m.get(&quot;payload&quot;)), scope);</span>
+        }
+<span class="nc bnc" id="L242" title="All 2 branches missed.">        if (&quot;deleteTask&quot;.equals(type)) {</span>
+<span class="nc" id="L243">            return source.deleteTask(cal, item, scope, version);</span>
+        }
+<span class="nc" id="L245">        return CalendarSource.unsupported(&quot;Unknown offline mutation&quot;);</span>
+    }
+
+    private void applied(Map&lt;String, Object&gt; mutation, AsyncResource&lt;CalendarSyncResult&gt; out, CalendarSyncResult result) {
+<span class="fc" id="L249">        synchronized (this) {</span>
+<span class="fc" id="L250">            mutations().remove(mutation);</span>
+<span class="fc" id="L251">            result.applied();</span>
+            try {
+<span class="fc" id="L253">                persist();</span>
+<span class="nc" id="L254">            } catch (CalendarException ex) {</span>
+<span class="nc" id="L255">                out.error(ex);</span>
+<span class="nc" id="L256">                return;</span>
+<span class="fc" id="L257">            }</span>
+<span class="fc" id="L258">        }</span>
+<span class="fc" id="L259">        syncNext(out, result);</span>
+<span class="fc" id="L260">    }</span>
+
+    /// Leaves it to the application what becomes of a mutation, and goes on with the next.
+    private void pause(Map&lt;String, Object&gt; mutation, Map&lt;String, Object&gt; remote, AsyncResource&lt;CalendarSyncResult&gt; out,
+            CalendarSyncResult result) {
+<span class="fc" id="L265">        synchronized (this) {</span>
+<span class="fc" id="L266">            mutation.put(&quot;paused&quot;, Boolean.TRUE);</span>
+<span class="fc" id="L267">            mutation.put(&quot;remote&quot;, remote);</span>
+            try {
+<span class="fc" id="L269">                persist();</span>
+<span class="fc" id="L270">            } catch (CalendarException ex) {</span>
+                // Nobody hears of the conflict, so the next sync has to find it again.
+<span class="fc" id="L272">                mutation.remove(&quot;paused&quot;);</span>
+<span class="fc" id="L273">                mutation.remove(&quot;remote&quot;);</span>
+<span class="fc" id="L274">                out.error(ex);</span>
+<span class="fc" id="L275">                return;</span>
+<span class="fc" id="L276">            }</span>
+<span class="fc" id="L277">        }</span>
+<span class="fc" id="L278">        result.addConflict(new CalendarConflict(string(mutation, &quot;id&quot;), (Map) mutation.get(&quot;payload&quot;), remote));</span>
+<span class="fc" id="L279">        syncNext(out, result);</span>
+<span class="fc" id="L280">    }</span>
+
+    private void loadConflict(final Map&lt;String, Object&gt; mutation, final AsyncResource&lt;CalendarSyncResult&gt; out, final CalendarSyncResult result) {
+<span class="fc bfc" id="L283" title="All 2 branches covered.">        if (string(mutation, &quot;itemId&quot;) == null) {</span>
+            // It was to be created, and what is gone is the calendar.
+<span class="fc" id="L285">            pause(mutation, null, out, result);</span>
+<span class="fc" id="L286">            return;</span>
+        }
+<span class="fc" id="L288">        String type = string(mutation, &quot;type&quot;);</span>
+<span class="pc bpc" id="L289" title="1 of 2 branches missed.">        AsyncResource remote = type.indexOf(&quot;Event&quot;) &gt;= 0 ? source.getEvent(string(mutation, &quot;calendarId&quot;), string(mutation, &quot;itemId&quot;)) : source.getTask(string(mutation, &quot;calendarId&quot;), string(mutation, &quot;itemId&quot;));</span>
+<span class="fc" id="L290">        remote.ready(new SuccessCallback&lt;Object&gt;() {</span>
+
+            @Override
+            public void onSucess(Object value) {
+<span class="pc bpc" id="L294" title="3 of 4 branches missed.">                Map&lt;String, Object&gt; remoteMap = value instanceof CalendarEvent ? CalendarModelCodec.encodeEvent((CalendarEvent) value) : value instanceof CalendarTask ? CalendarModelCodec.encodeTask((CalendarTask) value) : null;</span>
+<span class="fc" id="L295">                pause(mutation, remoteMap, out, result);</span>
+<span class="fc" id="L296">            }</span>
+<span class="fc" id="L297">        }).except(new SuccessCallback&lt;Throwable&gt;() {</span>
+
+            @Override
+            public void onSucess(Throwable error) {
+<span class="pc bpc" id="L301" title="1 of 2 branches missed.">                if (error instanceof CalendarException</span>
+<span class="pc bpc" id="L302" title="1 of 2 branches missed.">                        &amp;&amp; ((CalendarException) error).getError() == CalendarError.NOT_FOUND) {</span>
+<span class="fc" id="L303">                    pause(mutation, null, out, result);</span>
+<span class="fc" id="L304">                    return;</span>
+                }
+<span class="nc" id="L306">                out.error(error);</span>
+<span class="nc" id="L307">            }</span>
+        });
+<span class="fc" id="L309">    }</span>
+
+    public synchronized void resolveConflict(String mutationId, CalendarConflict.Resolution resolution, Map&lt;String, Object&gt; merged) throws CalendarException {
+<span class="fc" id="L312">        Map&lt;String, Object&gt; found = find(mutationId);</span>
+<span class="pc bpc" id="L313" title="1 of 2 branches missed.">        if (found == null) {</span>
+<span class="nc" id="L314">            throw new CalendarException(CalendarError.NOT_FOUND, &quot;Conflict not found&quot;);</span>
+        }
+<span class="fc bfc" id="L316" title="All 2 branches covered.">        if (resolution == CalendarConflict.Resolution.KEEP_REMOTE) {</span>
+<span class="fc" id="L317">            mutations().remove(found);</span>
+        } else {
+<span class="fc" id="L319">            Map remote = (Map) found.get(&quot;remote&quot;);</span>
+<span class="pc bpc" id="L320" title="1 of 4 branches missed.">            if (remote == null &amp;&amp; string(found, &quot;type&quot;).startsWith(&quot;delete&quot;)) {</span>
+<span class="nc" id="L321">                mutations().remove(found);</span>
+<span class="nc" id="L322">                persist();</span>
+<span class="nc" id="L323">                return;</span>
+            }
+<span class="pc bpc" id="L325" title="1 of 2 branches missed.">            if (resolution == CalendarConflict.Resolution.MERGED) {</span>
+<span class="nc bnc" id="L326" title="All 2 branches missed.">                if (merged == null) {</span>
+<span class="nc" id="L327">                    throw new IllegalArgumentException(&quot;merged value required&quot;);</span>
+                }
+<span class="nc" id="L329">                found.put(&quot;payload&quot;, merged);</span>
+            }
+<span class="fc bfc" id="L331" title="All 2 branches covered.">            if (remote != null) {</span>
+<span class="fc" id="L332">                found.put(&quot;version&quot;, remote.get(&quot;version&quot;));</span>
+<span class="fc" id="L333">                Map payload = (Map) found.get(&quot;payload&quot;);</span>
+<span class="pc bpc" id="L334" title="1 of 2 branches missed.">                if (payload != null) {</span>
+<span class="fc" id="L335">                    payload.put(&quot;version&quot;, remote.get(&quot;version&quot;));</span>
+                }
+<span class="fc" id="L337">            } else {</span>
+<span class="fc" id="L338">                found.put(&quot;itemId&quot;, null);</span>
+<span class="fc" id="L339">                found.put(&quot;version&quot;, null);</span>
+<span class="fc" id="L340">                Map payload = (Map) found.get(&quot;payload&quot;);</span>
+<span class="pc bpc" id="L341" title="1 of 2 branches missed.">                if (payload != null) {</span>
+<span class="fc" id="L342">                    payload.put(&quot;id&quot;, null);</span>
+<span class="fc" id="L343">                    payload.put(&quot;version&quot;, null);</span>
+<span class="fc" id="L344">                    markNew(payload, mutationId);</span>
+                }
+            }
+<span class="fc" id="L347">            found.remove(&quot;paused&quot;);</span>
+<span class="fc" id="L348">            found.remove(&quot;remote&quot;);</span>
+        }
+<span class="fc" id="L350">        persist();</span>
+<span class="fc" id="L351">    }</span>
+
+    private Map&lt;String, Object&gt; firstRunnableMutation() {
+<span class="fc" id="L354">        Set&lt;String&gt; blocked = new HashSet&lt;String&gt;();</span>
+<span class="fc bfc" id="L355" title="All 2 branches covered.">        for (Object value : mutations()) {</span>
+<span class="fc" id="L356">            Map&lt;String, Object&gt; m = (Map&lt;String, Object&gt;) value;</span>
+<span class="fc" id="L357">            String key = mutationKey(m);</span>
+<span class="fc bfc" id="L358" title="All 2 branches covered.">            if (Boolean.TRUE.equals(m.get(&quot;paused&quot;))) {</span>
+<span class="fc" id="L359">                blocked.add(key);</span>
+<span class="fc" id="L360">                continue;</span>
+            }
+<span class="pc bpc" id="L362" title="1 of 2 branches missed.">            if (!blocked.contains(key)) {</span>
+<span class="fc" id="L363">                return m;</span>
+            }
+<span class="nc" id="L365">        }</span>
+<span class="fc" id="L366">        return null;</span>
+    }
+
+    private static String mutationKey(Map&lt;String, Object&gt; mutation) {
+<span class="fc" id="L370">        Object item = mutation.get(&quot;itemId&quot;);</span>
+<span class="fc bfc" id="L371" title="All 2 branches covered.">        return String.valueOf(mutation.get(&quot;calendarId&quot;)) + &quot;\n&quot;</span>
+<span class="fc" id="L372">                + (item == null ? String.valueOf(mutation.get(&quot;id&quot;)) : String.valueOf(item));</span>
+    }
+
+    private Map&lt;String, Object&gt; find(String id) {
+<span class="pc bpc" id="L376" title="1 of 2 branches missed.">        for (Object value : mutations()) {</span>
+<span class="fc" id="L377">            Map&lt;String, Object&gt; m = (Map&lt;String, Object&gt;) value;</span>
+<span class="pc bpc" id="L378" title="1 of 2 branches missed.">            if (id.equals(m.get(&quot;id&quot;))) {</span>
+<span class="fc" id="L379">                return m;</span>
+            }
+<span class="nc" id="L381">        }</span>
+<span class="nc" id="L382">        return null;</span>
+    }
+
+    private List&lt;Object&gt; mutations() {
+<span class="fc" id="L386">        return (List&lt;Object&gt;) state.get(MUTATIONS);</span>
+    }
+
+    private void persist() throws CalendarException {
+<span class="fc" id="L390">        cache.store(source.getId(), state);</span>
+<span class="fc" id="L391">    }</span>
+
+    private static String string(Map m, String k) {
+<span class="fc" id="L394">        Object v = m.get(k);</span>
+<span class="fc bfc" id="L395" title="All 2 branches covered.">        return v == null ? null : String.valueOf(v);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

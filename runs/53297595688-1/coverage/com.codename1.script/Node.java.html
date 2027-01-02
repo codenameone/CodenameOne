@@ -1,0 +1,1537 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Node.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.script</a> &gt; <span class="el_source">Node.java</span></div><h1>Node.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.script;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/// The tree both parsers build and the interpreter walks. Statements leave their outcome
+/// in `Ctx.flow`; expressions return their value.
+abstract class Node {
+    final int line;
+
+<span class="fc" id="L35">    Node(int line) {</span>
+<span class="fc" id="L36">        this.line = line;</span>
+<span class="fc" id="L37">    }</span>
+
+    abstract Object eval(Ctx c, Scope s);
+
+    // ------------------------------------------------------------------ expressions
+
+    static final class Lit extends Node {
+        final Object value;
+
+        Lit(int line, Object value) {
+<span class="fc" id="L47">            super(line);</span>
+<span class="fc" id="L48">            this.value = value;</span>
+<span class="fc" id="L49">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="fc" id="L53">            return value;</span>
+        }
+    }
+
+    static final class Name extends Node {
+        final String name;
+
+        Name(int line, String name) {
+<span class="fc" id="L61">            super(line);</span>
+<span class="fc" id="L62">            this.name = name;</span>
+<span class="fc" id="L63">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="fc" id="L67">            Scope f = s.find(name);</span>
+<span class="fc bfc" id="L68" title="All 2 branches covered.">            if (f == null) {</span>
+<span class="fc" id="L69">                Object b = c.engine.builtin(name);</span>
+<span class="pc bpc" id="L70" title="3 of 6 branches missed.">                if (b != null || &quot;undefined&quot;.equals(name) &amp;&amp; !c.py) {</span>
+<span class="fc" id="L71">                    return b;</span>
+                }
+<span class="fc bfc" id="L73" title="All 2 branches covered.">                throw c.py ? c.error(&quot;NameError&quot;, &quot;name '&quot; + name + &quot;' is not defined&quot;, line)</span>
+<span class="fc" id="L74">                        : c.error(&quot;ReferenceError&quot;, name + &quot; is not defined&quot;, line);</span>
+            }
+<span class="fc" id="L76">            Object v = f.vars.get(name);</span>
+<span class="pc bpc" id="L77" title="1 of 6 branches missed.">            if (v == null &amp;&amp; f.locals != null &amp;&amp; !f.vars.containsKey(name)) {</span>
+<span class="fc" id="L78">                throw unbound(c, f, s, name, line);</span>
+            }
+<span class="fc" id="L80">            return v;</span>
+        }
+
+        /// The error for a variable of a function that has no value yet, or no more. Only the
+        /// function's own is an `UnboundLocalError`; one of a function around it is a name error.
+        static ScriptException unbound(Ctx c, Scope owner, Scope s, String name, int line) {
+<span class="fc bfc" id="L86" title="All 2 branches covered.">            return owner == s.functionScope() //NOPMD CompareObjectsWithEquals - the same scope</span>
+<span class="fc" id="L87">                    ? c.error(&quot;UnboundLocalError&quot;, &quot;local variable '&quot; + name + &quot;' has no value here&quot;, line)</span>
+<span class="fc" id="L88">                    : c.error(&quot;NameError&quot;, &quot;variable '&quot; + name + &quot;' of an enclosing function has no value yet&quot;, line);</span>
+        }
+    }
+
+    static final class Member extends Node {
+        final Node target;
+        final String name;
+
+        Member(int line, Node target, String name) {
+<span class="fc" id="L97">            super(line);</span>
+<span class="fc" id="L98">            this.target = target;</span>
+<span class="fc" id="L99">            this.name = name;</span>
+<span class="fc" id="L100">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="fc" id="L104">            Object o = target.eval(c, s);</span>
+<span class="fc bfc" id="L105" title="All 2 branches covered.">            if (c.shorted) {</span>
+<span class="fc" id="L106">                return null;</span>
+            }
+<span class="fc" id="L108">            return Builtins.member(o, name, c, line);</span>
+        }
+    }
+
+    /// The value before a `?.`: when it is null or undefined the chain it belongs to stops,
+    /// so no later property is read, index evaluated or function called.
+    static final class Opt extends Node {
+        final Node target;
+
+        Opt(int line, Node target) {
+<span class="fc" id="L118">            super(line);</span>
+<span class="fc" id="L119">            this.target = target;</span>
+<span class="fc" id="L120">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="fc" id="L124">            Object v = target.eval(c, s);</span>
+<span class="pc bpc" id="L125" title="1 of 2 branches missed.">            if (v == null) {</span>
+<span class="fc" id="L126">                c.shorted = true;</span>
+            }
+<span class="fc" id="L128">            return v;</span>
+        }
+    }
+
+    /// A member, index and call chain with a `?.` in it: undefined when the chain stopped.
+    static final class Chain extends Node {
+        final Node e;
+
+        Chain(int line, Node e) {
+<span class="fc" id="L137">            super(line);</span>
+<span class="fc" id="L138">            this.e = e;</span>
+<span class="fc" id="L139">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="fc" id="L143">            boolean outer = c.shorted;</span>
+<span class="fc" id="L144">            c.shorted = false;</span>
+            try {
+<span class="fc" id="L146">                Object v = e.eval(c, s);</span>
+<span class="fc bfc" id="L147" title="All 2 branches covered.">                return c.shorted ? null : v;</span>
+            } finally {
+<span class="fc" id="L149">                c.shorted = outer;</span>
+            }
+        }
+    }
+
+    static final class Index extends Node {
+        final Node target;
+        final Node index;
+
+        Index(int line, Node target, Node index) {
+<span class="fc" id="L159">            super(line);</span>
+<span class="fc" id="L160">            this.target = target;</span>
+<span class="fc" id="L161">            this.index = index;</span>
+<span class="fc" id="L162">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="fc" id="L166">            Object o = target.eval(c, s);</span>
+<span class="fc bfc" id="L167" title="All 2 branches covered.">            if (c.shorted) {</span>
+<span class="fc" id="L168">                return null;</span>
+            }
+<span class="fc" id="L170">            return Ops.getIndex(o, index.eval(c, s), c, line);</span>
+        }
+    }
+
+    static final class Slice extends Node {
+        final Node target;
+        final Node lo;
+        final Node hi;
+        final Node step;
+
+        Slice(int line, Node target, Node lo, Node hi, Node step) {
+<span class="fc" id="L181">            super(line);</span>
+<span class="fc" id="L182">            this.target = target;</span>
+<span class="fc" id="L183">            this.lo = lo;</span>
+<span class="fc" id="L184">            this.hi = hi;</span>
+<span class="fc" id="L185">            this.step = step;</span>
+<span class="fc" id="L186">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="fc" id="L190">            Object o = target.eval(c, s);</span>
+<span class="fc bfc" id="L191" title="All 2 branches covered.">            Object a = lo == null ? null : lo.eval(c, s);</span>
+<span class="fc bfc" id="L192" title="All 2 branches covered.">            Object b = hi == null ? null : hi.eval(c, s);</span>
+<span class="fc bfc" id="L193" title="All 2 branches covered.">            Object st = step == null ? null : step.eval(c, s);</span>
+<span class="fc" id="L194">            return Builtins.slice(o, a, b, st, c, line);</span>
+        }
+    }
+
+    static final class Binary extends Node {
+        final String op;
+        final Node left;
+        final Node right;
+
+        Binary(int line, String op, Node left, Node right) {
+<span class="fc" id="L204">            super(line);</span>
+<span class="fc" id="L205">            this.op = op;</span>
+<span class="fc" id="L206">            this.left = left;</span>
+<span class="fc" id="L207">            this.right = right;</span>
+<span class="fc" id="L208">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="fc bfc" id="L212" title="All 2 branches covered.">            if (!(left instanceof Binary)) {</span>
+<span class="fc" id="L213">                return apply(op, left.eval(c, s), right.eval(c, s), c, line);</span>
+            }
+            // `a + b + c + ...` nests to the left: walked in a loop, so that a long sum
+            // written on one line needs no stack
+<span class="fc" id="L217">            List&lt;Binary&gt; chain = new ArrayList&lt;Binary&gt;();</span>
+<span class="fc" id="L218">            Node n = this;</span>
+<span class="fc bfc" id="L219" title="All 2 branches covered.">            while (n instanceof Binary) {</span>
+<span class="fc" id="L220">                Binary b = (Binary) n;</span>
+<span class="fc" id="L221">                chain.add(b);</span>
+<span class="fc" id="L222">                n = b.left;</span>
+<span class="fc" id="L223">            }</span>
+<span class="fc" id="L224">            Object v = n.eval(c, s);</span>
+<span class="fc bfc" id="L225" title="All 2 branches covered.">            for (int i = chain.size() - 1; i &gt;= 0; i--) {</span>
+<span class="fc" id="L226">                Binary b = chain.get(i);</span>
+<span class="fc" id="L227">                v = apply(b.op, v, b.right.eval(c, s), c, b.line);</span>
+            }
+<span class="fc" id="L229">            return v;</span>
+        }
+
+        static Object apply(String op, Object a, Object b, Ctx c, int line) {
+<span class="fc bfc" id="L233" title="All 2 branches covered.">            if (&quot;==&quot;.equals(op)) {</span>
+<span class="fc" id="L234">                return Boolean.valueOf(Ops.equal(a, b, c.py, c, line));</span>
+            }
+<span class="pc bpc" id="L236" title="1 of 2 branches missed.">            if (&quot;!=&quot;.equals(op)) {</span>
+<span class="nc bnc" id="L237" title="All 2 branches missed.">                return Boolean.valueOf(!Ops.equal(a, b, c.py, c, line));</span>
+            }
+<span class="fc bfc" id="L239" title="All 2 branches covered.">            if (&quot;===&quot;.equals(op)) {</span>
+<span class="fc" id="L240">                return Boolean.valueOf(Ops.equal(a, b, true, c, line));</span>
+            }
+<span class="pc bpc" id="L242" title="1 of 2 branches missed.">            if (&quot;!==&quot;.equals(op)) {</span>
+<span class="nc bnc" id="L243" title="All 2 branches missed.">                return Boolean.valueOf(!Ops.equal(a, b, true, c, line));</span>
+            }
+<span class="pc bpc" id="L245" title="1 of 2 branches missed.">            if (&quot;is&quot;.equals(op)) {</span>
+<span class="nc" id="L246">                return Boolean.valueOf(same(a, b));</span>
+            }
+<span class="pc bpc" id="L248" title="1 of 2 branches missed.">            if (&quot;is not&quot;.equals(op)) {</span>
+<span class="nc bnc" id="L249" title="All 2 branches missed.">                return Boolean.valueOf(!same(a, b));</span>
+            }
+<span class="pc bpc" id="L251" title="1 of 8 branches missed.">            if (&quot;&lt;&quot;.equals(op) || &quot;&gt;&quot;.equals(op) || &quot;&lt;=&quot;.equals(op) || &quot;&gt;=&quot;.equals(op)) {</span>
+<span class="fc" id="L252">                int r = Ops.compare(a, b, c, line);</span>
+<span class="pc bpc" id="L253" title="1 of 2 branches missed.">                if (r == Integer.MIN_VALUE) {</span>
+<span class="nc" id="L254">                    return Boolean.FALSE;</span>
+                }
+<span class="fc bfc" id="L256" title="All 8 branches covered.">                boolean v = &quot;&lt;&quot;.equals(op) ? r &lt; 0 : &quot;&gt;&quot;.equals(op) ? r &gt; 0</span>
+<span class="pc bpc" id="L257" title="4 of 6 branches missed.">                        : &quot;&lt;=&quot;.equals(op) ? r &lt;= 0 : r &gt;= 0;</span>
+<span class="fc" id="L258">                return Boolean.valueOf(v);</span>
+            }
+<span class="fc bfc" id="L260" title="All 2 branches covered.">            if (&quot;in&quot;.equals(op)) {</span>
+<span class="fc" id="L261">                return Boolean.valueOf(Ops.contains(b, a, c, line));</span>
+            }
+<span class="pc bpc" id="L263" title="1 of 2 branches missed.">            if (&quot;not in&quot;.equals(op)) {</span>
+<span class="nc bnc" id="L264" title="All 2 branches missed.">                return Boolean.valueOf(!Ops.contains(b, a, c, line));</span>
+            }
+<span class="fc" id="L266">            return Ops.arith(op, a, b, c, line);</span>
+        }
+
+        private static boolean same(Object a, Object b) {
+<span class="nc bnc" id="L270" title="All 4 branches missed.">            if (a == null || b == null) {</span>
+<span class="nc bnc" id="L271" title="All 2 branches missed.">                return a == b; //NOPMD CompareObjectsWithEquals - null identity</span>
+            }
+<span class="nc bnc" id="L273" title="All 6 branches missed.">            if (a instanceof Boolean || a instanceof Long || a instanceof String</span>
+<span class="nc bnc" id="L274" title="All 2 branches missed.">                    || Builtins.isType(a)) {</span>
+<span class="nc" id="L275">                return a.equals(b);</span>
+            }
+<span class="nc bnc" id="L277" title="All 2 branches missed.">            return a == b; //NOPMD CompareObjectsWithEquals - Python 'is' is identity</span>
+        }
+    }
+
+    /// Python's `a &lt; b &lt; c`: each operand is evaluated once, and none after a false answer.
+    static final class Compare extends Node {
+        final Node[] operands;
+        final String[] ops;
+
+        Compare(int line, Node[] operands, String[] ops) {
+<span class="fc" id="L287">            super(line);</span>
+<span class="fc" id="L288">            this.operands = operands;</span>
+<span class="fc" id="L289">            this.ops = ops;</span>
+<span class="fc" id="L290">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="fc" id="L294">            Object a = operands[0].eval(c, s);</span>
+<span class="fc" id="L295">            Object r = Boolean.TRUE;</span>
+<span class="fc bfc" id="L296" title="All 4 branches covered.">            for (int i = 0; i &lt; ops.length &amp;&amp; Ops.truthy(r, c.py); i++) {</span>
+<span class="fc" id="L297">                Object b = operands[i + 1].eval(c, s);</span>
+<span class="fc" id="L298">                r = Binary.apply(ops[i], a, b, c, line);</span>
+<span class="fc" id="L299">                a = b;</span>
+            }
+<span class="fc" id="L301">            return r;</span>
+        }
+    }
+
+    static final class Logical extends Node {
+        final String op;
+        final Node left;
+        final Node right;
+
+        Logical(int line, String op, Node left, Node right) {
+<span class="fc" id="L311">            super(line);</span>
+<span class="fc" id="L312">            this.op = op;</span>
+<span class="fc" id="L313">            this.left = left;</span>
+<span class="fc" id="L314">            this.right = right;</span>
+<span class="fc" id="L315">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            // in a loop down the left side, as Binary
+<span class="fc" id="L320">            List&lt;Logical&gt; chain = new ArrayList&lt;Logical&gt;();</span>
+<span class="fc" id="L321">            Node n = this;</span>
+<span class="fc bfc" id="L322" title="All 2 branches covered.">            while (n instanceof Logical) {</span>
+<span class="fc" id="L323">                Logical l = (Logical) n;</span>
+<span class="fc" id="L324">                chain.add(l);</span>
+<span class="fc" id="L325">                n = l.left;</span>
+<span class="fc" id="L326">            }</span>
+<span class="fc" id="L327">            Object v = n.eval(c, s);</span>
+<span class="fc bfc" id="L328" title="All 2 branches covered.">            for (int i = chain.size() - 1; i &gt;= 0; i--) {</span>
+<span class="fc" id="L329">                Logical l = chain.get(i);</span>
+<span class="pc bpc" id="L330" title="1 of 4 branches missed.">                boolean done = &quot;??&quot;.equals(l.op) ? v != null</span>
+<span class="fc bfc" id="L331" title="All 2 branches covered.">                        : &quot;&amp;&amp;&quot;.equals(l.op) != Ops.truthy(v, c.py);</span>
+<span class="fc bfc" id="L332" title="All 2 branches covered.">                if (!done) {</span>
+<span class="fc" id="L333">                    v = l.right.eval(c, s);</span>
+                }
+            }
+<span class="fc" id="L336">            return v;</span>
+        }
+    }
+
+    static final class Unary extends Node {
+        final String op;
+        final Node e;
+
+        Unary(int line, String op, Node e) {
+<span class="fc" id="L345">            super(line);</span>
+<span class="fc" id="L346">            this.op = op;</span>
+<span class="fc" id="L347">            this.e = e;</span>
+<span class="fc" id="L348">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="fc bfc" id="L352" title="All 2 branches covered.">            if (&quot;typeof&quot;.equals(op)) {</span>
+<span class="fc bfc" id="L353" title="All 4 branches covered.">                if (e instanceof Name &amp;&amp; !s.has(((Name) e).name)</span>
+<span class="pc bpc" id="L354" title="1 of 2 branches missed.">                        &amp;&amp; c.engine.builtin(((Name) e).name) == null) {</span>
+<span class="fc" id="L355">                    return &quot;undefined&quot;;</span>
+                }
+<span class="fc" id="L357">                Object v = e.eval(c, s);</span>
+<span class="pc bpc" id="L358" title="5 of 8 branches missed.">                return v instanceof List || v instanceof Map || v instanceof ScriptObject</span>
+<span class="fc" id="L359">                        &amp;&amp; !(v instanceof ScriptFunction) ? &quot;object&quot; : Ops.typeName(v, false);</span>
+            }
+<span class="fc" id="L361">            Object v = e.eval(c, s);</span>
+<span class="fc bfc" id="L362" title="All 2 branches covered.">            if (&quot;!&quot;.equals(op)) {</span>
+<span class="fc bfc" id="L363" title="All 2 branches covered.">                return Boolean.valueOf(!Ops.truthy(v, c.py));</span>
+            }
+<span class="fc bfc" id="L365" title="All 2 branches covered.">            if (&quot;-&quot;.equals(op)) {</span>
+<span class="fc bfc" id="L366" title="All 4 branches covered.">                if (c.py &amp;&amp; Ops.isPyInt(v)) {</span>
+<span class="fc" id="L367">                    return Long.valueOf(-Ops.toLong(v));</span>
+                }
+<span class="fc" id="L369">                return Ops.num(-Ops.toDouble(v, c, line));</span>
+            }
+<span class="pc bpc" id="L371" title="1 of 2 branches missed.">            if (&quot;+&quot;.equals(op)) {</span>
+<span class="nc bnc" id="L372" title="All 4 branches missed.">                if (c.py &amp;&amp; Ops.isPyInt(v)) {</span>
+<span class="nc" id="L373">                    return Long.valueOf(Ops.toLong(v));</span>
+                }
+<span class="nc" id="L375">                return Ops.num(Ops.toDouble(v, c, line));</span>
+            }
+<span class="pc bpc" id="L377" title="1 of 2 branches missed.">            if (&quot;~&quot;.equals(op)) {</span>
+<span class="fc bfc" id="L378" title="All 2 branches covered.">                if (c.py) {</span>
+<span class="fc bfc" id="L379" title="All 2 branches covered.">                    if (!Ops.isPyInt(v)) {</span>
+<span class="fc" id="L380">                        throw c.error(&quot;TypeError&quot;, &quot;bad operand type for unary ~: '&quot;</span>
+<span class="fc" id="L381">                                + Ops.typeName(v, true) + &quot;'&quot;, line);</span>
+                    }
+<span class="fc" id="L383">                    return Long.valueOf(~Ops.toLong(v));</span>
+                }
+<span class="fc" id="L385">                return Ops.num(~Ops.toInt32(Ops.toDouble(v, c, line)));</span>
+            }
+<span class="nc bnc" id="L387" title="All 2 branches missed.">            if (&quot;void&quot;.equals(op)) {</span>
+<span class="nc" id="L388">                return null;</span>
+            }
+<span class="nc" id="L390">            throw c.error(&quot;SyntaxError&quot;, &quot;unknown operator &quot; + op, line);</span>
+        }
+    }
+
+    static final class Cond extends Node {
+        final Node test;
+        final Node yes;
+        final Node no;
+
+        Cond(int line, Node test, Node yes, Node no) {
+<span class="fc" id="L400">            super(line);</span>
+<span class="fc" id="L401">            this.test = test;</span>
+<span class="fc" id="L402">            this.yes = yes;</span>
+<span class="fc" id="L403">            this.no = no;</span>
+<span class="fc" id="L404">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="fc bfc" id="L408" title="All 2 branches covered.">            return Ops.truthy(test.eval(c, s), c.py) ? yes.eval(c, s) : no.eval(c, s);</span>
+        }
+    }
+
+    static final class ArrayLit extends Node {
+        final Node[] items;
+
+        ArrayLit(int line, Node[] items) {
+<span class="fc" id="L416">            super(line);</span>
+<span class="fc" id="L417">            this.items = items;</span>
+<span class="fc" id="L418">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="fc" id="L422">            c.made(56 + 8L * items.length, line);</span>
+<span class="fc" id="L423">            List&lt;Object&gt; l = new ArrayList&lt;Object&gt;(items.length);</span>
+<span class="fc bfc" id="L424" title="All 2 branches covered.">            for (Node n : items) {</span>
+<span class="fc bfc" id="L425" title="All 2 branches covered.">                if (n instanceof Spread) {</span>
+<span class="fc" id="L426">                    l.addAll(Ops.iterate(((Spread) n).e.eval(c, s), c, line, false));</span>
+                } else {
+<span class="fc" id="L428">                    l.add(n.eval(c, s));</span>
+                }
+            }
+<span class="fc" id="L431">            return l;</span>
+        }
+    }
+
+    /// `...x` in an array literal or call.
+    static final class Spread extends Node {
+        final Node e;
+
+        Spread(int line, Node e) {
+<span class="fc" id="L440">            super(line);</span>
+<span class="fc" id="L441">            this.e = e;</span>
+<span class="fc" id="L442">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="nc" id="L446">            return e.eval(c, s);</span>
+        }
+    }
+
+    static final class MapLit extends Node {
+        final Node[] keys;
+        final Node[] values;
+
+        MapLit(int line, Node[] keys, Node[] values) {
+<span class="fc" id="L455">            super(line);</span>
+<span class="fc" id="L456">            this.keys = keys;</span>
+<span class="fc" id="L457">            this.values = values;</span>
+<span class="fc" id="L458">        }</span>
+
+        @Override
+        @SuppressWarnings(&quot;unchecked&quot;)
+        Object eval(Ctx c, Scope s) {
+<span class="fc" id="L463">            c.made(120 + 72L * keys.length, line);</span>
+<span class="fc" id="L464">            Map&lt;Object, Object&gt; m = Ops.newMap();</span>
+<span class="fc bfc" id="L465" title="All 2 branches covered.">            for (int i = 0; i &lt; keys.length; i++) {</span>
+<span class="pc bpc" id="L466" title="1 of 2 branches missed.">                if (keys[i] == null) {</span>
+<span class="nc" id="L467">                    Object src = values[i].eval(c, s);</span>
+<span class="nc bnc" id="L468" title="All 2 branches missed.">                    if (src instanceof Map) {</span>
+<span class="nc" id="L469">                        Ops.chargeList(c, line, ((Map&lt;?, ?&gt;) src).size() * 9L);</span>
+<span class="nc" id="L470">                        m.putAll((Map&lt;Object, Object&gt;) src);</span>
+                    }
+                    continue;
+                }
+<span class="fc" id="L474">                Object k = Ops.key(keys[i].eval(c, s), c.py, c);</span>
+<span class="fc" id="L475">                m.put(k, values[i].eval(c, s));</span>
+            }
+<span class="fc" id="L477">            return m;</span>
+        }
+    }
+
+    static final class Template extends Node {
+        final Node[] parts;
+        final String[] specs;
+        /// For a format spec with fields of its own, `{x:{width}}`: the spec as a template.
+        final Node[] computed;
+
+        Template(int line, Node[] parts, String[] specs, Node[] computed) {
+<span class="fc" id="L488">            super(line);</span>
+<span class="fc" id="L489">            this.parts = parts;</span>
+<span class="fc" id="L490">            this.specs = specs;</span>
+<span class="fc" id="L491">            this.computed = computed;</span>
+<span class="fc" id="L492">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="fc" id="L496">            StringBuilder sb = new StringBuilder();</span>
+<span class="fc bfc" id="L497" title="All 2 branches covered.">            for (int i = 0; i &lt; parts.length; i++) {</span>
+<span class="fc" id="L498">                Object v = parts[i].eval(c, s);</span>
+<span class="fc bfc" id="L499" title="All 4 branches covered.">                String spec = computed != null &amp;&amp; computed[i] != null</span>
+<span class="fc bfc" id="L500" title="All 2 branches covered.">                        ? Ops.toStr(computed[i].eval(c, s), c.py, c) : specs == null ? null : specs[i];</span>
+<span class="fc bfc" id="L501" title="All 4 branches covered.">                if (spec != null &amp;&amp; spec.startsWith(&quot;!&quot;)) {</span>
+<span class="pc bpc" id="L502" title="2 of 4 branches missed.">                    v = spec.length() &gt; 1 &amp;&amp; spec.charAt(1) == 'r' ? Ops.repr(v, c)</span>
+<span class="pc" id="L503">                            : Ops.toStr(v, c.py, c);</span>
+<span class="pc bpc" id="L504" title="3 of 4 branches missed.">                    spec = spec.length() &gt; 3 &amp;&amp; spec.charAt(2) == ':' ? spec.substring(3) : null;</span>
+                }
+<span class="fc bfc" id="L506" title="All 2 branches covered.">                if (spec != null) {</span>
+<span class="fc" id="L507">                    Ops.append(c, line, sb, Builtins.formatSpec(v, spec, c, line));</span>
+                } else {
+<span class="fc" id="L509">                    Ops.append(c, line, sb, Ops.toStr(v, c.py, c));</span>
+                }
+            }
+<span class="fc" id="L512">            return sb.toString();</span>
+        }
+    }
+
+    static final class FuncLit extends Node {
+        final String name;
+        final String[] params;
+        final Node[] defaults;
+        final String rest;
+        /// How many of `params` a positional argument can fill: Python's parameters written
+        /// after `*rest` (or a bare `*`) are keyword-only. -1 means all of them.
+<span class="fc" id="L523">        int positional = -1;</span>
+        final Node body;
+        final boolean expressionBody;
+        final boolean arrow;
+        /// A function expression with a name, which the function itself can use.
+        boolean named;
+        /// The names a Python function binds, see [Scope#locals].
+        Set&lt;String&gt; locals;
+
+        FuncLit(int line, String name, String[] params, Node[] defaults, String rest,
+                Node body, boolean expressionBody, boolean arrow) {
+<span class="fc" id="L534">            super(line);</span>
+<span class="fc" id="L535">            this.name = name;</span>
+<span class="fc" id="L536">            this.params = params;</span>
+<span class="fc" id="L537">            this.defaults = defaults;</span>
+<span class="fc" id="L538">            this.rest = rest;</span>
+<span class="fc" id="L539">            this.body = body;</span>
+<span class="fc" id="L540">            this.expressionBody = expressionBody;</span>
+<span class="fc" id="L541">            this.arrow = arrow;</span>
+<span class="fc" id="L542">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="pc bpc" id="L546" title="1 of 4 branches missed.">            Object self = arrow &amp;&amp; !c.py ? s.get(&quot;this&quot;) : null;</span>
+<span class="fc" id="L547">            Object[] fixed = null;</span>
+<span class="fc bfc" id="L548" title="All 2 branches covered.">            if (c.py) {</span>
+                // Python evaluates defaults once, here, where the function is defined
+<span class="fc" id="L550">                fixed = new Object[defaults.length];</span>
+<span class="fc bfc" id="L551" title="All 2 branches covered.">                for (int i = 0; i &lt; defaults.length; i++) {</span>
+<span class="fc bfc" id="L552" title="All 2 branches covered.">                    fixed[i] = defaults[i] == null ? null : defaults[i].eval(c, s);</span>
+                }
+            }
+            // the function and the variables it keeps
+<span class="fc" id="L556">            c.made(300, line);</span>
+<span class="fc bfc" id="L557" title="All 2 branches covered.">            Scope where = named ? new Scope(s, false) : s;</span>
+<span class="fc bfc" id="L558" title="All 2 branches covered.">            Closure f = new Closure(name, params, positional &lt; 0 ? params.length : positional,</span>
+                    defaults, fixed, rest, body, expressionBody, arrow, where, c, self);
+<span class="fc" id="L560">            f.locals = locals;</span>
+<span class="fc bfc" id="L561" title="All 2 branches covered.">            if (named) {</span>
+<span class="fc" id="L562">                where.declare(name, f, false);</span>
+<span class="fc" id="L563">                where.self = name;</span>
+            }
+<span class="fc" id="L565">            return f;</span>
+        }
+    }
+
+    static final class Call extends Node {
+        final Node fn;
+        final Node[] args;
+        final String[] kwNames;
+        final Node[] kwValues;
+
+        Call(int line, Node fn, Node[] args, String[] kwNames, Node[] kwValues) {
+<span class="fc" id="L576">            super(line);</span>
+<span class="fc" id="L577">            this.fn = fn;</span>
+<span class="fc" id="L578">            this.args = args;</span>
+<span class="fc" id="L579">            this.kwNames = kwNames;</span>
+<span class="fc" id="L580">            this.kwValues = kwValues;</span>
+            // `new F(...)` calls F like a plain call: there are no classes or
+            // prototypes, so a constructor is a function that returns its object.
+<span class="fc" id="L583">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="fc" id="L587">            Object self = null;</span>
+            Object f;
+            // `o.f?.()`: the method still gets its receiver
+<span class="fc bfc" id="L590" title="All 2 branches covered.">            Node callee = fn instanceof Opt ? ((Opt) fn).target : fn;</span>
+<span class="fc bfc" id="L591" title="All 2 branches covered.">            Member m = callee instanceof Member ? (Member) callee : null;</span>
+<span class="fc bfc" id="L592" title="All 2 branches covered.">            Index ix = callee instanceof Index ? (Index) callee : null;</span>
+<span class="fc bfc" id="L593" title="All 2 branches covered.">            if (m != null) {</span>
+<span class="fc" id="L594">                self = m.target.eval(c, s);</span>
+<span class="pc bpc" id="L595" title="1 of 2 branches missed.">                if (c.shorted) {</span>
+<span class="nc" id="L596">                    return null;</span>
+                }
+<span class="fc" id="L598">                f = Builtins.member(self, m.name, c, line);</span>
+<span class="pc bpc" id="L599" title="3 of 4 branches missed.">                if (f == null &amp;&amp; fn instanceof Opt) {</span>
+<span class="nc" id="L600">                    c.shorted = true;</span>
+                }
+<span class="fc bfc" id="L602" title="All 2 branches covered.">            } else if (ix != null) {</span>
+                // `o[&quot;f&quot;]()` is a method call as `o.f()` is
+<span class="fc" id="L604">                self = ix.target.eval(c, s);</span>
+<span class="pc bpc" id="L605" title="1 of 2 branches missed.">                if (c.shorted) {</span>
+<span class="nc" id="L606">                    return null;</span>
+                }
+<span class="fc" id="L608">                f = Ops.getIndex(self, ix.index.eval(c, s), c, line);</span>
+<span class="pc bpc" id="L609" title="1 of 4 branches missed.">                if (f == null &amp;&amp; fn instanceof Opt) {</span>
+<span class="fc" id="L610">                    c.shorted = true;</span>
+                }
+            } else {
+<span class="fc" id="L613">                f = fn.eval(c, s);</span>
+            }
+<span class="fc bfc" id="L615" title="All 2 branches covered.">            if (c.shorted) {</span>
+<span class="fc" id="L616">                return null;</span>
+            }
+<span class="fc" id="L618">            List&lt;Object&gt; a = new ArrayList&lt;Object&gt;(args.length);</span>
+<span class="fc bfc" id="L619" title="All 2 branches covered.">            for (Node n : args) {</span>
+<span class="fc bfc" id="L620" title="All 2 branches covered.">                if (n instanceof Spread) {</span>
+<span class="fc" id="L621">                    a.addAll(Ops.iterate(((Spread) n).e.eval(c, s), c, line, false));</span>
+                } else {
+<span class="fc" id="L623">                    a.add(n.eval(c, s));</span>
+                }
+            }
+<span class="fc" id="L626">            Object[] kv = null;</span>
+<span class="fc bfc" id="L627" title="All 2 branches covered.">            if (kwNames != null) {</span>
+<span class="fc" id="L628">                kv = new Object[kwValues.length];</span>
+<span class="fc bfc" id="L629" title="All 2 branches covered.">                for (int i = 0; i &lt; kv.length; i++) {</span>
+<span class="fc" id="L630">                    kv[i] = kwValues[i].eval(c, s);</span>
+                }
+            }
+<span class="fc" id="L633">            return invoke(c, f, self, a.toArray(), kwNames, kv, line, describe());</span>
+        }
+
+        private String describe() {
+<span class="fc bfc" id="L637" title="All 2 branches covered.">            if (fn instanceof Name) {</span>
+<span class="fc" id="L638">                return ((Name) fn).name;</span>
+            }
+<span class="fc bfc" id="L640" title="All 2 branches covered.">            if (fn instanceof Member) {</span>
+<span class="fc" id="L641">                return ((Member) fn).name;</span>
+            }
+<span class="fc" id="L643">            return &quot;expression&quot;;</span>
+        }
+
+        static Object invoke(Ctx c, Object f, Object self, Object[] args, String[] kn,
+                Object[] kv, int line, String what) {
+<span class="fc bfc" id="L648" title="All 2 branches covered.">            if (f instanceof Callable) {</span>
+<span class="fc" id="L649">                return ((Callable) f).invoke(c, self, args, kn, kv, line);</span>
+            }
+<span class="pc bpc" id="L651" title="1 of 2 branches missed.">            if (f instanceof ScriptFunction) {</span>
+<span class="fc" id="L652">                c.step(line);</span>
+<span class="fc bfc" id="L653" title="All 2 branches covered.">                for (int i = 0; i &lt; args.length; i++) {</span>
+<span class="fc" id="L654">                    args[i] = c.engine.toHost(args[i]);</span>
+                }
+                try {
+<span class="fc" id="L657">                    return c.engine.fromHost(((ScriptFunction) f).call(args));</span>
+<span class="nc" id="L658">                } catch (ScriptException e) {</span>
+<span class="nc" id="L659">                    throw e;</span>
+<span class="nc" id="L660">                } catch (RuntimeException e) {</span>
+<span class="nc" id="L661">                    String m = e.getMessage();</span>
+<span class="nc bnc" id="L662" title="All 4 branches missed.">                    throw c.error(c.py ? &quot;RuntimeError&quot; : &quot;Error&quot;, m == null ? e.toString() : m, //NOPMD PreserveStackTrace - script error replaces it</span>
+                            line);
+                }
+            }
+<span class="nc bnc" id="L666" title="All 2 branches missed.">            throw c.py ? c.error(&quot;TypeError&quot;, &quot;'&quot; + Ops.typeName(f, true)</span>
+                    + &quot;' object is not callable&quot;, line)
+<span class="nc" id="L668">                    : c.error(&quot;TypeError&quot;, what + &quot; is not a function&quot;, line);</span>
+        }
+    }
+
+    /// `[expr for x in items if test]` and the dict and generator forms.
+    static final class Comprehension extends Node {
+        final Node key;
+        final Node value;
+        final Node target;
+        final Node items;
+        final Node[] tests;
+
+        Comprehension(int line, Node key, Node value, Node target, Node items, Node[] tests) {
+<span class="fc" id="L681">            super(line);</span>
+<span class="fc" id="L682">            this.key = key;</span>
+<span class="fc" id="L683">            this.value = value;</span>
+<span class="fc" id="L684">            this.target = target;</span>
+<span class="fc" id="L685">            this.items = items;</span>
+<span class="fc" id="L686">            this.tests = tests;</span>
+<span class="fc" id="L687">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="fc" id="L691">            Scope inner = new Scope(s, false);</span>
+<span class="fc" id="L692">            List&lt;Object&gt; out = new ArrayList&lt;Object&gt;();</span>
+<span class="fc bfc" id="L693" title="All 2 branches covered.">            Map&lt;Object, Object&gt; m = key == null ? null : Ops.newMap();</span>
+<span class="fc bfc" id="L694" title="All 2 branches covered.">            for (Object o : Ops.iterate(items.eval(c, inner), c, line, false)) {</span>
+<span class="fc" id="L695">                c.step(line);</span>
+<span class="fc" id="L696">                Assign.bind(target, o, c, inner, true);</span>
+<span class="fc" id="L697">                boolean ok = true;</span>
+<span class="fc bfc" id="L698" title="All 2 branches covered.">                for (Node t : tests) {</span>
+<span class="fc bfc" id="L699" title="All 2 branches covered.">                    if (!Ops.truthy(t.eval(c, inner), true)) {</span>
+<span class="fc" id="L700">                        ok = false;</span>
+<span class="fc" id="L701">                        break;</span>
+                    }
+                }
+<span class="fc bfc" id="L704" title="All 2 branches covered.">                if (ok) {</span>
+<span class="fc bfc" id="L705" title="All 2 branches covered.">                    if (m != null) {</span>
+<span class="fc" id="L706">                        Object k = Ops.key(key.eval(c, inner), true, c);</span>
+<span class="fc" id="L707">                        Ops.put(c, line, m, k, value.eval(c, inner));</span>
+<span class="fc" id="L708">                    } else {</span>
+<span class="fc" id="L709">                        out.add(value.eval(c, inner));</span>
+                    }
+                }
+<span class="fc" id="L712">            }</span>
+<span class="fc bfc" id="L713" title="All 2 branches covered.">            return m != null ? (Object) m : out;</span>
+        }
+    }
+
+    /// Python's `a = b = value`: the value once, then the targets from left to right.
+    static final class AssignAll extends Node {
+        final Node[] targets;
+        final Node value;
+
+        AssignAll(int line, Node[] targets, Node value) {
+<span class="fc" id="L723">            super(line);</span>
+<span class="fc" id="L724">            this.targets = targets;</span>
+<span class="fc" id="L725">            this.value = value;</span>
+<span class="fc" id="L726">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="fc" id="L730">            Object v = value.eval(c, s);</span>
+<span class="fc bfc" id="L731" title="All 2 branches covered.">            for (Node t : targets) {</span>
+<span class="fc" id="L732">                Assign.bind(t, v, c, s, false);</span>
+            }
+<span class="fc" id="L734">            return v;</span>
+        }
+    }
+
+    static final class Assign extends Node {
+        final Node target;
+        final String op;
+        final Node value;
+
+        Assign(int line, Node target, String op, Node value) {
+<span class="fc" id="L744">            super(line);</span>
+<span class="fc" id="L745">            this.target = target;</span>
+<span class="fc" id="L746">            this.op = op;</span>
+<span class="fc" id="L747">            this.value = value;</span>
+<span class="fc" id="L748">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="fc bfc" id="L752" title="All 8 branches covered.">            if (op == null &amp;&amp; (c.py || !(target instanceof Member || target instanceof Index))) {</span>
+                // Python evaluates the value before the target
+<span class="fc" id="L754">                Object v = value.eval(c, s);</span>
+<span class="fc" id="L755">                bind(target, v, c, s, false);</span>
+<span class="fc" id="L756">                return v;</span>
+            }
+            // the target's receiver and key are evaluated once, before the value, and the
+            // read and the write go through them
+<span class="fc" id="L760">            Object o = null;</span>
+<span class="fc" id="L761">            Object k = null;</span>
+<span class="fc" id="L762">            Object cur = null;</span>
+<span class="fc bfc" id="L763" title="All 2 branches covered.">            if (target instanceof Member) {</span>
+<span class="fc" id="L764">                o = ((Member) target).target.eval(c, s);</span>
+<span class="fc bfc" id="L765" title="All 2 branches covered.">                if (op != null) {</span>
+<span class="fc" id="L766">                    cur = Builtins.member(o, ((Member) target).name, c, line);</span>
+                }
+<span class="fc bfc" id="L768" title="All 2 branches covered.">            } else if (target instanceof Index) {</span>
+<span class="fc" id="L769">                o = ((Index) target).target.eval(c, s);</span>
+<span class="fc" id="L770">                k = ((Index) target).index.eval(c, s);</span>
+<span class="fc bfc" id="L771" title="All 2 branches covered.">                if (op != null) {</span>
+<span class="fc" id="L772">                    cur = Ops.getIndex(o, k, c, line);</span>
+                }
+            } else {
+<span class="fc" id="L775">                cur = target.eval(c, s);</span>
+            }
+            Object v;
+<span class="fc bfc" id="L778" title="All 2 branches covered.">            if (op == null) {</span>
+<span class="fc" id="L779">                v = value.eval(c, s);</span>
+<span class="fc bfc" id="L780" title="All 6 branches covered.">            } else if (&quot;&amp;&amp;&quot;.equals(op) || &quot;||&quot;.equals(op) || &quot;??&quot;.equals(op)) {</span>
+<span class="pc bpc" id="L781" title="1 of 6 branches missed.">                boolean keep = &quot;??&quot;.equals(op) ? cur != null : &quot;&amp;&amp;&quot;.equals(op) != Ops.truthy(cur, c.py);</span>
+<span class="fc bfc" id="L782" title="All 2 branches covered.">                if (keep) {</span>
+<span class="fc" id="L783">                    return cur;</span>
+                }
+<span class="fc" id="L785">                v = value.eval(c, s);</span>
+<span class="fc" id="L786">            } else {</span>
+<span class="fc" id="L787">                Object rhs = value.eval(c, s);</span>
+<span class="pc bpc" id="L788" title="1 of 8 branches missed.">                if (c.py &amp;&amp; &quot;+&quot;.equals(op) &amp;&amp; cur instanceof List &amp;&amp; rhs instanceof List) {</span>
+                    // a list extends in place, so every other reference to it sees the items;
+                    // as Python's __iadd__ the result is then still stored, since a host
+                    // member read as a copy (a Java array) only changes through the store
+                    @SuppressWarnings(&quot;unchecked&quot;)
+<span class="fc" id="L793">                    List&lt;Object&gt; l = (List&lt;Object&gt;) cur;</span>
+<span class="fc" id="L794">                    c.limitSize(l.size() + (long) ((List&lt;?&gt;) rhs).size(), line);</span>
+<span class="fc" id="L795">                    Ops.chargeList(c, line, ((List&lt;?&gt;) rhs).size());</span>
+<span class="fc" id="L796">                    l.addAll((List&lt;?&gt;) rhs);</span>
+<span class="fc" id="L797">                    v = l;</span>
+<span class="pc bpc" id="L798" title="2 of 8 branches missed.">                } else if (c.py &amp;&amp; &quot;*&quot;.equals(op) &amp;&amp; cur instanceof List &amp;&amp; Ops.isPyInt(rhs)) {</span>
+                    @SuppressWarnings(&quot;unchecked&quot;)
+<span class="fc" id="L800">                    List&lt;Object&gt; l = (List&lt;Object&gt;) cur;</span>
+<span class="fc" id="L801">                    Ops.repeatInPlace(c, line, l, Ops.toLong(rhs));</span>
+<span class="fc" id="L802">                    v = l;</span>
+<span class="fc" id="L803">                } else {</span>
+<span class="fc" id="L804">                    v = Binary.apply(op, cur, rhs, c, line);</span>
+                }
+            }
+<span class="fc" id="L807">            store(target, o, k, v, c, s);</span>
+<span class="fc" id="L808">            return v;</span>
+        }
+
+        /// Writes through a target whose receiver `o` and key `k` were already evaluated.
+        static void store(Node target, Object o, Object k, Object v, Ctx c, Scope s) {
+<span class="fc bfc" id="L813" title="All 2 branches covered.">            if (target instanceof Member) {</span>
+<span class="fc" id="L814">                Builtins.setMember(o, ((Member) target).name, v, c, target.line);</span>
+<span class="fc bfc" id="L815" title="All 2 branches covered.">            } else if (target instanceof Index) {</span>
+<span class="fc" id="L816">                Ops.setIndex(o, k, v, c, target.line);</span>
+            } else {
+<span class="fc" id="L818">                bind(target, v, c, s, false);</span>
+            }
+<span class="fc" id="L820">        }</span>
+
+        /// Makes every name a declaration pattern just bound in `s` a constant.
+        static void constant(Node target, Scope s) {
+<span class="fc bfc" id="L824" title="All 2 branches covered.">            if (target instanceof Name) {</span>
+<span class="fc" id="L825">                String n = ((Name) target).name;</span>
+<span class="fc" id="L826">                s.declare(n, s.vars.get(n), true);</span>
+<span class="pc bpc" id="L827" title="1 of 2 branches missed.">            } else if (target instanceof ArrayLit) {</span>
+<span class="fc bfc" id="L828" title="All 2 branches covered.">                for (Node t : ((ArrayLit) target).items) {</span>
+<span class="fc" id="L829">                    constant(t, s);</span>
+                }
+            }
+<span class="fc" id="L832">        }</span>
+
+        static void bind(Node target, Object v, Ctx c, Scope s, boolean local) {
+<span class="fc bfc" id="L835" title="All 2 branches covered.">            if (target instanceof Name) {</span>
+<span class="fc" id="L836">                String n = ((Name) target).name;</span>
+<span class="fc bfc" id="L837" title="All 2 branches covered.">                if (local) {</span>
+<span class="fc" id="L838">                    s.declare(n, v, false);</span>
+                } else {
+<span class="fc" id="L840">                    s.assign(n, v, c.py, target.line);</span>
+                }
+<span class="pc bpc" id="L842" title="1 of 2 branches missed.">            } else if (target instanceof Member) {</span>
+<span class="nc" id="L843">                Member m = (Member) target;</span>
+<span class="nc" id="L844">                Builtins.setMember(m.target.eval(c, s), m.name, v, c, target.line);</span>
+<span class="pc bfc" id="L845" title="All 2 branches covered.">            } else if (target instanceof Index) {</span>
+<span class="fc" id="L846">                Index ix = (Index) target;</span>
+<span class="fc" id="L847">                Ops.setIndex(ix.target.eval(c, s), ix.index.eval(c, s), v, c, target.line);</span>
+<span class="pc bpc" id="L848" title="1 of 2 branches missed.">            } else if (target instanceof ArrayLit) {</span>
+<span class="fc" id="L849">                Node[] ts = ((ArrayLit) target).items;</span>
+<span class="fc" id="L850">                List&lt;Object&gt; vals = Ops.iterate(v, c, target.line, false);</span>
+<span class="fc" id="L851">                int star = -1;</span>
+<span class="fc bfc" id="L852" title="All 4 branches covered.">                for (int i = 0; c.py &amp;&amp; i &lt; ts.length; i++) {</span>
+<span class="fc bfc" id="L853" title="All 2 branches covered.">                    star = ts[i] instanceof Spread ? i : star;</span>
+                }
+<span class="fc" id="L855">                int after = ts.length - 1 - star;</span>
+<span class="fc bfc" id="L856" title="All 4 branches covered.">                if (star &gt;= 0 &amp;&amp; vals.size() &gt;= ts.length - 1) {</span>
+                    // `a, *b = v`: the starred name takes what the others leave
+<span class="fc" id="L858">                    int end = vals.size() - after;</span>
+<span class="fc" id="L859">                    List&lt;Object&gt; middle = new ArrayList&lt;Object&gt;(vals.subList(star, end));</span>
+<span class="fc" id="L860">                    List&lt;Object&gt; rest = new ArrayList&lt;Object&gt;(vals.subList(0, star));</span>
+<span class="fc" id="L861">                    rest.add(middle);</span>
+<span class="fc" id="L862">                    rest.addAll(vals.subList(end, vals.size()));</span>
+<span class="fc" id="L863">                    vals = rest;</span>
+                }
+<span class="fc bfc" id="L865" title="All 4 branches covered.">                if (c.py &amp;&amp; vals.size() != ts.length) {</span>
+<span class="fc" id="L866">                    throw c.error(&quot;ValueError&quot;, &quot;expected &quot; + ts.length + &quot; values to unpack, got &quot;</span>
+<span class="fc" id="L867">                            + vals.size(), target.line);</span>
+                }
+<span class="fc bfc" id="L869" title="All 2 branches covered.">                for (int i = 0; i &lt; ts.length; i++) {</span>
+<span class="pc bpc" id="L870" title="1 of 4 branches missed.">                    bind(ts[i] instanceof Spread ? ((Spread) ts[i]).e : ts[i], i &lt; vals.size() ? vals.get(i) : null, c, s, local);</span>
+                }
+<span class="fc" id="L872">            } else {</span>
+<span class="nc" id="L873">                throw c.error(&quot;SyntaxError&quot;, &quot;cannot assign to this expression&quot;, target.line);</span>
+            }
+<span class="fc" id="L875">        }</span>
+    }
+
+    static final class Update extends Node {
+        final Node target;
+        final boolean increment;
+        final boolean prefix;
+
+        Update(int line, Node target, boolean increment, boolean prefix) {
+<span class="fc" id="L884">            super(line);</span>
+<span class="fc" id="L885">            this.target = target;</span>
+<span class="fc" id="L886">            this.increment = increment;</span>
+<span class="fc" id="L887">            this.prefix = prefix;</span>
+<span class="fc" id="L888">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            // the receiver and key are evaluated once, for the read and the write
+<span class="fc" id="L893">            Object o = null;</span>
+<span class="fc" id="L894">            Object k = null;</span>
+            Object cur;
+<span class="pc bpc" id="L896" title="1 of 2 branches missed.">            if (target instanceof Member) {</span>
+<span class="nc" id="L897">                o = ((Member) target).target.eval(c, s);</span>
+<span class="nc" id="L898">                cur = Builtins.member(o, ((Member) target).name, c, line);</span>
+<span class="fc bfc" id="L899" title="All 2 branches covered.">            } else if (target instanceof Index) {</span>
+<span class="fc" id="L900">                o = ((Index) target).target.eval(c, s);</span>
+<span class="fc" id="L901">                k = ((Index) target).index.eval(c, s);</span>
+<span class="fc" id="L902">                cur = Ops.getIndex(o, k, c, line);</span>
+            } else {
+<span class="fc" id="L904">                cur = target.eval(c, s);</span>
+            }
+<span class="fc" id="L906">            double old = Ops.toDouble(cur, c, line);</span>
+<span class="pc bpc" id="L907" title="1 of 2 branches missed.">            Object nv = Ops.num(increment ? old + 1 : old - 1);</span>
+<span class="fc" id="L908">            Assign.store(target, o, k, nv, c, s);</span>
+<span class="fc bfc" id="L909" title="All 2 branches covered.">            return prefix ? nv : Ops.num(old);</span>
+        }
+    }
+
+    // ------------------------------------------------------------------ statements
+
+    static final class ExprStmt extends Node {
+        final Node e;
+
+        ExprStmt(int line, Node e) {
+<span class="fc" id="L919">            super(line);</span>
+<span class="fc" id="L920">            this.e = e;</span>
+<span class="fc" id="L921">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="fc" id="L925">            return e.eval(c, s);</span>
+        }
+    }
+
+    /// Tells the debugger that a loop is on its second turn or a later one.
+    static void nextTurn(Ctx c, boolean again) {
+<span class="fc bfc" id="L931" title="All 4 branches covered.">        if (again &amp;&amp; c.debugger != null) {</span>
+<span class="fc" id="L932">            c.debugger.turn();</span>
+        }
+<span class="fc" id="L934">    }</span>
+
+    /// Runs a statement that is not in a block (an unbraced `if` or loop body, a `case`),
+    /// stopping in the debugger first as a block's statements do. A block stops at each of
+    /// its own statements instead.
+    static Object exec(Ctx c, Node n, Scope s) {
+<span class="fc bfc" id="L940" title="All 4 branches covered.">        if (c.debugger != null &amp;&amp; !(n instanceof Block)) {</span>
+<span class="fc" id="L941">            c.debugger.statement(c, n, s);</span>
+        }
+<span class="fc" id="L943">        return n.eval(c, s);</span>
+    }
+
+    static final class Block extends Node {
+        final Node[] body;
+        final boolean scoped;
+        /// For the body of a JavaScript function: the names it declares with `var` anywhere,
+        /// which are its own, and undefined, before the declaration runs.
+        String[] vars;
+
+        Block(int line, Node[] body, boolean scoped) {
+<span class="fc" id="L954">            super(line);</span>
+<span class="fc" id="L955">            this.body = body;</span>
+<span class="fc" id="L956">            this.scoped = scoped;</span>
+<span class="fc" id="L957">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="fc bfc" id="L961" title="All 2 branches covered.">            Scope inner = scoped ? new Scope(s, false) : s;</span>
+<span class="fc bfc" id="L962" title="All 2 branches covered.">            if (vars != null) {</span>
+<span class="fc" id="L963">                Scope fn = s.functionScope();</span>
+<span class="fc bfc" id="L964" title="All 2 branches covered.">                for (String v : vars) {</span>
+                    // `var console = console || {}` still finds the built-in one
+<span class="fc bfc" id="L966" title="All 6 branches covered.">                    if (!fn.vars.containsKey(v) &amp;&amp; (fn.parent != null || c.engine.builtin(v) == null)) {</span>
+<span class="fc" id="L967">                        fn.declare(v, null, false);</span>
+                    }
+                }
+            }
+<span class="fc bfc" id="L971" title="All 2 branches covered.">            for (Node n : body) {</span>
+<span class="fc bfc" id="L972" title="All 4 branches covered.">                if (n instanceof Decl &amp;&amp; ((Decl) n).hoist) {</span>
+<span class="fc" id="L973">                    n.eval(c, inner);</span>
+                }
+            }
+<span class="fc" id="L976">            Object last = null;</span>
+<span class="fc bfc" id="L977" title="All 2 branches covered.">            for (Node n : body) {</span>
+<span class="fc bfc" id="L978" title="All 4 branches covered.">                if (n instanceof Decl &amp;&amp; ((Decl) n).hoist) {</span>
+<span class="fc" id="L979">                    continue;</span>
+                }
+<span class="fc bfc" id="L981" title="All 2 branches covered.">                if (c.debugger != null) {</span>
+<span class="fc" id="L982">                    c.debugger.statement(c, n, inner);</span>
+                }
+<span class="fc" id="L984">                last = n.eval(c, inner);</span>
+<span class="fc bfc" id="L985" title="All 2 branches covered.">                if (c.flow != Ctx.NORMAL) {</span>
+<span class="fc" id="L986">                    break;</span>
+                }
+            }
+<span class="fc" id="L989">            return last;</span>
+        }
+    }
+
+    /// `var`, `let`, `const`, a JavaScript function declaration (hoisted) or a Python `def`.
+    static final class Decl extends Node {
+        final String kind;
+        final Node[] targets;
+        final Node[] values;
+        final boolean hoist;
+
+        Decl(int line, String kind, Node[] targets, Node[] values, boolean hoist) {
+<span class="fc" id="L1001">            super(line);</span>
+<span class="fc" id="L1002">            this.kind = kind;</span>
+<span class="fc" id="L1003">            this.targets = targets;</span>
+<span class="fc" id="L1004">            this.values = values;</span>
+<span class="fc" id="L1005">            this.hoist = hoist;</span>
+<span class="fc" id="L1006">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="fc bfc" id="L1010" title="All 2 branches covered.">            Scope where = &quot;var&quot;.equals(kind) ? s.functionScope() : s;</span>
+<span class="fc bfc" id="L1011" title="All 2 branches covered.">            for (int i = 0; i &lt; targets.length; i++) {</span>
+<span class="fc bfc" id="L1012" title="All 2 branches covered.">                Object v = values[i] == null ? null : values[i].eval(c, s);</span>
+<span class="fc bfc" id="L1013" title="All 2 branches covered.">                if (targets[i] instanceof Name) {</span>
+<span class="fc" id="L1014">                    String n = ((Name) targets[i]).name;</span>
+<span class="fc bfc" id="L1015" title="All 2 branches covered.">                    if (c.py) {</span>
+<span class="fc" id="L1016">                        s.assign(n, v, true, line);</span>
+<span class="fc bfc" id="L1017" title="All 4 branches covered.">                    } else if (&quot;var&quot;.equals(kind) &amp;&amp; where.isConst(n)) {</span>
+                        // from another block, which the parser's check does not see
+<span class="fc" id="L1019">                        throw c.error(&quot;SyntaxError&quot;, &quot;Identifier '&quot; + n</span>
+                                + &quot;' has already been declared&quot;, line);
+<span class="fc bfc" id="L1021" title="All 4 branches covered.">                    } else if (values[i] != null || !where.vars.containsKey(n)) {</span>
+<span class="fc" id="L1022">                        where.declare(n, v, &quot;const&quot;.equals(kind));</span>
+                    }
+<span class="fc" id="L1024">                } else {</span>
+<span class="fc" id="L1025">                    Assign.bind(targets[i], v, c, where, true);</span>
+<span class="pc bpc" id="L1026" title="1 of 2 branches missed.">                    if (&quot;const&quot;.equals(kind)) {</span>
+<span class="fc" id="L1027">                        Assign.constant(targets[i], where);</span>
+                    }
+                }
+            }
+<span class="fc" id="L1031">            return null;</span>
+        }
+    }
+
+    static final class If extends Node {
+        final Node test;
+        final Node yes;
+        final Node no;
+
+        If(int line, Node test, Node yes, Node no) {
+<span class="fc" id="L1041">            super(line);</span>
+<span class="fc" id="L1042">            this.test = test;</span>
+<span class="fc" id="L1043">            this.yes = yes;</span>
+<span class="fc" id="L1044">            this.no = no;</span>
+<span class="fc" id="L1045">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="fc bfc" id="L1049" title="All 2 branches covered.">            if (Ops.truthy(test.eval(c, s), c.py)) {</span>
+<span class="fc" id="L1050">                exec(c, yes, s);</span>
+<span class="fc bfc" id="L1051" title="All 2 branches covered.">            } else if (no != null) {</span>
+<span class="fc" id="L1052">                exec(c, no, s);</span>
+            }
+<span class="fc" id="L1054">            return null;</span>
+        }
+    }
+
+    /// `while`, `do while` and the classic `for`.
+    static final class Loop extends Node {
+        final Node init;
+        final Node test;
+        final Node update;
+        final Node body;
+        final boolean testAfter;
+        final Node orElse;
+        /// Each turn gets its own copy of the variables `let` declares in the loop's head.
+        boolean freshTurns;
+
+        Loop(int line, Node init, Node test, Node update, Node body, boolean testAfter,
+                Node orElse) {
+<span class="fc" id="L1071">            super(line);</span>
+<span class="fc" id="L1072">            this.init = init;</span>
+<span class="fc" id="L1073">            this.test = test;</span>
+<span class="fc" id="L1074">            this.update = update;</span>
+<span class="fc" id="L1075">            this.body = body;</span>
+<span class="fc" id="L1076">            this.testAfter = testAfter;</span>
+<span class="fc" id="L1077">            this.orElse = orElse;</span>
+<span class="fc" id="L1078">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="pc bpc" id="L1082" title="1 of 4 branches missed.">            Scope inner = init == null || c.py ? s : new Scope(s, false);</span>
+<span class="fc bfc" id="L1083" title="All 2 branches covered.">            if (init != null) {</span>
+<span class="fc" id="L1084">                init.eval(c, inner);</span>
+            }
+<span class="fc" id="L1086">            boolean first = testAfter;</span>
+<span class="fc" id="L1087">            for (boolean again = false;; again = true) {</span>
+<span class="fc" id="L1088">                c.step(line);</span>
+<span class="pc bpc" id="L1089" title="2 of 6 branches missed.">                if (!first &amp;&amp; test != null &amp;&amp; !Ops.truthy(test.eval(c, inner), c.py)) {</span>
+<span class="fc" id="L1090">                    break;</span>
+                }
+<span class="fc" id="L1092">                first = false;</span>
+<span class="fc" id="L1093">                nextTurn(c, again);</span>
+<span class="fc" id="L1094">                exec(c, body, inner);</span>
+<span class="pc bpc" id="L1095" title="1 of 2 branches missed.">                if (c.flow == Ctx.BREAK) {</span>
+<span class="nc" id="L1096">                    c.flow = Ctx.NORMAL;</span>
+<span class="nc" id="L1097">                    return null;</span>
+                }
+<span class="pc bpc" id="L1099" title="1 of 2 branches missed.">                if (c.flow == Ctx.RETURN) {</span>
+<span class="nc" id="L1100">                    return null;</span>
+                }
+<span class="fc" id="L1102">                c.flow = Ctx.NORMAL;</span>
+<span class="fc bfc" id="L1103" title="All 2 branches covered.">                if (freshTurns) {</span>
+<span class="fc" id="L1104">                    inner = inner.nextTurn();</span>
+                }
+<span class="fc bfc" id="L1106" title="All 2 branches covered.">                if (update != null) {</span>
+<span class="fc" id="L1107">                    update.eval(c, inner);</span>
+                }
+            }
+<span class="pc bpc" id="L1110" title="1 of 2 branches missed.">            if (orElse != null) {</span>
+<span class="nc" id="L1111">                orElse.eval(c, s);</span>
+            }
+<span class="fc" id="L1113">            return null;</span>
+        }
+    }
+
+    /// `for (x of items)`, `for (k in object)` and Python's `for x in items`.
+    static final class ForEach extends Node {
+        final Node target;
+        /// `var`, `let` or `const`, or null when the loop assigns an existing variable.
+        final String kind;
+        final Node items;
+        final Node body;
+        final boolean keys;
+        final Node orElse;
+
+        ForEach(int line, Node target, String kind, Node items, Node body, boolean keys,
+                Node orElse) {
+<span class="fc" id="L1129">            super(line);</span>
+<span class="fc" id="L1130">            this.target = target;</span>
+<span class="fc" id="L1131">            this.kind = kind;</span>
+<span class="fc" id="L1132">            this.items = items;</span>
+<span class="fc" id="L1133">            this.body = body;</span>
+<span class="fc" id="L1134">            this.keys = keys;</span>
+<span class="fc" id="L1135">            this.orElse = orElse;</span>
+<span class="fc" id="L1136">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="fc" id="L1140">            Object src = items.eval(c, s);</span>
+<span class="fc bfc" id="L1141" title="All 2 branches covered.">            if (src instanceof Range) {</span>
+<span class="fc" id="L1142">                Range r = (Range) src;</span>
+<span class="fc" id="L1143">                long n = r.size();</span>
+<span class="fc bfc" id="L1144" title="All 2 branches covered.">                for (long i = 0; i &lt; n; i++) {</span>
+<span class="pc bpc" id="L1145" title="1 of 4 branches missed.">                    if (once(c, s, Long.valueOf(r.get(i)), i &gt; 0)) {</span>
+<span class="nc" id="L1146">                        return null;</span>
+                    }
+                }
+<span class="pc bpc" id="L1149" title="1 of 4 branches missed.">            } else if (src instanceof List &amp;&amp; !keys) {</span>
+                // read as the loop goes, because the body may change the list
+<span class="fc" id="L1151">                List&lt;?&gt; l = (List&lt;?&gt;) src;</span>
+<span class="fc bfc" id="L1152" title="All 2 branches covered.">                for (int i = 0; i &lt; l.size(); i++) { // NOPMD ForLoopCanBeForeach - an iterator fails when the body changes the list</span>
+<span class="pc bpc" id="L1153" title="1 of 4 branches missed.">                    if (once(c, s, l.get(i), i &gt; 0)) {</span>
+<span class="nc" id="L1154">                        return null;</span>
+                    }
+                }
+<span class="fc" id="L1157">            } else {</span>
+<span class="fc" id="L1158">                boolean again = false;</span>
+<span class="fc bfc" id="L1159" title="All 2 branches covered.">                for (Object o : Ops.iterate(src, c, line, keys)) {</span>
+<span class="pc bpc" id="L1160" title="1 of 2 branches missed.">                    if (once(c, s, o, again)) {</span>
+<span class="nc" id="L1161">                        return null;</span>
+                    }
+<span class="fc" id="L1163">                    again = true;</span>
+<span class="fc" id="L1164">                }</span>
+            }
+<span class="fc bfc" id="L1166" title="All 2 branches covered.">            if (orElse != null) {</span>
+<span class="fc" id="L1167">                orElse.eval(c, s);</span>
+            }
+<span class="fc" id="L1169">            return null;</span>
+        }
+
+        /// One iteration; true when the loop ends early.
+        private boolean once(Ctx c, Scope s, Object o, boolean again) {
+<span class="fc" id="L1174">            c.step(line);</span>
+<span class="fc bfc" id="L1175" title="All 2 branches covered.">            Scope inner = c.py ? s : new Scope(s, false);</span>
+<span class="fc bfc" id="L1176" title="All 2 branches covered.">            if (kind == null) {</span>
+<span class="fc" id="L1177">                Assign.bind(target, o, c, inner, false);</span>
+<span class="fc bfc" id="L1178" title="All 2 branches covered.">            } else if (&quot;var&quot;.equals(kind)) {</span>
+                // a var outlives the loop, in the enclosing function
+<span class="fc" id="L1180">                Assign.bind(target, o, c, s.functionScope(), true);</span>
+            } else {
+<span class="fc" id="L1182">                Assign.bind(target, o, c, inner, true);</span>
+<span class="pc bpc" id="L1183" title="1 of 2 branches missed.">                if (&quot;const&quot;.equals(kind)) {</span>
+<span class="fc" id="L1184">                    Assign.constant(target, inner);</span>
+                }
+            }
+<span class="fc" id="L1187">            nextTurn(c, again);</span>
+<span class="fc" id="L1188">            exec(c, body, inner);</span>
+<span class="pc bpc" id="L1189" title="1 of 2 branches missed.">            if (c.flow == Ctx.BREAK) {</span>
+<span class="nc" id="L1190">                c.flow = Ctx.NORMAL;</span>
+<span class="nc" id="L1191">                return true;</span>
+            }
+<span class="pc bpc" id="L1193" title="1 of 2 branches missed.">            if (c.flow == Ctx.RETURN) {</span>
+<span class="nc" id="L1194">                return true;</span>
+            }
+<span class="fc" id="L1196">            c.flow = Ctx.NORMAL;</span>
+<span class="fc" id="L1197">            return false;</span>
+        }
+    }
+
+    static final class Jump extends Node {
+        final int flow;
+        final Node value;
+
+        Jump(int line, int flow, Node value) {
+<span class="fc" id="L1206">            super(line);</span>
+<span class="fc" id="L1207">            this.flow = flow;</span>
+<span class="fc" id="L1208">            this.value = value;</span>
+<span class="fc" id="L1209">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="fc bfc" id="L1213" title="All 2 branches covered.">            c.ret = value == null ? null : value.eval(c, s);</span>
+<span class="fc" id="L1214">            c.flow = flow;</span>
+<span class="fc" id="L1215">            return null;</span>
+        }
+    }
+
+    static final class Throw extends Node {
+        final Node value;
+
+        Throw(int line, Node value) {
+<span class="fc" id="L1223">            super(line);</span>
+<span class="fc" id="L1224">            this.value = value;</span>
+<span class="fc" id="L1225">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="fc bfc" id="L1229" title="All 4 branches covered.">            Object v = value == null ? s.find(&quot;$caught&quot;) == null ? null : s.get(&quot;$caught&quot;)</span>
+<span class="fc" id="L1230">                    : value.eval(c, s);</span>
+<span class="fc bfc" id="L1231" title="All 4 branches covered.">            if (value == null &amp;&amp; v == null) {</span>
+<span class="fc" id="L1232">                throw c.error(&quot;RuntimeError&quot;, &quot;No active exception to reraise&quot;, line);</span>
+            }
+<span class="pc bpc" id="L1234" title="1 of 4 branches missed.">            if (c.py &amp;&amp; v instanceof Builtins.ErrorType) {</span>
+<span class="nc" id="L1235">                v = new ScriptError(((Builtins.ErrorType) v).name, &quot;&quot;);</span>
+            }
+<span class="fc bfc" id="L1237" title="All 2 branches covered.">            String m = v instanceof ScriptError ? v.toString() : &quot;Uncaught &quot; + Ops.toStr(v, c.py, c);</span>
+<span class="fc" id="L1238">            throw new ScriptException(m, line, v);</span>
+        }
+    }
+
+    static final class Try extends Node {
+        final Node body;
+        final String[][] types;
+        final String[] names;
+        final Node[] handlers;
+        final Node orElse;
+        final Node fin;
+
+        Try(int line, Node body, String[][] types, String[] names, Node[] handlers,
+                Node orElse, Node fin) {
+<span class="fc" id="L1252">            super(line);</span>
+<span class="fc" id="L1253">            this.body = body;</span>
+<span class="fc" id="L1254">            this.types = types;</span>
+<span class="fc" id="L1255">            this.names = names;</span>
+<span class="fc" id="L1256">            this.handlers = handlers;</span>
+<span class="fc" id="L1257">            this.orElse = orElse;</span>
+<span class="fc" id="L1258">            this.fin = fin;</span>
+<span class="fc" id="L1259">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="fc bfc" id="L1263" title="All 2 branches covered.">            if (fin == null) {</span>
+<span class="fc" id="L1264">                guarded(c, s);</span>
+<span class="fc" id="L1265">                return null;</span>
+            }
+            // held rather than left to a Java finally, which would throw it again after a
+            // script's `finally` that returns, breaks or continues, and so replaces it
+<span class="fc" id="L1269">            RuntimeException pending = null;</span>
+            try {
+<span class="nc" id="L1271">                guarded(c, s);</span>
+<span class="fc" id="L1272">            } catch (RuntimeException e) {</span>
+<span class="fc" id="L1273">                pending = e;</span>
+<span class="nc" id="L1274">            }</span>
+<span class="fc" id="L1275">            int flow = c.flow;</span>
+<span class="fc" id="L1276">            Object ret = c.ret;</span>
+<span class="fc" id="L1277">            c.flow = Ctx.NORMAL;</span>
+            try {
+<span class="fc" id="L1279">                fin.eval(c, s);</span>
+<span class="fc" id="L1280">            } catch (RuntimeException e) {</span>
+<span class="pc bpc" id="L1281" title="1 of 2 branches missed.">                if (stopped(pending)) {</span>
+<span class="fc" id="L1282">                    throw pending; //NOPMD PreserveStackTrace - what the finally threw does not undo the stop</span>
+                }
+<span class="nc" id="L1284">                throw e;</span>
+<span class="fc" id="L1285">            }</span>
+<span class="pc bpc" id="L1286" title="2 of 8 branches missed.">            if (c.flow != Ctx.NORMAL &amp;&amp; !stopped(pending) &amp;&amp; (pending == null || c.steps &lt;= c.maxSteps)) {</span>
+<span class="fc" id="L1287">                return null;</span>
+            }
+<span class="fc" id="L1289">            c.flow = flow;</span>
+<span class="fc" id="L1290">            c.ret = ret;</span>
+<span class="pc bpc" id="L1291" title="1 of 2 branches missed.">            if (pending != null) {</span>
+<span class="fc" id="L1292">                throw pending;</span>
+            }
+<span class="nc" id="L1294">            return null;</span>
+        }
+
+        /// Whether the debugger ended the script, which no `finally` can take back.
+        private static boolean stopped(RuntimeException e) {
+<span class="pc bpc" id="L1299" title="1 of 4 branches missed.">            return e instanceof ScriptException &amp;&amp; ((ScriptException) e).isStop();</span>
+        }
+
+        /// The body with its handlers and `else`, without the `finally`.
+        private void guarded(Ctx c, Scope s) {
+<span class="fc" id="L1304">            int depth = c.depth;</span>
+            try {
+<span class="nc" id="L1306">                body.eval(c, s);</span>
+<span class="fc" id="L1307">            } catch (ScriptException e) {</span>
+<span class="fc bfc" id="L1308" title="All 2 branches covered.">                if (e.isStop()) {</span>
+<span class="fc" id="L1309">                    throw e;</span>
+                }
+<span class="fc" id="L1311">                c.depth = depth;</span>
+                // an error is dear to make: Java fills in a stack trace
+<span class="fc" id="L1313">                c.charge(50, line);</span>
+<span class="pc bpc" id="L1314" title="1 of 2 branches missed.">                Object v = e.getValue() == null ? new ScriptError(&quot;Error&quot;, e.getMessage())</span>
+<span class="fc" id="L1315">                        : e.getValue();</span>
+<span class="fc bfc" id="L1316" title="All 2 branches covered.">                for (int i = 0; i &lt; handlers.length; i++) {</span>
+<span class="fc bfc" id="L1317" title="All 2 branches covered.">                    if (matches(types[i], v)) {</span>
+<span class="fc bfc" id="L1318" title="All 2 branches covered.">                        Scope h = c.py ? s : new Scope(s, false);</span>
+<span class="fc bfc" id="L1319" title="All 2 branches covered.">                        if (names[i] != null) {</span>
+<span class="fc bfc" id="L1320" title="All 2 branches covered.">                            if (c.py) {</span>
+<span class="fc" id="L1321">                                s.assign(names[i], v, true, line);</span>
+                            } else {
+<span class="fc" id="L1323">                                h.declare(names[i], v, false);</span>
+                            }
+                        }
+                        // put back afterwards: in Python the handler shares its function's
+                        // variables, and a `raise` after a nested `except` means this error
+<span class="fc" id="L1328">                        Object before = h.vars.get(&quot;$caught&quot;);</span>
+<span class="fc" id="L1329">                        h.declare(&quot;$caught&quot;, v, false);</span>
+                        try {
+<span class="fc" id="L1331">                            handlers[i].eval(c, h);</span>
+                        } finally {
+<span class="fc" id="L1333">                            h.declare(&quot;$caught&quot;, before, false);</span>
+<span class="fc bfc" id="L1334" title="All 4 branches covered.">                            Scope owner = c.py &amp;&amp; names[i] != null ? s.find(names[i]) : null;</span>
+<span class="fc bfc" id="L1335" title="All 2 branches covered.">                            if (owner != null) {</span>
+                                // Python's name for the error ends with the handler
+<span class="fc" id="L1337">                                owner.vars.remove(names[i]);</span>
+                            }
+                        }
+<span class="fc" id="L1340">                        return;</span>
+                    }
+                }
+<span class="fc" id="L1343">                throw e;</span>
+<span class="nc" id="L1344">            }</span>
+<span class="nc bnc" id="L1345" title="All 4 branches missed.">            if (orElse != null &amp;&amp; c.flow == Ctx.NORMAL) {</span>
+<span class="nc" id="L1346">                orElse.eval(c, s);</span>
+            }
+<span class="nc" id="L1348">        }</span>
+
+        private static boolean matches(String[] t, Object v) {
+<span class="fc bfc" id="L1351" title="All 2 branches covered.">            if (t == null) {</span>
+<span class="fc" id="L1352">                return true;</span>
+            }
+<span class="fc bfc" id="L1354" title="All 2 branches covered.">            for (String n : t) {</span>
+<span class="pc bpc" id="L1355" title="1 of 4 branches missed.">                if (v instanceof ScriptError ? ((ScriptError) v).isA(n)</span>
+<span class="nc bnc" id="L1356" title="All 4 branches missed.">                        : &quot;Exception&quot;.equals(n) || &quot;BaseException&quot;.equals(n)) {</span>
+<span class="fc" id="L1357">                    return true;</span>
+                }
+            }
+<span class="fc" id="L1360">            return false;</span>
+        }
+    }
+
+    static final class Switch extends Node {
+        final Node subject;
+        final Node[] cases;
+        final Node[][] bodies;
+
+        Switch(int line, Node subject, Node[] cases, Node[][] bodies) {
+<span class="fc" id="L1370">            super(line);</span>
+<span class="fc" id="L1371">            this.subject = subject;</span>
+<span class="fc" id="L1372">            this.cases = cases;</span>
+<span class="fc" id="L1373">            this.bodies = bodies;</span>
+<span class="fc" id="L1374">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="fc" id="L1378">            Object v = subject.eval(c, s);</span>
+<span class="fc" id="L1379">            Scope inner = new Scope(s, false);</span>
+<span class="fc" id="L1380">            int start = -1;</span>
+<span class="fc bfc" id="L1381" title="All 4 branches covered.">            for (int i = 0; i &lt; cases.length &amp;&amp; start &lt; 0; i++) {</span>
+<span class="pc bpc" id="L1382" title="1 of 4 branches missed.">                if (cases[i] != null &amp;&amp; Ops.equal(v, cases[i].eval(c, inner), true, c, line)) {</span>
+<span class="fc" id="L1383">                    start = i;</span>
+                }
+            }
+<span class="pc bpc" id="L1386" title="2 of 4 branches missed.">            for (int i = 0; i &lt; cases.length &amp;&amp; start &lt; 0; i++) {</span>
+<span class="nc bnc" id="L1387" title="All 2 branches missed.">                if (cases[i] == null) {</span>
+<span class="nc" id="L1388">                    start = i;</span>
+                }
+            }
+<span class="pc bpc" id="L1391" title="1 of 2 branches missed.">            if (start &lt; 0) {</span>
+<span class="nc" id="L1392">                return null;</span>
+            }
+<span class="fc bfc" id="L1394" title="All 2 branches covered.">            for (int i = start; i &lt; bodies.length; i++) {</span>
+<span class="fc bfc" id="L1395" title="All 2 branches covered.">                for (Node n : bodies[i]) {</span>
+<span class="fc" id="L1396">                    exec(c, n, inner);</span>
+<span class="fc bfc" id="L1397" title="All 2 branches covered.">                    if (c.flow != Ctx.NORMAL) {</span>
+<span class="pc bpc" id="L1398" title="1 of 2 branches missed.">                        if (c.flow == Ctx.BREAK) {</span>
+<span class="fc" id="L1399">                            c.flow = Ctx.NORMAL;</span>
+                        }
+<span class="fc" id="L1401">                        return null;</span>
+                    }
+                }
+            }
+<span class="fc" id="L1405">            return null;</span>
+        }
+    }
+
+    /// Python's `global` and `nonlocal`.
+    static final class Outer extends Node {
+        final boolean global;
+        final String[] names;
+
+        Outer(int line, boolean global, String[] names) {
+<span class="fc" id="L1415">            super(line);</span>
+<span class="fc" id="L1416">            this.global = global;</span>
+<span class="fc" id="L1417">            this.names = names;</span>
+<span class="fc" id="L1418">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="fc bfc" id="L1422" title="All 2 branches covered.">            for (String n : names) {</span>
+<span class="fc bfc" id="L1423" title="All 2 branches covered.">                if (global) {</span>
+<span class="fc" id="L1424">                    s.functionScope().markGlobal(n);</span>
+                } else {
+<span class="fc" id="L1426">                    s.functionScope().markOuter(n);</span>
+                }
+            }
+<span class="fc" id="L1429">            return null;</span>
+        }
+    }
+
+    /// Python's `import math` / `from math import sqrt`.
+    static final class Import extends Node {
+        final String module;
+        final String alias;
+        final String[] names;
+        final String[] aliases;
+
+        Import(int line, String module, String alias, String[] names, String[] aliases) {
+<span class="fc" id="L1441">            super(line);</span>
+<span class="fc" id="L1442">            this.module = module;</span>
+<span class="fc" id="L1443">            this.alias = alias;</span>
+<span class="fc" id="L1444">            this.names = names;</span>
+<span class="fc" id="L1445">            this.aliases = aliases;</span>
+<span class="fc" id="L1446">        }</span>
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+<span class="fc" id="L1450">            Object m = c.engine.module(module);</span>
+<span class="pc bpc" id="L1451" title="1 of 2 branches missed.">            if (m == null) {</span>
+<span class="nc" id="L1452">                throw c.error(&quot;ModuleNotFoundError&quot;, &quot;No module named '&quot; + module + &quot;'&quot;, line);</span>
+            }
+<span class="pc bpc" id="L1454" title="1 of 2 branches missed.">            if (names == null) {</span>
+<span class="pc bpc" id="L1455" title="1 of 2 branches missed.">                s.assign(alias == null ? module : alias, m, true, line);</span>
+<span class="fc" id="L1456">                return null;</span>
+            }
+<span class="nc bnc" id="L1458" title="All 2 branches missed.">            for (int i = 0; i &lt; names.length; i++) {</span>
+<span class="nc" id="L1459">                Object v = Builtins.member(m, names[i], c, line);</span>
+<span class="nc bnc" id="L1460" title="All 2 branches missed.">                s.assign(aliases[i] == null ? names[i] : aliases[i], v, true, line);</span>
+            }
+<span class="nc" id="L1462">            return null;</span>
+        }
+    }
+
+    static final class Delete extends Node {
+        final Node target;
+
+        Delete(int line, Node target) {
+<span class="fc" id="L1470">            super(line);</span>
+<span class="fc" id="L1471">            this.target = target;</span>
+<span class="fc" id="L1472">        }</span>
+
+        @Override
+        @SuppressWarnings(&quot;unchecked&quot;)
+        Object eval(Ctx c, Scope s) {
+<span class="fc bfc" id="L1477" title="All 2 branches covered.">            if (target instanceof Slice) {</span>
+<span class="fc" id="L1478">                Slice p = (Slice) target;</span>
+<span class="fc bfc" id="L1479" title="All 4 branches covered.">                Builtins.deleteSlice(p.target.eval(c, s), p.lo == null ? null : p.lo.eval(c, s),</span>
+<span class="fc bfc" id="L1480" title="All 2 branches covered.">                        p.hi == null ? null : p.hi.eval(c, s),</span>
+<span class="fc" id="L1481">                        p.step == null ? null : p.step.eval(c, s), c, line);</span>
+<span class="fc bfc" id="L1482" title="All 2 branches covered.">            } else if (target instanceof Index) {</span>
+<span class="fc" id="L1483">                Index ix = (Index) target;</span>
+<span class="fc" id="L1484">                Object o = ix.target.eval(c, s);</span>
+<span class="fc" id="L1485">                Object k = ix.index.eval(c, s);</span>
+<span class="pc bpc" id="L1486" title="1 of 2 branches missed.">                if (o instanceof Map) {</span>
+<span class="nc" id="L1487">                    Object key = Ops.key(k, c.py, c);</span>
+<span class="nc bnc" id="L1488" title="All 4 branches missed.">                    if (c.py &amp;&amp; !((Map&lt;?, ?&gt;) o).containsKey(key)) {</span>
+<span class="nc" id="L1489">                        throw c.error(&quot;KeyError&quot;, Ops.repr(k, c), line);</span>
+                    }
+<span class="nc" id="L1491">                    ((Map&lt;?, ?&gt;) o).remove(key);</span>
+<span class="pc bfc" id="L1492" title="All 2 branches covered.">                } else if (o instanceof List) {</span>
+<span class="fc" id="L1493">                    List&lt;Object&gt; l = (List&lt;Object&gt;) o;</span>
+<span class="fc" id="L1494">                    int i = Ops.index(k, l.size(), c, line, c.py);</span>
+<span class="pc bpc" id="L1495" title="1 of 2 branches missed.">                    if (!c.py) {</span>
+                        // JavaScript leaves a hole, which reads as undefined; the array
+                        // keeps its length
+<span class="pc bpc" id="L1498" title="2 of 4 branches missed.">                        if (i &gt;= 0 &amp;&amp; i &lt; l.size()) {</span>
+<span class="fc" id="L1499">                            l.set(i, null);</span>
+                        }
+<span class="fc" id="L1501">                        return Boolean.TRUE;</span>
+                    }
+<span class="nc bnc" id="L1503" title="All 4 branches missed.">                    if (i &lt; 0 || i &gt;= l.size()) {</span>
+<span class="nc" id="L1504">                        throw c.error(&quot;IndexError&quot;, &quot;list index out of range&quot;, line);</span>
+                    }
+<span class="nc" id="L1506">                    c.scan(l.size(), line);</span>
+<span class="nc" id="L1507">                    l.remove(i);</span>
+<span class="pc bpc" id="L1508" title="1 of 2 branches missed.">                } else if (c.py) {</span>
+<span class="fc" id="L1509">                    throw c.error(&quot;TypeError&quot;, &quot;'&quot; + Ops.typeName(o, true)</span>
+                            + &quot;' object doesn't support item deletion&quot;, line);
+                }
+<span class="pc bpc" id="L1512" title="1 of 2 branches missed.">            } else if (target instanceof Member) {</span>
+<span class="nc" id="L1513">                Member m = (Member) target;</span>
+<span class="nc" id="L1514">                Object o = m.target.eval(c, s);</span>
+<span class="nc bnc" id="L1515" title="All 2 branches missed.">                if (o instanceof Map) {</span>
+<span class="nc" id="L1516">                    ((Map&lt;?, ?&gt;) o).remove(m.name);</span>
+                }
+<span class="pc bpc" id="L1518" title="1 of 2 branches missed.">            } else if (target instanceof Name) {</span>
+<span class="fc" id="L1519">                String n = ((Name) target).name;</span>
+<span class="fc" id="L1520">                Scope f = s.find(n);</span>
+<span class="fc bfc" id="L1521" title="All 2 branches covered.">                if (!c.py) {</span>
+                    // JavaScript deletes properties; a variable stays
+<span class="fc bfc" id="L1523" title="All 2 branches covered.">                    return Boolean.valueOf(f == null);</span>
+                }
+<span class="fc bfc" id="L1525" title="All 4 branches covered.">                if (f != null &amp;&amp; !f.vars.containsKey(n)) {</span>
+<span class="fc" id="L1526">                    throw Name.unbound(c, f, s, n, line);</span>
+                }
+<span class="fc bfc" id="L1528" title="All 2 branches covered.">                if (f == null) {</span>
+<span class="fc" id="L1529">                    throw c.error(&quot;NameError&quot;, &quot;name '&quot; + n + &quot;' is not defined&quot;, line);</span>
+                }
+<span class="fc" id="L1531">                f.vars.remove(n);</span>
+            }
+<span class="fc" id="L1533">            return Boolean.TRUE;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

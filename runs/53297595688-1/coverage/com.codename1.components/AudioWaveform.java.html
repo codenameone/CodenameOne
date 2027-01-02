@@ -1,0 +1,341 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AudioWaveform.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.components</a> &gt; <span class="el_source">AudioWaveform.java</span></div><h1>AudioWaveform.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.ui.CN;
+import com.codename1.ui.Component;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.geom.Dimension;
+import com.codename1.ui.plaf.Style;
+import com.codename1.ui.util.EventDispatcher;
+
+/// The bars of an audio clip's loudness, with the played part in the accent
+/// colour: the waveform of a voice message, a recording or a podcast scrubber.
+///
+/// ![A voice message waveform, partly played](https://www.codenameone.com/developer-guide/img/generated/components-audio-waveform.png)
+///
+/// ```java
+/// Form form = new Form(&quot;Voice message&quot;, BoxLayout.y());
+/// // 16-bit samples, normally decoded from the recording
+/// short[] samples = new short[4800];
+/// for (int i = 0; i &lt; samples.length; i++) {
+///     samples[i] = (short) (Math.sin(i / 40.0) * 12000 * Math.sin(i / 900.0));
+/// }
+/// AudioWaveform wave = new AudioWaveform(AudioWaveform.levelsFromPcm(samples, 48));
+/// wave.addActionListener(e -&gt; Log.p(&quot;Seek to &quot; + wave.getProgress()));
+/// form.add(wave);
+/// form.show();
+/// // as playback advances (a Media's getTime() / getDuration()),
+/// // unless the user's finger is on it
+/// if (!wave.isSeeking()) {
+///     wave.setProgress(0.25f);
+/// }
+/// ```
+///
+/// Levels are fractions from 0 to 1, one per bar, and are drawn evenly across
+/// the width. Tapping or dragging seeks: the progress follows the finger, and
+/// action listeners fire once when it lifts, so the component doubles as the
+/// clip's scrubber. Call
+/// `setSeekable(false)` for a display only waveform.
+///
+/// UIIDs: `AudioWaveform`. The played bars take the foreground of
+/// `AudioWaveformPlayed` and the rest the background of `AudioWaveformTrack`
+/// when the theme defines them, and otherwise the theme's `Slider` colours.
+public class AudioWaveform extends Component {
+    private float[] levels;
+    private float progress;
+<span class="fc" id="L69">    private boolean seekable = true;</span>
+    private boolean seeking;
+<span class="fc" id="L71">    private float barMM = 0.6f;</span>
+<span class="fc" id="L72">    private float gapMM = 0.4f;</span>
+<span class="fc" id="L73">    private float heightMM = 8f;</span>
+<span class="fc" id="L74">    private final EventDispatcher listeners = new EventDispatcher();</span>
+
+    /// An empty waveform; call `#setLevels(float[])`.
+    public AudioWaveform() {
+<span class="fc" id="L78">        this(new float[0]);</span>
+<span class="fc" id="L79">    }</span>
+
+    /// A waveform of the given levels.
+    ///
+    /// #### Parameters
+    ///
+    /// - `levels`: one loudness per bar, 0 to 1
+<span class="fc" id="L86">    public AudioWaveform(float[] levels) {</span>
+<span class="fc" id="L87">        setUIID(&quot;AudioWaveform&quot;);</span>
+<span class="fc" id="L88">        setGrabsPointerEvents(seekable);</span>
+<span class="fc" id="L89">        setLevels(levels);</span>
+<span class="fc" id="L90">    }</span>
+
+    @Override
+    protected void initUnselectedStyle(Style unselectedStyle) {
+<span class="fc" id="L94">        super.initUnselectedStyle(unselectedStyle);</span>
+<span class="pc bpc" id="L95" title="2 of 4 branches missed.">        if (unselectedStyle != null &amp;&amp; !getUIManager().isThemeStyleDefined(getUIID())) {</span>
+<span class="fc" id="L96">            unselectedStyle.setBgTransparency(0);</span>
+        }
+<span class="fc" id="L98">    }</span>
+
+    /// Reduces raw 16 bit PCM samples to `bars` levels: the peak of each slice,
+    /// scaled so the loudest bar is 1.
+    ///
+    /// #### Parameters
+    ///
+    /// - `samples`: the PCM samples
+    ///
+    /// - `bars`: how many levels to produce
+    ///
+    /// #### Returns
+    ///
+    /// the levels, 0 to 1
+    public static float[] levelsFromPcm(short[] samples, int bars) {
+<span class="fc" id="L113">        float[] out = new float[Math.max(0, bars)];</span>
+<span class="pc bpc" id="L114" title="3 of 6 branches missed.">        if (samples == null || samples.length == 0 || bars &lt;= 0) {</span>
+<span class="nc" id="L115">            return out;</span>
+        }
+<span class="fc" id="L117">        float max = 0;</span>
+<span class="fc bfc" id="L118" title="All 2 branches covered.">        for (int b = 0; b &lt; bars; b++) {</span>
+<span class="fc" id="L119">            int from = (int) ((long) samples.length * b / bars);</span>
+<span class="fc" id="L120">            int to = Math.max(from + 1, (int) ((long) samples.length * (b + 1) / bars));</span>
+<span class="fc" id="L121">            int peak = 0;</span>
+<span class="pc bpc" id="L122" title="1 of 4 branches missed.">            for (int i = from; i &lt; to &amp;&amp; i &lt; samples.length; i++) {</span>
+<span class="fc" id="L123">                peak = Math.max(peak, Math.abs((int) samples[i]));</span>
+            }
+<span class="fc" id="L125">            out[b] = peak;</span>
+<span class="fc" id="L126">            max = Math.max(max, peak);</span>
+        }
+<span class="fc bfc" id="L128" title="All 2 branches covered.">        for (int b = 0; b &lt; bars; b++) {</span>
+<span class="pc bpc" id="L129" title="1 of 2 branches missed.">            out[b] = max == 0 ? 0 : out[b] / max;</span>
+        }
+<span class="fc" id="L131">        return out;</span>
+    }
+
+    /// The levels drawn, one per bar.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the levels
+    public float[] getLevels() {
+<span class="nc" id="L140">        float[] copy = new float[levels.length];</span>
+<span class="nc" id="L141">        System.arraycopy(levels, 0, copy, 0, levels.length);</span>
+<span class="nc" id="L142">        return copy;</span>
+    }
+
+    /// Sets the levels, one per bar, each clamped to 0 to 1.
+    ///
+    /// #### Parameters
+    ///
+    /// - `levels`: the loudness of each bar
+    public final void setLevels(float[] levels) {
+<span class="pc bpc" id="L151" title="1 of 2 branches missed.">        float[] copy = new float[levels == null ? 0 : levels.length];</span>
+<span class="fc bfc" id="L152" title="All 2 branches covered.">        for (int i = 0; i &lt; copy.length; i++) {</span>
+<span class="fc" id="L153">            copy[i] = Math.max(0, Math.min(1, levels[i]));</span>
+        }
+<span class="fc" id="L155">        this.levels = copy;</span>
+<span class="fc" id="L156">        repaint();</span>
+<span class="fc" id="L157">    }</span>
+
+    /// How much has played, 0 to 1.
+    ///
+    /// #### Returns
+    ///
+    /// the played fraction
+    public float getProgress() {
+<span class="fc" id="L165">        return progress;</span>
+    }
+
+    /// Sets how much has played, clamped to 0 to 1.
+    ///
+    /// #### Parameters
+    ///
+    /// - `progress`: the played fraction
+    public void setProgress(float progress) {
+<span class="fc" id="L174">        float p = Math.max(0, Math.min(1, progress));</span>
+<span class="pc bpc" id="L175" title="1 of 2 branches missed.">        if (Float.compare(p, this.progress) != 0) {</span>
+<span class="fc" id="L176">            this.progress = p;</span>
+<span class="fc" id="L177">            repaint();</span>
+        }
+<span class="fc" id="L179">    }</span>
+
+    /// Whether tapping and dragging seek.
+    ///
+    /// #### Returns
+    ///
+    /// true by default
+    public boolean isSeekable() {
+<span class="nc" id="L187">        return seekable;</span>
+    }
+
+    /// Turns seeking by touch on or off.
+    ///
+    /// #### Parameters
+    ///
+    /// - `seekable`: false for a display only waveform
+    public void setSeekable(boolean seekable) {
+<span class="nc" id="L196">        this.seekable = seekable;</span>
+        // A plain Component is skipped by hit testing unless it asks for pointer events.
+<span class="nc" id="L198">        setGrabsPointerEvents(seekable);</span>
+<span class="nc" id="L199">    }</span>
+
+    /// True while the user drags across the waveform. Listeners are not called
+    /// during the drag, only when it ends, so `#setProgress(float)` calls from
+    /// playback can be skipped while this is true.
+    ///
+    /// #### Returns
+    ///
+    /// whether a seek drag is in progress
+    public boolean isSeeking() {
+<span class="nc" id="L209">        return seeking;</span>
+    }
+
+    /// Sets the bar geometry.
+    ///
+    /// #### Parameters
+    ///
+    /// - `barMM`: each bar's width in millimetres
+    ///
+    /// - `gapMM`: the space between bars in millimetres
+    ///
+    /// - `heightMM`: the preferred height in millimetres
+    public void setBarSize(float barMM, float gapMM, float heightMM) {
+<span class="nc" id="L222">        this.barMM = barMM;</span>
+<span class="nc" id="L223">        this.gapMM = gapMM;</span>
+<span class="nc" id="L224">        this.heightMM = heightMM;</span>
+<span class="nc" id="L225">        setShouldCalcPreferredSize(true);</span>
+<span class="nc" id="L226">        repaint();</span>
+<span class="nc" id="L227">    }</span>
+
+    /// Adds a listener called when the user seeks.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addActionListener(ActionListener l) {
+<span class="nc" id="L235">        listeners.addListener(l);</span>
+<span class="nc" id="L236">    }</span>
+
+    /// Removes a listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeActionListener(ActionListener l) {
+<span class="nc" id="L244">        listeners.removeListener(l);</span>
+<span class="nc" id="L245">    }</span>
+
+    @Override
+    protected Dimension calcPreferredSize() {
+<span class="fc" id="L249">        Style s = getStyle();</span>
+<span class="fc" id="L250">        int n = Math.max(levels.length, 1);</span>
+<span class="fc" id="L251">        int bar = Math.max(1, CN.convertToPixels(barMM));</span>
+<span class="fc" id="L252">        int gap = Math.max(1, CN.convertToPixels(gapMM));</span>
+<span class="fc" id="L253">        return new Dimension(n * (bar + gap) - gap + s.getHorizontalPadding(),</span>
+<span class="fc" id="L254">                CN.convertToPixels(heightMM) + s.getVerticalPadding());</span>
+    }
+
+    @Override
+    public void paint(Graphics g) {
+<span class="fc" id="L259">        int n = levels.length;</span>
+<span class="pc bpc" id="L260" title="1 of 2 branches missed.">        if (n == 0) {</span>
+<span class="nc" id="L261">            return;</span>
+        }
+<span class="fc" id="L263">        Style s = getStyle();</span>
+<span class="fc" id="L264">        int left = getX() + s.getPaddingLeftNoRTL();</span>
+<span class="fc" id="L265">        int w = getWidth() - s.getHorizontalPadding();</span>
+<span class="fc" id="L266">        int h = getHeight() - s.getVerticalPadding();</span>
+<span class="fc" id="L267">        int mid = getY() + s.getPaddingTop() + h / 2;</span>
+<span class="fc" id="L268">        float slot = w / (float) n;</span>
+<span class="fc" id="L269">        int bar = Math.max(1, Math.min(CN.convertToPixels(barMM), Math.round(slot * 0.7f)));</span>
+<span class="fc" id="L270">        int played = Math.round(progress * n);</span>
+<span class="fc" id="L271">        int minH = Math.max(1, bar);</span>
+<span class="fc" id="L272">        int color = g.getColor();</span>
+<span class="fc" id="L273">        boolean aa = g.isAntiAliased();</span>
+<span class="fc" id="L274">        g.setAntiAliased(true);</span>
+<span class="fc" id="L275">        int accent = Palette.accent(this, &quot;AudioWaveformPlayed&quot;);</span>
+<span class="fc" id="L276">        int track = Palette.track(this, &quot;AudioWaveformTrack&quot;);</span>
+<span class="fc bfc" id="L277" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="pc bpc" id="L278" title="1 of 2 branches missed.">            int index = isRTL() ? n - 1 - i : i;</span>
+<span class="fc" id="L279">            int bh = Math.max(minH, Math.round(levels[index] * h));</span>
+<span class="fc" id="L280">            int x = left + Math.round(i * slot + (slot - bar) / 2);</span>
+<span class="fc bfc" id="L281" title="All 2 branches covered.">            g.setColor(index &lt; played ? accent : track);</span>
+<span class="fc" id="L282">            g.fillRoundRect(x, mid - bh / 2, bar, bh, bar, bar);</span>
+        }
+<span class="fc" id="L284">        g.setColor(color);</span>
+<span class="fc" id="L285">        g.setAntiAliased(aa);</span>
+<span class="fc" id="L286">    }</span>
+
+    /// The progress a touch at an x coordinate (parent coordinates) seeks to.
+    float progressAt(int x) {
+<span class="fc" id="L290">        Style s = getStyle();</span>
+<span class="fc" id="L291">        int w = Math.max(1, getWidth() - s.getHorizontalPadding());</span>
+<span class="fc" id="L292">        float f = (x - getX() - s.getPaddingLeftNoRTL()) / (float) w;</span>
+<span class="fc" id="L293">        f = Math.max(0, Math.min(1, f));</span>
+<span class="pc bpc" id="L294" title="1 of 2 branches missed.">        return isRTL() ? 1 - f : f;</span>
+    }
+
+    @Override
+    public void pointerPressed(int x, int y) {
+<span class="fc" id="L299">        super.pointerPressed(x, y);</span>
+<span class="pc bpc" id="L300" title="2 of 4 branches missed.">        if (seekable &amp;&amp; isEnabled()) {</span>
+<span class="fc" id="L301">            seeking = true;</span>
+<span class="fc" id="L302">            seek(x);</span>
+        }
+<span class="fc" id="L304">    }</span>
+
+    @Override
+    public void pointerDragged(int x, int y) {
+<span class="nc bnc" id="L308" title="All 2 branches missed.">        if (!seeking) {</span>
+<span class="nc" id="L309">            super.pointerDragged(x, y);</span>
+<span class="nc" id="L310">            return;</span>
+        }
+<span class="nc" id="L312">        seek(x);</span>
+<span class="nc" id="L313">    }</span>
+
+    @Override
+    public void pointerReleased(int x, int y) {
+<span class="fc" id="L317">        super.pointerReleased(x, y);</span>
+<span class="pc bpc" id="L318" title="1 of 2 branches missed.">        if (seeking) {</span>
+<span class="fc" id="L319">            seeking = false;</span>
+<span class="fc" id="L320">            listeners.fireActionEvent(new ActionEvent(this, ActionEvent.Type.Change));</span>
+        }
+<span class="fc" id="L322">    }</span>
+
+    @Override
+    protected void deinitialize() {
+        // A drag that never saw its release (the form changed) must not stay open.
+<span class="fc" id="L327">        seeking = false;</span>
+<span class="fc" id="L328">        super.deinitialize();</span>
+<span class="fc" id="L329">    }</span>
+
+    @Override
+    protected boolean isStickyDrag() {
+<span class="nc" id="L333">        return seeking;</span>
+    }
+
+    private void seek(int absX) {
+        // The progress follows the finger; listeners hear once, on release.
+<span class="fc" id="L338">        setProgress(progressAt(absX - getAbsoluteX() + getX()));</span>
+<span class="fc" id="L339">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

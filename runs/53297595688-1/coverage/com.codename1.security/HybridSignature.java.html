@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>HybridSignature.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.security</a> &gt; <span class="el_source">HybridSignature.java</span></div><h1>HybridSignature.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.security;
+
+/// A composite signature of Ed25519 and ML-DSA-65: a signature is valid only
+/// when both halves verify, so it stays secure while either algorithm holds.
+///
+/// Formats (all fixed size, concatenated without length fields):
+///
+/// - public key (1984 bytes): `ed25519PublicKey(32) || mlDsaPublicKey(1952)`
+/// - private key (4096 bytes): `ed25519Seed(32) || ed25519PublicKey(32) || mlDsaPrivateKey(4032)`
+/// - signature (3373 bytes): `ed25519Signature(64) || mlDsaSignature(3309)`
+///
+/// Both algorithms sign the same domain-separated message
+///
+/// `M' = &quot;CN1-HybridSignature-Ed25519-MLDSA65-v1&quot; || 0x00 || len(ctx) (1 byte) || ctx || M`
+///
+/// where `ctx` is the application context (at most 255 bytes, null meaning
+/// empty). ML-DSA signs it with an empty ML-DSA context. The label keeps a
+/// half from being accepted as a plain Ed25519 or ML-DSA signature over `M`,
+/// and binds the pairing, so neither half can be stripped or swapped into
+/// another protocol. This is not wire compatible with the IETF composite
+/// signature drafts.
+public final class HybridSignature {
+    /// Public key size in bytes.
+    public static final int PUBLIC_KEY_BYTES = 32 + MlDsa65.PUBLIC_KEY_BYTES;
+    /// Private key size in bytes.
+    public static final int PRIVATE_KEY_BYTES = 64 + MlDsa65.PRIVATE_KEY_BYTES;
+    /// Signature size in bytes.
+    public static final int SIGNATURE_BYTES = 64 + MlDsa65.SIGNATURE_BYTES;
+
+    private static final String LABEL = &quot;CN1-HybridSignature-Ed25519-MLDSA65-v1&quot;;
+
+    private HybridSignature() {
+    }
+
+    /// A fresh key pair: `{publicKey, privateKey}`.
+    public static byte[][] generateKeyPair() {
+<span class="nc" id="L59">        return generateKeyPair(SecureRandom.bytes(32), SecureRandom.bytes(32));</span>
+    }
+
+    /// The key pair for an Ed25519 seed and an ML-DSA-65 seed (32 bytes each).
+    public static byte[][] generateKeyPair(byte[] ed25519Seed, byte[] mlDsaSeed) {
+<span class="pc bpc" id="L64" title="2 of 4 branches missed.">        if (ed25519Seed == null || ed25519Seed.length != 32) {</span>
+<span class="nc" id="L65">            throw new IllegalArgumentException(&quot;Ed25519 seed must be 32 bytes&quot;);</span>
+        }
+<span class="fc" id="L67">        byte[] edPk = Ed25519.publicKey(ed25519Seed);</span>
+<span class="fc" id="L68">        byte[][] m = MlDsa65.generateKeyPair(mlDsaSeed);</span>
+<span class="fc" id="L69">        byte[] pk = new byte[PUBLIC_KEY_BYTES];</span>
+<span class="fc" id="L70">        System.arraycopy(edPk, 0, pk, 0, 32);</span>
+<span class="fc" id="L71">        System.arraycopy(m[0], 0, pk, 32, MlDsa65.PUBLIC_KEY_BYTES);</span>
+<span class="fc" id="L72">        byte[] sk = new byte[PRIVATE_KEY_BYTES];</span>
+<span class="fc" id="L73">        System.arraycopy(ed25519Seed, 0, sk, 0, 32);</span>
+<span class="fc" id="L74">        System.arraycopy(edPk, 0, sk, 32, 32);</span>
+<span class="fc" id="L75">        System.arraycopy(m[1], 0, sk, 64, MlDsa65.PRIVATE_KEY_BYTES);</span>
+<span class="fc" id="L76">        return new byte[][] {pk, sk};</span>
+    }
+
+    /// Signs `message` under `context` (null for empty). The ML-DSA half is
+    /// hedged.
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalArgumentException`: on a wrong key size or a context longer
+    ///   than 255 bytes
+    public static byte[] sign(byte[] privateKey, byte[] message, byte[] context) {
+<span class="pc bpc" id="L87" title="2 of 4 branches missed.">        if (privateKey == null || privateKey.length != PRIVATE_KEY_BYTES) {</span>
+<span class="nc" id="L88">            throw new IllegalArgumentException(&quot;hybrid private key must be &quot; + PRIVATE_KEY_BYTES + &quot; bytes&quot;);</span>
+        }
+<span class="fc" id="L90">        byte[] m = encode(message, context);</span>
+<span class="pc bpc" id="L91" title="1 of 2 branches missed.">        if (m == null) {</span>
+<span class="nc" id="L92">            throw new IllegalArgumentException(&quot;context must be at most 255 bytes&quot;);</span>
+        }
+<span class="fc" id="L94">        byte[] edSeed = slice(privateKey, 0, 32);</span>
+<span class="fc" id="L95">        byte[] edSig = Ed25519.sign(edSeed, slice(privateKey, 32, 32), m);</span>
+<span class="fc" id="L96">        byte[] mlSig = MlDsa65.sign(slice(privateKey, 64, MlDsa65.PRIVATE_KEY_BYTES), m, null);</span>
+<span class="fc bfc" id="L97" title="All 2 branches covered.">        for (int i = 0; i &lt; 32; i++) {</span>
+<span class="fc" id="L98">            edSeed[i] = 0;</span>
+        }
+<span class="fc" id="L100">        byte[] sig = new byte[SIGNATURE_BYTES];</span>
+<span class="fc" id="L101">        System.arraycopy(edSig, 0, sig, 0, 64);</span>
+<span class="fc" id="L102">        System.arraycopy(mlSig, 0, sig, 64, MlDsa65.SIGNATURE_BYTES);</span>
+<span class="fc" id="L103">        return sig;</span>
+    }
+
+    /// True only when both the Ed25519 and the ML-DSA-65 halves verify.
+    /// Malformed input answers false.
+    public static boolean verify(byte[] message, byte[] signature, byte[] publicKey, byte[] context) {
+<span class="pc bpc" id="L109" title="4 of 8 branches missed.">        if (publicKey == null || publicKey.length != PUBLIC_KEY_BYTES</span>
+                || signature == null || signature.length != SIGNATURE_BYTES) {
+<span class="nc" id="L111">            return false;</span>
+        }
+<span class="fc" id="L113">        byte[] m = encode(message, context);</span>
+<span class="pc bpc" id="L114" title="1 of 2 branches missed.">        if (m == null) {</span>
+<span class="nc" id="L115">            return false;</span>
+        }
+<span class="fc" id="L117">        boolean ed = Ed25519.verify(m, slice(signature, 0, 64), slice(publicKey, 0, 32));</span>
+<span class="fc" id="L118">        boolean ml = MlDsa65.verify(m, slice(signature, 64, MlDsa65.SIGNATURE_BYTES),</span>
+<span class="fc" id="L119">                slice(publicKey, 32, MlDsa65.PUBLIC_KEY_BYTES), null);</span>
+<span class="fc" id="L120">        return ed &amp; ml;</span>
+    }
+
+    private static byte[] encode(byte[] message, byte[] context) {
+<span class="fc bfc" id="L124" title="All 2 branches covered.">        int ctxLen = context == null ? 0 : context.length;</span>
+<span class="pc bpc" id="L125" title="1 of 2 branches missed.">        if (ctxLen &gt; 255) {</span>
+<span class="nc" id="L126">            return null;</span>
+        }
+<span class="pc bpc" id="L128" title="1 of 2 branches missed.">        int msgLen = message == null ? 0 : message.length;</span>
+<span class="fc" id="L129">        int labelLen = LABEL.length();</span>
+<span class="fc" id="L130">        byte[] out = new byte[labelLen + 2 + ctxLen + msgLen];</span>
+<span class="fc bfc" id="L131" title="All 2 branches covered.">        for (int i = 0; i &lt; labelLen; i++) {</span>
+<span class="fc" id="L132">            out[i] = (byte) LABEL.charAt(i);</span>
+        }
+<span class="fc" id="L134">        out[labelLen + 1] = (byte) ctxLen;</span>
+<span class="fc bfc" id="L135" title="All 2 branches covered.">        if (ctxLen &gt; 0) {</span>
+<span class="fc" id="L136">            System.arraycopy(context, 0, out, labelLen + 2, ctxLen);</span>
+        }
+<span class="pc bpc" id="L138" title="1 of 2 branches missed.">        if (msgLen &gt; 0) {</span>
+<span class="fc" id="L139">            System.arraycopy(message, 0, out, labelLen + 2 + ctxLen, msgLen);</span>
+        }
+<span class="fc" id="L141">        return out;</span>
+    }
+
+    private static byte[] slice(byte[] b, int off, int len) {
+<span class="fc" id="L145">        byte[] r = new byte[len];</span>
+<span class="fc" id="L146">        System.arraycopy(b, off, r, 0, len);</span>
+<span class="fc" id="L147">        return r;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

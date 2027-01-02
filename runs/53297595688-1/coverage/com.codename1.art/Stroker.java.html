@@ -1,0 +1,288 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Stroker.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art</a> &gt; <span class="el_source">Stroker.java</span></div><h1>Stroker.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art;
+
+import java.util.List;
+
+/// Turns a flattened path into the outline of its stroke.
+///
+/// Every segment becomes a quad, and every join and cap its own polygon. All of them are
+/// oriented the same way and filled with the non-zero rule, so their union is the stroke.
+final class Stroker {
+    private Stroker() {
+    }
+
+    static Polylines stroke(Polylines in, StrokeStyle st, double scale) {
+<span class="nc" id="L36">        double hw = st.getWidth() * scale / 2;</span>
+<span class="nc" id="L37">        Polylines out = new Polylines();</span>
+<span class="nc" id="L38">        out.evenOdd = false;</span>
+<span class="nc bnc" id="L39" title="All 2 branches missed.">        if (hw &lt;= 0) {</span>
+<span class="nc" id="L40">            return out;</span>
+        }
+<span class="nc" id="L42">        Polylines src = in;</span>
+<span class="nc" id="L43">        float[] dash = st.getDash();</span>
+<span class="nc bnc" id="L44" title="All 4 branches missed.">        if (dash != null &amp;&amp; dash.length &gt; 0) {</span>
+<span class="nc" id="L45">            src = dash(in, dash, st.getDashOffset(), scale);</span>
+        }
+<span class="nc" id="L47">        int join = st.getJoin();</span>
+<span class="nc" id="L48">        int cap = st.getCap();</span>
+<span class="nc" id="L49">        double miter = st.getMiterLimit();</span>
+<span class="nc bnc" id="L50" title="All 2 branches missed.">        for (int li = 0; li &lt; src.lines.size(); li++) {</span>
+<span class="nc" id="L51">            double[] l = src.lines.get(li);</span>
+<span class="nc" id="L52">            boolean closed = src.closed.get(li).booleanValue();</span>
+<span class="nc" id="L53">            int cnt = l.length / 2;</span>
+<span class="nc bnc" id="L54" title="All 2 branches missed.">            if (cnt == 1) {</span>
+<span class="nc bnc" id="L55" title="All 2 branches missed.">                if (cap == StrokeStyle.CAP_ROUND) {</span>
+<span class="nc" id="L56">                    circle(out, l[0], l[1], hw);</span>
+<span class="nc bnc" id="L57" title="All 2 branches missed.">                } else if (cap == StrokeStyle.CAP_SQUARE) {</span>
+<span class="nc" id="L58">                    poly(out, new double[]{l[0] - hw, l[1] - hw, l[0] + hw, l[1] - hw,</span>
+                            l[0] + hw, l[1] + hw, l[0] - hw, l[1] + hw});
+                }
+                continue;
+            }
+<span class="nc bnc" id="L63" title="All 2 branches missed.">            int segs = closed ? cnt : cnt - 1;</span>
+<span class="nc bnc" id="L64" title="All 2 branches missed.">            for (int i = 0; i &lt; segs; i++) {</span>
+<span class="nc" id="L65">                int j = (i + 1) % cnt;</span>
+<span class="nc" id="L66">                double x0 = l[i * 2];</span>
+<span class="nc" id="L67">                double y0 = l[i * 2 + 1];</span>
+<span class="nc" id="L68">                double x1 = l[j * 2];</span>
+<span class="nc" id="L69">                double y1 = l[j * 2 + 1];</span>
+<span class="nc" id="L70">                double dx = x1 - x0;</span>
+<span class="nc" id="L71">                double dy = y1 - y0;</span>
+<span class="nc" id="L72">                double len = Math.sqrt(dx * dx + dy * dy);</span>
+<span class="nc bnc" id="L73" title="All 2 branches missed.">                if (len == 0) {</span>
+<span class="nc" id="L74">                    continue;</span>
+                }
+<span class="nc" id="L76">                double nx = -dy / len * hw;</span>
+<span class="nc" id="L77">                double ny = dx / len * hw;</span>
+<span class="nc" id="L78">                double ex0 = x0;</span>
+<span class="nc" id="L79">                double ey0 = y0;</span>
+<span class="nc" id="L80">                double ex1 = x1;</span>
+<span class="nc" id="L81">                double ey1 = y1;</span>
+<span class="nc bnc" id="L82" title="All 4 branches missed.">                if (!closed &amp;&amp; cap == StrokeStyle.CAP_SQUARE) {</span>
+<span class="nc bnc" id="L83" title="All 2 branches missed.">                    if (i == 0) {</span>
+<span class="nc" id="L84">                        ex0 -= dx / len * hw;</span>
+<span class="nc" id="L85">                        ey0 -= dy / len * hw;</span>
+                    }
+<span class="nc bnc" id="L87" title="All 2 branches missed.">                    if (i == segs - 1) {</span>
+<span class="nc" id="L88">                        ex1 += dx / len * hw;</span>
+<span class="nc" id="L89">                        ey1 += dy / len * hw;</span>
+                    }
+                }
+<span class="nc" id="L92">                poly(out, new double[]{ex0 + nx, ey0 + ny, ex1 + nx, ey1 + ny,</span>
+                        ex1 - nx, ey1 - ny, ex0 - nx, ey0 - ny});
+            }
+<span class="nc bnc" id="L95" title="All 2 branches missed.">            int firstJoin = closed ? 0 : 1;</span>
+<span class="nc bnc" id="L96" title="All 2 branches missed.">            int lastJoin = closed ? cnt : cnt - 1;</span>
+<span class="nc bnc" id="L97" title="All 2 branches missed.">            for (int i = firstJoin; i &lt; lastJoin; i++) {</span>
+<span class="nc" id="L98">                int p = (i - 1 + cnt) % cnt;</span>
+<span class="nc" id="L99">                int q = (i + 1) % cnt;</span>
+<span class="nc" id="L100">                joint(out, l[p * 2], l[p * 2 + 1], l[i * 2], l[i * 2 + 1], l[q * 2], l[q * 2 + 1],</span>
+                        hw, join, miter);
+            }
+<span class="nc bnc" id="L103" title="All 4 branches missed.">            if (!closed &amp;&amp; cap == StrokeStyle.CAP_ROUND) {</span>
+<span class="nc" id="L104">                circle(out, l[0], l[1], hw);</span>
+<span class="nc" id="L105">                circle(out, l[(cnt - 1) * 2], l[(cnt - 1) * 2 + 1], hw);</span>
+            }
+        }
+<span class="nc" id="L108">        return out;</span>
+    }
+
+    private static void joint(Polylines out, double ax, double ay, double bx, double by,
+            double cx, double cy, double hw, int join, double miterLimit) {
+<span class="nc bnc" id="L113" title="All 2 branches missed.">        if (join == StrokeStyle.JOIN_ROUND) {</span>
+<span class="nc" id="L114">            circle(out, bx, by, hw);</span>
+<span class="nc" id="L115">            return;</span>
+        }
+<span class="nc" id="L117">        double d1x = bx - ax;</span>
+<span class="nc" id="L118">        double d1y = by - ay;</span>
+<span class="nc" id="L119">        double d2x = cx - bx;</span>
+<span class="nc" id="L120">        double d2y = cy - by;</span>
+<span class="nc" id="L121">        double l1 = Math.sqrt(d1x * d1x + d1y * d1y);</span>
+<span class="nc" id="L122">        double l2 = Math.sqrt(d2x * d2x + d2y * d2y);</span>
+<span class="nc bnc" id="L123" title="All 4 branches missed.">        if (l1 == 0 || l2 == 0) {</span>
+<span class="nc" id="L124">            return;</span>
+        }
+<span class="nc" id="L126">        double cross = d1x * d2y - d1y * d2x;</span>
+<span class="nc bnc" id="L127" title="All 2 branches missed.">        double side = cross &gt; 0 ? -1 : 1;</span>
+<span class="nc" id="L128">        double n1x = -d1y / l1 * hw * side;</span>
+<span class="nc" id="L129">        double n1y = d1x / l1 * hw * side;</span>
+<span class="nc" id="L130">        double n2x = -d2y / l2 * hw * side;</span>
+<span class="nc" id="L131">        double n2y = d2x / l2 * hw * side;</span>
+<span class="nc bnc" id="L132" title="All 2 branches missed.">        if (join == StrokeStyle.JOIN_MITER) {</span>
+<span class="nc" id="L133">            double cos = (d1x * d2x + d1y * d2y) / (l1 * l2);</span>
+<span class="nc" id="L134">            double ratio = 1 / Math.sqrt(Math.max(1e-12, (1 + cos) / 2));</span>
+<span class="nc bnc" id="L135" title="All 2 branches missed.">            if (ratio &lt;= miterLimit) {</span>
+<span class="nc" id="L136">                double mx = n1x + n2x;</span>
+<span class="nc" id="L137">                double my = n1y + n2y;</span>
+<span class="nc" id="L138">                double ml = Math.sqrt(mx * mx + my * my);</span>
+<span class="nc bnc" id="L139" title="All 2 branches missed.">                if (ml &gt; 0) {</span>
+<span class="nc" id="L140">                    double len = hw * ratio;</span>
+<span class="nc" id="L141">                    poly(out, new double[]{bx, by, bx + n1x, by + n1y,</span>
+                            bx + mx / ml * len, by + my / ml * len, bx + n2x, by + n2y});
+<span class="nc" id="L143">                    return;</span>
+                }
+            }
+        }
+<span class="nc" id="L147">        poly(out, new double[]{bx, by, bx + n1x, by + n1y, bx + n2x, by + n2y});</span>
+<span class="nc" id="L148">    }</span>
+
+    private static void circle(Polylines out, double cx, double cy, double r) {
+<span class="nc" id="L151">        int segs = Math.max(8, Math.min(128, (int) (r * 2)));</span>
+<span class="nc" id="L152">        double[] p = new double[segs * 2];</span>
+<span class="nc bnc" id="L153" title="All 2 branches missed.">        for (int i = 0; i &lt; segs; i++) {</span>
+<span class="nc" id="L154">            double a = Math.PI * 2 * i / segs;</span>
+<span class="nc" id="L155">            p[i * 2] = cx + Math.cos(a) * r;</span>
+<span class="nc" id="L156">            p[i * 2 + 1] = cy + Math.sin(a) * r;</span>
+        }
+<span class="nc" id="L158">        poly(out, p);</span>
+<span class="nc" id="L159">    }</span>
+
+    private static void poly(Polylines out, double[] p) {
+<span class="nc" id="L162">        double area = 0;</span>
+<span class="nc" id="L163">        int n = p.length / 2;</span>
+<span class="nc bnc" id="L164" title="All 2 branches missed.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="nc" id="L165">            int j = (i + 1) % n;</span>
+<span class="nc" id="L166">            area += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1];</span>
+        }
+<span class="nc bnc" id="L168" title="All 2 branches missed.">        if (area &lt; 0) {</span>
+<span class="nc" id="L169">            double[] r = new double[p.length];</span>
+<span class="nc bnc" id="L170" title="All 2 branches missed.">            for (int i = 0; i &lt; n; i++) {</span>
+<span class="nc" id="L171">                r[i * 2] = p[(n - 1 - i) * 2];</span>
+<span class="nc" id="L172">                r[i * 2 + 1] = p[(n - 1 - i) * 2 + 1];</span>
+            }
+<span class="nc" id="L174">            p = r;</span>
+        }
+<span class="nc" id="L176">        out.lines.add(p);</span>
+<span class="nc" id="L177">        out.closed.add(Boolean.TRUE);</span>
+<span class="nc" id="L178">    }</span>
+
+    static final double MAX_DASH_PIECES = 200000;
+
+    static Polylines dash(Polylines in, float[] dash, float offset, double scale) {
+<span class="fc" id="L183">        Polylines out = new Polylines();</span>
+<span class="fc" id="L184">        double total = 0;</span>
+<span class="fc bfc" id="L185" title="All 2 branches covered.">        for (int i = 0; i &lt; dash.length; i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+            // A negative or NaN entry makes the pattern invalid, as SVG says; draw it solid.
+<span class="fc bfc" id="L187" title="All 2 branches covered.">            if (!(dash[i] &gt;= 0)) { // NOPMD LogicInversion - true for NaN too</span>
+<span class="fc" id="L188">                return in;</span>
+            }
+<span class="fc" id="L190">            total += dash[i] * scale;</span>
+        }
+<span class="pc bpc" id="L192" title="1 of 2 branches missed.">        if (!(total &gt; 0)) { // NOPMD LogicInversion - true for NaN too</span>
+<span class="nc" id="L193">            return in;</span>
+        }
+        // A pattern far finer than the path would emit millions of pieces; draw it solid.
+<span class="fc" id="L196">        double pathLen = 0;</span>
+<span class="fc bfc" id="L197" title="All 2 branches covered.">        for (int li = 0; li &lt; in.lines.size(); li++) {</span>
+<span class="fc" id="L198">            double[] l = in.lines.get(li);</span>
+<span class="fc bfc" id="L199" title="All 2 branches covered.">            for (int i = 2; i + 1 &lt; l.length; i += 2) {</span>
+<span class="fc" id="L200">                pathLen += Math.abs(l[i] - l[i - 2]) + Math.abs(l[i + 1] - l[i - 1]);</span>
+            }
+        }
+<span class="fc bfc" id="L203" title="All 2 branches covered.">        if (pathLen / total * dash.length &gt; MAX_DASH_PIECES) {</span>
+<span class="fc" id="L204">            return in;</span>
+        }
+<span class="fc" id="L206">        List&lt;double[]&gt; lines = in.lines;</span>
+<span class="fc bfc" id="L207" title="All 2 branches covered.">        for (int li = 0; li &lt; lines.size(); li++) {</span>
+<span class="fc" id="L208">            double[] l = lines.get(li);</span>
+<span class="fc" id="L209">            boolean closed = in.closed.get(li).booleanValue();</span>
+<span class="fc" id="L210">            int cnt = l.length / 2;</span>
+<span class="pc bpc" id="L211" title="1 of 2 branches missed.">            int segs = closed ? cnt : cnt - 1;</span>
+<span class="fc" id="L212">            double pos = (offset * scale) % total;</span>
+<span class="pc bpc" id="L213" title="1 of 2 branches missed.">            if (pos &lt; 0) {</span>
+<span class="nc" id="L214">                pos += total;</span>
+            }
+<span class="fc" id="L216">            int di = 0;</span>
+<span class="pc bpc" id="L217" title="1 of 2 branches missed.">            while (pos &gt;= dash[di] * scale) {</span>
+<span class="nc" id="L218">                pos -= dash[di] * scale;</span>
+<span class="nc" id="L219">                di = (di + 1) % dash.length;</span>
+            }
+<span class="fc" id="L221">            double remain = dash[di] * scale - pos;</span>
+<span class="pc bpc" id="L222" title="1 of 2 branches missed.">            boolean on = di % 2 == 0;</span>
+<span class="fc" id="L223">            double[] buf = new double[16];</span>
+<span class="fc" id="L224">            int bn = 0;</span>
+<span class="pc bpc" id="L225" title="2 of 4 branches missed.">            if (on &amp;&amp; cnt &gt; 0) {</span>
+<span class="fc" id="L226">                buf[bn++] = l[0];</span>
+<span class="fc" id="L227">                buf[bn++] = l[1];</span>
+            }
+<span class="fc bfc" id="L229" title="All 2 branches covered.">            for (int i = 0; i &lt; segs; i++) {</span>
+<span class="fc" id="L230">                int j = (i + 1) % cnt;</span>
+<span class="fc" id="L231">                double x0 = l[i * 2];</span>
+<span class="fc" id="L232">                double y0 = l[i * 2 + 1];</span>
+<span class="fc" id="L233">                double x1 = l[j * 2];</span>
+<span class="fc" id="L234">                double y1 = l[j * 2 + 1];</span>
+<span class="fc" id="L235">                double len = Math.sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));</span>
+<span class="fc" id="L236">                double t = 0;</span>
+<span class="fc" id="L237">                int guard = 0;</span>
+<span class="pc bpc" id="L238" title="1 of 4 branches missed.">                while (len - t &gt; remain &amp;&amp; guard++ &lt; 100000) {</span>
+<span class="fc" id="L239">                    t += remain;</span>
+<span class="fc" id="L240">                    double px = x0 + (x1 - x0) * t / len;</span>
+<span class="fc" id="L241">                    double py = y0 + (y1 - y0) * t / len;</span>
+<span class="fc bfc" id="L242" title="All 2 branches covered.">                    if (on) {</span>
+<span class="fc" id="L243">                        buf = push(buf, bn, px, py);</span>
+<span class="fc" id="L244">                        bn += 2;</span>
+<span class="fc" id="L245">                        emit(out, buf, bn);</span>
+<span class="fc" id="L246">                        bn = 0;</span>
+                    } else {
+<span class="fc" id="L248">                        buf = push(buf, 0, px, py);</span>
+<span class="fc" id="L249">                        bn = 2;</span>
+                    }
+<span class="fc bfc" id="L251" title="All 2 branches covered.">                    on = !on;</span>
+<span class="fc" id="L252">                    di = (di + 1) % dash.length;</span>
+<span class="fc" id="L253">                    remain = Math.max(1e-6, dash[di] * scale);</span>
+<span class="fc" id="L254">                }</span>
+<span class="fc" id="L255">                remain -= len - t;</span>
+<span class="pc bpc" id="L256" title="1 of 2 branches missed.">                if (on) {</span>
+<span class="nc" id="L257">                    buf = push(buf, bn, x1, y1);</span>
+<span class="nc" id="L258">                    bn += 2;</span>
+                }
+            }
+<span class="pc bpc" id="L261" title="1 of 2 branches missed.">            if (on) {</span>
+<span class="nc" id="L262">                emit(out, buf, bn);</span>
+            }
+        }
+<span class="fc" id="L265">        return out;</span>
+    }
+
+    private static double[] push(double[] buf, int bn, double x, double y) {
+<span class="pc bpc" id="L269" title="1 of 2 branches missed.">        if (bn + 2 &gt; buf.length) {</span>
+<span class="nc" id="L270">            double[] nb = new double[buf.length * 2];</span>
+<span class="nc" id="L271">            System.arraycopy(buf, 0, nb, 0, bn);</span>
+<span class="nc" id="L272">            buf = nb;</span>
+        }
+<span class="fc" id="L274">        buf[bn] = x;</span>
+<span class="fc" id="L275">        buf[bn + 1] = y;</span>
+<span class="fc" id="L276">        return buf;</span>
+    }
+
+    private static void emit(Polylines out, double[] buf, int bn) {
+<span class="pc bpc" id="L280" title="1 of 2 branches missed.">        if (bn &gt;= 4) {</span>
+<span class="fc" id="L281">            double[] l = new double[bn];</span>
+<span class="fc" id="L282">            System.arraycopy(buf, 0, l, 0, bn);</span>
+<span class="fc" id="L283">            out.lines.add(l);</span>
+<span class="fc" id="L284">            out.closed.add(Boolean.FALSE);</span>
+        }
+<span class="fc" id="L286">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MessageSummary.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.mail.store</a> &gt; <span class="el_source">MessageSummary.java</span></div><h1>MessageSummary.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.mail.store;
+
+import com.codename1.mail.ReceivedMessage;
+
+import java.util.List;
+
+/// A message as a mailbox list shows it: uid, flags, size and the headers, with
+/// no body. [ImapStore#fetchMessage(String)] reads the whole message.
+@com.codename1.impl.SharedWithBackend
+public final class MessageSummary {
+    private final String uid;
+    private final List&lt;String&gt; flags;
+    private final long size;
+    private final String internalDate;
+    private final ReceivedMessage headers;
+
+    MessageSummary(String uid, List&lt;String&gt; flags, long size, String internalDate,
+<span class="fc" id="L40">            ReceivedMessage headers) {</span>
+<span class="fc" id="L41">        this.uid = uid;</span>
+<span class="fc" id="L42">        this.flags = flags;</span>
+<span class="fc" id="L43">        this.size = size;</span>
+<span class="fc" id="L44">        this.internalDate = internalDate;</span>
+<span class="fc" id="L45">        this.headers = headers;</span>
+<span class="fc" id="L46">    }</span>
+
+    /// The uid, unique in the mailbox for its UIDVALIDITY.
+    ///
+    /// #### Returns
+    ///
+    /// the uid
+    public String getUid() {
+<span class="fc" id="L54">        return uid;</span>
+    }
+
+    /// The flags, such as `\Seen`, `\Flagged` or `\Answered`.
+    ///
+    /// #### Returns
+    ///
+    /// the flags, unmodifiable
+    public List&lt;String&gt; getFlags() {
+<span class="nc" id="L63">        return flags;</span>
+    }
+
+    /// Whether the message carries `flag`, compared without case.
+    ///
+    /// #### Parameters
+    ///
+    /// - `flag`: such as `\Seen`
+    ///
+    /// #### Returns
+    ///
+    /// true when set
+    public boolean hasFlag(String flag) {
+<span class="fc bfc" id="L76" title="All 2 branches covered.">        for (String f : flags) {</span>
+<span class="fc bfc" id="L77" title="All 2 branches covered.">            if (f.equalsIgnoreCase(flag)) {</span>
+<span class="fc" id="L78">                return true;</span>
+            }
+<span class="fc" id="L80">        }</span>
+<span class="fc" id="L81">        return false;</span>
+    }
+
+    /// Whether the message was read.
+    ///
+    /// #### Returns
+    ///
+    /// true for `\Seen`
+    public boolean isSeen() {
+<span class="fc" id="L90">        return hasFlag(&quot;\\Seen&quot;);</span>
+    }
+
+    /// The size of the whole message in bytes.
+    ///
+    /// #### Returns
+    ///
+    /// the size, or -1 when the server sent none
+    public long getSize() {
+<span class="fc" id="L99">        return size;</span>
+    }
+
+    /// When the server received the message, as the server wrote it
+    /// (`17-Jul-1996 02:44:25 -0700`).
+    ///
+    /// #### Returns
+    ///
+    /// the date, or null
+    public String getInternalDate() {
+<span class="fc" id="L109">        return internalDate;</span>
+    }
+
+    /// The headers: sender, recipients, subject, date, message id, and the
+    /// `In-Reply-To` and `References` that threads are built from. The message
+    /// has no text, HTML or attachments.
+    ///
+    /// #### Returns
+    ///
+    /// the headers
+    public ReceivedMessage getHeaders() {
+<span class="fc" id="L120">        return headers;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

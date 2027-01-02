@@ -1,0 +1,291 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SharedInstallReferrer.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.analytics.invite</a> &gt; <span class="el_source">SharedInstallReferrer.java</span></div><h1>SharedInstallReferrer.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.analytics.invite;
+
+import com.codename1.io.Log;
+import com.codename1.io.Preferences;
+import com.codename1.ui.Display;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/// The one reader of the store's install referrer, shared by [Invites] and by
+/// [InstallSource] (the install-source dimensions every Codename One analytics
+/// app records).
+///
+/// The Android source answers a given exchange once, and a second concurrent
+/// read supersedes the first: two consumers asking the source directly would
+/// make one of them lose its answer. So both ask here. The first answer is
+/// kept in [Preferences] (its utm and invite pairs only, never the raw
+/// string, which can carry ad-click ids) and every later request -- this launch or the next
+/// -- is answered from that copy without binding the store service again.
+/// Requests made while a read is in flight still reach the source (which
+/// supersedes the older exchange), and whichever answer arrives goes to every
+/// request waiting at that moment.
+///
+/// The copy is dropped by [#clear()] when Invites tells the source to burn its
+/// one-shot flag (the code is durable) or forgets the install (a reset), so a
+/// cached referrer can never restore an attribution an erasure removed. Only a
+/// referrer that carries something is kept; &quot;no referrer&quot; is answered once and
+/// left to the source, which records that itself.
+///
+/// Every method runs on the EDT, and answers are marshalled there.
+final class SharedInstallReferrer {
+    static final String PREF_RAW = &quot;cn1$installReferrer$raw&quot;;
+    static final String PREF_CLICK = &quot;cn1$installReferrer$click&quot;;
+    static final String PREF_BEGIN = &quot;cn1$installReferrer$begin&quot;;
+    // Set once Invites has read a referrer that carries no invite, so the
+    // copy can go once the install-source dimensions are written too.
+    static final String PREF_INVITES_DONE = &quot;cn1$installReferrer$invitesDone&quot;;
+
+    // The query keys worth keeping. The raw referrer can carry ad-click ids
+    // (gclid and friends) that neither consumer needs, so only these pairs
+    // are written to Preferences.
+<span class="fc" id="L65">    private static final String[] KEPT_KEYS = {&quot;utm_source&quot;, &quot;utm_medium&quot;, &quot;utm_campaign&quot;, &quot;cn1_invite&quot;};</span>
+
+    // Bumped by clear(). A read issued before a clear that answers after it
+    // belongs to the forgotten install: it must not re-cache what the clear
+    // removed. Every method runs on the EDT, so a plain int is enough.
+    private static int generation;
+
+    // The requests waiting for the read in flight; every answer drains it.
+<span class="fc" id="L73">    private static final List&lt;InstallReferrerCallback&gt; WAITING = new ArrayList&lt;InstallReferrerCallback&gt;();</span>
+
+    private SharedInstallReferrer() {
+    }
+
+    /// True when a referrer is cached or the source can still be asked.
+    static boolean isSupported(InstallReferrerSource source) {
+<span class="pc bpc" id="L80" title="1 of 4 branches missed.">        if (cached() != null || !WAITING.isEmpty()) {</span>
+<span class="fc" id="L81">            return true;</span>
+        }
+<span class="pc bpc" id="L83" title="1 of 2 branches missed.">        if (source == null) {</span>
+<span class="nc" id="L84">            return false;</span>
+        }
+        try {
+<span class="fc" id="L87">            return source.isSupported();</span>
+<span class="nc" id="L88">        } catch (Throwable t) {</span>
+<span class="nc" id="L89">            Log.e(t);</span>
+<span class="nc" id="L90">            return false;</span>
+        }
+    }
+
+    /// Answers `callback` from the cache, by joining the read in flight, or by
+    /// starting one. Throws what the source throws when it is asked.
+    static void request(InstallReferrerSource source, InstallReferrerCallback callback) {
+<span class="fc" id="L97">        String raw = cached();</span>
+<span class="fc bfc" id="L98" title="All 2 branches covered.">        if (raw != null) {</span>
+<span class="fc" id="L99">            callback.onReferrer(raw, Preferences.get(PREF_CLICK, 0L), Preferences.get(PREF_BEGIN, 0L));</span>
+<span class="fc" id="L100">            return;</span>
+        }
+        // Every request still goes to the source. The Android source supersedes
+        // an older exchange with a newer one, which is how a retry recovers from
+        // a bind that never answered; joining the hung read instead would leave
+        // every later retry in this process waiting on it. Whichever exchange
+        // answers, every waiter gets that one answer.
+<span class="fc" id="L107">        WAITING.add(callback);</span>
+<span class="fc" id="L108">        final int issued = generation;</span>
+        try {
+<span class="fc" id="L110">            source.requestReferrer(new InstallReferrerCallback() {</span>
+                @Override
+                public void onReferrer(final String rawReferrer, final long clickSeconds,
+                        final long beginSeconds) {
+<span class="fc" id="L114">                    onEdt(new Runnable() {</span>
+                        @Override
+                        public void run() {
+<span class="fc bfc" id="L117" title="All 2 branches covered.">                            if (issued != generation) {</span>
+                                // Cleared while in flight. clear() already
+                                // dropped the forgotten install's waiters; any
+                                // waiter now in the list belongs to a newer
+                                // exchange and gets that exchange's answer.
+<span class="fc" id="L122">                                return;</span>
+                            }
+<span class="fc" id="L124">                            String kept = reduce(rawReferrer);</span>
+<span class="fc bfc" id="L125" title="All 2 branches covered.">                            if (kept != null) {</span>
+<span class="fc" id="L126">                                Map&lt;String, Object&gt; m = new HashMap&lt;String, Object&gt;();</span>
+<span class="fc" id="L127">                                m.put(PREF_RAW, kept);</span>
+<span class="fc" id="L128">                                m.put(PREF_CLICK, Long.valueOf(clickSeconds));</span>
+<span class="fc" id="L129">                                m.put(PREF_BEGIN, Long.valueOf(beginSeconds));</span>
+<span class="fc" id="L130">                                Preferences.set(m);</span>
+                            }
+<span class="fc bfc" id="L132" title="All 2 branches covered.">                            for (InstallReferrerCallback c : drain()) {</span>
+                                try {
+<span class="fc" id="L134">                                    c.onReferrer(rawReferrer, clickSeconds, beginSeconds);</span>
+<span class="nc" id="L135">                                } catch (Throwable t) {</span>
+<span class="nc" id="L136">                                    Log.e(t);</span>
+<span class="fc" id="L137">                                }</span>
+<span class="fc" id="L138">                            }</span>
+<span class="fc" id="L139">                        }</span>
+                    });
+<span class="fc" id="L141">                }</span>
+
+                @Override
+                public void onUnavailable(final String reason) {
+<span class="fc" id="L145">                    onEdt(new Runnable() {</span>
+                        @Override
+                        public void run() {
+<span class="pc bpc" id="L148" title="1 of 2 branches missed.">                            if (issued != generation) {</span>
+<span class="nc" id="L149">                                return;</span>
+                            }
+<span class="fc bfc" id="L151" title="All 2 branches covered.">                            for (InstallReferrerCallback c : drain()) {</span>
+                                try {
+<span class="fc" id="L153">                                    c.onUnavailable(reason);</span>
+<span class="nc" id="L154">                                } catch (Throwable t) {</span>
+<span class="nc" id="L155">                                    Log.e(t);</span>
+<span class="fc" id="L156">                                }</span>
+<span class="fc" id="L157">                            }</span>
+<span class="fc" id="L158">                        }</span>
+                    });
+<span class="fc" id="L160">                }</span>
+            });
+<span class="nc" id="L162">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L163">            WAITING.remove(callback);</span>
+<span class="nc" id="L164">            throw e;</span>
+<span class="fc" id="L165">        }</span>
+<span class="fc" id="L166">    }</span>
+
+    /// Forgets the requests waiting on a read, when the source is replaced.
+    static void resetWaiting() {
+<span class="fc" id="L170">        WAITING.clear();</span>
+<span class="fc" id="L171">    }</span>
+
+    /// Drops the cached referrer. Called when the source's one-shot flag is
+    /// burnt or the install is forgotten.
+    static void clear() {
+<span class="fc" id="L176">        generation++;</span>
+<span class="fc" id="L177">        WAITING.clear();</span>
+<span class="fc" id="L178">        Preferences.delete(PREF_INVITES_DONE);</span>
+<span class="fc" id="L179">        Preferences.delete(PREF_RAW);</span>
+<span class="fc" id="L180">        Preferences.delete(PREF_CLICK);</span>
+<span class="fc" id="L181">        Preferences.delete(PREF_BEGIN);</span>
+<span class="fc" id="L182">    }</span>
+
+    /// Invites has made its code durable. The invite pair is dropped from the
+    /// copy, and the rest is kept until the install-source dimensions are
+    /// written: the provider may register on a later launch, after the store's
+    /// one-shot flag is gone.
+    static void invitesDone() {
+<span class="fc" id="L189">        String raw = cached();</span>
+<span class="pc bpc" id="L190" title="1 of 2 branches missed.">        String rest = raw == null ? null : without(raw, &quot;cn1_invite&quot;);</span>
+<span class="pc bpc" id="L191" title="1 of 2 branches missed.">        if (rest == null) {</span>
+<span class="nc" id="L192">            clear();</span>
+<span class="nc" id="L193">            return;</span>
+        }
+<span class="fc" id="L195">        Map&lt;String, Object&gt; m = new HashMap&lt;String, Object&gt;();</span>
+<span class="fc" id="L196">        m.put(PREF_RAW, rest);</span>
+<span class="fc" id="L197">        m.put(PREF_INVITES_DONE, Boolean.TRUE);</span>
+<span class="fc" id="L198">        Preferences.set(m);</span>
+<span class="fc" id="L199">        releaseIfDone();</span>
+<span class="fc" id="L200">    }</span>
+
+    private static String without(String raw, String dropKey) {
+<span class="fc" id="L203">        StringBuilder b = new StringBuilder();</span>
+<span class="fc" id="L204">        int start = 0;</span>
+<span class="fc" id="L205">        int len = raw.length();</span>
+<span class="fc bfc" id="L206" title="All 2 branches covered.">        while (start &lt; len) {</span>
+<span class="fc" id="L207">            int amp = raw.indexOf('&amp;', start);</span>
+<span class="fc bfc" id="L208" title="All 2 branches covered.">            if (amp &lt; 0) {</span>
+<span class="fc" id="L209">                amp = len;</span>
+            }
+<span class="fc" id="L211">            int eq = raw.indexOf('=', start);</span>
+<span class="pc bpc" id="L212" title="2 of 4 branches missed.">            String key = eq &gt; start &amp;&amp; eq &lt; amp</span>
+<span class="pc" id="L213">                    ? InstallSourceDimensions.decodeKey(raw.substring(start, eq)) : &quot;&quot;;</span>
+<span class="pc bpc" id="L214" title="1 of 4 branches missed.">            if (!dropKey.equals(key) &amp;&amp; amp &gt; start) {</span>
+<span class="fc bfc" id="L215" title="All 2 branches covered.">                if (b.length() &gt; 0) {</span>
+<span class="fc" id="L216">                    b.append('&amp;');</span>
+                }
+<span class="fc" id="L218">                b.append(raw.substring(start, amp));</span>
+            }
+<span class="fc" id="L220">            start = amp + 1;</span>
+<span class="fc" id="L221">        }</span>
+<span class="pc bpc" id="L222" title="1 of 2 branches missed.">        return b.length() == 0 ? null : b.toString();</span>
+    }
+
+    /// Drops the copy once both consumers are done with it: the install-source
+    /// dimensions are written and Invites has read a referrer with no invite
+    /// (or Invites is not in use). An invite code is Invites' to release, on ack.
+    static void releaseIfDone() {
+<span class="fc bfc" id="L229" title="All 2 branches covered.">        if (Preferences.get(InstallSourceDimensions.PREF_RECORDED, false)</span>
+<span class="fc bfc" id="L230" title="All 4 branches covered.">                &amp;&amp; (!Invites.hasReferrerSource() || Preferences.get(PREF_INVITES_DONE, false))) {</span>
+<span class="fc" id="L231">            clear();</span>
+        }
+<span class="fc" id="L233">    }</span>
+
+    /// The `&amp;`-joined pairs of `raw` whose key is one of [#KEPT_KEYS], as
+    /// they appear, or null when none is there.
+    static String reduce(String raw) {
+<span class="pc bpc" id="L238" title="1 of 4 branches missed.">        if (raw == null || raw.length() == 0) {</span>
+<span class="fc" id="L239">            return null;</span>
+        }
+<span class="fc" id="L241">        StringBuilder b = new StringBuilder();</span>
+<span class="fc" id="L242">        int start = 0;</span>
+<span class="fc" id="L243">        int len = raw.length();</span>
+<span class="fc bfc" id="L244" title="All 2 branches covered.">        while (start &lt; len) {</span>
+<span class="fc" id="L245">            int amp = raw.indexOf('&amp;', start);</span>
+<span class="fc bfc" id="L246" title="All 2 branches covered.">            if (amp &lt; 0) {</span>
+<span class="fc" id="L247">                amp = len;</span>
+            }
+<span class="fc" id="L249">            int eq = raw.indexOf('=', start);</span>
+<span class="pc bpc" id="L250" title="2 of 4 branches missed.">            if (eq &gt; start &amp;&amp; eq &lt; amp) {</span>
+                // Decoded and trimmed as InstallSourceDimensions.param reads
+                // it, so utm%5Fsource is kept as well as utm_source.
+<span class="fc" id="L253">                String key = InstallSourceDimensions.decodeKey(raw.substring(start, eq));</span>
+<span class="fc bfc" id="L254" title="All 2 branches covered.">                for (String k : KEPT_KEYS) {</span>
+<span class="fc bfc" id="L255" title="All 2 branches covered.">                    if (k.equalsIgnoreCase(key)) {</span>
+<span class="fc bfc" id="L256" title="All 2 branches covered.">                        if (b.length() &gt; 0) {</span>
+<span class="fc" id="L257">                            b.append('&amp;');</span>
+                        }
+<span class="fc" id="L259">                        b.append(raw.substring(start, amp));</span>
+<span class="fc" id="L260">                        break;</span>
+                    }
+                }
+            }
+<span class="fc" id="L264">            start = amp + 1;</span>
+<span class="fc" id="L265">        }</span>
+<span class="pc bpc" id="L266" title="1 of 2 branches missed.">        return b.length() == 0 ? null : b.toString();</span>
+    }
+
+    static String cached() {
+<span class="fc" id="L270">        String raw = Preferences.get(PREF_RAW, (String) null);</span>
+<span class="pc bpc" id="L271" title="1 of 4 branches missed.">        return raw == null || raw.length() == 0 ? null : raw;</span>
+    }
+
+    // Every request waiting now, once: the source promises a single answer per
+    // exchange, and a superseded exchange that answers anyway finds no one.
+    private static List&lt;InstallReferrerCallback&gt; drain() {
+<span class="fc" id="L277">        List&lt;InstallReferrerCallback&gt; out = new ArrayList&lt;InstallReferrerCallback&gt;(WAITING);</span>
+<span class="fc" id="L278">        WAITING.clear();</span>
+<span class="fc" id="L279">        return out;</span>
+    }
+
+    private static void onEdt(Runnable r) {
+<span class="fc" id="L283">        Display d = Display.getInstance();</span>
+<span class="pc bpc" id="L284" title="2 of 4 branches missed.">        if (d == null || d.isEdt()) {</span>
+<span class="fc" id="L285">            r.run();</span>
+        } else {
+<span class="nc" id="L287">            d.callSerially(r);</span>
+        }
+<span class="fc" id="L289">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

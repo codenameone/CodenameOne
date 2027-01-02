@@ -1,0 +1,240 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PdfTable.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.pdf</a> &gt; <span class="el_source">PdfTable.java</span></div><h1>PdfTable.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.pdf;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// A table for [PdfLayout]. A column with the weight 0 is as wide as its longest
+/// line, which is what numbers need, and the others share the rest of the width in
+/// proportion to their weights. They keep a fifth of the width at least: where the columns
+/// with the weight 0 need more than the rest, they shrink in proportion and their text wraps.
+/// When all weights are 0 the columns fill the width in proportion to their longest lines. Cells fill the rows left to right and wrap
+/// their text, also inside a word that is wider than its column. A row that does not
+/// fit continues on the next page, and the header rows are repeated at the top of every
+/// page the table spans, never alone at the end of one. With
+/// [#setKeepRowsTogether(boolean)] a row is not split between two pages, and with
+/// [#setKeepTogether(boolean)] the table is not, as for the sums of an invoice.
+///
+/// ```java
+/// PdfDocument doc = new PdfDocument();
+/// PdfLayout layout = new PdfLayout(doc, PdfPageSize.A4, 54);
+/// PdfTable t = new PdfTable(1, 0, 0).setHeaderRows(1).setKeepRowsTogether(true);
+/// t.addCell(new PdfParagraph(&quot;Item&quot;, PdfFont.HELVETICA_BOLD, 10), 1, 0xeeeeee);
+/// t.addCell(new PdfParagraph(&quot;Qty&quot;, PdfFont.HELVETICA_BOLD, 10), 1, 0xeeeeee);
+/// t.addCell(new PdfParagraph(&quot;Price&quot;, PdfFont.HELVETICA_BOLD, 10), 1, 0xeeeeee);
+/// t.addCell(&quot;Consulting&quot;).addCell(&quot;12&quot;).addCell(new PdfParagraph(&quot;$1,200.00&quot;, PdfFont.HELVETICA, 10)
+///         .setAlignment(PdfParagraph.ALIGN_RIGHT));
+/// layout.add(t);
+/// ```
+@com.codename1.impl.SharedWithBackend
+public final class PdfTable {
+    final float[] weights;
+<span class="fc" id="L53">    final List&lt;Cell&gt; cells = new ArrayList&lt;Cell&gt;();</span>
+    int headerRows;
+    boolean rowsTogether;
+    boolean together;
+<span class="fc" id="L57">    float padding = 4;</span>
+<span class="fc" id="L58">    float borderWidth = 0.5f;</span>
+<span class="fc" id="L59">    int borderColor = 0x999999;</span>
+<span class="fc" id="L60">    PdfFont font = PdfFont.HELVETICA;</span>
+<span class="fc" id="L61">    float fontSize = 10;</span>
+<span class="fc" id="L62">    float spaceAfter = 8;</span>
+
+    /// A table with one column per weight. A column with the weight 0 is as wide as its
+    /// longest line; the others share the rest, a fifth of the width at least, for which the columns
+    /// with the weight 0 shrink. When all weights are 0 the columns fill the width.
+<span class="fc" id="L67">    public PdfTable(float... columnWeights) {</span>
+<span class="pc bpc" id="L68" title="2 of 4 branches missed.">        if (columnWeights == null || columnWeights.length == 0) {</span>
+<span class="nc" id="L69">            throw new IllegalArgumentException(&quot;A table needs at least one column&quot;);</span>
+        }
+<span class="fc" id="L71">        weights = new float[columnWeights.length];</span>
+<span class="fc bfc" id="L72" title="All 2 branches covered.">        for (int i = 0; i &lt; weights.length; i++) {</span>
+            // A negative or NaN weight would place every column at NaN.
+<span class="pc bpc" id="L74" title="1 of 4 branches missed.">            if (!(columnWeights[i] &gt;= 0) || columnWeights[i] == Float.POSITIVE_INFINITY) { // NOPMD LogicInversion - also rejects NaN, which every comparison fails</span>
+<span class="fc" id="L75">                throw new IllegalArgumentException(&quot;Column weights must be finite and not negative&quot;);</span>
+            }
+<span class="fc" id="L77">            weights[i] = columnWeights[i];</span>
+        }
+<span class="fc" id="L79">    }</span>
+
+    /// The number of leading rows that form the header; 0 by default.
+    public PdfTable setHeaderRows(int rows) {
+<span class="fc" id="L83">        this.headerRows = rows;</span>
+<span class="fc" id="L84">        return this;</span>
+    }
+
+    /// Whether a row that does not fit on the page moves to the next one whole,
+    /// instead of being split between the two. Only a row higher than a page,
+    /// less the header above it, is split then. False by default.
+    public PdfTable setKeepRowsTogether(boolean keep) {
+<span class="fc" id="L91">        this.rowsTogether = keep;</span>
+<span class="fc" id="L92">        return this;</span>
+    }
+
+    /// Whether the table moves to the next page whole when it does not fit on this
+    /// one. Only a table higher than a page is split then. False by default.
+    public PdfTable setKeepTogether(boolean keep) {
+<span class="fc" id="L98">        this.together = keep;</span>
+<span class="fc" id="L99">        return this;</span>
+    }
+
+    /// The space between a cell's border and its text; 4 points by default.
+    public PdfTable setCellPadding(float points) {
+<span class="fc" id="L104">        this.padding = points;</span>
+<span class="fc" id="L105">        return this;</span>
+    }
+
+    /// The width and color of the cell borders; a width of 0 draws none.
+    public PdfTable setBorder(float width, int rgb) {
+<span class="nc" id="L110">        this.borderWidth = width;</span>
+<span class="nc" id="L111">        this.borderColor = rgb;</span>
+<span class="nc" id="L112">        return this;</span>
+    }
+
+    /// The font of cells added as plain strings.
+    public PdfTable setFont(PdfFont font, float size) {
+<span class="fc" id="L117">        this.font = font;</span>
+<span class="fc" id="L118">        this.fontSize = size;</span>
+<span class="fc" id="L119">        return this;</span>
+    }
+
+    /// The space below the table; 8 points by default.
+    public PdfTable setSpaceAfter(float points) {
+<span class="fc" id="L124">        this.spaceAfter = points;</span>
+<span class="fc" id="L125">        return this;</span>
+    }
+
+    /// Adds a cell of plain text in the table's font.
+    public PdfTable addCell(String text) {
+<span class="fc" id="L130">        return addCell(new PdfParagraph(text, font, fontSize), 1, -1);</span>
+    }
+
+    /// Adds a cell holding `paragraph`.
+    public PdfTable addCell(PdfParagraph paragraph) {
+<span class="nc" id="L135">        return addCell(paragraph, 1, -1);</span>
+    }
+
+    /// Adds a cell spanning `colspan` columns, filled with `backgroundRgb`,
+    /// or transparent when it is negative.
+    public PdfTable addCell(PdfParagraph paragraph, int colspan, int backgroundRgb) {
+<span class="fc" id="L141">        cells.add(new Cell(paragraph, Math.max(1, Math.min(colspan, weights.length)), backgroundRgb));</span>
+<span class="fc" id="L142">        return this;</span>
+    }
+
+    static final class Cell {
+        final PdfParagraph paragraph;
+        final int colspan;
+        final int background;
+
+<span class="fc" id="L150">        Cell(PdfParagraph paragraph, int colspan, int background) {</span>
+<span class="fc" id="L151">            this.paragraph = paragraph;</span>
+<span class="fc" id="L152">            this.colspan = colspan;</span>
+<span class="fc" id="L153">            this.background = background;</span>
+<span class="fc" id="L154">        }</span>
+    }
+
+    /// The left edges of the columns from `left` on, and the right edge of the last one.
+    float[] columnEdges(float left, float width) {
+<span class="fc" id="L159">        float[] widths = new float[weights.length];</span>
+<span class="fc" id="L160">        float total = 0;</span>
+<span class="fc" id="L161">        float fixed = 0;</span>
+<span class="fc bfc" id="L162" title="All 2 branches covered.">        for (List&lt;Cell&gt; row : rows()) {</span>
+<span class="fc" id="L163">            int col = 0;</span>
+<span class="fc bfc" id="L164" title="All 2 branches covered.">            for (Cell c : row) {</span>
+<span class="fc bfc" id="L165" title="All 4 branches covered.">                if (c.colspan == 1 &amp;&amp; weights[col] == 0) {</span>
+<span class="fc" id="L166">                    widths[col] = Math.max(widths[col], c.paragraph.longestLine() + 2 * padding);</span>
+                }
+<span class="fc" id="L168">                col += c.colspan;</span>
+<span class="fc" id="L169">            }</span>
+<span class="fc" id="L170">        }</span>
+<span class="fc" id="L171">        widenForSpans(widths);</span>
+<span class="fc bfc" id="L172" title="All 2 branches covered.">        for (int i = 0; i &lt; weights.length; i++) {</span>
+<span class="fc" id="L173">            total += weights[i];</span>
+<span class="fc" id="L174">            fixed += widths[i];</span>
+        }
+        // The text of the other columns keeps a fifth of the width at least. Without others the
+        // columns fill the table in proportion to what is in them.
+<span class="fc bfc" id="L178" title="All 2 branches covered.">        float room = total &gt; 0 ? width * 0.8f : width;</span>
+<span class="fc bfc" id="L179" title="All 6 branches covered.">        float scale = fixed &gt; 0 &amp;&amp; (fixed &gt; room || total == 0) ? room / fixed : 1;</span>
+<span class="fc" id="L180">        float rest = width - fixed * scale;</span>
+<span class="fc" id="L181">        float[] edges = new float[weights.length + 1];</span>
+<span class="fc" id="L182">        edges[0] = left;</span>
+<span class="fc bfc" id="L183" title="All 2 branches covered.">        for (int i = 0; i &lt; weights.length; i++) {</span>
+<span class="pc bpc" id="L184" title="1 of 6 branches missed.">            float w = weights[i] &gt; 0 ? rest * weights[i] / total</span>
+                    : fixed &gt; 0 || total &gt; 0 ? widths[i] * scale : width / weights.length;
+<span class="fc" id="L186">            edges[i + 1] = edges[i] + w;</span>
+        }
+<span class="fc" id="L188">        return edges;</span>
+    }
+
+    /// Gives columns of the weight 0 what a cell over several of them needs beyond the widths they
+    /// have from the cells of one column. A span with a column that has a weight takes it from that one.
+    private void widenForSpans(float[] widths) {
+<span class="fc bfc" id="L194" title="All 2 branches covered.">        for (List&lt;Cell&gt; row : rows()) {</span>
+<span class="fc" id="L195">            int col = 0;</span>
+<span class="fc bfc" id="L196" title="All 2 branches covered.">            for (Cell c : row) {</span>
+<span class="fc" id="L197">                float have = 0;</span>
+<span class="fc bfc" id="L198" title="All 2 branches covered.">                boolean measured = c.colspan &gt; 1;</span>
+<span class="fc bfc" id="L199" title="All 2 branches covered.">                for (int i = col; i &lt; col + c.colspan; i++) {</span>
+<span class="fc" id="L200">                    have += widths[i];</span>
+<span class="fc bfc" id="L201" title="All 2 branches covered.">                    measured &amp;= weights[i] == 0;</span>
+                }
+<span class="fc bfc" id="L203" title="All 2 branches covered.">                float missing = measured ? c.paragraph.longestLine() + 2 * padding - have : 0;</span>
+<span class="fc bfc" id="L204" title="All 2 branches covered.">                if (missing &gt; 0) {</span>
+<span class="fc bfc" id="L205" title="All 2 branches covered.">                    for (int i = col; i &lt; col + c.colspan; i++) {</span>
+<span class="fc" id="L206">                        widths[i] += missing / c.colspan;</span>
+                    }
+                }
+<span class="fc" id="L209">                col += c.colspan;</span>
+<span class="fc" id="L210">            }</span>
+<span class="fc" id="L211">        }</span>
+<span class="fc" id="L212">    }</span>
+
+    /// The cells grouped into rows.
+    List&lt;List&lt;Cell&gt;&gt; rows() {
+<span class="fc" id="L216">        List&lt;List&lt;Cell&gt;&gt; rows = new ArrayList&lt;List&lt;Cell&gt;&gt;();</span>
+<span class="fc" id="L217">        List&lt;Cell&gt; row = new ArrayList&lt;Cell&gt;();</span>
+<span class="fc" id="L218">        int used = 0;</span>
+<span class="fc bfc" id="L219" title="All 2 branches covered.">        for (int i = 0; i &lt; cells.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed like the surrounding decoder loops</span>
+<span class="fc" id="L220">            Cell c = cells.get(i);</span>
+<span class="pc bpc" id="L221" title="1 of 2 branches missed.">            if (used + c.colspan &gt; weights.length) {</span>
+<span class="nc" id="L222">                rows.add(row);</span>
+<span class="nc" id="L223">                row = new ArrayList&lt;Cell&gt;();</span>
+<span class="nc" id="L224">                used = 0;</span>
+            }
+<span class="fc" id="L226">            row.add(c);</span>
+<span class="fc" id="L227">            used += c.colspan;</span>
+<span class="fc bfc" id="L228" title="All 2 branches covered.">            if (used == weights.length) {</span>
+<span class="fc" id="L229">                rows.add(row);</span>
+<span class="fc" id="L230">                row = new ArrayList&lt;Cell&gt;();</span>
+<span class="fc" id="L231">                used = 0;</span>
+            }
+        }
+<span class="pc bpc" id="L234" title="1 of 2 branches missed.">        if (!row.isEmpty()) {</span>
+<span class="nc" id="L235">            rows.add(row);</span>
+        }
+<span class="fc" id="L237">        return rows;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

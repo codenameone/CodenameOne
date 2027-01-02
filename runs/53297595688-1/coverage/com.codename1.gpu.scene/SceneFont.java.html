@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SceneFont.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">SceneFont.java</span></div><h1>SceneFont.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import com.codename1.impl.pdf.GlyphSink;
+import com.codename1.impl.pdf.TrueTypeOutlines;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// Glyph outlines of a font, as three.js `Font`; made by `FontLoader` and
+/// read by `TextGeometry`. Named apart from `com.codename1.ui.Font`, which
+/// draws text on the screen.
+public final class SceneFont {
+    private final TrueTypeOutlines outlines;
+
+<span class="fc" id="L37">    SceneFont(TrueTypeOutlines outlines) {</span>
+<span class="fc" id="L38">        this.outlines = outlines;</span>
+<span class="fc" id="L39">    }</span>
+
+    /// Returns the outlines of a line of text as shapes, the baseline on
+    /// y = 0 starting at x = 0, as three.js `generateShapes`. A `\n` starts a
+    /// new line below.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text
+    ///
+    /// - `size`: the em size in world units
+    ///
+    /// #### Returns
+    ///
+    /// the shapes, holes assigned
+    public List&lt;Shape&gt; generateShapes(String text, float size) {
+<span class="fc" id="L55">        List&lt;Shape&gt; out = new ArrayList&lt;Shape&gt;();</span>
+<span class="fc" id="L56">        double x = 0;</span>
+<span class="fc" id="L57">        double y = 0;</span>
+<span class="fc bfc" id="L58" title="All 2 branches covered.">        for (int i = 0; i &lt; text.length(); i++) {</span>
+<span class="fc" id="L59">            char ch = text.charAt(i);</span>
+<span class="pc bpc" id="L60" title="1 of 2 branches missed.">            if (ch == '\n') {</span>
+<span class="nc" id="L61">                x = 0;</span>
+<span class="nc" id="L62">                y -= size * 1.2;</span>
+<span class="nc" id="L63">                continue;</span>
+            }
+<span class="fc" id="L65">            int g = outlines.glyphForUnicode(ch);</span>
+<span class="pc bpc" id="L66" title="3 of 4 branches missed.">            if (g &lt;= 0 &amp;&amp; !outlines.hasUnicodeCmap()) {</span>
+<span class="nc" id="L67">                g = outlines.glyphForMac(ch);</span>
+            }
+<span class="fc" id="L69">            Collector c = new Collector(x, y, size);</span>
+<span class="fc" id="L70">            outlines.outline(g, c);</span>
+<span class="fc" id="L71">            c.closePath();</span>
+<span class="fc" id="L72">            out.addAll(nest(c.contours));</span>
+<span class="fc" id="L73">            x += outlines.advance(g) * size;</span>
+        }
+<span class="fc" id="L75">        return out;</span>
+    }
+
+    /// Returns the width of a line of text.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text
+    ///
+    /// - `size`: the em size
+    ///
+    /// #### Returns
+    ///
+    /// the advance width
+    public float measure(String text, float size) {
+<span class="fc" id="L90">        double x = 0;</span>
+<span class="fc bfc" id="L91" title="All 2 branches covered.">        for (int i = 0; i &lt; text.length(); i++) {</span>
+<span class="fc" id="L92">            x += outlines.advance(outlines.glyphForUnicode(text.charAt(i))) * size;</span>
+        }
+<span class="fc" id="L94">        return (float) x;</span>
+    }
+
+    // An even nesting depth is an outline, odd a hole of the innermost
+    // outline around it; winding conventions differ between fonts.
+    private static List&lt;Shape&gt; nest(List&lt;Path&gt; contours) {
+<span class="fc" id="L100">        int n = contours.size();</span>
+<span class="fc" id="L101">        List&lt;List&lt;Vector2&gt;&gt; pts = new ArrayList&lt;List&lt;Vector2&gt;&gt;(n);</span>
+<span class="fc" id="L102">        float[] area = new float[n];</span>
+<span class="fc bfc" id="L103" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L104">            pts.add(contours.get(i).getPoints(6));</span>
+<span class="fc" id="L105">            area[i] = Math.abs(ShapeUtils.area(pts.get(i)));</span>
+        }
+<span class="fc" id="L107">        int[] depth = new int[n];</span>
+<span class="fc" id="L108">        int[] parent = new int[n];</span>
+<span class="fc bfc" id="L109" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L110">            parent[i] = -1;</span>
+<span class="pc bpc" id="L111" title="1 of 2 branches missed.">            if (pts.get(i).isEmpty()) {</span>
+<span class="nc" id="L112">                continue;</span>
+            }
+<span class="fc" id="L114">            Vector2 probe = pts.get(i).get(0);</span>
+<span class="fc bfc" id="L115" title="All 2 branches covered.">            for (int j = 0; j &lt; n; j++) {</span>
+<span class="fc bfc" id="L116" title="All 6 branches covered.">                if (i != j &amp;&amp; area[j] &gt; area[i] &amp;&amp; inside(pts.get(j), probe.x, probe.y)) {</span>
+<span class="fc" id="L117">                    depth[i]++;</span>
+<span class="pc bpc" id="L118" title="3 of 4 branches missed.">                    if (parent[i] &lt; 0 || area[j] &lt; area[parent[i]]) {</span>
+<span class="fc" id="L119">                        parent[i] = j;</span>
+                    }
+                }
+            }
+        }
+<span class="fc" id="L124">        List&lt;Shape&gt; shapes = new ArrayList&lt;Shape&gt;();</span>
+<span class="fc" id="L125">        Shape[] byIndex = new Shape[n];</span>
+<span class="fc bfc" id="L126" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="pc bpc" id="L127" title="1 of 4 branches missed.">            if (depth[i] % 2 == 0 &amp;&amp; pts.get(i).size() &gt;= 3) {</span>
+<span class="fc" id="L128">                byIndex[i] = new Shape(pts.get(i));</span>
+<span class="fc" id="L129">                shapes.add(byIndex[i]);</span>
+            }
+        }
+<span class="fc bfc" id="L132" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="pc bpc" id="L133" title="3 of 8 branches missed.">            if (depth[i] % 2 != 0 &amp;&amp; parent[i] &gt;= 0 &amp;&amp; byIndex[parent[i]] != null &amp;&amp; pts.get(i).size() &gt;= 3) {</span>
+<span class="fc" id="L134">                byIndex[parent[i]].holes.add(new Path(pts.get(i)));</span>
+            }
+        }
+<span class="fc" id="L137">        return shapes;</span>
+    }
+
+    private static boolean inside(List&lt;Vector2&gt; poly, float x, float y) {
+<span class="fc" id="L141">        boolean in = false;</span>
+<span class="fc bfc" id="L142" title="All 2 branches covered.">        for (int i = 0, j = poly.size() - 1; i &lt; poly.size(); j = i++) {</span>
+<span class="fc" id="L143">            Vector2 a = poly.get(i);</span>
+<span class="fc" id="L144">            Vector2 b = poly.get(j);</span>
+<span class="fc bfc" id="L145" title="All 8 branches covered.">            if (a.y &gt; y != b.y &gt; y &amp;&amp; x &lt; (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) {</span>
+<span class="pc bpc" id="L146" title="1 of 2 branches missed.">                in = !in;</span>
+            }
+        }
+<span class="fc" id="L149">        return in;</span>
+    }
+
+    /// Turns sink calls into one `Path` per contour.
+    private static final class Collector implements GlyphSink {
+<span class="fc" id="L154">        final List&lt;Path&gt; contours = new ArrayList&lt;Path&gt;();</span>
+        private final double ox;
+        private final double oy;
+        private final double s;
+        private Path current;
+
+<span class="fc" id="L160">        Collector(double ox, double oy, double s) {</span>
+<span class="fc" id="L161">            this.ox = ox;</span>
+<span class="fc" id="L162">            this.oy = oy;</span>
+<span class="fc" id="L163">            this.s = s;</span>
+<span class="fc" id="L164">        }</span>
+
+        private float fx(double x) {
+<span class="fc" id="L167">            return (float) (ox + x * s);</span>
+        }
+
+        private float fy(double y) {
+<span class="fc" id="L171">            return (float) (oy + y * s);</span>
+        }
+
+        @Override
+        public void moveTo(double x, double y) {
+<span class="fc" id="L176">            closePath();</span>
+<span class="fc" id="L177">            current = new Path();</span>
+<span class="fc" id="L178">            current.moveTo(fx(x), fy(y));</span>
+<span class="fc" id="L179">        }</span>
+
+        @Override
+        public void lineTo(double x, double y) {
+<span class="pc bpc" id="L183" title="1 of 2 branches missed.">            if (current != null) {</span>
+<span class="fc" id="L184">                current.lineTo(fx(x), fy(y));</span>
+            }
+<span class="fc" id="L186">        }</span>
+
+        @Override
+        public void quadTo(double cx, double cy, double x, double y) {
+<span class="pc bpc" id="L190" title="1 of 2 branches missed.">            if (current != null) {</span>
+<span class="fc" id="L191">                current.quadraticCurveTo(fx(cx), fy(cy), fx(x), fy(y));</span>
+            }
+<span class="fc" id="L193">        }</span>
+
+        @Override
+        public void curveTo(double c1x, double c1y, double c2x, double c2y, double x, double y) {
+<span class="nc bnc" id="L197" title="All 2 branches missed.">            if (current != null) {</span>
+<span class="nc" id="L198">                current.bezierCurveTo(fx(c1x), fy(c1y), fx(c2x), fy(c2y), fx(x), fy(y));</span>
+            }
+<span class="nc" id="L200">        }</span>
+
+        @Override
+        public void closePath() {
+<span class="fc bfc" id="L204" title="All 2 branches covered.">            if (current != null) {</span>
+<span class="fc" id="L205">                contours.add(current);</span>
+<span class="fc" id="L206">                current = null;</span>
+            }
+<span class="fc" id="L208">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

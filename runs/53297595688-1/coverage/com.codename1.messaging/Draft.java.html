@@ -1,0 +1,294 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Draft.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.messaging</a> &gt; <span class="el_source">Draft.java</span></div><h1>Draft.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.messaging;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/// What the user wants to send. Chat services read the text and attachments;
+/// mail reads the subject, recipients and HTML as well.
+public final class Draft {
+<span class="pc" id="L32">    private String text = &quot;&quot;;</span>
+    private String html;
+    private String subject;
+    private String replyToId;
+    private String threadId;
+    private String clientId;
+<span class="pc" id="L38">    private final List&lt;Attachment&gt; attachments = new ArrayList&lt;Attachment&gt;();</span>
+<span class="pc" id="L39">    private final List&lt;Participant&gt; to = new ArrayList&lt;Participant&gt;();</span>
+<span class="pc" id="L40">    private final List&lt;Participant&gt; cc = new ArrayList&lt;Participant&gt;();</span>
+<span class="pc" id="L41">    private final List&lt;Participant&gt; bcc = new ArrayList&lt;Participant&gt;();</span>
+
+    /// An empty draft.
+<span class="nc" id="L44">    public Draft() {</span>
+<span class="nc" id="L45">    }</span>
+
+    /// A draft holding `text`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text
+<span class="fc" id="L52">    public Draft(String text) {</span>
+<span class="fc" id="L53">        setText(text);</span>
+<span class="fc" id="L54">    }</span>
+
+    /// The plain text.
+    ///
+    /// #### Returns
+    ///
+    /// the text, never null
+    public String getText() {
+<span class="fc" id="L62">        return text;</span>
+    }
+
+    /// Sets the plain text.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text
+    ///
+    /// #### Returns
+    ///
+    /// this draft
+    public Draft setText(String text) {
+<span class="pc bpc" id="L75" title="1 of 2 branches missed.">        this.text = text == null ? &quot;&quot; : text;</span>
+<span class="fc" id="L76">        return this;</span>
+    }
+
+    /// The HTML body, for mail.
+    ///
+    /// #### Returns
+    ///
+    /// the HTML, or null
+    public String getHtml() {
+<span class="fc" id="L85">        return html;</span>
+    }
+
+    /// Sets the HTML body. Mail sends it with the text as the plain alternative.
+    ///
+    /// #### Parameters
+    ///
+    /// - `html`: the HTML, or null
+    ///
+    /// #### Returns
+    ///
+    /// this draft
+    public Draft setHtml(String html) {
+<span class="nc" id="L98">        this.html = html;</span>
+<span class="nc" id="L99">        return this;</span>
+    }
+
+    /// The subject, for mail.
+    ///
+    /// #### Returns
+    ///
+    /// the subject, or null
+    public String getSubject() {
+<span class="fc" id="L108">        return subject;</span>
+    }
+
+    /// Sets the subject.
+    ///
+    /// #### Parameters
+    ///
+    /// - `subject`: the subject
+    ///
+    /// #### Returns
+    ///
+    /// this draft
+    public Draft setSubject(String subject) {
+<span class="fc" id="L121">        this.subject = subject;</span>
+<span class="fc" id="L122">        return this;</span>
+    }
+
+    /// The message being answered.
+    ///
+    /// #### Returns
+    ///
+    /// a message id, or null
+    public String getReplyToId() {
+<span class="fc" id="L131">        return replyToId;</span>
+    }
+
+    /// Makes this a reply to a message.
+    ///
+    /// #### Parameters
+    ///
+    /// - `replyToId`: the message id
+    ///
+    /// #### Returns
+    ///
+    /// this draft
+    public Draft setReplyToId(String replyToId) {
+<span class="fc" id="L144">        this.replyToId = replyToId;</span>
+<span class="fc" id="L145">        return this;</span>
+    }
+
+    /// The id the sending device gave the message before the service had one.
+    /// A provider sends it where the protocol has room (a Matrix transaction
+    /// id, Slack's `client_msg_id`, an XMPP stanza id, the mail Message-ID)
+    /// and sets it on the message the service echoes back, which is how
+    /// [MessageStore] replaces its pending copy instead of keeping two.
+    ///
+    /// #### Returns
+    ///
+    /// the id, or null
+    public String getClientId() {
+<span class="fc" id="L158">        return clientId;</span>
+    }
+
+    /// Sets [#getClientId()].
+    ///
+    /// #### Parameters
+    ///
+    /// - `clientId`: the id, or null
+    public Draft setClientId(String clientId) {
+<span class="fc" id="L167">        this.clientId = clientId;</span>
+<span class="fc" id="L168">        return this;</span>
+    }
+
+    /// The thread to post into, for services with threads.
+    ///
+    /// #### Returns
+    ///
+    /// a thread id, or null
+    public String getThreadId() {
+<span class="fc" id="L177">        return threadId;</span>
+    }
+
+    /// Sets the thread to post into.
+    ///
+    /// #### Parameters
+    ///
+    /// - `threadId`: the thread id
+    ///
+    /// #### Returns
+    ///
+    /// this draft
+    public Draft setThreadId(String threadId) {
+<span class="fc" id="L190">        this.threadId = threadId;</span>
+<span class="fc" id="L191">        return this;</span>
+    }
+
+    /// The files to send.
+    ///
+    /// #### Returns
+    ///
+    /// the attachments, never null
+    public List&lt;Attachment&gt; getAttachments() {
+<span class="fc" id="L200">        return Collections.unmodifiableList(attachments);</span>
+    }
+
+    /// Adds a file to send.
+    ///
+    /// #### Parameters
+    ///
+    /// - `a`: the attachment
+    ///
+    /// #### Returns
+    ///
+    /// this draft
+    public Draft addAttachment(Attachment a) {
+<span class="pc bpc" id="L213" title="1 of 2 branches missed.">        if (a != null) {</span>
+<span class="fc" id="L214">            attachments.add(a);</span>
+        }
+<span class="fc" id="L216">        return this;</span>
+    }
+
+    /// The direct recipients, for mail.
+    ///
+    /// #### Returns
+    ///
+    /// the `To` list, never null
+    public List&lt;Participant&gt; getTo() {
+<span class="fc" id="L225">        return Collections.unmodifiableList(to);</span>
+    }
+
+    /// Adds a direct recipient.
+    ///
+    /// #### Parameters
+    ///
+    /// - `p`: the recipient
+    ///
+    /// #### Returns
+    ///
+    /// this draft
+    public Draft addTo(Participant p) {
+<span class="pc bpc" id="L238" title="1 of 2 branches missed.">        if (p != null) {</span>
+<span class="fc" id="L239">            to.add(p);</span>
+        }
+<span class="fc" id="L241">        return this;</span>
+    }
+
+    /// The copied recipients, for mail.
+    ///
+    /// #### Returns
+    ///
+    /// the `Cc` list, never null
+    public List&lt;Participant&gt; getCc() {
+<span class="fc" id="L250">        return Collections.unmodifiableList(cc);</span>
+    }
+
+    /// Adds a copied recipient.
+    ///
+    /// #### Parameters
+    ///
+    /// - `p`: the recipient
+    ///
+    /// #### Returns
+    ///
+    /// this draft
+    public Draft addCc(Participant p) {
+<span class="pc bpc" id="L263" title="1 of 2 branches missed.">        if (p != null) {</span>
+<span class="fc" id="L264">            cc.add(p);</span>
+        }
+<span class="fc" id="L266">        return this;</span>
+    }
+
+    /// The blind-copied recipients, for mail.
+    ///
+    /// #### Returns
+    ///
+    /// the `Bcc` list, never null
+    public List&lt;Participant&gt; getBcc() {
+<span class="fc" id="L275">        return Collections.unmodifiableList(bcc);</span>
+    }
+
+    /// Adds a blind-copied recipient.
+    ///
+    /// #### Parameters
+    ///
+    /// - `p`: the recipient
+    ///
+    /// #### Returns
+    ///
+    /// this draft
+    public Draft addBcc(Participant p) {
+<span class="pc bpc" id="L288" title="1 of 2 branches missed.">        if (p != null) {</span>
+<span class="fc" id="L289">            bcc.add(p);</span>
+        }
+<span class="fc" id="L291">        return this;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

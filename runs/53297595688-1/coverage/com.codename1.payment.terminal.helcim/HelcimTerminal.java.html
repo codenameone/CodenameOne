@@ -1,0 +1,609 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>HelcimTerminal.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.payment.terminal.helcim</a> &gt; <span class="el_source">HelcimTerminal.java</span></div><h1>HelcimTerminal.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.payment.terminal.helcim;
+
+import com.codename1.io.JSONParser;
+import com.codename1.io.Util;
+import com.codename1.payment.terminal.CardReceipt;
+import com.codename1.payment.terminal.HttpTerminalTransport;
+import com.codename1.payment.terminal.PaymentTerminal;
+import com.codename1.payment.terminal.TerminalFactory;
+import com.codename1.payment.terminal.TerminalOperation;
+import com.codename1.payment.terminal.TerminalOutcomeUnknownException;
+import com.codename1.payment.terminal.TerminalPaymentRequest;
+import com.codename1.payment.terminal.TerminalRegistry;
+import com.codename1.payment.terminal.TerminalResult;
+import com.codename1.payment.terminal.TerminalSettings;
+import com.codename1.payment.terminal.TerminalTransport;
+import com.codename1.ui.CN;
+import com.codename1.util.AsyncResource;
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import com.codename1.io.JSONWriter;
+import com.codename1.payment.terminal.ProviderSupport;
+import static com.codename1.payment.terminal.ProviderSupport.string;
+import static com.codename1.payment.terminal.ProviderSupport.map;
+import static com.codename1.payment.terminal.ProviderSupport.idempotencyKey;
+
+/// A Helcim Smart Terminal, driven through Helcim's Payment Hardware API.
+///
+/// A sale sends a purchase to the device, which Helcim accepts with
+/// `202 Accepted` before the customer has paid. The result arrives as a
+/// Helcim webhook on your server; hand its body to [#onWebhook(String)].
+/// Without webhooks the terminal still finds the result by polling Helcim's
+/// card transactions for the sale's invoice number.
+///
+/// #### Credentials
+///
+/// Helcim's API takes an `api-token`, which must not ship in an app a
+/// customer can install. Pass null and point [#setApiBase(String)] at your
+/// own server, which adds the token and forwards the same paths to Helcim.
+///
+/// ```java
+/// String apiToken = null; // null: your server adds the token
+/// HelcimTerminal terminal = new HelcimTerminal(&quot;DY6L&quot;, apiToken);
+/// terminal.collect(new TerminalPaymentRequest(1099, &quot;CAD&quot;).setReference(&quot;INV-1007&quot;))
+///         .ready(result -&gt; System.out.println(result));
+/// ```
+///
+/// #### What it does
+///
+/// - Sales. The request's reference becomes the Helcim invoice number;
+///   without one, a unique invoice number is generated.
+/// - [#lookup(String)] reads a card transaction by its ID.
+/// - [#ping()] checks that the device is reachable.
+///
+/// The Payment Hardware API documents no way to cancel a purchase from the
+/// software, so [#cancel()] does nothing: the customer cancels on the
+/// device, and Helcim's `terminalCancel` webhook ends the sale as canceled.
+/// Its purchase call takes no idempotency key, so a purchase whose answer is
+/// lost is never repeated; it is reported as an unknown outcome instead.
+/// Refunds through the device are debit only and refunds through the Payment
+/// API need the customer's IP address, so neither is offered here;
+/// pre-authorizations, tips and cashback are not described for the device
+/// and are not supported.
+public class HelcimTerminal extends PaymentTerminal {
+    private static final String API = &quot;https://api.helcim.com&quot;;
+
+    private final String deviceCode;
+    private final String apiToken;
+<span class="fc" id="L92">    private String apiBase = API;</span>
+<span class="fc" id="L93">    private TerminalTransport transport = new HttpTerminalTransport();</span>
+<span class="fc" id="L94">    private int pollInterval = 2000;</span>
+<span class="fc" id="L95">    private int declineGrace = 20000;</span>
+<span class="fc" id="L96">    private long maxWait = 5 * 60 * 1000L;</span>
+    private Sale current;
+
+    /// #### Parameters
+    ///
+    /// - `deviceCode`: the four character device code shown on the
+    ///   terminal (for example `DY6L`)
+    ///
+    /// - `apiToken`: sent as the `api-token` header; may be null when your
+    ///   own server adds it
+<span class="fc" id="L106">    public HelcimTerminal(String deviceCode, String apiToken) {</span>
+<span class="pc bpc" id="L107" title="2 of 4 branches missed.">        if (deviceCode == null || deviceCode.length() == 0) {</span>
+<span class="nc" id="L108">            throw new IllegalArgumentException(&quot;deviceCode&quot;);</span>
+        }
+<span class="fc" id="L110">        this.deviceCode = deviceCode;</span>
+<span class="fc" id="L111">        this.apiToken = apiToken;</span>
+<span class="fc" id="L112">    }</span>
+
+    /// Sends requests to another base URL, such as a server of yours that
+    /// adds the API token.
+    ///
+    /// #### Parameters
+    ///
+    /// - `apiBase`: the base URL, without `/v2` and with no trailing slash
+    public void setApiBase(String apiBase) {
+<span class="fc" id="L121">        this.apiBase = apiBase;</span>
+<span class="fc" id="L122">    }</span>
+
+    /// Replaces the HTTP transport.
+    ///
+    /// #### Parameters
+    ///
+    /// - `transport`: the transport
+    public void setTransport(TerminalTransport transport) {
+<span class="fc" id="L130">        this.transport = transport;</span>
+<span class="fc" id="L131">    }</span>
+
+    /// How often card transactions are polled for the sale's result, in
+    /// milliseconds. Defaults to two seconds; zero or less stops polling and
+    /// waits for [#onWebhook(String)] alone.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pollInterval`: the interval in milliseconds
+    public void setPollInterval(int pollInterval) {
+<span class="nc" id="L141">        this.pollInterval = pollInterval;</span>
+<span class="nc" id="L142">    }</span>
+
+    /// How long a sale may wait for its result before it is reported as an
+    /// unknown outcome. Defaults to five minutes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `maxWait`: the limit in milliseconds
+    public void setMaxWait(long maxWait) {
+<span class="fc" id="L151">        this.maxWait = maxWait;</span>
+<span class="fc" id="L152">    }</span>
+
+    @Override
+    public boolean supports(TerminalOperation operation) {
+<span class="fc bfc" id="L156" title="All 2 branches covered.">        switch (operation) {</span>
+            case SALE:
+            case LOOKUP:
+            case RECEIPT_DATA:
+<span class="fc" id="L160">                return true;</span>
+            default:
+<span class="fc" id="L162">                return false;</span>
+        }
+    }
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; collect(TerminalPaymentRequest request) {
+<span class="fc" id="L168">        TerminalOperation missing = missingCapability(request);</span>
+<span class="fc bfc" id="L169" title="All 2 branches covered.">        if (missing != null) {</span>
+<span class="fc" id="L170">            return unsupported(missing);</span>
+        }
+<span class="fc" id="L172">        AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="pc bpc" id="L173" title="1 of 2 branches missed.">        if (request.getTipAmount() &gt; 0) {</span>
+<span class="nc" id="L174">            out.error(new UnsupportedOperationException(&quot;This terminal does not support &quot; + TerminalOperation.TIPPING));</span>
+<span class="nc" id="L175">            return out;</span>
+        }
+<span class="fc bfc" id="L177" title="All 2 branches covered.">        if (current != null) {</span>
+            // Helcim discards a second request to a busy device.
+<span class="fc" id="L179">            out.error(new IllegalStateException(&quot;A payment is already in progress on &quot; + deviceCode));</span>
+<span class="fc" id="L180">            return out;</span>
+        }
+<span class="fc bfc" id="L182" title="All 2 branches covered.">        String invoice = request.getReference() != null ? request.getReference() : idempotencyKey();</span>
+<span class="fc" id="L183">        final Sale s = new Sale(out, invoice);</span>
+<span class="fc" id="L184">        current = s;</span>
+<span class="fc" id="L185">        String body = &quot;{\&quot;currency\&quot;:&quot; + JSONWriter.toJson(request.getCurrency()) + &quot;,\&quot;transactionAmount\&quot;:&quot;</span>
+<span class="fc" id="L186">                + decimal(request.getAmount()) + &quot;,\&quot;invoiceNumber\&quot;:&quot; + JSONWriter.toJson(invoice) + &quot;}&quot;;</span>
+<span class="fc" id="L187">        transport.send(&quot;POST&quot;, apiBase + &quot;/v2/devices/&quot; + Util.encodeUrl(deviceCode) + &quot;/payment/purchase&quot;,</span>
+<span class="fc" id="L188">                headers(), &quot;application/json&quot;, body, new TerminalTransport.Callback() {</span>
+                    @Override
+                    public void onResponse(int status, String text) {
+<span class="fc" id="L191">                        accepted(s, status, text);</span>
+<span class="fc" id="L192">                    }</span>
+
+                    @Override
+                    public void onError(Throwable error) {
+<span class="fc" id="L196">                        fail(s, new TerminalOutcomeUnknownException(&quot;Helcim's answer was lost; the purchase may&quot;</span>
+                                + &quot; be on the device. Check invoice &quot; + s.invoice + &quot; before charging again&quot;,
+                                s.invoice));
+<span class="fc" id="L199">                    }</span>
+                });
+<span class="fc" id="L201">        return out;</span>
+    }
+
+    void accepted(Sale s, int status, String text) {
+<span class="pc bpc" id="L205" title="1 of 4 branches missed.">        if (status &gt;= 200 &amp;&amp; status &lt; 300) {</span>
+<span class="fc" id="L206">            s.giveUpAt = System.currentTimeMillis() + maxWait;</span>
+<span class="fc" id="L207">            s.accepted = true;</span>
+<span class="fc" id="L208">            schedulePoll(s);</span>
+<span class="pc bpc" id="L209" title="1 of 4 branches missed.">        } else if (status &gt;= 500 || status == 408) {</span>
+            // 408 can come from an intermediary after forwarding. Helcim documents 500 as an unknown error while processing the
+            // request, which may already have reached the device.
+<span class="fc" id="L212">            fail(s, new TerminalOutcomeUnknownException(&quot;Helcim answered HTTP &quot; + status + &quot;; check invoice &quot;</span>
+                    + s.invoice + &quot; before charging again&quot;, s.invoice));
+        } else {
+            // 403, 404 (no such device), 409 (device not listening): the
+            // device never received the purchase.
+<span class="fc" id="L217">            fail(s, new IOException(errorMessage(parseAny(text), status)));</span>
+        }
+<span class="fc" id="L219">    }</span>
+
+    /// Does nothing: the Payment Hardware API documents no cancel request.
+    /// The customer cancels on the device, which ends the sale through the
+    /// `terminalCancel` webhook.
+    @Override
+    public void cancel() {
+        // Not documented by Helcim; see the method comment.
+<span class="fc" id="L227">    }</span>
+
+    /// Hands the terminal a Helcim webhook body that your server received
+    /// (after verifying its signature). A `cardTransaction` event reads that
+    /// transaction and ends the sale in flight when the invoice number
+    /// matches; a `terminalCancel` event for this device ends it as
+    /// canceled. Other events and bodies are ignored.
+    ///
+    /// #### Parameters
+    ///
+    /// - `json`: the webhook's body
+    public void onWebhook(String json) {
+<span class="fc" id="L239">        final Sale s = current;</span>
+<span class="fc" id="L240">        Map&lt;String, Object&gt; event = map(parseAny(json));</span>
+<span class="pc bpc" id="L241" title="3 of 6 branches missed.">        if (s == null || !s.accepted || event == null) {</span>
+<span class="nc" id="L242">            return;</span>
+        }
+<span class="fc" id="L244">        String type = string(event.get(&quot;type&quot;));</span>
+<span class="fc bfc" id="L245" title="All 2 branches covered.">        if (&quot;terminalCancel&quot;.equals(type)) {</span>
+<span class="fc" id="L246">            Map&lt;String, Object&gt; data = map(event.get(&quot;data&quot;));</span>
+<span class="pc bpc" id="L247" title="1 of 2 branches missed.">            String device = data == null ? null : string(data.get(&quot;deviceCode&quot;));</span>
+<span class="pc bpc" id="L248" title="1 of 2 branches missed.">            String invoice = data == null ? null : string(data.get(&quot;invoiceNumber&quot;));</span>
+<span class="pc bpc" id="L249" title="1 of 4 branches missed.">            if (deviceCode.equalsIgnoreCase(device)</span>
+<span class="pc bpc" id="L250" title="2 of 4 branches missed.">                    &amp;&amp; (invoice == null || invoice.length() == 0 || invoice.equals(s.invoice))) {</span>
+<span class="fc" id="L251">                finish(s, new TerminalResult.Builder(TerminalResult.Status.CANCELED).reference(s.invoice)</span>
+<span class="fc" id="L252">                        .message(&quot;Canceled on the device&quot;).build());</span>
+            }
+<span class="pc bpc" id="L254" title="1 of 2 branches missed.">        } else if (&quot;cardTransaction&quot;.equals(type)) {</span>
+<span class="fc" id="L255">            String id = text(event.get(&quot;id&quot;));</span>
+<span class="pc bpc" id="L256" title="1 of 2 branches missed.">            if (id == null) {</span>
+<span class="nc" id="L257">                return;</span>
+            }
+<span class="fc" id="L259">            transport.send(&quot;GET&quot;, apiBase + &quot;/v2/card-transactions/&quot; + Util.encodeUrl(id), headers(), null, null,</span>
+<span class="fc" id="L260">                    new TerminalTransport.Callback() {</span>
+                        @Override
+                        public void onResponse(int status, String body) {
+<span class="pc bpc" id="L263" title="2 of 4 branches missed.">                            if (status &gt;= 200 &amp;&amp; status &lt; 300) {</span>
+<span class="fc" id="L264">                                Map&lt;String, Object&gt; tx = map(parseAny(body));</span>
+<span class="pc bpc" id="L265" title="2 of 4 branches missed.">                                if (tx != null &amp;&amp; s.invoice.equals(string(tx.get(&quot;invoiceNumber&quot;)))) {</span>
+<span class="fc" id="L266">                                    evaluate(s, tx);</span>
+                                }
+                            }
+<span class="fc" id="L269">                        }</span>
+
+                        @Override
+                        public void onError(Throwable error) {
+                            // The poll, or the deadline, still settles it.
+<span class="nc" id="L274">                        }</span>
+                    });
+        }
+<span class="fc" id="L277">    }</span>
+
+    /// Checks that the device is reachable, with Helcim's ping request.
+    ///
+    /// #### Returns
+    ///
+    /// true when Helcim reached the device, false when it answered that it
+    /// could not; fails when Helcim could not be asked at all
+    public AsyncResource&lt;Boolean&gt; ping() {
+<span class="fc" id="L286">        final AsyncResource&lt;Boolean&gt; out = new AsyncResource&lt;Boolean&gt;();</span>
+<span class="fc" id="L287">        transport.send(&quot;GET&quot;, apiBase + &quot;/v2/devices/&quot; + Util.encodeUrl(deviceCode) + &quot;/ping&quot;, headers(), null,</span>
+<span class="fc" id="L288">                null, new TerminalTransport.Callback() {</span>
+                    @Override
+                    public void onResponse(int status, String body) {
+<span class="pc bpc" id="L291" title="2 of 4 branches missed.">                        out.complete(status &gt;= 200 &amp;&amp; status &lt; 300);</span>
+<span class="fc" id="L292">                    }</span>
+
+                    @Override
+                    public void onError(Throwable error) {
+<span class="nc" id="L296">                        out.error(error);</span>
+<span class="nc" id="L297">                    }</span>
+                });
+<span class="fc" id="L299">        return out;</span>
+    }
+
+    private void schedulePoll(final Sale s) {
+<span class="pc bpc" id="L303" title="1 of 2 branches missed.">        if (pollInterval &lt;= 0) {</span>
+<span class="nc" id="L304">            schedule(1000, new Runnable() {</span>
+                @Override
+                public void run() {
+<span class="nc" id="L307">                    checkDeadline(s);</span>
+<span class="nc" id="L308">                }</span>
+            });
+<span class="nc" id="L310">            return;</span>
+        }
+<span class="fc" id="L312">        schedule(pollInterval, new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="fc" id="L315">                poll(s);</span>
+<span class="fc" id="L316">            }</span>
+        });
+<span class="fc" id="L318">    }</span>
+
+    private boolean checkDeadline(Sale s) {
+<span class="pc bpc" id="L321" title="1 of 2 branches missed.">        if (s.done) {</span>
+<span class="nc" id="L322">            return true;</span>
+        }
+<span class="fc bfc" id="L324" title="All 2 branches covered.">        if (System.currentTimeMillis() &gt; s.giveUpAt) {</span>
+<span class="fc" id="L325">            fail(s, new TerminalOutcomeUnknownException(&quot;Helcim has not reported invoice &quot; + s.invoice</span>
+                    + &quot;; check it before charging again&quot;, s.invoice));
+<span class="fc" id="L327">            return true;</span>
+        }
+<span class="pc bpc" id="L329" title="1 of 2 branches missed.">        if (pollInterval &lt;= 0) {</span>
+<span class="nc" id="L330">            schedulePoll(s);</span>
+        }
+<span class="fc" id="L332">        return false;</span>
+    }
+
+    private void poll(final Sale s) {
+<span class="fc bfc" id="L336" title="All 2 branches covered.">        if (checkDeadline(s)) {</span>
+<span class="fc" id="L337">            return;</span>
+        }
+<span class="fc" id="L339">        transport.send(&quot;GET&quot;, apiBase + &quot;/v2/card-transactions?invoiceNumber=&quot; + Util.encodeUrl(s.invoice),</span>
+<span class="fc" id="L340">                headers(), null, null, new TerminalTransport.Callback() {</span>
+                    @Override
+                    public void onResponse(int status, String body) {
+<span class="pc bpc" id="L343" title="1 of 2 branches missed.">                        if (s.done) {</span>
+<span class="nc" id="L344">                            return;</span>
+                        }
+<span class="pc bpc" id="L346" title="2 of 4 branches missed.">                        Map&lt;String, Object&gt; tx = status &gt;= 200 &amp;&amp; status &lt; 300</span>
+<span class="pc" id="L347">                                ? pickTransaction(parseAny(body), s.invoice) : null;</span>
+<span class="fc bfc" id="L348" title="All 4 branches covered.">                        if (tx == null || !evaluate(s, tx)) {</span>
+<span class="fc" id="L349">                            schedulePoll(s);</span>
+                        }
+<span class="fc" id="L351">                    }</span>
+
+                    @Override
+                    public void onError(Throwable error) {
+<span class="nc bnc" id="L355" title="All 2 branches missed.">                        if (!s.done) {</span>
+<span class="nc" id="L356">                            schedulePoll(s);</span>
+                        }
+<span class="nc" id="L358">                    }</span>
+                });
+<span class="fc" id="L360">    }</span>
+
+    /// The purchase for `invoice` among the card transactions Helcim
+    /// listed: an approved one when there is any, else the last one listed.
+    static Map&lt;String, Object&gt; pickTransaction(Object list, String invoice) {
+<span class="pc bpc" id="L365" title="1 of 2 branches missed.">        if (!(list instanceof List)) {</span>
+<span class="nc" id="L366">            return null;</span>
+        }
+<span class="fc" id="L368">        Map&lt;String, Object&gt; found = null;</span>
+<span class="fc bfc" id="L369" title="All 2 branches covered.">        for (Object o : (List&lt;?&gt;) list) {</span>
+<span class="fc" id="L370">            Map&lt;String, Object&gt; tx = map(o);</span>
+<span class="pc bpc" id="L371" title="2 of 4 branches missed.">            if (tx == null || !invoice.equals(string(tx.get(&quot;invoiceNumber&quot;)))) {</span>
+<span class="nc" id="L372">                continue;</span>
+            }
+<span class="fc" id="L374">            String type = string(tx.get(&quot;type&quot;));</span>
+<span class="pc bpc" id="L375" title="2 of 4 branches missed.">            if (type != null &amp;&amp; !&quot;purchase&quot;.equals(type)) {</span>
+<span class="nc" id="L376">                continue;</span>
+            }
+<span class="fc bfc" id="L378" title="All 2 branches covered.">            if (&quot;APPROVED&quot;.equals(string(tx.get(&quot;status&quot;)))) {</span>
+<span class="fc" id="L379">                return tx;</span>
+            }
+<span class="fc" id="L381">            found = tx;</span>
+<span class="fc" id="L382">        }</span>
+<span class="fc" id="L383">        return found;</span>
+    }
+
+    private boolean evaluate(Sale s, Map&lt;String, Object&gt; tx) {
+<span class="fc" id="L387">        TerminalResult r = transactionResult(tx, s.invoice);</span>
+<span class="pc bpc" id="L388" title="1 of 2 branches missed.">        if (r == null) {</span>
+<span class="nc" id="L389">            return false;</span>
+        }
+<span class="fc bfc" id="L391" title="All 2 branches covered.">        if (r.getStatus() == TerminalResult.Status.DECLINED) {</span>
+            // The customer may present another card on the same invoice after a
+            // decline, and that purchase can still be approved. A decline is
+            // final only once no approval has appeared for declineGrace ms.
+<span class="fc" id="L395">            long now = System.currentTimeMillis();</span>
+<span class="pc bpc" id="L396" title="1 of 2 branches missed.">            if (s.declinedAt == 0) {</span>
+<span class="fc" id="L397">                s.declinedAt = now;</span>
+            }
+<span class="fc bfc" id="L399" title="All 2 branches covered.">            if (now - s.declinedAt &lt; declineGrace) {</span>
+<span class="fc" id="L400">                return false;</span>
+            }
+        }
+<span class="fc" id="L403">        finish(s, r);</span>
+<span class="fc" id="L404">        return true;</span>
+    }
+
+    /// Sets how long a decline must stand, with no approval for the same
+    /// invoice, before the sale is reported declined.
+    ///
+    /// #### Parameters
+    ///
+    /// - `declineGrace`: milliseconds; 20000 by default
+    public void setDeclineGrace(int declineGrace) {
+<span class="fc" id="L414">        this.declineGrace = declineGrace;</span>
+<span class="fc" id="L415">    }</span>
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; lookup(final String reference) {
+<span class="fc" id="L419">        final AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="pc bpc" id="L420" title="2 of 4 branches missed.">        if (reference == null || reference.length() == 0) {</span>
+<span class="nc" id="L421">            out.error(new IllegalArgumentException(&quot;reference&quot;));</span>
+<span class="nc" id="L422">            return out;</span>
+        }
+<span class="fc" id="L424">        transport.send(&quot;GET&quot;, apiBase + &quot;/v2/card-transactions/&quot; + Util.encodeUrl(reference), headers(), null, null,</span>
+<span class="fc" id="L425">                new TerminalTransport.Callback() {</span>
+                    @Override
+                    public void onResponse(int status, String body) {
+<span class="pc bpc" id="L428" title="2 of 4 branches missed.">                        TerminalResult r = status &gt;= 200 &amp;&amp; status &lt; 300</span>
+<span class="pc" id="L429">                                ? transactionResult(map(parseAny(body)), null) : null;</span>
+<span class="pc bpc" id="L430" title="1 of 2 branches missed.">                        if (r == null) {</span>
+<span class="nc" id="L431">                            out.error(new IOException(&quot;Helcim answered HTTP &quot; + status + &quot; for &quot; + reference));</span>
+                        } else {
+<span class="fc" id="L433">                            out.complete(r);</span>
+                        }
+<span class="fc" id="L435">                    }</span>
+
+                    @Override
+                    public void onError(Throwable error) {
+<span class="nc" id="L439">                        out.error(error);</span>
+<span class="nc" id="L440">                    }</span>
+                });
+<span class="fc" id="L442">        return out;</span>
+    }
+
+    /// Runs `task` on the EDT after `delay` milliseconds. Overridable so a
+    /// subclass can drive the polling from its own clock.
+    ///
+    /// #### Parameters
+    ///
+    /// - `delay`: the delay in milliseconds
+    ///
+    /// - `task`: what to run
+    protected void schedule(int delay, Runnable task) {
+<span class="nc" id="L454">        CN.setTimeout(delay, task);</span>
+<span class="nc" id="L455">    }</span>
+
+    /// Maps a Helcim card transaction; null when its status is neither
+    /// `APPROVED` nor `DECLINED`. Package-private for the tests.
+    static TerminalResult transactionResult(Map&lt;String, Object&gt; tx, String invoice) {
+<span class="pc bpc" id="L460" title="1 of 2 branches missed.">        if (tx == null) {</span>
+<span class="nc" id="L461">            return null;</span>
+        }
+<span class="fc" id="L463">        String status = string(tx.get(&quot;status&quot;));</span>
+        TerminalResult.Status s;
+<span class="fc bfc" id="L465" title="All 2 branches covered.">        if (&quot;APPROVED&quot;.equals(status)) {</span>
+<span class="fc" id="L466">            s = TerminalResult.Status.APPROVED;</span>
+<span class="pc bpc" id="L467" title="1 of 2 branches missed.">        } else if (&quot;DECLINED&quot;.equals(status)) {</span>
+<span class="fc" id="L468">            s = TerminalResult.Status.DECLINED;</span>
+        } else {
+<span class="nc" id="L470">            return null;</span>
+        }
+<span class="fc bfc" id="L472" title="All 2 branches covered.">        TerminalResult.Builder b = new TerminalResult.Builder(s).transactionId(text(tx.get(&quot;transactionId&quot;)))</span>
+<span class="fc" id="L473">                .reference(invoice != null ? invoice : string(tx.get(&quot;invoiceNumber&quot;))).message(status);</span>
+<span class="fc" id="L474">        Object amount = tx.get(&quot;amount&quot;);</span>
+<span class="fc" id="L475">        String currency = string(tx.get(&quot;currency&quot;));</span>
+<span class="pc bpc" id="L476" title="2 of 4 branches missed.">        if (amount instanceof Number &amp;&amp; currency != null) {</span>
+            // Helcim's terminals take CAD and USD only, both with two decimals.
+<span class="fc" id="L478">            b.amount(Math.round(((Number) amount).doubleValue() * 100), currency);</span>
+        }
+<span class="fc" id="L480">        CardReceipt r = new CardReceipt();</span>
+<span class="fc" id="L481">        r.setBrand(string(tx.get(&quot;cardType&quot;)));</span>
+<span class="fc" id="L482">        r.setAuthorizationCode(text(tx.get(&quot;approvalCode&quot;)));</span>
+<span class="fc" id="L483">        String pan = text(tx.get(&quot;cardNumber&quot;));</span>
+<span class="pc bpc" id="L484" title="2 of 4 branches missed.">        if (pan != null &amp;&amp; pan.length() == 10) {</span>
+            // Helcim returns the first six and last four digits.
+<span class="fc" id="L486">            r.setMaskedPan(pan.substring(0, 6) + &quot;******&quot; + pan.substring(6));</span>
+<span class="nc bnc" id="L487" title="All 2 branches missed.">        } else if (pan != null) {</span>
+<span class="nc" id="L488">            r.setMaskedPan(pan);</span>
+        }
+<span class="fc" id="L490">        r.setTerminalId(string(tx.get(&quot;deviceCode&quot;)));</span>
+<span class="fc" id="L491">        b.receipt(r);</span>
+<span class="fc" id="L492">        return b.build();</span>
+    }
+
+    private void finish(Sale s, TerminalResult r) {
+<span class="pc bpc" id="L496" title="1 of 2 branches missed.">        if (s.done) {</span>
+<span class="nc" id="L497">            return;</span>
+        }
+<span class="fc" id="L499">        s.done = true;</span>
+<span class="pc bpc" id="L500" title="1 of 2 branches missed.">        if (current == s) { //NOPMD CompareObjectsWithEquals - identity: is this still the sale in flight</span>
+<span class="fc" id="L501">            current = null;</span>
+        }
+<span class="fc" id="L503">        s.out.complete(r);</span>
+<span class="fc" id="L504">    }</span>
+
+    void fail(Sale s, Throwable t) {
+<span class="pc bpc" id="L507" title="1 of 2 branches missed.">        if (s.done) {</span>
+<span class="nc" id="L508">            return;</span>
+        }
+<span class="fc" id="L510">        s.done = true;</span>
+<span class="pc bpc" id="L511" title="1 of 2 branches missed.">        if (current == s) { //NOPMD CompareObjectsWithEquals - identity: is this still the sale in flight</span>
+<span class="fc" id="L512">            current = null;</span>
+        }
+<span class="fc" id="L514">        s.out.error(t);</span>
+<span class="fc" id="L515">    }</span>
+
+    private Map&lt;String, String&gt; headers() {
+<span class="fc" id="L518">        Map&lt;String, String&gt; h = new HashMap&lt;String, String&gt;();</span>
+<span class="fc" id="L519">        h.put(&quot;accept&quot;, &quot;application/json&quot;);</span>
+<span class="fc bfc" id="L520" title="All 2 branches covered.">        if (apiToken != null) {</span>
+<span class="fc" id="L521">            h.put(&quot;api-token&quot;, apiToken);</span>
+        }
+<span class="fc" id="L523">        return h;</span>
+    }
+
+    /// Formats minor units as a JSON number with two decimals, the format
+    /// Helcim documents for `transactionAmount` (CAD and USD only).
+    /// Package-private for the tests.
+    static String decimal(long amount) {
+<span class="fc" id="L530">        return ProviderSupport.toDecimal(amount, &quot;USD&quot;);</span>
+    }
+
+
+    /// Parses a JSON object or array; null when unreadable.
+    static Object parseAny(String text) {
+<span class="pc bpc" id="L536" title="2 of 4 branches missed.">        if (text == null || text.length() == 0) {</span>
+<span class="nc" id="L537">            return null;</span>
+        }
+        try {
+<span class="fc" id="L540">            Map&lt;String, Object&gt; m = JSONParser.parseJSON(text);</span>
+<span class="fc" id="L541">            Object root = m.get(&quot;root&quot;);</span>
+            // JSONParser wraps a top level array as &quot;root&quot;.
+<span class="pc bpc" id="L543" title="1 of 4 branches missed.">            return root instanceof List &amp;&amp; m.size() == 1 ? root : m;</span>
+<span class="nc" id="L544">        } catch (IOException e) {</span>
+<span class="nc" id="L545">            return null;</span>
+        }
+    }
+
+    private static String errorMessage(Object json, int status) {
+<span class="fc" id="L550">        Map&lt;String, Object&gt; m = map(json);</span>
+<span class="pc bpc" id="L551" title="1 of 2 branches missed.">        Object errors = m == null ? null : m.get(&quot;errors&quot;);</span>
+<span class="fc" id="L552">        String e = text(errors);</span>
+<span class="pc bpc" id="L553" title="1 of 2 branches missed.">        return e != null ? e : &quot;Helcim answered HTTP &quot; + status;</span>
+    }
+
+
+
+
+    /// A string or a whole number as text; Helcim's examples show IDs and
+    /// card digits both ways.
+    private static String text(Object o) {
+<span class="fc bfc" id="L562" title="All 2 branches covered.">        if (o instanceof String) {</span>
+<span class="fc" id="L563">            return (String) o;</span>
+        }
+<span class="pc bpc" id="L565" title="1 of 2 branches missed.">        if (o instanceof Number) {</span>
+<span class="fc" id="L566">            return Long.toString(((Number) o).longValue());</span>
+        }
+<span class="nc" id="L568">        return null;</span>
+    }
+
+    /// One sale's state.
+    static final class Sale {
+        final AsyncResource&lt;TerminalResult&gt; out;
+        final String invoice;
+        long giveUpAt;
+        long declinedAt;
+        boolean accepted;
+        boolean done;
+
+<span class="fc" id="L580">        Sale(AsyncResource&lt;TerminalResult&gt; out, String invoice) {</span>
+<span class="fc" id="L581">            this.out = out;</span>
+<span class="fc" id="L582">            this.invoice = invoice;</span>
+<span class="fc" id="L583">        }</span>
+    }
+
+    /// Registers this provider with [TerminalRegistry] as &quot;helcim&quot;. Its
+    /// settings:
+    ///
+    /// - `deviceCode`: the device's four character code (required)
+    /// - `apiToken`: the API token, or absent when your server adds it
+    /// - `apiBase`: another base URL, such as your server; defaults to
+    ///   Helcim's API
+    public static void register() {
+<span class="fc" id="L594">        TerminalRegistry.register(&quot;helcim&quot;, new Factory());</span>
+<span class="fc" id="L595">    }</span>
+
+    private static final class Factory implements TerminalFactory {
+        @Override
+        public PaymentTerminal create(TerminalSettings s) {
+<span class="fc" id="L600">            HelcimTerminal t = new HelcimTerminal(s.require(&quot;deviceCode&quot;), s.get(&quot;apiToken&quot;));</span>
+<span class="fc" id="L601">            String base = s.get(&quot;apiBase&quot;);</span>
+<span class="pc bpc" id="L602" title="1 of 2 branches missed.">            if (base != null) {</span>
+<span class="fc" id="L603">                t.setApiBase(base);</span>
+            }
+<span class="fc" id="L605">            return t;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

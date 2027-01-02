@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SupportTool.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.messaging.support</a> &gt; <span class="el_source">SupportTool.java</span></div><h1>SupportTool.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.messaging.support;
+
+import com.codename1.ai.Tool;
+import com.codename1.ai.ToolHandler;
+
+/// An action of the app the support assistant may take: look up an order,
+/// read the app version, attach the log, restore a purchase.
+///
+/// A tool that changes something is declared `mutating`, and the assistant
+/// then asks the user before every call, showing what it is about to do. A
+/// message, a help article or anything else the model reads can ask it to
+/// call a tool, so the confirmation is the defence that does not depend on the
+/// model refusing.
+///
+/// ```java
+/// SupportTool version = SupportTool.readOnly(&quot;app_version&quot;, &quot;The installed app version&quot;,
+///         &quot;{\&quot;type\&quot;:\&quot;object\&quot;,\&quot;properties\&quot;:{}}&quot;, args -&gt; &quot;{\&quot;version\&quot;:\&quot;&quot; + Display.getInstance().getProperty(&quot;AppVersion&quot;, &quot;?&quot;) + &quot;\&quot;}&quot;);
+/// ```
+public final class SupportTool {
+    private final Tool tool;
+    private final boolean mutating;
+    private final String confirmText;
+
+<span class="fc" id="L46">    private SupportTool(Tool tool, boolean mutating, String confirmText) {</span>
+<span class="fc" id="L47">        this.tool = tool;</span>
+<span class="fc" id="L48">        this.mutating = mutating;</span>
+<span class="fc" id="L49">        this.confirmText = confirmText;</span>
+<span class="fc" id="L50">    }</span>
+
+    /// A tool that only reads.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the name the model calls it by
+    ///
+    /// - `description`: what it does, for the model
+    ///
+    /// - `parametersJsonSchema`: a JSON schema of its arguments
+    ///
+    /// - `handler`: runs it and answers JSON
+    public static SupportTool readOnly(String name, String description, String parametersJsonSchema,
+            ToolHandler handler) {
+<span class="fc" id="L65">        return new SupportTool(new Tool(name, description, parametersJsonSchema, handler), false, null);</span>
+    }
+
+    /// A tool that changes something; the user confirms every call.
+    ///
+    /// #### Parameters
+    ///
+    /// - `confirmText`: the question shown to the user, for example &quot;Restore your purchases?&quot;
+    public static SupportTool mutating(String name, String description, String parametersJsonSchema,
+            String confirmText, ToolHandler handler) {
+<span class="pc bpc" id="L75" title="1 of 2 branches missed.">        return new SupportTool(new Tool(name, description, parametersJsonSchema, handler), true,</span>
+                confirmText == null ? &quot;Allow the assistant to run &quot; + name + &quot;?&quot; : confirmText);
+    }
+
+    /// The tool as the AI API sees it.
+    public Tool getTool() {
+<span class="fc" id="L81">        return tool;</span>
+    }
+
+    /// The name.
+    public String getName() {
+<span class="fc" id="L86">        return tool.getName();</span>
+    }
+
+    /// True when every call needs the user's confirmation.
+    public boolean isMutating() {
+<span class="fc" id="L91">        return mutating;</span>
+    }
+
+    /// The confirmation question; null for a read-only tool.
+    public String getConfirmText() {
+<span class="nc" id="L96">        return confirmText;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Ctx.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.script</a> &gt; <span class="el_source">Ctx.java</span></div><h1>Ctx.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.script;
+
+/// One run's state: the dialect, the control flow signal and the limits.
+final class Ctx {
+    static final int NORMAL = 0;
+    static final int BREAK = 1;
+    static final int CONTINUE = 2;
+    static final int RETURN = 3;
+
+    final boolean py;
+    final ScriptEngine engine;
+    int flow;
+    Object ret;
+    long steps;
+    long maxSteps;
+    int depth;
+    int maxDepth;
+    ScriptDebugger debugger;
+    /// Set inside an optional chain once a `?.` met null or undefined: the rest of the
+    /// chain is skipped. [Node.Chain] saves and restores it around each chain.
+    boolean shorted;
+
+<span class="fc" id="L45">    Ctx(ScriptEngine engine, boolean py, long maxSteps, int maxDepth) {</span>
+<span class="fc" id="L46">        this.engine = engine;</span>
+<span class="fc" id="L47">        this.py = py;</span>
+<span class="fc" id="L48">        this.maxSteps = maxSteps;</span>
+<span class="fc" id="L49">        this.maxDepth = maxDepth;</span>
+<span class="fc" id="L50">    }</span>
+
+    /// The line of the last step that named one. Work charged where no line is at hand
+    /// (writing a list, the JSON writer) passes 0 and is reported at this line.
+    int lastLine;
+
+    void step(int line) {
+<span class="fc bfc" id="L57" title="All 2 branches covered.">        if (line &gt; 0) {</span>
+<span class="fc" id="L58">            lastLine = line;</span>
+        }
+<span class="fc" id="L60">        steps++;</span>
+<span class="fc bfc" id="L61" title="All 2 branches covered.">        if (steps &gt; maxSteps) {</span>
+<span class="fc" id="L62">            throw new ScriptException(&quot;The script ran more than &quot; + maxSteps + &quot; steps&quot;, lastLine,</span>
+                    new ScriptError(&quot;RuntimeError&quot;, &quot;Step limit reached&quot;));
+        }
+<span class="fc" id="L65">    }</span>
+
+    /// Counts work done in one operation that grows with a number the script chose,
+    /// such as the length of `&quot;x&quot; * n`: one step per unit, so a single expression
+    /// cannot do what the step limit forbids a loop.
+    void charge(long units, int line) {
+<span class="fc bfc" id="L71" title="All 2 branches covered.">        if (units &gt; maxSteps - steps) {</span>
+<span class="fc" id="L72">            steps = maxSteps;</span>
+<span class="nc" id="L73">            step(line);</span>
+        }
+<span class="fc bfc" id="L75" title="All 2 branches covered.">        steps += units &gt; 0 ? units : 0;</span>
+<span class="fc" id="L76">    }</span>
+
+    private static final long FREE_BYTES = 32 &lt;&lt; 20;
+    long made;
+
+    /// Counts memory a script asked for. Copying is charged a small fraction of a step, which
+    /// is right for its time and lets a script that keeps the copies fill the heap; past the
+    /// first megabytes of a run each step therefore buys 16 bytes, whatever made them: the default
+    /// budget ends near 200 MB.
+    void made(long bytes, int line) {
+<span class="fc" id="L86">        made += bytes;</span>
+<span class="fc bfc" id="L87" title="All 2 branches covered.">        if (made &gt; FREE_BYTES) {</span>
+<span class="fc" id="L88">            charge(Math.min(bytes, made - FREE_BYTES) / 16, line);</span>
+        }
+<span class="fc" id="L90">    }</span>
+
+    /// Starts a run with its whole budget.
+    void begin() {
+<span class="fc" id="L94">        steps = 0;</span>
+<span class="fc" id="L95">        depth = 0;</span>
+<span class="fc" id="L96">        made = 0;</span>
+<span class="fc" id="L97">    }</span>
+
+    /// Counts reading through `units` characters, or moving as many list elements.
+    void scan(long units, int line) {
+<span class="fc bfc" id="L101" title="All 2 branches covered.">        if (units &gt; 1024) {</span>
+<span class="fc" id="L102">            charge(units / 1024, line);</span>
+        }
+<span class="fc" id="L104">    }</span>
+
+    /// Text and lists up to this size are allowed whatever the step limit: a host that gives
+    /// a formula a few hundred steps still hands it ordinary text.
+    private static final long FREE_SIZE = 1 &lt;&lt; 20;
+
+    /// Refuses a string or list of `size` characters or elements when the script could not
+    /// have built it one step at a time. Copies are charged a fraction of a step for each
+    /// unit, and doubling reaches gigabytes in thirty of them.
+    void limitSize(long size, int line) {
+<span class="fc bfc" id="L114" title="All 4 branches covered.">        if (size &gt; FREE_SIZE &amp;&amp; size &gt; maxSteps) {</span>
+<span class="nc" id="L115">            charge(Long.MAX_VALUE, line);</span>
+        }
+<span class="fc" id="L117">    }</span>
+
+    ScriptException error(String type, String message, int line) {
+<span class="fc" id="L120">        return new ScriptException(type + &quot;: &quot; + message, line, new ScriptError(type, message));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PerspectiveCamera.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">PerspectiveCamera.java</span></div><h1>PerspectiveCamera.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import com.codename1.util.MathUtil;
+
+import com.codename1.gpu.Camera;
+
+/// A camera with perspective, as three.js `PerspectiveCamera`.
+///
+/// ```java
+/// import com.codename1.gpu.scene.*;
+///
+/// Scene scene = new Scene();
+/// scene.add(new MeshNode(new TorusKnotGeometry(), new MeshStandardMaterial(0xffaa33)));
+/// scene.add(new DirectionalLight(0xffffff, 1.5f));
+/// PerspectiveCamera camera = new PerspectiveCamera(75, 0, 0.1f, 1000);
+/// camera.position.z = 5;
+/// SceneView view = new SceneView(scene, camera);
+/// Form form = new Form(&quot;3D&quot;, new BorderLayout());
+/// form.add(BorderLayout.CENTER, view);
+/// form.show();
+/// ```
+///
+/// With `aspect` left at 0, the renderer uses the view's own aspect each
+/// frame, so the usual three.js resize handler is not needed.
+public class PerspectiveCamera extends SceneCamera {
+    /// Vertical field of view in degrees.
+<span class="fc" id="L49">    public float fov = 50f;</span>
+    /// Width over height; 0 follows the view.
+    public float aspect;
+    /// Zoom factor; divides the field of view.
+<span class="fc" id="L53">    public float zoom = 1f;</span>
+
+    /// Creates a 50 degree camera that follows the view's aspect.
+<span class="fc" id="L56">    public PerspectiveCamera() {</span>
+<span class="fc" id="L57">    }</span>
+
+    /// Creates a camera that follows the view aspect.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fov`: vertical field of view in degrees
+    public PerspectiveCamera(float fov) {
+<span class="fc" id="L65">        this(fov, 0f, 0.1f, 2000f);</span>
+<span class="fc" id="L66">    }</span>
+
+    /// Creates a camera.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fov`: vertical field of view in degrees
+    ///
+    /// - `aspect`: width over height; 0 follows the view
+    public PerspectiveCamera(float fov, float aspect) {
+<span class="nc" id="L76">        this(fov, aspect, 0.1f, 2000f);</span>
+<span class="nc" id="L77">    }</span>
+
+    /// Creates a camera.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fov`: vertical field of view in degrees
+    ///
+    /// - `aspect`: width over height; 0 follows the view
+    ///
+    /// - `near`: near clipping distance
+    public PerspectiveCamera(float fov, float aspect, float near) {
+<span class="nc" id="L89">        this(fov, aspect, near, 2000f);</span>
+<span class="nc" id="L90">    }</span>
+
+    /// Creates a camera.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fov`: vertical field of view in degrees
+    ///
+    /// - `aspect`: width over height; 0 follows the view. three.js code
+    ///   usually passes `innerWidth / innerHeight`, which can stay or become 0
+    ///
+    /// - `near`: near clipping distance
+    ///
+    /// - `far`: far clipping distance
+<span class="fc" id="L104">    public PerspectiveCamera(float fov, float aspect, float near, float far) {</span>
+<span class="fc" id="L105">        this.fov = fov;</span>
+<span class="fc" id="L106">        this.aspect = aspect;</span>
+<span class="fc" id="L107">        this.near = near;</span>
+<span class="fc" id="L108">        this.far = far;</span>
+<span class="fc" id="L109">    }</span>
+
+    /// Kept so ported resize code compiles; the projection is rebuilt every
+    /// frame anyway.
+    public void updateProjectionMatrix() {
+<span class="nc" id="L114">    }</span>
+
+    @Override
+    protected void applyProjection(Camera camera, float viewAspect) {
+<span class="fc" id="L118">        float f = fov;</span>
+<span class="pc bpc" id="L119" title="2 of 4 branches missed.">        if (zoom &gt; 0f &amp;&amp; zoom != 1f) {</span>
+<span class="nc" id="L120">            f = (float) Math.toDegrees(2 * MathUtil.atan(Math.tan(Math.toRadians(fov) / 2) / zoom));</span>
+        }
+<span class="fc" id="L122">        camera.setPerspective(f, near, far);</span>
+<span class="fc bfc" id="L123" title="All 2 branches covered.">        camera.setAspect(aspect &gt; 0f ? aspect : viewAspect);</span>
+<span class="fc" id="L124">    }</span>
+
+    @Override
+    float zoomFactor() {
+<span class="fc" id="L128">        return zoom;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

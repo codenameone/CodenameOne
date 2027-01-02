@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TorusKnotGeometry.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">TorusKnotGeometry.java</span></div><h1>TorusKnotGeometry.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+/// A tube wound around a torus `p` times one way and `q` times the other, as
+/// three.js `TorusKnotGeometry`.
+public class TorusKnotGeometry extends BufferGeometry {
+    /// Creates a trefoil knot of radius 1 and tube 0.4.
+    public TorusKnotGeometry() {
+<span class="nc" id="L30">        this(1f, 0.4f, 64, 8, 2, 3);</span>
+<span class="nc" id="L31">    }</span>
+
+    /// Creates a trefoil knot.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radius`: the knot radius
+    ///
+    /// - `tube`: the tube radius
+    ///
+    /// - `tubularSegments`: segments along the tube
+    public TorusKnotGeometry(float radius, float tube, int tubularSegments) {
+<span class="nc" id="L43">        this(radius, tube, tubularSegments, 8, 2, 3);</span>
+<span class="nc" id="L44">    }</span>
+
+    /// Creates a trefoil knot.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radius`: the knot radius
+    ///
+    /// - `tube`: the tube radius
+    ///
+    /// - `tubularSegments`: segments along the tube
+    ///
+    /// - `radialSegments`: segments around the tube
+    public TorusKnotGeometry(float radius, float tube, int tubularSegments, int radialSegments) {
+<span class="nc" id="L58">        this(radius, tube, tubularSegments, radialSegments, 2, 3);</span>
+<span class="nc" id="L59">    }</span>
+
+    /// Creates a torus knot with q = 3.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radius`: the knot radius
+    ///
+    /// - `tube`: the tube radius
+    ///
+    /// - `tubularSegments`: segments along the tube
+    ///
+    /// - `radialSegments`: segments around the tube
+    ///
+    /// - `p`: windings around the axis
+    public TorusKnotGeometry(float radius, float tube, int tubularSegments, int radialSegments, int p) {
+<span class="nc" id="L75">        this(radius, tube, tubularSegments, radialSegments, p, 3);</span>
+<span class="nc" id="L76">    }</span>
+
+    /// Creates the classic trefoil knot (p = 2, q = 3) with 64 by 8 segments.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radius`: the knot's radius
+    ///
+    /// - `tube`: the tube's radius
+    public TorusKnotGeometry(float radius, float tube) {
+<span class="fc" id="L86">        this(radius, tube, 64, 8, 2, 3);</span>
+<span class="fc" id="L87">    }</span>
+
+    /// Creates a torus knot.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radius`: the knot's radius
+    ///
+    /// - `tube`: the tube's radius
+    ///
+    /// - `tubularSegments`: segments along the tube
+    ///
+    /// - `radialSegments`: segments around the tube
+    ///
+    /// - `p`: windings around the axis of symmetry
+    ///
+    /// - `q`: windings around the interior circle
+    public TorusKnotGeometry(final float radius, final float tube, int tubularSegments,
+<span class="fc" id="L105">                             int radialSegments, final int p, final int q) {</span>
+<span class="fc" id="L106">        final float[] a = new float[3];</span>
+<span class="fc" id="L107">        final float[] b = new float[3];</span>
+<span class="fc" id="L108">        fromSurface(Math.max(3, tubularSegments), Math.max(3, radialSegments), (u, v, out) -&gt; {</span>
+<span class="fc" id="L109">            double t = u * p * Math.PI * 2;</span>
+<span class="fc" id="L110">            curve(t, a, radius, p, q);</span>
+<span class="fc" id="L111">            curve(t + 0.01, b, radius, p, q);</span>
+<span class="fc" id="L112">            float tx = b[0] - a[0];</span>
+<span class="fc" id="L113">            float ty = b[1] - a[1];</span>
+<span class="fc" id="L114">            float tz = b[2] - a[2];</span>
+<span class="fc" id="L115">            float nx = b[0] + a[0];</span>
+<span class="fc" id="L116">            float ny = b[1] + a[1];</span>
+<span class="fc" id="L117">            float nz = b[2] + a[2];</span>
+            // binormal = T x N, normal = B x T
+<span class="fc" id="L119">            float bx = ty * nz - tz * ny;</span>
+<span class="fc" id="L120">            float by = tz * nx - tx * nz;</span>
+<span class="fc" id="L121">            float bz = tx * ny - ty * nx;</span>
+<span class="fc" id="L122">            nx = by * tz - bz * ty;</span>
+<span class="fc" id="L123">            ny = bz * tx - bx * tz;</span>
+<span class="fc" id="L124">            nz = bx * ty - by * tx;</span>
+<span class="fc" id="L125">            float bl = len(bx, by, bz);</span>
+<span class="fc" id="L126">            float nl = len(nx, ny, nz);</span>
+<span class="fc" id="L127">            double ang = v * Math.PI * 2;</span>
+<span class="fc" id="L128">            float cx = (float) -Math.cos(ang);</span>
+<span class="fc" id="L129">            float cy = (float) Math.sin(ang);</span>
+<span class="fc" id="L130">            float dx = (cx * nx / nl + cy * bx / bl);</span>
+<span class="fc" id="L131">            float dy = (cx * ny / nl + cy * by / bl);</span>
+<span class="fc" id="L132">            float dz = (cx * nz / nl + cy * bz / bl);</span>
+<span class="fc" id="L133">            out[0] = a[0] + tube * dx;</span>
+<span class="fc" id="L134">            out[1] = a[1] + tube * dy;</span>
+<span class="fc" id="L135">            out[2] = a[2] + tube * dz;</span>
+<span class="fc" id="L136">            out[3] = dx;</span>
+<span class="fc" id="L137">            out[4] = dy;</span>
+<span class="fc" id="L138">            out[5] = dz;</span>
+<span class="fc" id="L139">        });</span>
+<span class="fc" id="L140">    }</span>
+
+    private static void curve(double t, float[] o, float radius, int p, int q) {
+<span class="fc" id="L143">        double qp = (double) q / p * t;</span>
+<span class="fc" id="L144">        double cs = Math.cos(qp);</span>
+<span class="fc" id="L145">        o[0] = (float) (radius * (2 + cs) * 0.5 * Math.cos(t));</span>
+<span class="fc" id="L146">        o[1] = (float) (radius * (2 + cs) * 0.5 * Math.sin(t));</span>
+<span class="fc" id="L147">        o[2] = (float) (radius * Math.sin(qp) * 0.5);</span>
+<span class="fc" id="L148">    }</span>
+
+    private static float len(float x, float y, float z) {
+<span class="fc" id="L151">        float l = (float) Math.sqrt(x * x + y * y + z * z);</span>
+<span class="pc bpc" id="L152" title="1 of 2 branches missed.">        return l == 0f ? 1f : l;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

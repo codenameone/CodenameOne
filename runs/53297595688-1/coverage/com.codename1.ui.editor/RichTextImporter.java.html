@@ -1,0 +1,451 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RichTextImporter.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.editor</a> &gt; <span class="el_source">RichTextImporter.java</span></div><h1>RichTextImporter.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.ui.editor;
+
+import com.codename1.ui.RichTextFormat;
+import com.codename1.wordprocessing.Document;
+import com.codename1.wordprocessing.RichTextDocuments;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+
+/// Parses supported rich-text interchange formats into the shared editor model. HTML delegates to the
+/// framework HTML/XML parser; Markdown and RTF are read by `com.codename1.wordprocessing`, the one
+/// implementation of each in the framework; AsciiDoc is parsed here.
+public final class RichTextImporter {
+    private RichTextImporter() {
+    }
+
+    /// Parses rich text into the editor model. AsciiDoc is built directly; Markdown and RTF come
+    /// through the word processing readers.
+    public static HtmlImporter.Result parse(String content, RichTextFormat format) {
+<span class="pc bpc" id="L44" title="1 of 2 branches missed.">        String value = content == null ? &quot;&quot; : content;</span>
+<span class="fc bfc" id="L45" title="All 2 branches covered.">        if (format == RichTextFormat.HTML) {</span>
+<span class="fc" id="L46">            return HtmlImporter.parse(value);</span>
+        }
+<span class="fc bfc" id="L48" title="All 4 branches covered.">        if (format == RichTextFormat.MARKDOWN || format == RichTextFormat.RTF) {</span>
+<span class="fc" id="L49">            return readDocument(value, format);</span>
+        }
+<span class="fc bfc" id="L51" title="All 2 branches covered.">        if (format == RichTextFormat.ASCIIDOC) {</span>
+<span class="fc" id="L52">            return parseAsciiDoc(value);</span>
+        }
+<span class="fc" id="L54">        ModelBuilder builder = new ModelBuilder();</span>
+<span class="fc" id="L55">        List&lt;String&gt; plainLines = lines(value);</span>
+<span class="fc bfc" id="L56" title="All 2 branches covered.">        for (String plainLine : plainLines) {</span>
+<span class="fc" id="L57">            builder.startBlock(RichBlocks.PARAGRAPH, RichBlocks.LIST_NONE);</span>
+<span class="fc" id="L58">            builder.append(plainLine, TextStyle.DEFAULT, null);</span>
+<span class="fc" id="L59">        }</span>
+<span class="fc" id="L60">        return builder.result(false);</span>
+    }
+
+    /// Converts HTML produced by a browser fallback into another rich-text format through the shared
+    /// document model. Pure editors do not use this path for Markdown or AsciiDoc input.
+    public static String fromHtml(String html, RichTextFormat format) {
+<span class="nc bnc" id="L66" title="All 2 branches missed.">        return serialize(HtmlImporter.parse(html == null ? &quot;&quot; : html), format);</span>
+    }
+
+    /// Converts between non-HTML formats through the native rich-text model. This preserves source
+    /// mode in browser fallbacks without using HTML as an intermediate representation.
+    public static String convert(String content, RichTextFormat sourceFormat, RichTextFormat targetFormat) {
+<span class="nc bnc" id="L72" title="All 2 branches missed.">        RichTextFormat source = sourceFormat == null ? RichTextFormat.PLAIN_TEXT : sourceFormat;</span>
+<span class="nc bnc" id="L73" title="All 2 branches missed.">        RichTextFormat target = targetFormat == null ? RichTextFormat.PLAIN_TEXT : targetFormat;</span>
+<span class="nc bnc" id="L74" title="All 2 branches missed.">        if (source == target) {</span>
+<span class="nc bnc" id="L75" title="All 2 branches missed.">            return content == null ? &quot;&quot; : content;</span>
+        }
+<span class="nc" id="L77">        return serialize(parse(content, source), target);</span>
+    }
+
+    private static String serialize(HtmlImporter.Result result, RichTextFormat format) {
+<span class="nc" id="L81">        EditorDocument doc = new EditorDocument(result.getText());</span>
+<span class="nc" id="L82">        InlineStyles inline = new InlineStyles(doc.length());</span>
+<span class="nc bnc" id="L83" title="All 4 branches missed.">        for (int i = 0; i &lt; doc.length() &amp;&amp; i &lt; result.getStyles().size(); i++) {</span>
+<span class="nc" id="L84">            inline.setAt(i, result.getStyles().get(i));</span>
+        }
+<span class="nc" id="L86">        RichBlocks blocks = new RichBlocks(doc.getLineCount());</span>
+<span class="nc bnc" id="L87" title="All 4 branches missed.">        for (int i = 0; i &lt; blocks.count() &amp;&amp; i &lt; result.getBlocks().size(); i++) {</span>
+<span class="nc" id="L88">            RichBlocks.BlockAttr source = result.getBlocks().get(i);</span>
+<span class="nc" id="L89">            RichBlocks.BlockAttr target = blocks.get(i);</span>
+<span class="nc" id="L90">            target.type = source.type;</span>
+<span class="nc" id="L91">            target.align = source.align;</span>
+<span class="nc" id="L92">            target.listType = source.listType;</span>
+<span class="nc" id="L93">            target.indent = source.indent;</span>
+        }
+<span class="nc" id="L95">        return RichTextSerializer.serialize(doc, inline, blocks, result.getLinks(),</span>
+<span class="nc" id="L96">                result.getImageSources(), format);</span>
+    }
+
+    /// Converts content to an HTML fragment. HTML input is returned unchanged and plain text is escaped.
+    public static String toHtml(String content, RichTextFormat format) {
+<span class="nc bnc" id="L101" title="All 2 branches missed.">        String value = content == null ? &quot;&quot; : content;</span>
+<span class="nc bnc" id="L102" title="All 4 branches missed.">        if (format == null || format == RichTextFormat.PLAIN_TEXT) {</span>
+<span class="nc" id="L103">            return &quot;&lt;p&gt;&quot; + escape(value).replace(&quot;\n&quot;, &quot;&lt;br&gt;&quot;) + &quot;&lt;/p&gt;&quot;;</span>
+        }
+<span class="nc bnc" id="L105" title="All 2 branches missed.">        if (format == RichTextFormat.HTML) {</span>
+<span class="nc" id="L106">            return value;</span>
+        }
+<span class="nc bnc" id="L108" title="All 2 branches missed.">        if (format == RichTextFormat.ASCIIDOC) {</span>
+<span class="nc" id="L109">            return asciiDocToHtml(value);</span>
+        }
+<span class="nc" id="L111">        return serialize(readDocument(value, format), RichTextFormat.HTML);</span>
+    }
+
+    /// Markdown and RTF are read by `com.codename1.wordprocessing`, the one implementation of
+    /// each in the framework, and mapped straight onto the editor model.
+    private static HtmlImporter.Result readDocument(String value, RichTextFormat format) {
+        try {
+<span class="fc bfc" id="L118" title="All 2 branches covered.">            Document d = format == RichTextFormat.RTF ? RichTextDocuments.readRtf(value)</span>
+<span class="fc" id="L119">                    : RichTextDocuments.readMarkdown(value);</span>
+<span class="fc" id="L120">            return DocumentMapping.toEditor(d);</span>
+<span class="nc" id="L121">        } catch (IOException ex) {</span>
+            // damaged input still shows what text it has rather than nothing
+<span class="nc" id="L123">            return parse(value, RichTextFormat.PLAIN_TEXT);</span>
+        }
+    }
+
+    private static HtmlImporter.Result parseAsciiDoc(String source) {
+<span class="fc" id="L128">        ModelBuilder out = new ModelBuilder();</span>
+<span class="fc" id="L129">        List&lt;String&gt; sourceLines = lines(source);</span>
+<span class="fc" id="L130">        boolean literal = false;</span>
+<span class="fc bfc" id="L131" title="All 2 branches covered.">        for (String line : sourceLines) {</span>
+<span class="fc" id="L132">            String trimmed = line.trim();</span>
+<span class="pc bpc" id="L133" title="2 of 4 branches missed.">            boolean fence = &quot;----&quot;.equals(trimmed) || &quot;....&quot;.equals(trimmed);</span>
+<span class="pc bpc" id="L134" title="1 of 2 branches missed.">            if (fence) {</span>
+<span class="nc bnc" id="L135" title="All 2 branches missed.">                literal = !literal;</span>
+<span class="nc" id="L136">                continue;</span>
+            }
+<span class="pc bpc" id="L138" title="1 of 2 branches missed.">            if (line.startsWith(&quot;[source&quot;)) {</span>
+<span class="nc" id="L139">                continue;</span>
+            }
+<span class="pc bpc" id="L141" title="1 of 2 branches missed.">            if (literal) {</span>
+<span class="nc" id="L142">                out.startBlock(RichBlocks.PRE, RichBlocks.LIST_NONE);</span>
+<span class="nc" id="L143">                out.append(line, TextStyle.DEFAULT, null);</span>
+<span class="nc" id="L144">                continue;</span>
+            }
+
+<span class="fc" id="L147">            int type = RichBlocks.PARAGRAPH;</span>
+<span class="fc" id="L148">            int listType = RichBlocks.LIST_NONE;</span>
+<span class="fc" id="L149">            String inline = line;</span>
+<span class="fc" id="L150">            int heading = headingLevel(line, '=');</span>
+<span class="pc bpc" id="L151" title="3 of 8 branches missed.">            if (heading &gt; 0 &amp;&amp; heading &lt;= 6 &amp;&amp; line.length() &gt; heading &amp;&amp; line.charAt(heading) == ' ') {</span>
+<span class="fc" id="L152">                type = RichBlocks.H1 + heading - 1;</span>
+<span class="fc" id="L153">                inline = line.substring(heading + 1);</span>
+<span class="pc bpc" id="L154" title="1 of 2 branches missed.">            } else if (line.startsWith(&quot;&gt; &quot;)) {</span>
+<span class="nc" id="L155">                type = RichBlocks.BLOCKQUOTE;</span>
+<span class="nc" id="L156">                inline = line.substring(2);</span>
+            } else {
+<span class="fc" id="L158">                String list = asciiDocList(line);</span>
+<span class="fc bfc" id="L159" title="All 2 branches covered.">                if (list != null) {</span>
+<span class="pc bpc" id="L160" title="1 of 2 branches missed.">                    listType = &quot;ol&quot;.equals(list) ? RichBlocks.LIST_ORDERED : RichBlocks.LIST_UNORDERED;</span>
+<span class="fc" id="L161">                    inline = line.substring(Math.min(2, line.length())).trim();</span>
+                }
+            }
+<span class="fc" id="L164">            out.startBlock(type, listType);</span>
+<span class="fc" id="L165">            appendAsciiDocInline(out, inline, TextStyle.DEFAULT, null);</span>
+<span class="fc" id="L166">        }</span>
+<span class="fc" id="L167">        return out.result(true);</span>
+    }
+
+    private static void appendAsciiDocInline(ModelBuilder out, String value, TextStyle style, String href) {
+<span class="fc" id="L171">        int i = 0;</span>
+<span class="fc bfc" id="L172" title="All 2 branches covered.">        while (i &lt; value.length()) {</span>
+<span class="pc bpc" id="L173" title="1 of 4 branches missed.">            if (value.charAt(i) == '\\' &amp;&amp; i + 1 &lt; value.length()) {</span>
+<span class="fc" id="L174">                out.append(String.valueOf(value.charAt(i + 1)), style, href);</span>
+<span class="fc" id="L175">                i += 2;</span>
+<span class="fc" id="L176">                continue;</span>
+            }
+<span class="pc bpc" id="L178" title="1 of 2 branches missed.">            if (value.startsWith(&quot;image:&quot;, i)) {</span>
+<span class="nc" id="L179">                int open = value.indexOf('[', i + 6);</span>
+<span class="nc bnc" id="L180" title="All 2 branches missed.">                int close = open &lt; 0 ? -1 : value.indexOf(']', open + 1);</span>
+<span class="nc bnc" id="L181" title="All 4 branches missed.">                if (open &gt; i + 6 &amp;&amp; close &gt;= 0) {</span>
+<span class="nc" id="L182">                    out.appendImage(value.substring(i + 6, open), href);</span>
+<span class="nc" id="L183">                    i = close + 1;</span>
+<span class="nc" id="L184">                    continue;</span>
+                }
+            }
+<span class="pc bpc" id="L187" title="1 of 4 branches missed.">            if (value.startsWith(&quot;http://&quot;, i) || value.startsWith(&quot;https://&quot;, i)) {</span>
+<span class="fc" id="L188">                int open = value.indexOf('[', i);</span>
+<span class="pc bpc" id="L189" title="1 of 2 branches missed.">                int close = open &lt; 0 ? -1 : findMatchingBracket(value, open);</span>
+<span class="pc bpc" id="L190" title="2 of 4 branches missed.">                if (open &gt; i &amp;&amp; close &gt; open) {</span>
+<span class="fc" id="L191">                    String target = value.substring(i, open);</span>
+<span class="fc" id="L192">                    String label = value.substring(open + 1, close);</span>
+<span class="pc bpc" id="L193" title="1 of 4 branches missed.">                    if (label.startsWith(&quot;image:&quot;) &amp;&amp; label.endsWith(&quot;[]&quot;)) {</span>
+<span class="fc" id="L194">                        out.appendImage(label.substring(6, label.length() - 2), target);</span>
+<span class="fc" id="L195">                        i = close + 1;</span>
+<span class="fc" id="L196">                        continue;</span>
+                    }
+<span class="fc" id="L198">                    appendAsciiDocInline(out, label, style, target);</span>
+<span class="fc" id="L199">                    i = close + 1;</span>
+<span class="fc" id="L200">                    continue;</span>
+                }
+            }
+<span class="fc bfc" id="L203" title="All 4 branches covered.">            if (value.startsWith(&quot;[line-through]#&quot;, i) || value.startsWith(&quot;[underline]#&quot;, i)) {</span>
+<span class="fc" id="L204">                boolean strike = value.startsWith(&quot;[line-through]#&quot;, i);</span>
+<span class="fc bfc" id="L205" title="All 2 branches covered.">                int prefix = strike ? 15 : 12;</span>
+<span class="fc" id="L206">                int end = value.indexOf('#', i + prefix);</span>
+<span class="pc bpc" id="L207" title="1 of 2 branches missed.">                if (end &gt; i + prefix) {</span>
+<span class="fc bfc" id="L208" title="All 2 branches covered.">                    TextStyle nested = strike ? style.withStrike(true) : style.withUnderline(true);</span>
+<span class="fc" id="L209">                    appendAsciiDocInline(out, value.substring(i + prefix, end), nested, href);</span>
+<span class="fc" id="L210">                    i = end + 1;</span>
+<span class="fc" id="L211">                    continue;</span>
+                }
+            }
+<span class="fc" id="L214">            char marker = value.charAt(i);</span>
+<span class="pc bpc" id="L215" title="1 of 6 branches missed.">            if (marker == '*' || marker == '_' || marker == '+') {</span>
+<span class="fc" id="L216">                int end = value.indexOf(marker, i + 1);</span>
+<span class="pc bpc" id="L217" title="1 of 2 branches missed.">                if (end &gt; i + 1) {</span>
+<span class="pc bpc" id="L218" title="1 of 4 branches missed.">                    TextStyle nested = marker == '*' ? style.withBold(true)</span>
+<span class="pc" id="L219">                            : (marker == '_' ? style.withItalic(true) : style.withMonospace(true));</span>
+<span class="fc" id="L220">                    appendAsciiDocInline(out, value.substring(i + 1, end), nested, href);</span>
+<span class="fc" id="L221">                    i = end + 1;</span>
+<span class="fc" id="L222">                    continue;</span>
+                }
+            }
+<span class="fc" id="L225">            int next = i + 1;</span>
+<span class="fc bfc" id="L226" title="All 2 branches covered.">            while (next &lt; value.length()) {</span>
+<span class="fc" id="L227">                char c = value.charAt(next);</span>
+<span class="pc bpc" id="L228" title="1 of 8 branches missed.">                if (c == '\\' || c == '*' || c == '_' || c == '+'</span>
+<span class="fc bfc" id="L229" title="All 2 branches covered.">                        || value.startsWith(&quot;[line-through]#&quot;, next)</span>
+<span class="pc bpc" id="L230" title="1 of 4 branches missed.">                        || value.startsWith(&quot;[underline]#&quot;, next) || value.startsWith(&quot;http://&quot;, next)</span>
+<span class="pc bpc" id="L231" title="1 of 4 branches missed.">                        || value.startsWith(&quot;https://&quot;, next) || value.startsWith(&quot;image:&quot;, next)) {</span>
+<span class="nc" id="L232">                    break;</span>
+                }
+<span class="fc" id="L234">                next++;</span>
+<span class="fc" id="L235">            }</span>
+<span class="fc" id="L236">            out.append(value.substring(i, next), style, href);</span>
+<span class="fc" id="L237">            i = next;</span>
+<span class="fc" id="L238">        }</span>
+<span class="fc" id="L239">    }</span>
+
+    private static int findMatchingBracket(String value, int open) {
+<span class="fc" id="L242">        int depth = 0;</span>
+<span class="pc bpc" id="L243" title="1 of 2 branches missed.">        for (int i = open; i &lt; value.length(); i++) {</span>
+<span class="fc" id="L244">            char c = value.charAt(i);</span>
+<span class="pc bpc" id="L245" title="1 of 2 branches missed.">            if (c == '\\') {</span>
+<span class="nc" id="L246">                i++;</span>
+<span class="fc bfc" id="L247" title="All 2 branches covered.">            } else if (c == '[') {</span>
+<span class="fc" id="L248">                depth++;</span>
+<span class="fc bfc" id="L249" title="All 2 branches covered.">            } else if (c == ']') {</span>
+<span class="fc" id="L250">                depth--;</span>
+<span class="fc bfc" id="L251" title="All 2 branches covered.">                if (depth == 0) {</span>
+<span class="fc" id="L252">                    return i;</span>
+                }
+            }
+        }
+<span class="nc" id="L256">        return -1;</span>
+    }
+
+<span class="fc" id="L259">    private static final class ModelBuilder {</span>
+<span class="fc" id="L260">        @SuppressWarnings(&quot;PMD.AvoidStringBufferField&quot;)</span>
+        private final StringBuilder text = new StringBuilder();
+<span class="fc" id="L262">        private final List&lt;TextStyle&gt; styles = new ArrayList&lt;TextStyle&gt;();</span>
+<span class="fc" id="L263">        private final List&lt;RichBlocks.BlockAttr&gt; blocks = new ArrayList&lt;RichBlocks.BlockAttr&gt;();</span>
+<span class="fc" id="L264">        private final List&lt;String&gt; links = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L265">        private final List&lt;String&gt; imageSources = new ArrayList&lt;String&gt;();</span>
+
+        void startBlock(int type, int listType) {
+<span class="fc bfc" id="L268" title="All 2 branches covered.">            if (!blocks.isEmpty()) {</span>
+<span class="fc" id="L269">                append(&quot;\n&quot;, TextStyle.DEFAULT, null);</span>
+            }
+<span class="fc" id="L271">            RichBlocks.BlockAttr block = new RichBlocks.BlockAttr();</span>
+<span class="fc" id="L272">            block.type = type;</span>
+<span class="fc" id="L273">            block.listType = listType;</span>
+<span class="fc" id="L274">            blocks.add(block);</span>
+<span class="fc" id="L275">        }</span>
+
+        void append(String value, TextStyle style, String href) {
+<span class="fc bfc" id="L278" title="All 2 branches covered.">            for (int i = 0; i &lt; value.length(); i++) {</span>
+<span class="fc" id="L279">                text.append(value.charAt(i));</span>
+<span class="pc bpc" id="L280" title="1 of 2 branches missed.">                styles.add(style == null ? TextStyle.DEFAULT : style);</span>
+<span class="fc" id="L281">                links.add(href);</span>
+<span class="fc" id="L282">                imageSources.add(null);</span>
+            }
+<span class="fc" id="L284">        }</span>
+
+        void appendImage(String source, String href) {
+<span class="fc" id="L287">            text.append('\uFFFC');</span>
+<span class="fc" id="L288">            styles.add(TextStyle.DEFAULT);</span>
+<span class="fc" id="L289">            links.add(href);</span>
+<span class="fc" id="L290">            imageSources.add(source);</span>
+<span class="fc" id="L291">        }</span>
+
+        HtmlImporter.Result result(boolean blockContent) {
+<span class="pc bpc" id="L294" title="1 of 2 branches missed.">            if (blocks.isEmpty()) {</span>
+<span class="nc" id="L295">                blocks.add(new RichBlocks.BlockAttr());</span>
+            }
+<span class="fc" id="L297">            return new HtmlImporter.Result(text.toString(), styles, blocks, links, imageSources,</span>
+                    blockContent);
+        }
+    }
+
+    private static String asciiDocToHtml(String source) {
+<span class="nc" id="L303">        List&lt;String&gt; lines = lines(source);</span>
+<span class="nc" id="L304">        StringBuilder out = new StringBuilder();</span>
+<span class="nc" id="L305">        String list = null;</span>
+<span class="nc" id="L306">        boolean literal = false;</span>
+<span class="nc" id="L307">        StringBuilder code = new StringBuilder();</span>
+<span class="nc bnc" id="L308" title="All 2 branches missed.">        for (String line : lines) {</span>
+<span class="nc bnc" id="L309" title="All 4 branches missed.">            if (&quot;----&quot;.equals(line.trim()) || &quot;....&quot;.equals(line.trim())) {</span>
+<span class="nc bnc" id="L310" title="All 2 branches missed.">                if (literal) {</span>
+<span class="nc" id="L311">                    out.append(&quot;&lt;pre&gt;&quot;).append(escape(code.toString())).append(&quot;&lt;/pre&gt;&quot;);</span>
+<span class="nc" id="L312">                    code.setLength(0);</span>
+                }
+<span class="nc bnc" id="L314" title="All 2 branches missed.">                literal = !literal;</span>
+<span class="nc" id="L315">                continue;</span>
+            }
+<span class="nc bnc" id="L317" title="All 2 branches missed.">            if (literal) {</span>
+<span class="nc bnc" id="L318" title="All 2 branches missed.">                if (code.length() &gt; 0) {</span>
+<span class="nc" id="L319">                    code.append('\n');</span>
+                }
+<span class="nc" id="L321">                code.append(line);</span>
+<span class="nc" id="L322">                continue;</span>
+            }
+<span class="nc" id="L324">            String nextList = asciiDocList(line);</span>
+<span class="nc bnc" id="L325" title="All 2 branches missed.">            if (!equals(list, nextList)) {</span>
+<span class="nc" id="L326">                closeList(out, list);</span>
+<span class="nc" id="L327">                list = nextList;</span>
+<span class="nc bnc" id="L328" title="All 2 branches missed.">                if (list != null) {</span>
+<span class="nc" id="L329">                    out.append('&lt;').append(list).append('&gt;');</span>
+                }
+            }
+<span class="nc bnc" id="L332" title="All 2 branches missed.">            if (list != null) {</span>
+<span class="nc" id="L333">                out.append(&quot;&lt;li&gt;&quot;).append(asciiDocInline(line.substring(2).trim())).append(&quot;&lt;/li&gt;&quot;);</span>
+<span class="nc" id="L334">                continue;</span>
+            }
+<span class="nc bnc" id="L336" title="All 4 branches missed.">            if (line.trim().length() == 0 || line.startsWith(&quot;[source&quot;)) {</span>
+<span class="nc" id="L337">                continue;</span>
+            }
+<span class="nc" id="L339">            int heading = headingLevel(line, '=');</span>
+<span class="nc bnc" id="L340" title="All 8 branches missed.">            if (heading &gt; 0 &amp;&amp; heading &lt;= 6 &amp;&amp; line.length() &gt; heading &amp;&amp; line.charAt(heading) == ' ') {</span>
+<span class="nc" id="L341">                out.append(&quot;&lt;h&quot;).append(heading).append('&gt;')</span>
+<span class="nc" id="L342">                        .append(asciiDocInline(line.substring(heading + 1))).append(&quot;&lt;/h&quot;).append(heading).append('&gt;');</span>
+<span class="nc bnc" id="L343" title="All 2 branches missed.">            } else if (line.startsWith(&quot;&gt; &quot;)) {</span>
+<span class="nc" id="L344">                out.append(&quot;&lt;blockquote&gt;&quot;).append(asciiDocInline(line.substring(2))).append(&quot;&lt;/blockquote&gt;&quot;);</span>
+            } else {
+<span class="nc" id="L346">                out.append(&quot;&lt;p&gt;&quot;).append(asciiDocInline(line)).append(&quot;&lt;/p&gt;&quot;);</span>
+            }
+<span class="nc" id="L348">        }</span>
+<span class="nc" id="L349">        closeList(out, list);</span>
+<span class="nc bnc" id="L350" title="All 2 branches missed.">        if (literal) {</span>
+<span class="nc" id="L351">            out.append(&quot;&lt;pre&gt;&quot;).append(escape(code.toString())).append(&quot;&lt;/pre&gt;&quot;);</span>
+        }
+<span class="nc" id="L353">        return out.toString();</span>
+    }
+
+    private static String asciiDocInline(String value) {
+<span class="nc" id="L357">        StringBuilder out = new StringBuilder();</span>
+<span class="nc" id="L358">        int i = 0;</span>
+<span class="nc bnc" id="L359" title="All 2 branches missed.">        while (i &lt; value.length()) {</span>
+<span class="nc bnc" id="L360" title="All 4 branches missed.">            if (value.startsWith(&quot;http://&quot;, i) || value.startsWith(&quot;https://&quot;, i)) {</span>
+<span class="nc" id="L361">                int bracket = value.indexOf('[', i);</span>
+<span class="nc bnc" id="L362" title="All 2 branches missed.">                int end = bracket &lt; 0 ? -1 : value.indexOf(']', bracket + 1);</span>
+<span class="nc bnc" id="L363" title="All 2 branches missed.">                if (end &gt; bracket) {</span>
+<span class="nc" id="L364">                    out.append(&quot;&lt;a href=\&quot;&quot;).append(escapeAttribute(value.substring(i, bracket))).append(&quot;\&quot;&gt;&quot;)</span>
+<span class="nc" id="L365">                            .append(escape(value.substring(bracket + 1, end))).append(&quot;&lt;/a&gt;&quot;);</span>
+<span class="nc" id="L366">                    i = end + 1;</span>
+<span class="nc" id="L367">                    continue;</span>
+                }
+            }
+<span class="nc" id="L370">            char marker = value.charAt(i);</span>
+<span class="nc bnc" id="L371" title="All 6 branches missed.">            if (marker == '*' || marker == '_' || marker == '`') {</span>
+<span class="nc" id="L372">                int end = value.indexOf(marker, i + 1);</span>
+<span class="nc bnc" id="L373" title="All 2 branches missed.">                if (end &gt; i + 1) {</span>
+<span class="nc bnc" id="L374" title="All 4 branches missed.">                    String tag = marker == '*' ? &quot;strong&quot; : (marker == '_' ? &quot;em&quot; : &quot;span&quot;);</span>
+<span class="nc" id="L375">                    out.append('&lt;').append(tag).append('&gt;').append(escape(value.substring(i + 1, end)))</span>
+<span class="nc" id="L376">                            .append(&quot;&lt;/&quot;).append(tag).append('&gt;');</span>
+<span class="nc" id="L377">                    i = end + 1;</span>
+<span class="nc" id="L378">                    continue;</span>
+                }
+            }
+<span class="nc" id="L381">            appendEscaped(out, value.charAt(i++));</span>
+<span class="nc" id="L382">        }</span>
+<span class="nc" id="L383">        return out.toString();</span>
+    }
+
+    private static String asciiDocList(String line) {
+<span class="pc bpc" id="L387" title="1 of 2 branches missed.">        if (line.startsWith(&quot;* &quot;)) {</span>
+<span class="nc" id="L388">            return &quot;ul&quot;;</span>
+        }
+<span class="fc bfc" id="L390" title="All 2 branches covered.">        return line.startsWith(&quot;. &quot;) ? &quot;ol&quot; : null;</span>
+    }
+
+    private static int headingLevel(String line, char marker) {
+<span class="fc" id="L394">        int i = 0;</span>
+<span class="fc bfc" id="L395" title="All 4 branches covered.">        while (i &lt; line.length() &amp;&amp; line.charAt(i) == marker) {</span>
+<span class="fc" id="L396">            i++;</span>
+        }
+<span class="fc" id="L398">        return i;</span>
+    }
+
+    private static void closeList(StringBuilder out, String list) {
+<span class="nc bnc" id="L402" title="All 2 branches missed.">        if (list != null) {</span>
+<span class="nc" id="L403">            out.append(&quot;&lt;/&quot;).append(list).append('&gt;');</span>
+        }
+<span class="nc" id="L405">    }</span>
+
+    private static boolean equals(String a, String b) {
+<span class="nc bnc" id="L408" title="All 4 branches missed.">        return a == null ? b == null : a.equals(b);</span>
+    }
+
+    private static List&lt;String&gt; lines(String source) {
+<span class="fc" id="L412">        List&lt;String&gt; result = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L413">        int start = 0;</span>
+<span class="fc bfc" id="L414" title="All 2 branches covered.">        for (int i = 0; i &lt; source.length(); i++) {</span>
+<span class="fc bfc" id="L415" title="All 2 branches covered.">            if (source.charAt(i) == '\n') {</span>
+<span class="pc bpc" id="L416" title="1 of 4 branches missed.">                int end = i &gt; start &amp;&amp; source.charAt(i - 1) == '\r' ? i - 1 : i;</span>
+<span class="fc" id="L417">                result.add(source.substring(start, end));</span>
+<span class="fc" id="L418">                start = i + 1;</span>
+            }
+        }
+<span class="fc" id="L421">        result.add(source.substring(start));</span>
+<span class="fc" id="L422">        return result;</span>
+    }
+
+    private static String escape(String value) {
+<span class="nc" id="L426">        StringBuilder out = new StringBuilder(value.length());</span>
+<span class="nc bnc" id="L427" title="All 2 branches missed.">        for (int i = 0; i &lt; value.length(); i++) {</span>
+<span class="nc" id="L428">            appendEscaped(out, value.charAt(i));</span>
+        }
+<span class="nc" id="L430">        return out.toString();</span>
+    }
+
+    private static String escapeAttribute(String value) {
+<span class="nc" id="L434">        return escape(value).replace(&quot;\&quot;&quot;, &quot;&amp;quot;&quot;);</span>
+    }
+
+    private static void appendEscaped(StringBuilder out, char c) {
+<span class="nc bnc" id="L438" title="All 2 branches missed.">        if (c == '&amp;') {</span>
+<span class="nc" id="L439">            out.append(&quot;&amp;amp;&quot;);</span>
+<span class="nc bnc" id="L440" title="All 2 branches missed.">        } else if (c == '&lt;') {</span>
+<span class="nc" id="L441">            out.append(&quot;&amp;lt;&quot;);</span>
+<span class="nc bnc" id="L442" title="All 2 branches missed.">        } else if (c == '&gt;') {</span>
+<span class="nc" id="L443">            out.append(&quot;&amp;gt;&quot;);</span>
+<span class="nc bnc" id="L444" title="All 2 branches missed.">        } else if (c == '&quot;') {</span>
+<span class="nc" id="L445">            out.append(&quot;&amp;quot;&quot;);</span>
+        } else {
+<span class="nc" id="L447">            out.append(c);</span>
+        }
+<span class="nc" id="L449">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

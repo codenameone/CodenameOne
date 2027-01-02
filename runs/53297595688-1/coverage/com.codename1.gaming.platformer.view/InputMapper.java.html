@@ -1,0 +1,272 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>InputMapper.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gaming.platformer.view</a> &gt; <span class="el_source">InputMapper.java</span></div><h1>InputMapper.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.gaming.platformer.view;
+
+import com.codename1.gaming.GameInput;
+import com.codename1.gaming.Gamepad;
+import com.codename1.gaming.Gamepads;
+import com.codename1.gaming.platformer.Input;
+import com.codename1.ui.Display;
+
+/// Reads the keyboard, a gamepad and the on-screen controls of a
+/// `com.codename1.gaming.GameInput` into the `Input` bits a `PlatformWorld` steps
+/// with. Keyboard: arrows or WASD move, space/K jump, R run, Z/J dash, X/L
+/// fire, E activate, C alternate (jetpack, glide). Gamepad: stick or d-pad move,
+/// A jump, B dash, X fire, Y activate, right shoulder run, left shoulder
+/// alternate. On-screen buttons send the key codes above.
+///
+/// Subclass it or set other key codes to remap; the world only ever sees bits,
+/// so a replay is the same whichever device produced it.
+<span class="nc" id="L41">public class InputMapper {</span>
+<span class="nc" id="L42">    private int[] jumpKeys = {' ', 'k', 'K'};</span>
+<span class="nc" id="L43">    private int[] runKeys = {'r', 'R'};</span>
+<span class="nc" id="L44">    private int[] dashKeys = {'z', 'Z', 'j', 'J'};</span>
+<span class="nc" id="L45">    private int[] fireKeys = {'x', 'X', 'l', 'L'};</span>
+<span class="nc" id="L46">    private int[] activateKeys = {'e', 'E'};</span>
+<span class="nc" id="L47">    private int[] altKeys = {'c', 'C'};</span>
+<span class="nc" id="L48">    private float stickDeadZone = 0.35f;</span>
+    private boolean alwaysRun;
+<span class="nc" id="L50">    private int slot = -1;</span>
+
+    /// A mapper for one player of a shared-screen game. Player 0 has the left
+    /// of the keyboard (WASD to move, Space or F to jump, G to dash, H to
+    /// fire, E to act) and the first gamepad; player 1 has the right (the
+    /// arrows, Enter or / to jump, period to dash, comma to fire, M to act)
+    /// and the second gamepad. A mapper made with the constructor reads every
+    /// key and every gamepad, for a single player.
+    ///
+    /// #### Parameters
+    ///
+    /// - `player`: 0 or 1
+    ///
+    /// #### Returns
+    ///
+    /// a new mapper
+    public static InputMapper forPlayer(int player) {
+<span class="nc" id="L67">        InputMapper m = new InputMapper();</span>
+<span class="nc" id="L68">        m.slot = player;</span>
+<span class="nc bnc" id="L69" title="All 2 branches missed.">        if (player == 0) {</span>
+<span class="nc" id="L70">            m.jumpKeys = new int[] {' ', 'f', 'F'};</span>
+<span class="nc" id="L71">            m.dashKeys = new int[] {'g', 'G'};</span>
+<span class="nc" id="L72">            m.fireKeys = new int[] {'h', 'H'};</span>
+<span class="nc" id="L73">            m.activateKeys = new int[] {'e', 'E'};</span>
+<span class="nc" id="L74">            m.runKeys = new int[0];</span>
+<span class="nc" id="L75">            m.altKeys = new int[0];</span>
+        } else {
+<span class="nc" id="L77">            m.jumpKeys = new int[] {'\n', '\r', '/'};</span>
+<span class="nc" id="L78">            m.dashKeys = new int[] {'.'};</span>
+<span class="nc" id="L79">            m.fireKeys = new int[] {','};</span>
+<span class="nc" id="L80">            m.activateKeys = new int[] {'m', 'M'};</span>
+<span class="nc" id="L81">            m.runKeys = new int[0];</span>
+<span class="nc" id="L82">            m.altKeys = new int[0];</span>
+        }
+<span class="nc" id="L84">        return m;</span>
+    }
+
+    /// Which player this mapper reads for.
+    ///
+    /// #### Returns
+    ///
+    /// the player from `forPlayer`, or -1 for every key and gamepad
+    public int getPlayer() {
+<span class="nc" id="L93">        return slot;</span>
+    }
+
+    /// The keys that jump. On-screen buttons should send the first.
+    ///
+    /// #### Parameters
+    ///
+    /// - `keys`: key codes
+    public void setJumpKeys(int... keys) {
+<span class="nc" id="L102">        jumpKeys = copy(keys);</span>
+<span class="nc" id="L103">    }</span>
+
+    /// The keys that fire.
+    ///
+    /// #### Parameters
+    ///
+    /// - `keys`: key codes
+    public void setFireKeys(int... keys) {
+<span class="nc" id="L111">        fireKeys = copy(keys);</span>
+<span class="nc" id="L112">    }</span>
+
+    /// The keys that dash.
+    ///
+    /// #### Parameters
+    ///
+    /// - `keys`: key codes
+    public void setDashKeys(int... keys) {
+<span class="nc" id="L120">        dashKeys = copy(keys);</span>
+<span class="nc" id="L121">    }</span>
+
+    /// Runs without holding a key, as touch players expect.
+    ///
+    /// #### Parameters
+    ///
+    /// - `alwaysRun`: true to always run
+    public void setAlwaysRun(boolean alwaysRun) {
+<span class="nc" id="L129">        this.alwaysRun = alwaysRun;</span>
+<span class="nc" id="L130">    }</span>
+
+    /// The key code an on-screen jump button should send.
+    ///
+    /// #### Returns
+    ///
+    /// a key code
+    public int getJumpKey() {
+<span class="nc bnc" id="L138" title="All 2 branches missed.">        return jumpKeys.length == 0 ? ' ' : jumpKeys[0];</span>
+    }
+
+    /// The key code an on-screen fire button should send.
+    ///
+    /// #### Returns
+    ///
+    /// a key code
+    public int getFireKey() {
+<span class="nc bnc" id="L147" title="All 2 branches missed.">        return fireKeys.length == 0 ? 'x' : fireKeys[0];</span>
+    }
+
+    /// The key code an on-screen dash button should send.
+    ///
+    /// #### Returns
+    ///
+    /// a key code
+    public int getDashKey() {
+<span class="nc bnc" id="L156" title="All 2 branches missed.">        return dashKeys.length == 0 ? 'z' : dashKeys[0];</span>
+    }
+
+    private static int[] copy(int[] a) {
+<span class="nc" id="L160">        int[] c = new int[a.length];</span>
+<span class="nc" id="L161">        System.arraycopy(a, 0, c, 0, a.length);</span>
+<span class="nc" id="L162">        return c;</span>
+    }
+
+    /// Reads the current input.
+    ///
+    /// #### Parameters
+    ///
+    /// - `in`: the view's input state
+    ///
+    /// #### Returns
+    ///
+    /// `Input` bits
+    public int read(GameInput in) {
+<span class="nc bnc" id="L175" title="All 2 branches missed.">        if (slot &gt;= 0) {</span>
+<span class="nc" id="L176">            return readSlot(in);</span>
+        }
+<span class="nc" id="L178">        int bits = 0;</span>
+<span class="nc" id="L179">        float ax = in.getAxisX();</span>
+<span class="nc" id="L180">        float ay = in.getAxisY();</span>
+<span class="nc bnc" id="L181" title="All 6 branches missed.">        if (in.isGameKeyDown(Display.GAME_LEFT) || any(in, 'a', 'A') || ax &lt; -stickDeadZone</span>
+<span class="nc bnc" id="L182" title="All 2 branches missed.">                || in.isGamepadButtonDown(Gamepad.BUTTON_DPAD_LEFT)) {</span>
+<span class="nc" id="L183">            bits |= Input.LEFT;</span>
+        }
+<span class="nc bnc" id="L185" title="All 6 branches missed.">        if (in.isGameKeyDown(Display.GAME_RIGHT) || any(in, 'd', 'D') || ax &gt; stickDeadZone</span>
+<span class="nc bnc" id="L186" title="All 2 branches missed.">                || in.isGamepadButtonDown(Gamepad.BUTTON_DPAD_RIGHT)) {</span>
+<span class="nc" id="L187">            bits |= Input.RIGHT;</span>
+        }
+<span class="nc bnc" id="L189" title="All 6 branches missed.">        if (in.isGameKeyDown(Display.GAME_UP) || any(in, 'w', 'W') || ay &lt; -stickDeadZone</span>
+<span class="nc bnc" id="L190" title="All 2 branches missed.">                || in.isGamepadButtonDown(Gamepad.BUTTON_DPAD_UP)) {</span>
+<span class="nc" id="L191">            bits |= Input.UP;</span>
+        }
+<span class="nc bnc" id="L193" title="All 6 branches missed.">        if (in.isGameKeyDown(Display.GAME_DOWN) || any(in, 's', 'S') || ay &gt; stickDeadZone</span>
+<span class="nc bnc" id="L194" title="All 2 branches missed.">                || in.isGamepadButtonDown(Gamepad.BUTTON_DPAD_DOWN)) {</span>
+<span class="nc" id="L195">            bits |= Input.DOWN;</span>
+        }
+<span class="nc bnc" id="L197" title="All 4 branches missed.">        if (any(in, jumpKeys) || in.isGamepadButtonDown(Gamepad.BUTTON_A)) {</span>
+<span class="nc" id="L198">            bits |= Input.JUMP;</span>
+        }
+<span class="nc bnc" id="L200" title="All 6 branches missed.">        if (alwaysRun || any(in, runKeys) || in.isGamepadButtonDown(Gamepad.BUTTON_RIGHT_SHOULDER)) {</span>
+<span class="nc" id="L201">            bits |= Input.RUN;</span>
+        }
+<span class="nc bnc" id="L203" title="All 4 branches missed.">        if (any(in, dashKeys) || in.isGamepadButtonDown(Gamepad.BUTTON_B)) {</span>
+<span class="nc" id="L204">            bits |= Input.DASH;</span>
+        }
+<span class="nc bnc" id="L206" title="All 6 branches missed.">        if (any(in, fireKeys) || in.isGameKeyDown(Display.GAME_FIRE) || in.isGamepadButtonDown(Gamepad.BUTTON_X)) {</span>
+<span class="nc" id="L207">            bits |= Input.FIRE;</span>
+        }
+<span class="nc bnc" id="L209" title="All 4 branches missed.">        if (any(in, activateKeys) || in.isGamepadButtonDown(Gamepad.BUTTON_Y)) {</span>
+<span class="nc" id="L210">            bits |= Input.ACTIVATE;</span>
+        }
+<span class="nc bnc" id="L212" title="All 4 branches missed.">        if (any(in, altKeys) || in.isGamepadButtonDown(Gamepad.BUTTON_LEFT_SHOULDER)) {</span>
+<span class="nc" id="L213">            bits |= Input.ALT;</span>
+        }
+<span class="nc" id="L215">        return bits;</span>
+    }
+
+    private int readSlot(GameInput in) {
+<span class="nc" id="L219">        Gamepad pad = Gamepads.getGamepad(slot);</span>
+<span class="nc bnc" id="L220" title="All 4 branches missed.">        boolean usePad = pad != null &amp;&amp; pad.isConnected();</span>
+<span class="nc bnc" id="L221" title="All 2 branches missed.">        float ax = usePad ? pad.getAxis(Gamepad.AXIS_LEFT_X) : 0;</span>
+<span class="nc bnc" id="L222" title="All 2 branches missed.">        float ay = usePad ? pad.getAxis(Gamepad.AXIS_LEFT_Y) : 0;</span>
+<span class="nc bnc" id="L223" title="All 2 branches missed.">        boolean wasd = slot == 0;</span>
+<span class="nc" id="L224">        int bits = 0;</span>
+<span class="nc bnc" id="L225" title="All 8 branches missed.">        if ((wasd ? any(in, 'a', 'A') : in.isGameKeyDown(Display.GAME_LEFT)) || ax &lt; -stickDeadZone</span>
+<span class="nc bnc" id="L226" title="All 2 branches missed.">                || padDown(pad, usePad, Gamepad.BUTTON_DPAD_LEFT)) {</span>
+<span class="nc" id="L227">            bits |= Input.LEFT;</span>
+        }
+<span class="nc bnc" id="L229" title="All 8 branches missed.">        if ((wasd ? any(in, 'd', 'D') : in.isGameKeyDown(Display.GAME_RIGHT)) || ax &gt; stickDeadZone</span>
+<span class="nc bnc" id="L230" title="All 2 branches missed.">                || padDown(pad, usePad, Gamepad.BUTTON_DPAD_RIGHT)) {</span>
+<span class="nc" id="L231">            bits |= Input.RIGHT;</span>
+        }
+<span class="nc bnc" id="L233" title="All 8 branches missed.">        if ((wasd ? any(in, 'w', 'W') : in.isGameKeyDown(Display.GAME_UP)) || ay &lt; -stickDeadZone</span>
+<span class="nc bnc" id="L234" title="All 2 branches missed.">                || padDown(pad, usePad, Gamepad.BUTTON_DPAD_UP)) {</span>
+<span class="nc" id="L235">            bits |= Input.UP;</span>
+        }
+<span class="nc bnc" id="L237" title="All 8 branches missed.">        if ((wasd ? any(in, 's', 'S') : in.isGameKeyDown(Display.GAME_DOWN)) || ay &gt; stickDeadZone</span>
+<span class="nc bnc" id="L238" title="All 2 branches missed.">                || padDown(pad, usePad, Gamepad.BUTTON_DPAD_DOWN)) {</span>
+<span class="nc" id="L239">            bits |= Input.DOWN;</span>
+        }
+<span class="nc bnc" id="L241" title="All 4 branches missed.">        if (any(in, jumpKeys) || padDown(pad, usePad, Gamepad.BUTTON_A)) {</span>
+<span class="nc" id="L242">            bits |= Input.JUMP;</span>
+        }
+<span class="nc bnc" id="L244" title="All 4 branches missed.">        if (alwaysRun || padDown(pad, usePad, Gamepad.BUTTON_RIGHT_SHOULDER)) {</span>
+<span class="nc" id="L245">            bits |= Input.RUN;</span>
+        }
+<span class="nc bnc" id="L247" title="All 4 branches missed.">        if (any(in, dashKeys) || padDown(pad, usePad, Gamepad.BUTTON_B)) {</span>
+<span class="nc" id="L248">            bits |= Input.DASH;</span>
+        }
+<span class="nc bnc" id="L250" title="All 4 branches missed.">        if (any(in, fireKeys) || padDown(pad, usePad, Gamepad.BUTTON_X)) {</span>
+<span class="nc" id="L251">            bits |= Input.FIRE;</span>
+        }
+<span class="nc bnc" id="L253" title="All 4 branches missed.">        if (any(in, activateKeys) || padDown(pad, usePad, Gamepad.BUTTON_Y)) {</span>
+<span class="nc" id="L254">            bits |= Input.ACTIVATE;</span>
+        }
+<span class="nc" id="L256">        return bits;</span>
+    }
+
+    private static boolean padDown(Gamepad pad, boolean use, int button) {
+<span class="nc bnc" id="L260" title="All 4 branches missed.">        return use &amp;&amp; pad.isButtonDown(button);</span>
+    }
+
+    private static boolean any(GameInput in, int... keys) {
+<span class="nc bnc" id="L264" title="All 2 branches missed.">        for (int i = 0; i &lt; keys.length; i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow</span>
+<span class="nc bnc" id="L265" title="All 2 branches missed.">            if (in.isKeyDown(keys[i])) {</span>
+<span class="nc" id="L266">                return true;</span>
+            }
+        }
+<span class="nc" id="L269">        return false;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

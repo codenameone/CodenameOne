@@ -1,0 +1,492 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PaystackTerminal.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.payment.terminal.paystack</a> &gt; <span class="el_source">PaystackTerminal.java</span></div><h1>PaystackTerminal.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.payment.terminal.paystack;
+
+import com.codename1.io.Util;
+import com.codename1.payment.terminal.HttpTerminalTransport;
+import com.codename1.payment.terminal.PaymentTerminal;
+import com.codename1.payment.terminal.TerminalFactory;
+import com.codename1.payment.terminal.TerminalOperation;
+import com.codename1.payment.terminal.TerminalOutcomeUnknownException;
+import com.codename1.payment.terminal.TerminalPaymentRequest;
+import com.codename1.payment.terminal.TerminalRegistry;
+import com.codename1.payment.terminal.TerminalResult;
+import com.codename1.payment.terminal.TerminalSettings;
+import com.codename1.payment.terminal.TerminalTransport;
+import com.codename1.ui.CN;
+import com.codename1.util.AsyncResource;
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
+import com.codename1.io.JSONWriter;
+import static com.codename1.payment.terminal.ProviderSupport.string;
+import static com.codename1.payment.terminal.ProviderSupport.parseJson;
+
+/// A Paystack Terminal, driven through Paystack's REST API.
+///
+/// A sale checks that the terminal is online and available, creates a
+/// payment request for the customer, pushes it to the terminal as an
+/// `invoice` event with the `process` action, and then reads the payment
+/// request until Paystack reports it paid or failed. It is plain HTTPS and
+/// JSON, so it works on every platform with no native SDK.
+///
+/// #### Credentials
+///
+/// Paystack's API takes the integration's secret key, which must not ship in
+/// an app a customer can install. Pass null and point [#setApiBase(String)]
+/// at your own server, which adds the key and forwards the same paths to
+/// Paystack. Test and live mode follow the key.
+///
+/// ```java
+/// String secretKey = null; // null: your server adds the key
+/// PaystackTerminal terminal = new PaystackTerminal(&quot;Z0R4orOU&quot;, &quot;CUS_xqp6o5oja5cackf&quot;, secretKey);
+/// terminal.collect(new TerminalPaymentRequest(10000, &quot;NGN&quot;).setReference(&quot;order-7&quot;))
+///         .ready(result -&gt; System.out.println(result));
+/// ```
+///
+/// #### What it does
+///
+/// - Sales, and [#lookup(String)] of a payment request by its ID, which is
+///   the transaction ID this class reports.
+///
+/// A payment request needs a customer, so the terminal is created with the
+/// customer code (or ID) to bill; walk-in sales typically use one customer
+/// kept for the till. The request is created with email notification off,
+/// so only the terminal can collect it. Paystack documents no way to take a
+/// pushed request back off the terminal, so [#cancel()] does nothing and
+/// the card holder cancels on the terminal. Refunds, pre-authorizations,
+/// tips and cashback are not part of Paystack's terminal flow and are not
+/// supported.
+public class PaystackTerminal extends PaymentTerminal {
+    private static final String API = &quot;https://api.paystack.co&quot;;
+
+    private final String terminalId;
+    private final String customer;
+    private final String secretKey;
+<span class="fc" id="L86">    private String apiBase = API;</span>
+<span class="fc" id="L87">    private TerminalTransport transport = new HttpTerminalTransport();</span>
+<span class="fc" id="L88">    private int pollInterval = 1000;</span>
+<span class="fc" id="L89">    private long maxWait = 5 * 60 * 1000L;</span>
+    private Sale current;
+
+    /// #### Parameters
+    ///
+    /// - `terminalId`: the terminal's ID
+    ///
+    /// - `customer`: the code or ID of the Paystack customer each payment
+    ///   request is issued to
+    ///
+    /// - `secretKey`: sent as a bearer token; may be null when your own
+    ///   server adds it
+<span class="fc" id="L101">    public PaystackTerminal(String terminalId, String customer, String secretKey) {</span>
+<span class="pc bpc" id="L102" title="2 of 4 branches missed.">        if (terminalId == null || terminalId.length() == 0) {</span>
+<span class="nc" id="L103">            throw new IllegalArgumentException(&quot;terminalId&quot;);</span>
+        }
+<span class="pc bpc" id="L105" title="2 of 4 branches missed.">        if (customer == null || customer.length() == 0) {</span>
+<span class="nc" id="L106">            throw new IllegalArgumentException(&quot;customer&quot;);</span>
+        }
+<span class="fc" id="L108">        this.terminalId = terminalId;</span>
+<span class="fc" id="L109">        this.customer = customer;</span>
+<span class="fc" id="L110">        this.secretKey = secretKey;</span>
+<span class="fc" id="L111">    }</span>
+
+    /// Sends requests to another base URL, such as a server of yours that
+    /// adds the secret key.
+    ///
+    /// #### Parameters
+    ///
+    /// - `apiBase`: the base URL, with no trailing slash
+    public void setApiBase(String apiBase) {
+<span class="fc" id="L120">        this.apiBase = apiBase;</span>
+<span class="fc" id="L121">    }</span>
+
+    /// Replaces the HTTP transport.
+    ///
+    /// #### Parameters
+    ///
+    /// - `transport`: the transport
+    public void setTransport(TerminalTransport transport) {
+<span class="fc" id="L129">        this.transport = transport;</span>
+<span class="fc" id="L130">    }</span>
+
+    /// How often the payment request is read, in milliseconds. Defaults to
+    /// one second.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pollInterval`: the interval in milliseconds
+    public void setPollInterval(int pollInterval) {
+<span class="nc" id="L139">        this.pollInterval = pollInterval;</span>
+<span class="nc" id="L140">    }</span>
+
+    /// How long a pushed payment request may stay pending before it is
+    /// reported as an unknown outcome. Defaults to five minutes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `maxWait`: the limit in milliseconds
+    public void setMaxWait(long maxWait) {
+<span class="fc" id="L149">        this.maxWait = maxWait;</span>
+<span class="fc" id="L150">    }</span>
+
+    @Override
+    public boolean supports(TerminalOperation operation) {
+<span class="pc bpc" id="L154" title="1 of 4 branches missed.">        return operation == TerminalOperation.SALE || operation == TerminalOperation.LOOKUP;</span>
+    }
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; collect(TerminalPaymentRequest request) {
+<span class="fc" id="L159">        TerminalOperation missing = missingCapability(request);</span>
+<span class="fc bfc" id="L160" title="All 2 branches covered.">        if (missing != null) {</span>
+<span class="fc" id="L161">            return unsupported(missing);</span>
+        }
+<span class="fc" id="L163">        AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="pc bpc" id="L164" title="1 of 2 branches missed.">        if (request.getTipAmount() &gt; 0) {</span>
+<span class="nc" id="L165">            out.error(new UnsupportedOperationException(&quot;This terminal does not support &quot; + TerminalOperation.TIPPING));</span>
+<span class="nc" id="L166">            return out;</span>
+        }
+<span class="pc bpc" id="L168" title="1 of 2 branches missed.">        if (current != null) {</span>
+<span class="nc" id="L169">            out.error(new IllegalStateException(&quot;A payment is already in progress on &quot; + terminalId));</span>
+<span class="nc" id="L170">            return out;</span>
+        }
+<span class="fc" id="L172">        Sale s = new Sale(out, request.getReference());</span>
+<span class="fc" id="L173">        current = s;</span>
+<span class="fc" id="L174">        StringBuilder body = new StringBuilder();</span>
+<span class="fc" id="L175">        body.append(&quot;{\&quot;customer\&quot;:&quot;).append(JSONWriter.toJson(customer))</span>
+<span class="fc" id="L176">                .append(&quot;,\&quot;amount\&quot;:&quot;).append(request.getAmount())</span>
+<span class="fc" id="L177">                .append(&quot;,\&quot;currency\&quot;:&quot;).append(JSONWriter.toJson(request.getCurrency()))</span>
+<span class="fc" id="L178">                .append(&quot;,\&quot;send_notification\&quot;:false&quot;);</span>
+<span class="fc bfc" id="L179" title="All 2 branches covered.">        if (request.getReference() != null) {</span>
+<span class="fc" id="L180">            body.append(&quot;,\&quot;description\&quot;:&quot;).append(JSONWriter.toJson(request.getReference()));</span>
+        }
+<span class="fc" id="L182">        body.append('}');</span>
+<span class="fc" id="L183">        checkPresence(s, body.toString());</span>
+<span class="fc" id="L184">        return out;</span>
+    }
+
+    private void checkPresence(final Sale s, final String createBody) {
+<span class="fc" id="L188">        transport.send(&quot;GET&quot;, apiBase + &quot;/terminal/&quot; + Util.encodeUrl(terminalId) + &quot;/presence&quot;, headers(), null,</span>
+<span class="fc" id="L189">                null, new TerminalTransport.Callback() {</span>
+                    @Override
+                    public void onResponse(int status, String text) {
+<span class="fc" id="L192">                        Map&lt;String, Object&gt; data = data(status, text);</span>
+<span class="pc bpc" id="L193" title="1 of 2 branches missed.">                        if (data == null) {</span>
+<span class="nc" id="L194">                            fail(s, new IOException(errorMessage(text, status)));</span>
+<span class="fc bfc" id="L195" title="All 2 branches covered.">                        } else if (!isTrue(data.get(&quot;online&quot;))</span>
+<span class="pc bpc" id="L196" title="1 of 2 branches missed.">                                || !isTrue(data.get(&quot;available&quot;))) {</span>
+<span class="fc" id="L197">                            fail(s, new IOException(&quot;Paystack terminal &quot; + terminalId</span>
+                                    + &quot; is offline or busy&quot;));
+                        } else {
+<span class="fc" id="L200">                            createRequest(s, createBody);</span>
+                        }
+<span class="fc" id="L202">                    }</span>
+
+                    @Override
+                    public void onError(Throwable error) {
+<span class="nc" id="L206">                        fail(s, error);</span>
+<span class="nc" id="L207">                    }</span>
+                });
+<span class="fc" id="L209">    }</span>
+
+    private void createRequest(final Sale s, String body) {
+<span class="fc" id="L212">        transport.send(&quot;POST&quot;, apiBase + &quot;/paymentrequest&quot;, headers(), &quot;application/json&quot;, body,</span>
+<span class="fc" id="L213">                new TerminalTransport.Callback() {</span>
+                    @Override
+                    public void onResponse(int status, String text) {
+<span class="fc" id="L216">                        Map&lt;String, Object&gt; data = data(status, text);</span>
+<span class="pc bpc" id="L217" title="1 of 2 branches missed.">                        String id = data == null ? null : idString(data.get(&quot;id&quot;));</span>
+<span class="pc bpc" id="L218" title="1 of 2 branches missed.">                        if (id == null) {</span>
+                            // Whatever Paystack did, nothing was pushed to
+                            // the terminal and notification is off, so no
+                            // card can pay this request.
+<span class="nc" id="L222">                            fail(s, new IOException(errorMessage(text, status)));</span>
+<span class="nc" id="L223">                            return;</span>
+                        }
+<span class="fc" id="L225">                        s.requestId = id;</span>
+<span class="fc" id="L226">                        s.giveUpAt = System.currentTimeMillis() + maxWait;</span>
+<span class="fc" id="L227">                        push(s, data.get(&quot;id&quot;), string(data.get(&quot;offline_reference&quot;)));</span>
+<span class="fc" id="L228">                    }</span>
+
+                    @Override
+                    public void onError(Throwable error) {
+                        // As above: an unpushed request cannot be paid at
+                        // the terminal.
+<span class="fc" id="L234">                        fail(s, error);</span>
+<span class="fc" id="L235">                    }</span>
+                });
+<span class="fc" id="L237">    }</span>
+
+    private void push(final Sale s, Object id, String offlineReference) {
+<span class="fc" id="L240">        StringBuilder body = new StringBuilder(&quot;{\&quot;type\&quot;:\&quot;invoice\&quot;,\&quot;action\&quot;:\&quot;process\&quot;,\&quot;data\&quot;:{\&quot;id\&quot;:&quot;);</span>
+<span class="pc bpc" id="L241" title="1 of 2 branches missed.">        body.append(id instanceof Number ? Long.toString(((Number) id).longValue()) : JSONWriter.toJson(String.valueOf(id)));</span>
+<span class="pc bpc" id="L242" title="1 of 2 branches missed.">        if (offlineReference != null) {</span>
+<span class="fc" id="L243">            body.append(&quot;,\&quot;reference\&quot;:&quot;).append(JSONWriter.toJson(offlineReference));</span>
+        }
+<span class="fc" id="L245">        body.append(&quot;}}&quot;);</span>
+<span class="fc" id="L246">        transport.send(&quot;POST&quot;, apiBase + &quot;/terminal/&quot; + Util.encodeUrl(terminalId) + &quot;/event&quot;, headers(),</span>
+<span class="fc" id="L247">                &quot;application/json&quot;, body.toString(), new TerminalTransport.Callback() {</span>
+                    @Override
+                    public void onResponse(int status, String text) {
+<span class="pc bpc" id="L250" title="1 of 4 branches missed.">                        if (status &gt;= 400 &amp;&amp; status &lt; 500) {</span>
+                            // Paystack refused the event: the terminal never
+                            // received the request.
+<span class="fc" id="L253">                            fail(s, new IOException(errorMessage(text, status)));</span>
+                        } else {
+                            // Accepted, or an answer that proves nothing (5xx):
+                            // the request may be on the terminal, so read it.
+<span class="fc" id="L257">                            schedulePoll(s);</span>
+                        }
+<span class="fc" id="L259">                    }</span>
+
+                    @Override
+                    public void onError(Throwable error) {
+<span class="fc" id="L263">                        schedulePoll(s);</span>
+<span class="fc" id="L264">                    }</span>
+                });
+<span class="fc" id="L266">    }</span>
+
+    @Override
+    public void cancel() {
+        // Paystack documents no call that withdraws a pushed request from the
+        // terminal; the card holder cancels on the device.
+<span class="fc" id="L272">    }</span>
+
+    private void schedulePoll(final Sale s) {
+<span class="fc" id="L275">        schedule(pollInterval, new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="fc" id="L278">                poll(s);</span>
+<span class="fc" id="L279">            }</span>
+        });
+<span class="fc" id="L281">    }</span>
+
+    private void poll(final Sale s) {
+<span class="pc bpc" id="L284" title="1 of 2 branches missed.">        if (s.done) {</span>
+<span class="nc" id="L285">            return;</span>
+        }
+<span class="fc bfc" id="L287" title="All 2 branches covered.">        if (System.currentTimeMillis() &gt; s.giveUpAt) {</span>
+<span class="fc" id="L288">            fail(s, new TerminalOutcomeUnknownException(&quot;Paystack has not settled payment request &quot; + s.requestId</span>
+                    + &quot;; check it before charging again&quot;, s.requestId));
+<span class="fc" id="L290">            return;</span>
+        }
+<span class="fc" id="L292">        transport.send(&quot;GET&quot;, requestUrl(s.requestId), headers(), null, null, new TerminalTransport.Callback() {</span>
+            @Override
+            public void onResponse(int status, String text) {
+<span class="pc bpc" id="L295" title="1 of 2 branches missed.">                if (s.done) {</span>
+<span class="nc" id="L296">                    return;</span>
+                }
+<span class="fc" id="L298">                TerminalResult r = requestResult(data(status, text), s.reference);</span>
+<span class="fc bfc" id="L299" title="All 2 branches covered.">                if (r == null) {</span>
+<span class="fc" id="L300">                    schedulePoll(s);</span>
+                } else {
+<span class="fc" id="L302">                    finish(s, r);</span>
+                }
+<span class="fc" id="L304">            }</span>
+
+            @Override
+            public void onError(Throwable error) {
+<span class="nc bnc" id="L308" title="All 2 branches missed.">                if (!s.done) {</span>
+<span class="nc" id="L309">                    schedulePoll(s);</span>
+                }
+<span class="nc" id="L311">            }</span>
+        });
+<span class="fc" id="L313">    }</span>
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; lookup(final String reference) {
+<span class="fc" id="L317">        final AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="pc bpc" id="L318" title="2 of 4 branches missed.">        if (reference == null || reference.length() == 0) {</span>
+<span class="nc" id="L319">            out.error(new IllegalArgumentException(&quot;reference&quot;));</span>
+<span class="nc" id="L320">            return out;</span>
+        }
+<span class="fc" id="L322">        transport.send(&quot;GET&quot;, requestUrl(reference), headers(), null, null, new TerminalTransport.Callback() {</span>
+            @Override
+            public void onResponse(int status, String text) {
+<span class="fc" id="L325">                Map&lt;String, Object&gt; data = data(status, text);</span>
+<span class="fc" id="L326">                TerminalResult r = requestResult(data, null);</span>
+<span class="pc bpc" id="L327" title="1 of 2 branches missed.">                if (data == null) {</span>
+<span class="nc" id="L328">                    out.error(new IOException(errorMessage(text, status)));</span>
+<span class="pc bpc" id="L329" title="1 of 2 branches missed.">                } else if (r == null) {</span>
+<span class="nc" id="L330">                    out.error(new IOException(&quot;Paystack has not settled payment request &quot; + reference));</span>
+                } else {
+<span class="fc" id="L332">                    out.complete(r);</span>
+                }
+<span class="fc" id="L334">            }</span>
+
+            @Override
+            public void onError(Throwable error) {
+<span class="nc" id="L338">                out.error(error);</span>
+<span class="nc" id="L339">            }</span>
+        });
+<span class="fc" id="L341">        return out;</span>
+    }
+
+    /// Runs `task` on the EDT after `delay` milliseconds. Overridable so a
+    /// subclass can drive the polling from its own clock.
+    ///
+    /// #### Parameters
+    ///
+    /// - `delay`: the delay in milliseconds
+    ///
+    /// - `task`: what to run
+    protected void schedule(int delay, Runnable task) {
+<span class="nc" id="L353">        CN.setTimeout(delay, task);</span>
+<span class="nc" id="L354">    }</span>
+
+    /// Maps a payment request; null while it is not final (`draft`,
+    /// `pending`). Package-private for the tests.
+    static TerminalResult requestResult(Map&lt;String, Object&gt; request, String reference) {
+<span class="pc bpc" id="L359" title="1 of 2 branches missed.">        if (request == null) {</span>
+<span class="nc" id="L360">            return null;</span>
+        }
+<span class="fc" id="L362">        String status = string(request.get(&quot;status&quot;));</span>
+        TerminalResult.Status st;
+<span class="pc bpc" id="L364" title="1 of 4 branches missed.">        if (isTrue(request.get(&quot;paid&quot;)) || &quot;success&quot;.equals(status)) {</span>
+<span class="fc" id="L365">            st = TerminalResult.Status.APPROVED;</span>
+<span class="fc bfc" id="L366" title="All 2 branches covered.">        } else if (&quot;failed&quot;.equals(status)) {</span>
+<span class="fc" id="L367">            st = TerminalResult.Status.DECLINED;</span>
+        } else {
+<span class="fc" id="L369">            return null;</span>
+        }
+<span class="fc" id="L371">        TerminalResult.Builder b = new TerminalResult.Builder(st).transactionId(idString(request.get(&quot;id&quot;)))</span>
+<span class="fc bfc" id="L372" title="All 2 branches covered.">                .message(status)</span>
+<span class="fc" id="L373">                .reference(reference != null ? reference : string(request.get(&quot;description&quot;)));</span>
+<span class="fc" id="L374">        Object amount = request.get(&quot;amount&quot;);</span>
+<span class="fc bfc" id="L375" title="All 2 branches covered.">        if (amount instanceof Number) {</span>
+<span class="fc" id="L376">            b.amount(((Number) amount).longValue(), string(request.get(&quot;currency&quot;)));</span>
+        }
+<span class="fc" id="L378">        return b.build();</span>
+    }
+
+    private String requestUrl(String id) {
+<span class="fc" id="L382">        return apiBase + &quot;/paymentrequest/&quot; + Util.encodeUrl(id);</span>
+    }
+
+    private void finish(Sale s, TerminalResult r) {
+<span class="pc bpc" id="L386" title="1 of 2 branches missed.">        if (s.done) {</span>
+<span class="nc" id="L387">            return;</span>
+        }
+<span class="fc" id="L389">        s.done = true;</span>
+<span class="pc bpc" id="L390" title="1 of 2 branches missed.">        if (current == s) { //NOPMD CompareObjectsWithEquals - identity: is this still the sale in flight</span>
+<span class="fc" id="L391">            current = null;</span>
+        }
+<span class="fc" id="L393">        s.out.complete(r);</span>
+<span class="fc" id="L394">    }</span>
+
+    private void fail(Sale s, Throwable t) {
+<span class="pc bpc" id="L397" title="1 of 2 branches missed.">        if (s.done) {</span>
+<span class="nc" id="L398">            return;</span>
+        }
+<span class="fc" id="L400">        s.done = true;</span>
+<span class="pc bpc" id="L401" title="1 of 2 branches missed.">        if (current == s) { //NOPMD CompareObjectsWithEquals - identity: is this still the sale in flight</span>
+<span class="fc" id="L402">            current = null;</span>
+        }
+<span class="fc" id="L404">        s.out.error(t);</span>
+<span class="fc" id="L405">    }</span>
+
+    private Map&lt;String, String&gt; headers() {
+<span class="fc" id="L408">        Map&lt;String, String&gt; h = new HashMap&lt;String, String&gt;();</span>
+<span class="pc bpc" id="L409" title="1 of 2 branches missed.">        if (secretKey != null) {</span>
+<span class="fc" id="L410">            h.put(&quot;Authorization&quot;, &quot;Bearer &quot; + secretKey);</span>
+        }
+<span class="fc" id="L412">        return h;</span>
+    }
+
+    /// The `data` object of a successful Paystack answer; null otherwise.
+    @SuppressWarnings(&quot;unchecked&quot;)
+    private static Map&lt;String, Object&gt; data(int status, String text) {
+<span class="pc bpc" id="L418" title="2 of 4 branches missed.">        if (status &lt; 200 || status &gt;= 300) {</span>
+<span class="nc" id="L419">            return null;</span>
+        }
+<span class="fc" id="L421">        Map&lt;String, Object&gt; json = parseJson(text);</span>
+<span class="pc bpc" id="L422" title="2 of 4 branches missed.">        if (json == null || !isTrue(json.get(&quot;status&quot;))) {</span>
+<span class="nc" id="L423">            return null;</span>
+        }
+<span class="fc" id="L425">        Object d = json.get(&quot;data&quot;);</span>
+<span class="pc bpc" id="L426" title="1 of 2 branches missed.">        return d instanceof Map ? (Map&lt;String, Object&gt;) d : null;</span>
+    }
+
+
+    private static String errorMessage(String text, int status) {
+<span class="fc" id="L431">        Map&lt;String, Object&gt; json = parseJson(text);</span>
+<span class="pc bpc" id="L432" title="1 of 2 branches missed.">        String m = json == null ? null : string(json.get(&quot;message&quot;));</span>
+<span class="pc bpc" id="L433" title="1 of 2 branches missed.">        return m != null ? m : &quot;Paystack answered HTTP &quot; + status;</span>
+    }
+
+    /// A numeric or string ID as text; null when absent.
+    private static String idString(Object o) {
+<span class="pc bpc" id="L438" title="1 of 2 branches missed.">        if (o instanceof Number) {</span>
+<span class="fc" id="L439">            return Long.toString(((Number) o).longValue());</span>
+        }
+<span class="nc" id="L441">        return string(o);</span>
+    }
+
+
+    /// A JSON true, which the parser reports as a Boolean or as the string
+    /// &quot;true&quot; depending on its settings.
+    private static boolean isTrue(Object o) {
+<span class="pc bpc" id="L448" title="1 of 4 branches missed.">        return Boolean.TRUE.equals(o) || &quot;true&quot;.equals(o);</span>
+    }
+
+
+    /// One sale's state.
+    static final class Sale {
+        final AsyncResource&lt;TerminalResult&gt; out;
+        final String reference;
+        String requestId;
+        long giveUpAt;
+        boolean done;
+
+<span class="fc" id="L460">        Sale(AsyncResource&lt;TerminalResult&gt; out, String reference) {</span>
+<span class="fc" id="L461">            this.out = out;</span>
+<span class="fc" id="L462">            this.reference = reference;</span>
+<span class="fc" id="L463">        }</span>
+    }
+
+    /// Registers this provider with [TerminalRegistry] as &quot;paystack&quot;. Its
+    /// settings:
+    ///
+    /// - `terminalId`: the terminal's ID (required)
+    /// - `customer`: the customer code or ID payment requests are issued to
+    ///   (required)
+    /// - `secretKey`: the secret key, or absent when your server adds it
+    /// - `apiBase`: another base URL, such as your server; defaults to
+    ///   Paystack's API
+    public static void register() {
+<span class="fc" id="L476">        TerminalRegistry.register(&quot;paystack&quot;, new Factory());</span>
+<span class="fc" id="L477">    }</span>
+
+    private static final class Factory implements TerminalFactory {
+        @Override
+        public PaymentTerminal create(TerminalSettings s) {
+<span class="fc" id="L482">            PaystackTerminal t = new PaystackTerminal(s.require(&quot;terminalId&quot;), s.require(&quot;customer&quot;),</span>
+<span class="fc" id="L483">                    s.get(&quot;secretKey&quot;));</span>
+<span class="fc" id="L484">            String base = s.get(&quot;apiBase&quot;);</span>
+<span class="pc bpc" id="L485" title="1 of 2 branches missed.">            if (base != null) {</span>
+<span class="fc" id="L486">                t.setApiBase(base);</span>
+            }
+<span class="fc" id="L488">            return t;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

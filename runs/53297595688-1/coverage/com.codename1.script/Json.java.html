@@ -1,0 +1,398 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Json.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.script</a> &gt; <span class="el_source">Json.java</span></div><h1>Json.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.script;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/// JSON for `JSON.stringify`/`JSON.parse` and Python's `json.dumps`/`json.loads`.
+final class Json {
+    private final String s;
+    private final boolean py;
+    private int at;
+    /// How many arrays and objects the value being read is inside.
+    private int nest;
+
+<span class="fc" id="L37">    private Json(String s, boolean py) {</span>
+<span class="fc" id="L38">        this.s = s;</span>
+<span class="fc" id="L39">        this.py = py;</span>
+<span class="fc" id="L40">    }</span>
+
+    /// Writes `v` as JSON. Each value written is a step and each string is paid for by its
+    /// length, because a shared value is written once per reference: thirty levels of
+    /// `a = [a, a]` are a small graph and a text of a billion values.
+    static String write(Object v, Ctx c) {
+<span class="nc" id="L46">        return write(v, c, null, false);</span>
+    }
+
+    /// `indent` is what one level is indented by, or null to write everything on one line;
+    /// `sorted` orders the keys of each object, as Python's `sort_keys` does.
+    static String write(Object v, Ctx c, String indent, boolean sorted) {
+<span class="fc" id="L52">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc" id="L53">        write(sb, v, c, new ArrayList&lt;Object&gt;(), indent, sorted);</span>
+<span class="fc" id="L54">        return sb.toString();</span>
+    }
+
+    private static void newline(StringBuilder sb, Ctx c, String indent, int levels) {
+<span class="fc bfc" id="L58" title="All 2 branches covered.">        if (indent != null) {</span>
+<span class="fc" id="L59">            Ops.chargeConcat(c, 0, 1 + indent.length() * (long) levels);</span>
+<span class="fc" id="L60">            sb.append('\n');</span>
+<span class="fc bfc" id="L61" title="All 2 branches covered.">            for (int i = 0; i &lt; levels; i++) {</span>
+<span class="fc" id="L62">                sb.append(indent);</span>
+            }
+        }
+<span class="fc" id="L65">    }</span>
+
+    // JSON has no way to write a value inside itself: both languages refuse it
+    private static void enterContainer(List&lt;Object&gt; open, Object v, boolean py) {
+<span class="fc bfc" id="L69" title="All 2 branches covered.">        if (!Ops.enter(open, v)) {</span>
+<span class="pc bpc" id="L70" title="1 of 2 branches missed.">            String m = py ? &quot;Circular reference detected&quot; : &quot;Converting circular structure to JSON&quot;;</span>
+<span class="pc bpc" id="L71" title="2 of 4 branches missed.">            throw new ScriptException((py ? &quot;ValueError: &quot; : &quot;TypeError: &quot;) + m, 0,</span>
+                    new ScriptError(py ? &quot;ValueError&quot; : &quot;TypeError&quot;, m));
+        }
+<span class="fc" id="L74">    }</span>
+
+    private static void write(StringBuilder sb, Object v, Ctx c, List&lt;Object&gt; open, String indent,
+            boolean sorted) {
+<span class="fc" id="L78">        boolean py = c.py;</span>
+<span class="fc" id="L79">        c.step(0);</span>
+<span class="fc bfc" id="L80" title="All 2 branches covered.">        if (v == null) {</span>
+<span class="fc" id="L81">            sb.append(&quot;null&quot;);</span>
+<span class="fc bfc" id="L82" title="All 2 branches covered.">        } else if (v instanceof Boolean) {</span>
+<span class="fc bfc" id="L83" title="All 2 branches covered.">            sb.append(((Boolean) v).booleanValue() ? &quot;true&quot; : &quot;false&quot;);</span>
+<span class="fc bfc" id="L84" title="All 2 branches covered.">        } else if (v instanceof Long) {</span>
+<span class="fc" id="L85">            sb.append(((Long) v).longValue());</span>
+<span class="fc bfc" id="L86" title="All 2 branches covered.">        } else if (v instanceof Double) {</span>
+<span class="fc" id="L87">            double d = ((Double) v).doubleValue();</span>
+<span class="pc bpc" id="L88" title="1 of 4 branches missed.">            if (Double.isNaN(d) || Double.isInfinite(d)) {</span>
+<span class="pc bpc" id="L89" title="1 of 2 branches missed.">                sb.append(py ? Ops.numStr(d, false) : &quot;null&quot;);</span>
+            } else {
+<span class="fc" id="L91">                sb.append(Ops.numStr(d, py));</span>
+            }
+<span class="fc bfc" id="L93" title="All 2 branches covered.">        } else if (v instanceof String) {</span>
+<span class="fc" id="L94">            String t = (String) v;</span>
+<span class="fc" id="L95">            Ops.chargeText(c, 0, t.length(), sb.length() + (long) t.length());</span>
+<span class="fc" id="L96">            sb.append('&quot;');</span>
+<span class="fc bfc" id="L97" title="All 2 branches covered.">            for (int i = 0; i &lt; t.length(); i++) {</span>
+<span class="fc" id="L98">                char ch = t.charAt(i);</span>
+<span class="pc bpc" id="L99" title="2 of 4 branches missed.">                if (ch == '&quot;' || ch == '\\') {</span>
+<span class="nc" id="L100">                    sb.append('\\').append(ch);</span>
+<span class="pc bpc" id="L101" title="1 of 2 branches missed.">                } else if (ch == '\n') {</span>
+<span class="nc" id="L102">                    sb.append(&quot;\\n&quot;);</span>
+<span class="pc bpc" id="L103" title="1 of 2 branches missed.">                } else if (ch == '\r') {</span>
+<span class="nc" id="L104">                    sb.append(&quot;\\r&quot;);</span>
+<span class="pc bpc" id="L105" title="1 of 2 branches missed.">                } else if (ch == '\t') {</span>
+<span class="nc" id="L106">                    sb.append(&quot;\\t&quot;);</span>
+<span class="pc bpc" id="L107" title="2 of 6 branches missed.">                } else if (ch &lt; 0x20 || py &amp;&amp; ch &gt; 0x7e) {</span>
+<span class="nc" id="L108">                    String hex = Integer.toHexString(ch);</span>
+<span class="nc" id="L109">                    sb.append(&quot;\\u&quot;);</span>
+<span class="nc bnc" id="L110" title="All 2 branches missed.">                    for (int k = hex.length(); k &lt; 4; k++) {</span>
+<span class="nc" id="L111">                        sb.append('0');</span>
+                    }
+<span class="nc" id="L113">                    sb.append(hex);</span>
+<span class="nc" id="L114">                } else {</span>
+<span class="fc" id="L115">                    sb.append(ch);</span>
+                }
+            }
+<span class="fc" id="L118">            sb.append('&quot;');</span>
+<span class="fc bfc" id="L119" title="All 2 branches covered.">        } else if (v instanceof List) {</span>
+<span class="fc" id="L120">            enterContainer(open, v, py);</span>
+<span class="fc" id="L121">            sb.append('[');</span>
+<span class="fc" id="L122">            List&lt;?&gt; l = (List&lt;?&gt;) v;</span>
+<span class="fc bfc" id="L123" title="All 2 branches covered.">            for (int i = 0; i &lt; l.size(); i++) {</span>
+<span class="fc bfc" id="L124" title="All 2 branches covered.">                if (i &gt; 0) {</span>
+<span class="pc bpc" id="L125" title="3 of 4 branches missed.">                    sb.append(py &amp;&amp; indent == null ? &quot;, &quot; : &quot;,&quot;);</span>
+                }
+<span class="fc" id="L127">                newline(sb, c, indent, open.size());</span>
+<span class="fc" id="L128">                write(sb, l.get(i), c, open, indent, sorted);</span>
+            }
+<span class="fc bfc" id="L130" title="All 2 branches covered.">            if (!l.isEmpty()) {</span>
+<span class="fc" id="L131">                newline(sb, c, indent, open.size() - 1);</span>
+            }
+<span class="fc" id="L133">            sb.append(']');</span>
+<span class="fc" id="L134">            open.remove(open.size() - 1);</span>
+<span class="fc bfc" id="L135" title="All 2 branches covered.">        } else if (v instanceof Map) {</span>
+<span class="fc" id="L136">            enterContainer(open, v, py);</span>
+<span class="fc" id="L137">            sb.append('{');</span>
+<span class="fc" id="L138">            boolean first = true;</span>
+<span class="fc" id="L139">            Map&lt;?, ?&gt; m = (Map&lt;?, ?&gt;) v;</span>
+<span class="fc" id="L140">            List&lt;Object&gt; keys = new ArrayList&lt;Object&gt;(m.keySet());</span>
+<span class="fc bfc" id="L141" title="All 2 branches covered.">            if (sorted) {</span>
+<span class="fc" id="L142">                Builtins.sortPy(c, keys, null, false, 0);</span>
+            }
+<span class="fc bfc" id="L144" title="All 2 branches covered.">            for (Object k : keys) {</span>
+<span class="fc" id="L145">                Object value = m.get(k);</span>
+<span class="pc bpc" id="L146" title="1 of 4 branches missed.">                if (!py &amp;&amp; value instanceof ScriptFunction) {</span>
+<span class="nc" id="L147">                    continue;</span>
+                }
+<span class="fc bfc" id="L149" title="All 2 branches covered.">                if (!first) {</span>
+<span class="pc bpc" id="L150" title="1 of 4 branches missed.">                    sb.append(py &amp;&amp; indent == null ? &quot;, &quot; : &quot;,&quot;);</span>
+                }
+<span class="fc" id="L152">                first = false;</span>
+<span class="fc" id="L153">                newline(sb, c, indent, open.size());</span>
+<span class="fc" id="L154">                write(sb, Ops.toStr(k, false, c), c, open, indent, sorted);</span>
+<span class="pc bpc" id="L155" title="1 of 4 branches missed.">                sb.append(py || indent != null ? &quot;: &quot; : &quot;:&quot;);</span>
+<span class="fc" id="L156">                write(sb, value, c, open, indent, sorted);</span>
+<span class="fc" id="L157">            }</span>
+<span class="pc bpc" id="L158" title="1 of 2 branches missed.">            if (!first) {</span>
+<span class="fc" id="L159">                newline(sb, c, indent, open.size() - 1);</span>
+            }
+<span class="fc" id="L161">            sb.append('}');</span>
+<span class="fc" id="L162">            open.remove(open.size() - 1);</span>
+<span class="fc bfc" id="L163" title="All 2 branches covered.">        } else if (v instanceof Range) {</span>
+            // as CPython: a range is not JSON, and writing one would build it whole
+<span class="fc" id="L165">            throw new ScriptException(&quot;TypeError: Object of type range is not JSON serializable&quot;, 0,</span>
+                    new ScriptError(&quot;TypeError&quot;, &quot;Object of type range is not JSON serializable&quot;));
+<span class="fc bfc" id="L167" title="All 2 branches covered.">        } else if (py) {</span>
+<span class="fc" id="L168">            String m = &quot;Object of type &quot; + Ops.typeName(v, true) + &quot; is not JSON serializable&quot;;</span>
+<span class="fc" id="L169">            throw new ScriptException(&quot;TypeError: &quot; + m, 0, new ScriptError(&quot;TypeError&quot;, m));</span>
+<span class="pc bpc" id="L170" title="1 of 2 branches missed.">        } else if (v instanceof ScriptFunction) {</span>
+            // an array keeps its length: a function in it becomes null
+<span class="fc" id="L172">            sb.append(&quot;null&quot;);</span>
+        } else {
+<span class="nc" id="L174">            write(sb, String.valueOf(v), c, open, indent, sorted);</span>
+        }
+<span class="fc" id="L176">    }</span>
+
+    static Object read(String text, boolean py) {
+<span class="fc" id="L179">        Json j = new Json(text, py);</span>
+<span class="fc" id="L180">        j.ws();</span>
+<span class="fc" id="L181">        Object v = j.value();</span>
+<span class="fc" id="L182">        j.ws();</span>
+<span class="fc bfc" id="L183" title="All 2 branches covered.">        if (j.at &lt; text.length()) {</span>
+<span class="fc" id="L184">            throw new IllegalArgumentException(&quot;Unexpected text at &quot; + j.at);</span>
+        }
+<span class="fc" id="L186">        return v;</span>
+    }
+
+    private void ws() {
+<span class="pc bpc" id="L190" title="1 of 4 branches missed.">        while (at &lt; s.length() &amp;&amp; &quot; \t\r\n&quot;.indexOf(s.charAt(at)) &gt;= 0) {</span>
+<span class="nc" id="L191">            at++;</span>
+        }
+<span class="fc" id="L193">    }</span>
+
+    private IllegalArgumentException bad() {
+<span class="fc" id="L196">        return new IllegalArgumentException(&quot;Bad JSON at position &quot; + at);</span>
+    }
+
+    /// Reads a value. The text is somebody else's, so its depth is bounded as the writer's
+    /// is: running out of stack is a crash on a device, not an error a script can catch.
+    private Object value() {
+<span class="pc bpc" id="L202" title="1 of 4 branches missed.">        if (at &gt;= s.length() || nest &gt;= Ops.MAX_NEST) {</span>
+<span class="fc" id="L203">            throw bad();</span>
+        }
+<span class="fc" id="L205">        nest++;</span>
+        try {
+<span class="fc" id="L207">            return value0();</span>
+        } finally {
+<span class="fc" id="L209">            nest--;</span>
+        }
+    }
+
+    private Object value0() {
+<span class="fc" id="L214">        char ch = s.charAt(at);</span>
+<span class="pc bpc" id="L215" title="1 of 2 branches missed.">        if (ch == '{') {</span>
+<span class="nc" id="L216">            at++;</span>
+<span class="nc" id="L217">            Map&lt;Object, Object&gt; m = Ops.newMap();</span>
+<span class="nc" id="L218">            ws();</span>
+<span class="nc bnc" id="L219" title="All 4 branches missed.">            if (at &lt; s.length() &amp;&amp; s.charAt(at) == '}') {</span>
+<span class="nc" id="L220">                at++;</span>
+<span class="nc" id="L221">                return m;</span>
+            }
+            while (true) {
+<span class="nc" id="L224">                ws();</span>
+<span class="nc bnc" id="L225" title="All 4 branches missed.">                if (at &gt;= s.length() || s.charAt(at) != '&quot;') {</span>
+<span class="nc" id="L226">                    throw bad();</span>
+                }
+<span class="nc" id="L228">                String k = string();</span>
+<span class="nc" id="L229">                ws();</span>
+<span class="nc" id="L230">                expect(':');</span>
+<span class="nc" id="L231">                ws();</span>
+<span class="nc" id="L232">                m.put(k, value());</span>
+<span class="nc" id="L233">                ws();</span>
+<span class="nc bnc" id="L234" title="All 4 branches missed.">                if (at &lt; s.length() &amp;&amp; s.charAt(at) == ',') {</span>
+<span class="nc" id="L235">                    at++;</span>
+                } else {
+<span class="nc" id="L237">                    expect('}');</span>
+<span class="nc" id="L238">                    return m;</span>
+                }
+<span class="nc" id="L240">            }</span>
+        }
+<span class="fc bfc" id="L242" title="All 2 branches covered.">        if (ch == '[') {</span>
+<span class="fc" id="L243">            at++;</span>
+<span class="fc" id="L244">            List&lt;Object&gt; l = new ArrayList&lt;Object&gt;();</span>
+<span class="fc" id="L245">            ws();</span>
+<span class="pc bpc" id="L246" title="2 of 4 branches missed.">            if (at &lt; s.length() &amp;&amp; s.charAt(at) == ']') {</span>
+<span class="nc" id="L247">                at++;</span>
+<span class="nc" id="L248">                return l;</span>
+            }
+            while (true) {
+<span class="fc" id="L251">                ws();</span>
+<span class="nc" id="L252">                l.add(value());</span>
+<span class="nc" id="L253">                ws();</span>
+<span class="nc bnc" id="L254" title="All 4 branches missed.">                if (at &lt; s.length() &amp;&amp; s.charAt(at) == ',') {</span>
+<span class="nc" id="L255">                    at++;</span>
+                } else {
+<span class="nc" id="L257">                    expect(']');</span>
+<span class="nc" id="L258">                    return l;</span>
+                }
+            }
+        }
+<span class="fc bfc" id="L262" title="All 2 branches covered.">        if (ch == '&quot;') {</span>
+<span class="nc" id="L263">            return string();</span>
+        }
+<span class="pc bpc" id="L265" title="1 of 2 branches missed.">        if (s.startsWith(&quot;true&quot;, at)) {</span>
+<span class="nc" id="L266">            at += 4;</span>
+<span class="nc" id="L267">            return Boolean.TRUE;</span>
+        }
+<span class="pc bpc" id="L269" title="1 of 2 branches missed.">        if (s.startsWith(&quot;false&quot;, at)) {</span>
+<span class="nc" id="L270">            at += 5;</span>
+<span class="nc" id="L271">            return Boolean.FALSE;</span>
+        }
+<span class="pc bpc" id="L273" title="1 of 2 branches missed.">        if (s.startsWith(&quot;null&quot;, at)) {</span>
+<span class="nc" id="L274">            at += 4;</span>
+<span class="nc" id="L275">            return null;</span>
+        }
+<span class="fc bfc" id="L277" title="All 2 branches covered.">        if (py) {</span>
+            // not JSON, but what json.dumps writes for them and json.loads takes back
+<span class="fc bfc" id="L279" title="All 2 branches covered.">            if (s.startsWith(&quot;NaN&quot;, at)) {</span>
+<span class="fc" id="L280">                at += 3;</span>
+<span class="fc" id="L281">                return Double.valueOf(Double.NaN);</span>
+            }
+<span class="pc bpc" id="L283" title="1 of 2 branches missed.">            if (s.startsWith(&quot;Infinity&quot;, at)) {</span>
+<span class="nc" id="L284">                at += 8;</span>
+<span class="nc" id="L285">                return Double.valueOf(Double.POSITIVE_INFINITY);</span>
+            }
+<span class="fc bfc" id="L287" title="All 2 branches covered.">            if (s.startsWith(&quot;-Infinity&quot;, at)) {</span>
+<span class="fc" id="L288">                at += 9;</span>
+<span class="fc" id="L289">                return Double.valueOf(Double.NEGATIVE_INFINITY);</span>
+            }
+        }
+        // the JSON number grammar, checked before conversion: Java's parsers would also
+        // take forms JSON forbids, such as +1, 01, .5 and 1.
+        // -?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?
+<span class="fc" id="L295">        int start = at;</span>
+<span class="fc" id="L296">        boolean real = false;</span>
+<span class="pc bpc" id="L297" title="1 of 4 branches missed.">        if (at &lt; s.length() &amp;&amp; s.charAt(at) == '-') {</span>
+<span class="fc" id="L298">            at++;</span>
+        }
+<span class="fc bfc" id="L300" title="All 4 branches covered.">        if (at &lt; s.length() &amp;&amp; s.charAt(at) == '0') {</span>
+<span class="fc" id="L301">            at++;</span>
+<span class="fc bfc" id="L302" title="All 2 branches covered.">        } else if (digits() == 0) {</span>
+<span class="fc" id="L303">            throw bad();</span>
+        }
+<span class="fc bfc" id="L305" title="All 4 branches covered.">        if (at &lt; s.length() &amp;&amp; s.charAt(at) == '.') {</span>
+<span class="fc" id="L306">            at++;</span>
+<span class="fc" id="L307">            real = true;</span>
+<span class="fc bfc" id="L308" title="All 2 branches covered.">            if (digits() == 0) {</span>
+<span class="fc" id="L309">                throw bad();</span>
+            }
+        }
+<span class="fc bfc" id="L312" title="All 6 branches covered.">        if (at &lt; s.length() &amp;&amp; (s.charAt(at) == 'e' || s.charAt(at) == 'E')) {</span>
+<span class="fc" id="L313">            at++;</span>
+<span class="fc" id="L314">            real = true;</span>
+<span class="pc bpc" id="L315" title="1 of 6 branches missed.">            if (at &lt; s.length() &amp;&amp; (s.charAt(at) == '+' || s.charAt(at) == '-')) {</span>
+<span class="fc" id="L316">                at++;</span>
+            }
+<span class="fc bfc" id="L318" title="All 2 branches covered.">            if (digits() == 0) {</span>
+<span class="fc" id="L319">                throw bad();</span>
+            }
+        }
+<span class="fc" id="L322">        String n = s.substring(start, at);</span>
+        try {
+<span class="fc bfc" id="L324" title="All 4 branches covered.">            if (py &amp;&amp; !real) {</span>
+<span class="fc" id="L325">                return Long.valueOf(Long.parseLong(n));</span>
+            }
+<span class="fc" id="L327">            return Double.valueOf(Double.parseDouble(n));</span>
+<span class="nc" id="L328">        } catch (NumberFormatException e) {</span>
+<span class="nc" id="L329">            throw bad();</span>
+        }
+    }
+
+    /// Skips a run of digits and answers how many there were.
+    private int digits() {
+<span class="fc" id="L335">        int from = at;</span>
+<span class="fc bfc" id="L336" title="All 6 branches covered.">        while (at &lt; s.length() &amp;&amp; s.charAt(at) &gt;= '0' &amp;&amp; s.charAt(at) &lt;= '9') {</span>
+<span class="fc" id="L337">            at++;</span>
+        }
+<span class="fc" id="L339">        return at - from;</span>
+    }
+
+    private void expect(char ch) {
+<span class="nc bnc" id="L343" title="All 4 branches missed.">        if (at &gt;= s.length() || s.charAt(at) != ch) {</span>
+<span class="nc" id="L344">            throw bad();</span>
+        }
+<span class="nc" id="L346">        at++;</span>
+<span class="nc" id="L347">    }</span>
+
+    private String string() {
+<span class="fc" id="L350">        at++;</span>
+<span class="fc" id="L351">        StringBuilder sb = new StringBuilder();</span>
+<span class="pc bpc" id="L352" title="1 of 2 branches missed.">        while (at &lt; s.length()) {</span>
+<span class="fc" id="L353">            char ch = s.charAt(at++);</span>
+<span class="pc bpc" id="L354" title="1 of 2 branches missed.">            if (ch == '&quot;') {</span>
+<span class="nc" id="L355">                return sb.toString();</span>
+            }
+<span class="fc bfc" id="L357" title="All 2 branches covered.">            if (ch &lt; 0x20) {</span>
+                // JSON has these only as escapes
+<span class="fc" id="L359">                throw bad();</span>
+            }
+<span class="fc bfc" id="L361" title="All 2 branches covered.">            if (ch != '\\') {</span>
+<span class="fc" id="L362">                sb.append(ch);</span>
+<span class="fc" id="L363">                continue;</span>
+            }
+<span class="pc bpc" id="L365" title="1 of 2 branches missed.">            if (at &gt;= s.length()) {</span>
+<span class="nc" id="L366">                break;</span>
+            }
+<span class="fc" id="L368">            char e = s.charAt(at++);</span>
+<span class="pc bpc" id="L369" title="1 of 2 branches missed.">            if (e == 'n') {</span>
+<span class="nc" id="L370">                sb.append('\n');</span>
+<span class="pc bpc" id="L371" title="1 of 2 branches missed.">            } else if (e == 't') {</span>
+<span class="nc" id="L372">                sb.append('\t');</span>
+<span class="pc bpc" id="L373" title="1 of 2 branches missed.">            } else if (e == 'r') {</span>
+<span class="nc" id="L374">                sb.append('\r');</span>
+<span class="pc bpc" id="L375" title="1 of 2 branches missed.">            } else if (e == 'b') {</span>
+<span class="nc" id="L376">                sb.append('\b');</span>
+<span class="pc bpc" id="L377" title="1 of 2 branches missed.">            } else if (e == 'f') {</span>
+<span class="nc" id="L378">                sb.append('\f');</span>
+<span class="pc bpc" id="L379" title="1 of 4 branches missed.">            } else if (e == 'u' &amp;&amp; at + 4 &lt;= s.length()) {</span>
+<span class="fc" id="L380">                int code = 0;</span>
+<span class="pc bpc" id="L381" title="1 of 2 branches missed.">                for (int i = 0; i &lt; 4; i++) {</span>
+<span class="fc" id="L382">                    int d = Character.digit(s.charAt(at++), 16);</span>
+<span class="pc bpc" id="L383" title="1 of 2 branches missed.">                    if (d &lt; 0) {</span>
+<span class="fc" id="L384">                        throw bad();</span>
+                    }
+<span class="nc" id="L386">                    code = code * 16 + d;</span>
+                }
+<span class="nc" id="L388">                sb.append((char) code);</span>
+<span class="pc bpc" id="L389" title="3 of 6 branches missed.">            } else if (e == '&quot;' || e == '\\' || e == '/') {</span>
+<span class="nc" id="L390">                sb.append(e);</span>
+            } else {
+<span class="fc" id="L392">                throw bad();</span>
+            }
+<span class="nc" id="L394">        }</span>
+<span class="nc" id="L395">        throw bad();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

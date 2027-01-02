@@ -1,0 +1,652 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SpellChecker.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.spellcheck</a> &gt; <span class="el_source">SpellChecker.java</span></div><h1>SpellChecker.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.spellcheck;
+
+import com.codename1.io.Log;
+import com.codename1.ui.Display;
+import com.codename1.ui.editor.WordCharacters;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/// Checks the spelling of words and text. A checker reads either a Hunspell dictionary the
+/// application supplies (`create`) or the platform's own checker where the port has one
+/// (`platform`); either way it adds a user dictionary and a list of ignored words, and skips
+/// what is not a word to check: numbers, single letters, acronyms in capitals, URLs and email
+/// addresses.
+///
+/// The build adds a Hunspell dictionary to an application that uses this class, for each
+/// language named by the `spellcheck.languages` build hint (`en_US` when it is not set), and
+/// `forLanguage` reads it. An application that brings its own dictionary sets
+/// `spellcheck.dictionaries=false` and calls `create`. The simulator runs the application
+/// unbuilt, so there `forLanguage` finds a dictionary only when the project depends on
+/// `com.codenameone:codenameone-spellcheck-dictionaries`, and otherwise falls back to the
+/// platform checker.
+///
+/// ```java
+/// String text = &quot;Teh quick brown fox&quot;;
+/// SpellChecker spell = SpellChecker.forLanguage(&quot;en_US&quot;);
+/// if (spell == null) {
+///     // no dictionary on this device: bring one, as a Hunspell .aff and .dic pair
+///     spell = SpellChecker.create(HunspellDictionary.fromBytes(
+///             &quot;SET UTF-8\n&quot;.getBytes(), &quot;3\nquick\nbrown\nfox\n&quot;.getBytes()));
+/// }
+/// for (ProofIssue i : spell.check(text)) {
+///     java.util.List&lt;String&gt; fixes = spell.suggest(text.substring(i.start, i.end), 5);
+///     Log.p(text.substring(i.start, i.end) + &quot; -&gt; &quot; + fixes);
+/// }
+/// ```
+<span class="fc" id="L67">public abstract class SpellChecker {</span>
+<span class="fc" id="L68">    private final Set&lt;String&gt; userWords = new HashSet&lt;String&gt;();</span>
+<span class="fc" id="L69">    private final Set&lt;String&gt; ignored = new HashSet&lt;String&gt;();</span>
+
+    /// Is this word, already trimmed and not empty, in the underlying dictionary?
+    ///
+    /// #### Parameters
+    ///
+    /// - `word`: the word as written
+    ///
+    /// #### Returns
+    ///
+    /// true when it is spelled correctly
+    protected abstract boolean lookup(String word);
+
+    /// Suggestions from the underlying dictionary.
+    ///
+    /// #### Parameters
+    ///
+    /// - `word`: the misspelled word
+    ///
+    /// - `max`: the most to return
+    ///
+    /// #### Returns
+    ///
+    /// the suggestions, best first
+    protected abstract List&lt;String&gt; suggestions(String word, int max);
+
+    /// A checker over a Hunspell dictionary.
+    ///
+    /// #### Parameters
+    ///
+    /// - `d`: the dictionary
+    ///
+    /// #### Returns
+    ///
+    /// the checker
+    public static SpellChecker create(HunspellDictionary d) {
+<span class="fc" id="L105">        return new Hunspell(d);</span>
+    }
+
+    /// The resource name prefix of the dictionaries the build adds: `cn1dict_en_US.aff` and
+    /// `cn1dict_en_US.dic` for `en_US`. Names are flat because some ports flatten resource
+    /// folders.
+    public static final String DICTIONARY_PREFIX = &quot;cn1dict_&quot;;
+
+    /// The resource listing the languages of the dictionaries the build added, one per line.
+    public static final String LANGUAGES_RESOURCE = &quot;/cn1dict_languages.txt&quot;;
+
+<span class="fc" id="L116">    private static final Map&lt;String, HunspellDictionary&gt; LOADED = new HashMap&lt;String, HunspellDictionary&gt;();</span>
+
+    /// A checker for a language: the dictionary the build added for it, or else the
+    /// platform's own checker, or else a dictionary the build added for the same language in
+    /// another region. Each call returns a new checker, with its own user words, over a
+    /// dictionary read once and shared; reading one takes a
+    /// moment, so call this off the EDT when a delay would show.
+    ///
+    /// #### Parameters
+    ///
+    /// - `language`: a language tag such as `en_US`; `en-US` is the same language, and `en`
+    ///   (what `L10NManager.getLanguage()` answers on a device) reads `en_US` when that is the
+    ///   English dictionary the build added
+    ///
+    /// #### Returns
+    ///
+    /// the checker, or null when there is neither a dictionary nor a platform checker
+    public static SpellChecker forLanguage(String language) {
+<span class="pc bpc" id="L134" title="1 of 2 branches missed.">        String lang = language == null ? &quot;&quot; : language.replace('-', '_');</span>
+<span class="fc" id="L135">        HunspellDictionary d = loaded(lang);</span>
+<span class="fc bfc" id="L136" title="All 2 branches covered.">        if (d != null) {</span>
+<span class="fc" id="L137">            return create(d);</span>
+        }
+<span class="fc" id="L139">        SpellChecker p = platform(language);</span>
+<span class="pc bpc" id="L140" title="1 of 2 branches missed.">        if (p != null) {</span>
+<span class="nc" id="L141">            return p;</span>
+        }
+        // a device names its language without a region -- L10NManager.getLanguage() is &quot;en&quot;
+        // on Android, iOS and in a browser -- while a build adds &quot;en_US&quot;: asking for the
+        // device's language found nothing, and no misspelling was ever marked. The language
+        // in another region marks far more than no dictionary at all
+<span class="fc" id="L147">        d = sameLanguage(lang);</span>
+<span class="fc bfc" id="L148" title="All 2 branches covered.">        if (d != null) {</span>
+<span class="fc" id="L149">            return create(d);</span>
+        }
+<span class="fc" id="L151">        Log.p(&quot;SpellChecker: no dictionary for &quot; + lang + &quot; and no platform checker. The build &quot;</span>
+                + &quot;adds dictionaries per the spellcheck.languages hint; the simulator finds them &quot;
+                + &quot;only when the project depends on codenameone-spellcheck-dictionaries.&quot;);
+<span class="fc" id="L154">        return null;</span>
+    }
+
+    // the bundled dictionary for exactly this tag, read once
+    private static HunspellDictionary loaded(String lang) {
+<span class="fc bfc" id="L159" title="All 2 branches covered.">        if (lang.length() == 0) {</span>
+<span class="fc" id="L160">            return null;</span>
+        }
+<span class="fc" id="L162">        synchronized (LOADED) {</span>
+            // the dictionary is shared, a checker is not: words one editor adds or ignores
+            // stay in that editor. A miss is not remembered, so a call made before the
+            // display is up does not decide every later one.
+<span class="fc" id="L166">            HunspellDictionary d = LOADED.get(lang);</span>
+<span class="fc bfc" id="L167" title="All 2 branches covered.">            if (d == null) {</span>
+<span class="fc" id="L168">                d = bundled(lang);</span>
+<span class="fc bfc" id="L169" title="All 2 branches covered.">                if (d != null) {</span>
+<span class="fc" id="L170">                    LOADED.put(lang, d);</span>
+                }
+            }
+<span class="fc" id="L173">            return d;</span>
+        }
+    }
+
+    // a bundled dictionary of lang's language: the language's own, then each region the build
+    // added in the order it lists them
+    private static HunspellDictionary sameLanguage(String lang) {
+<span class="fc" id="L180">        int u = lang.indexOf('_');</span>
+<span class="fc bfc" id="L181" title="All 2 branches covered.">        String base = u &lt; 0 ? lang : lang.substring(0, u);</span>
+<span class="fc bfc" id="L182" title="All 2 branches covered.">        if (base.length() == 0) {</span>
+<span class="fc" id="L183">            return null;</span>
+        }
+<span class="fc bfc" id="L185" title="All 2 branches covered.">        if (u &gt;= 0) {</span>
+<span class="fc" id="L186">            HunspellDictionary d = loaded(base);</span>
+<span class="pc bpc" id="L187" title="1 of 2 branches missed.">            if (d != null) {</span>
+<span class="nc" id="L188">                return d;</span>
+            }
+        }
+<span class="fc" id="L191">        String prefix = base + &quot;_&quot;;</span>
+<span class="fc bfc" id="L192" title="All 2 branches covered.">        for (String b : getBundledLanguages()) {</span>
+<span class="pc bpc" id="L193" title="1 of 4 branches missed.">            if (b.startsWith(prefix) &amp;&amp; !b.equals(lang)) {</span>
+<span class="fc" id="L194">                HunspellDictionary d = loaded(b);</span>
+<span class="pc bpc" id="L195" title="1 of 2 branches missed.">                if (d != null) {</span>
+<span class="fc" id="L196">                    return d;</span>
+                }
+            }
+<span class="fc" id="L199">        }</span>
+<span class="fc" id="L200">        return null;</span>
+    }
+
+    /// The languages of the dictionaries the build added.
+    ///
+    /// #### Returns
+    ///
+    /// the language tags, empty when there are none
+    public static List&lt;String&gt; getBundledLanguages() {
+<span class="fc" id="L209">        List&lt;String&gt; out = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L210">        byte[] b = resource(LANGUAGES_RESOURCE);</span>
+<span class="pc bpc" id="L211" title="1 of 2 branches missed.">        if (b == null) {</span>
+            // a run on the JVM, with codenameone-spellcheck-dictionaries on the class path in
+            // its own layout
+<span class="nc" id="L214">            b = resource(&quot;/cn1dict/languages.txt&quot;);</span>
+        }
+<span class="pc bpc" id="L216" title="1 of 2 branches missed.">        if (b == null) {</span>
+<span class="nc" id="L217">            return out;</span>
+        }
+<span class="fc bfc" id="L219" title="All 2 branches covered.">        for (String line : HunspellDictionary.split(HunspellDictionary.decode(b, &quot;UTF-8&quot;), '\n')) {</span>
+<span class="fc" id="L220">            String t = line.trim();</span>
+<span class="fc bfc" id="L221" title="All 4 branches covered.">            if (t.length() &gt; 0 &amp;&amp; t.charAt(0) != '#') {</span>
+<span class="fc" id="L222">                out.add(t);</span>
+            }
+<span class="fc" id="L224">        }</span>
+<span class="fc" id="L225">        return out;</span>
+    }
+
+    private static HunspellDictionary bundled(String lang) {
+<span class="pc bpc" id="L229" title="1 of 2 branches missed.">        if (lang.length() == 0) {</span>
+<span class="nc" id="L230">            return null;</span>
+        }
+<span class="fc" id="L232">        String base = &quot;/&quot; + DICTIONARY_PREFIX + lang;</span>
+<span class="fc" id="L233">        byte[] aff = resource(base + &quot;.aff&quot;);</span>
+<span class="fc bfc" id="L234" title="All 2 branches covered.">        if (aff == null) {</span>
+            // The simulator and desktop runs are not built by the builder: there the
+            // codenameone-spellcheck-dictionaries artifact, when the project depends on it,
+            // is on the class path in its own layout.
+<span class="fc" id="L238">            base = &quot;/cn1dict/&quot; + lang;</span>
+<span class="fc" id="L239">            aff = resource(base + &quot;.aff&quot;);</span>
+        }
+<span class="fc bfc" id="L241" title="All 2 branches covered.">        byte[] dic = aff == null ? null : resource(base + &quot;.dic&quot;);</span>
+<span class="fc bfc" id="L242" title="All 2 branches covered.">        return dic == null ? null : HunspellDictionary.fromBytes(aff, dic);</span>
+    }
+
+    private static byte[] resource(String name) {
+<span class="pc bpc" id="L246" title="1 of 2 branches missed.">        InputStream in = Display.isInitialized()</span>
+<span class="pc" id="L247">                ? Display.getInstance().getResourceAsStream(SpellChecker.class, name) : null;</span>
+<span class="pc bpc" id="L248" title="1 of 2 branches missed.">        if (in == null) {</span>
+<span class="fc" id="L249">            in = SpellChecker.class.getResourceAsStream(name);</span>
+        }
+<span class="fc bfc" id="L251" title="All 2 branches covered.">        if (in == null) {</span>
+<span class="fc" id="L252">            return null;</span>
+        }
+        try {
+<span class="fc" id="L255">            ByteArrayOutputStream out = new ByteArrayOutputStream();</span>
+<span class="fc" id="L256">            byte[] buf = new byte[16384];</span>
+<span class="fc bfc" id="L257" title="All 2 branches covered.">            for (int n = in.read(buf); n &gt;= 0; n = in.read(buf)) {</span>
+<span class="fc" id="L258">                out.write(buf, 0, n);</span>
+            }
+<span class="fc" id="L260">            return out.toByteArray();</span>
+<span class="nc" id="L261">        } catch (IOException e) {</span>
+<span class="nc" id="L262">            return null;</span>
+        } finally {
+            try {
+<span class="fc" id="L265">                in.close();</span>
+<span class="nc" id="L266">            } catch (IOException ignored) {</span>
+                // nothing left to read
+<span class="fc" id="L268">            }</span>
+        }
+    }
+
+    /// The platform's own checker for a language, where the port has one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `language`: a language tag such as `en_US`, or null for the device's language
+    ///
+    /// #### Returns
+    ///
+    /// the checker, or null when the platform cannot check that language
+    public static SpellChecker platform(String language) {
+<span class="pc bpc" id="L282" title="1 of 2 branches missed.">        if (!Display.isInitialized()</span>
+<span class="pc bpc" id="L283" title="1 of 2 branches missed.">                || !Display.getInstance().isNativeSpellCheckSupported(language)) {</span>
+<span class="fc" id="L284">            return null;</span>
+        }
+<span class="nc" id="L286">        return new Platform(language);</span>
+    }
+
+    private static final class Hunspell extends SpellChecker {
+        private final HunspellDictionary dictionary;
+
+<span class="fc" id="L292">        Hunspell(HunspellDictionary d) {</span>
+<span class="fc" id="L293">            dictionary = d;</span>
+<span class="fc" id="L294">        }</span>
+
+        @Override
+        protected boolean lookup(String word) {
+<span class="fc bfc" id="L298" title="All 2 branches covered.">            if (dictionary.check(word)) {</span>
+<span class="fc" id="L299">                return true;</span>
+            }
+            // &quot;caf\u00e9&quot; in English: an accented spelling of a word the list holds plain is a
+            // correct variant, in a language whose own letters carry no accents -- unless the
+            // list names the accented spelling itself, to forbid it, as typed or composed
+<span class="fc bfc" id="L304" title="All 2 branches covered.">            String plain = dictionary.isPlainLatin() ? withoutAccents(word) : null;</span>
+<span class="fc bfc" id="L305" title="All 6 branches covered.">            return plain != null &amp;&amp; dictionary.check(plain) &amp;&amp; !dictionary.rejects(word)</span>
+<span class="fc bfc" id="L306" title="All 2 branches covered.">                    &amp;&amp; !dictionary.rejects(composed(word));</span>
+        }
+
+        @Override
+        protected List&lt;String&gt; suggestions(String word, int max) {
+<span class="fc" id="L311">            return dictionary.suggest(word, max);</span>
+        }
+    }
+
+    private static final class Platform extends SpellChecker {
+        private final String language;
+
+<span class="nc" id="L318">        Platform(String language) {</span>
+<span class="nc" id="L319">            this.language = language;</span>
+<span class="nc" id="L320">        }</span>
+
+        @Override
+        protected boolean lookup(String word) {
+<span class="nc" id="L324">            return Display.getInstance().isNativeSpelledCorrectly(word, language);</span>
+        }
+
+        @Override
+        protected List&lt;String&gt; suggestions(String word, int max) {
+<span class="nc" id="L329">            String[] s = Display.getInstance().getNativeSpellingSuggestions(word, language, max);</span>
+<span class="nc bnc" id="L330" title="All 2 branches missed.">            return s == null ? new ArrayList&lt;String&gt;() : new ArrayList&lt;String&gt;(Arrays.asList(s));</span>
+        }
+    }
+
+    /// Adds a word to the user dictionary, so it is spelled correctly in any case.
+    ///
+    /// #### Parameters
+    ///
+    /// - `word`: the word
+    public void addWord(String word) {
+<span class="fc" id="L340">        userWords.add(HunspellDictionary.lower(normalize(word)));</span>
+<span class="fc" id="L341">    }</span>
+
+    /// Removes a word from the user dictionary.
+    ///
+    /// #### Parameters
+    ///
+    /// - `word`: the word
+    public void removeWord(String word) {
+<span class="nc" id="L349">        userWords.remove(HunspellDictionary.lower(normalize(word)));</span>
+<span class="nc" id="L350">    }</span>
+
+    /// The words of the user dictionary, in lower case.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the set
+    public Set&lt;String&gt; getUserWords() {
+<span class="nc" id="L358">        return new HashSet&lt;String&gt;(userWords);</span>
+    }
+
+    /// Ignores a word, exactly as written, until `clearIgnored`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `word`: the word
+    public void ignore(String word) {
+<span class="fc" id="L367">        ignored.add(normalize(word));</span>
+<span class="fc" id="L368">    }</span>
+
+    /// Forgets every ignored word.
+    public void clearIgnored() {
+<span class="nc" id="L372">        ignored.clear();</span>
+<span class="nc" id="L373">    }</span>
+
+    // the Latin-1 letters U+00C0..U+00FF without their accents; '?' for one with no plain form
+    private static final String LATIN1_PLAIN = &quot;AAAAAA?CEEEEIIII?NOOOOO?OUUUUY??aaaaaa?ceeeeiiii?nooooo?ouuuuy?y&quot;;
+
+    // The combining accent of each of those letters, in the same order.
+    private static final String LATIN1_ACCENTS = &quot;`'^~:o?,`'^:`'^:?~`'^~:?/`'^:'??`'^~:o?,`'^:`'^:?~`'^~:?/`'^:'?:&quot;;
+
+    /// The word with each Latin letter and the combining accent after it as one character, the
+    /// way a word list spells them.
+    static String composed(String word) {
+<span class="fc" id="L384">        StringBuilder sb = new StringBuilder(word.length());</span>
+<span class="fc bfc" id="L385" title="All 2 branches covered.">        for (int i = 0; i &lt; word.length(); i++) {</span>
+<span class="fc" id="L386">            char c = word.charAt(i);</span>
+<span class="fc" id="L387">            int last = sb.length() - 1;</span>
+<span class="fc bfc" id="L388" title="All 2 branches covered.">            char accent = last &lt; 0 ? 0 : accent(c);</span>
+<span class="fc" id="L389">            int at = -1;</span>
+<span class="fc bfc" id="L390" title="All 2 branches covered.">            if (accent != 0) {</span>
+                do {
+<span class="fc" id="L392">                    at = LATIN1_PLAIN.indexOf(sb.charAt(last), at + 1);</span>
+<span class="fc bfc" id="L393" title="All 4 branches covered.">                } while (at &gt;= 0 &amp;&amp; LATIN1_ACCENTS.charAt(at) != accent);</span>
+            }
+<span class="fc bfc" id="L395" title="All 2 branches covered.">            if (at &gt;= 0) {</span>
+<span class="fc" id="L396">                sb.setCharAt(last, (char) (0xc0 + at));</span>
+            } else {
+<span class="fc" id="L398">                sb.append(c);</span>
+            }
+        }
+<span class="fc" id="L401">        return sb.toString();</span>
+    }
+
+    // how LATIN1_ACCENTS writes a combining accent; 0 for any other character
+    private static char accent(char c) {
+<span class="fc bfc" id="L406" title="All 8 branches covered.">        switch (c) {</span>
+<span class="fc" id="L407">            case 0x300: return '`';</span>
+<span class="fc" id="L408">            case 0x301: return '\'';</span>
+<span class="fc" id="L409">            case 0x302: return '^';</span>
+<span class="fc" id="L410">            case 0x303: return '~';</span>
+<span class="fc" id="L411">            case 0x308: return ':';</span>
+<span class="fc" id="L412">            case 0x30a: return 'o';</span>
+<span class="fc" id="L413">            case 0x327: return ',';</span>
+<span class="fc" id="L414">            default: return 0;</span>
+        }
+    }
+
+    /// The word with the accents of its Latin letters removed, combining ones too, or null
+    /// when it has none or has a letter with no plain form.
+    static String withoutAccents(String word) {
+<span class="fc" id="L421">        StringBuilder sb = new StringBuilder(word.length());</span>
+<span class="fc" id="L422">        boolean changed = false;</span>
+<span class="fc bfc" id="L423" title="All 2 branches covered.">        for (int i = 0; i &lt; word.length(); i++) {</span>
+<span class="fc" id="L424">            char c = word.charAt(i);</span>
+<span class="pc bpc" id="L425" title="1 of 4 branches missed.">            if (c &gt;= 0x300 &amp;&amp; c &lt;= 0x36f) {</span>
+<span class="fc" id="L426">                changed = true;</span>
+<span class="fc" id="L427">                continue;</span>
+            }
+<span class="pc bpc" id="L429" title="1 of 4 branches missed.">            if (c &gt;= 0xc0 &amp;&amp; c &lt;= 0xff) {</span>
+<span class="fc" id="L430">                char p = LATIN1_PLAIN.charAt(c - 0xc0);</span>
+<span class="pc bpc" id="L431" title="1 of 2 branches missed.">                if (p == '?') {</span>
+<span class="nc" id="L432">                    return null;</span>
+                }
+<span class="fc" id="L434">                sb.append(p);</span>
+<span class="fc" id="L435">                changed = true;</span>
+<span class="fc" id="L436">                continue;</span>
+            }
+<span class="pc bpc" id="L438" title="1 of 2 branches missed.">            if (c &gt; 0x7f) {</span>
+<span class="nc" id="L439">                return null;</span>
+            }
+<span class="fc" id="L441">            sb.append(c);</span>
+        }
+<span class="fc bfc" id="L443" title="All 2 branches covered.">        return changed ? sb.toString() : null;</span>
+    }
+
+    private static String normalize(String w) {
+<span class="fc" id="L447">        return trimmed(w).replace('\u2019', '\'');</span>
+    }
+
+    static boolean letter(char c) {
+        // CLDC's Character has no Unicode categories; this table is the same on every port
+<span class="pc bpc" id="L452" title="2 of 8 branches missed.">        return c != '_' &amp;&amp; (c &lt; '0' || c &gt; '9') &amp;&amp; WordCharacters.isWordCharacter(c);</span>
+    }
+
+    private static String trimmed(String word) {
+<span class="fc" id="L456">        int a = 0;</span>
+<span class="fc" id="L457">        int b = word.length();</span>
+<span class="pc bpc" id="L458" title="2 of 4 branches missed.">        while (a &lt; b &amp;&amp; !letterOrDigit(word.charAt(a))) {</span>
+<span class="nc" id="L459">            a++;</span>
+        }
+<span class="pc bpc" id="L461" title="2 of 4 branches missed.">        while (b &gt; a &amp;&amp; !letterOrDigit(word.charAt(b - 1))) {</span>
+<span class="nc" id="L462">            b--;</span>
+        }
+<span class="fc" id="L464">        return word.substring(a, b);</span>
+    }
+
+    /// Is the word spelled correctly? Numbers, words with digits, single letters and words in
+    /// capitals are; each part of a hyphenated word is checked on its own.
+    ///
+    /// #### Parameters
+    ///
+    /// - `word`: the word
+    ///
+    /// #### Returns
+    ///
+    /// true when it is
+    public boolean isCorrect(String word) {
+<span class="fc" id="L478">        String w = normalize(word);</span>
+<span class="fc bfc" id="L479" title="All 4 branches covered.">        if (w.length() &lt;= 1 || ignored.contains(w)) {</span>
+<span class="fc" id="L480">            return true;</span>
+        }
+<span class="fc" id="L482">        boolean letters = false;</span>
+<span class="fc" id="L483">        boolean lowerCase = false;</span>
+<span class="fc bfc" id="L484" title="All 2 branches covered.">        for (int i = 0; i &lt; w.length(); i++) {</span>
+<span class="fc" id="L485">            char c = w.charAt(i);</span>
+<span class="fc bfc" id="L486" title="All 2 branches covered.">            if (Character.isDigit(c)) {</span>
+<span class="fc" id="L487">                return true;</span>
+            }
+<span class="fc" id="L489">            letters |= letter(c);</span>
+<span class="fc" id="L490">            lowerCase |= Character.isLowerCase(c);</span>
+        }
+<span class="pc bpc" id="L492" title="1 of 4 branches missed.">        if (!letters || !lowerCase) {</span>
+<span class="fc" id="L493">            return true;</span>
+        }
+<span class="fc bfc" id="L495" title="All 2 branches covered.">        if (known(w)) {</span>
+<span class="fc" id="L496">            return true;</span>
+        }
+<span class="fc bfc" id="L498" title="All 2 branches covered.">        if (w.indexOf('-') &lt; 0) {</span>
+<span class="fc" id="L499">            return false;</span>
+        }
+<span class="fc bfc" id="L501" title="All 2 branches covered.">        for (String part : HunspellDictionary.split(w, '-')) {</span>
+<span class="pc bpc" id="L502" title="2 of 4 branches missed.">            if (part.length() &gt; 1 &amp;&amp; !known(part)) {</span>
+<span class="nc" id="L503">                return false;</span>
+            }
+<span class="fc" id="L505">        }</span>
+<span class="fc" id="L506">        return true;</span>
+    }
+
+    private boolean known(String w) {
+<span class="fc bfc" id="L510" title="All 4 branches covered.">        if (userWords.contains(HunspellDictionary.lower(w)) || lookup(w)) {</span>
+<span class="fc" id="L511">            return true;</span>
+        }
+        // a possessive of a correct word
+<span class="pc bpc" id="L514" title="2 of 6 branches missed.">        return w.endsWith(&quot;'s&quot;) &amp;&amp; w.length() &gt; 3 &amp;&amp; lookup(w.substring(0, w.length() - 2));</span>
+    }
+
+    /// Suggestions for a misspelled word, best first, user dictionary words included.
+    ///
+    /// #### Parameters
+    ///
+    /// - `word`: the word
+    ///
+    /// - `max`: the most to return
+    ///
+    /// #### Returns
+    ///
+    /// the suggestions
+    public List&lt;String&gt; suggest(String word, int max) {
+<span class="fc" id="L529">        List&lt;String&gt; out = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L530">        String w = normalize(word);</span>
+<span class="fc" id="L531">        String l = HunspellDictionary.lower(w);</span>
+<span class="fc bfc" id="L532" title="All 2 branches covered.">        for (String u : userWords) {</span>
+<span class="pc bpc" id="L533" title="3 of 6 branches missed.">            if (out.size() &lt; max &amp;&amp; !u.equals(l) &amp;&amp; closeTo(l, u)) {</span>
+<span class="pc bpc" id="L534" title="2 of 4 branches missed.">                out.add(Character.isUpperCase(w.length() &gt; 0 ? w.charAt(0) : 'a')</span>
+<span class="pc" id="L535">                        ? HunspellDictionary.capitalize(u) : u);</span>
+            }
+<span class="fc" id="L537">        }</span>
+<span class="fc bfc" id="L538" title="All 2 branches covered.">        for (String s : suggestions(w, max)) {</span>
+<span class="pc bpc" id="L539" title="1 of 2 branches missed.">            if (out.size() &gt;= max) {</span>
+<span class="nc" id="L540">                break;</span>
+            }
+<span class="pc bpc" id="L542" title="1 of 2 branches missed.">            if (!out.contains(s)) {</span>
+<span class="fc" id="L543">                out.add(s);</span>
+            }
+<span class="fc" id="L545">        }</span>
+<span class="fc" id="L546">        return out;</span>
+    }
+
+    private static boolean closeTo(String a, String b) {
+<span class="pc bpc" id="L550" title="1 of 2 branches missed.">        if (Math.abs(a.length() - b.length()) &gt; 1) {</span>
+<span class="nc" id="L551">            return false;</span>
+        }
+<span class="fc" id="L553">        int[] prev = new int[b.length() + 1];</span>
+<span class="fc" id="L554">        int[] cur = new int[b.length() + 1];</span>
+<span class="fc bfc" id="L555" title="All 2 branches covered.">        for (int j = 0; j &lt;= b.length(); j++) {</span>
+<span class="fc" id="L556">            prev[j] = j;</span>
+        }
+<span class="fc bfc" id="L558" title="All 2 branches covered.">        for (int i = 1; i &lt;= a.length(); i++) {</span>
+<span class="fc" id="L559">            cur[0] = i;</span>
+<span class="fc bfc" id="L560" title="All 2 branches covered.">            for (int j = 1; j &lt;= b.length(); j++) {</span>
+<span class="fc bfc" id="L561" title="All 2 branches covered.">                int sub = prev[j - 1] + (a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1);</span>
+<span class="fc" id="L562">                cur[j] = Math.min(sub, Math.min(prev[j], cur[j - 1]) + 1);</span>
+            }
+<span class="fc" id="L564">            int[] t = prev;</span>
+<span class="fc" id="L565">            prev = cur;</span>
+<span class="fc" id="L566">            cur = t;</span>
+        }
+<span class="pc bpc" id="L568" title="1 of 2 branches missed.">        return prev[b.length()] &lt;= 1;</span>
+    }
+
+    private static boolean wordChar(char c) {
+<span class="pc bpc" id="L572" title="3 of 8 branches missed.">        return letterOrDigit(c) || c == '\'' || c == '\u2019' || c == '-';</span>
+    }
+
+    private static boolean letterOrDigit(char c) {
+<span class="pc bpc" id="L576" title="1 of 4 branches missed.">        return c != '_' &amp;&amp; WordCharacters.isWordCharacter(c);</span>
+    }
+
+    /// The words of a text as `{start, end}` pairs, apostrophes and hyphens at either end
+    /// left out.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text
+    ///
+    /// #### Returns
+    ///
+    /// the word ranges in order
+    public static List&lt;int[]&gt; words(String text) {
+<span class="fc" id="L590">        List&lt;int[]&gt; out = new ArrayList&lt;int[]&gt;();</span>
+<span class="fc" id="L591">        int i = 0;</span>
+<span class="fc" id="L592">        int n = text.length();</span>
+<span class="fc bfc" id="L593" title="All 2 branches covered.">        while (i &lt; n) {</span>
+<span class="fc bfc" id="L594" title="All 2 branches covered.">            if (!wordChar(text.charAt(i))) {</span>
+<span class="fc" id="L595">                i++;</span>
+<span class="fc" id="L596">                continue;</span>
+            }
+<span class="fc" id="L598">            int j = i;</span>
+<span class="fc bfc" id="L599" title="All 4 branches covered.">            while (j &lt; n &amp;&amp; wordChar(text.charAt(j))) {</span>
+<span class="fc" id="L600">                j++;</span>
+            }
+<span class="fc" id="L602">            int a = i;</span>
+<span class="fc" id="L603">            int b = j;</span>
+<span class="pc bpc" id="L604" title="2 of 4 branches missed.">            while (a &lt; b &amp;&amp; !letterOrDigit(text.charAt(a))) {</span>
+<span class="nc" id="L605">                a++;</span>
+            }
+<span class="pc bpc" id="L607" title="2 of 4 branches missed.">            while (b &gt; a &amp;&amp; !letterOrDigit(text.charAt(b - 1))) {</span>
+<span class="nc" id="L608">                b--;</span>
+            }
+<span class="pc bpc" id="L610" title="1 of 2 branches missed.">            if (a &lt; b) {</span>
+<span class="fc" id="L611">                out.add(new int[] {a, b});</span>
+            }
+<span class="fc" id="L613">            i = j;</span>
+<span class="fc" id="L614">        }</span>
+<span class="fc" id="L615">        return out;</span>
+    }
+
+    /// The misspelled words of a text, without suggestions (ask `suggest`, which is far
+    /// slower than a check).
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text, typically a paragraph
+    ///
+    /// #### Returns
+    ///
+    /// the issues in order
+    public List&lt;ProofIssue&gt; check(String text) {
+<span class="fc" id="L629">        List&lt;ProofIssue&gt; out = new ArrayList&lt;ProofIssue&gt;();</span>
+<span class="fc bfc" id="L630" title="All 2 branches covered.">        for (int[] w : words(text)) {</span>
+<span class="fc" id="L631">            int ts = w[0];</span>
+<span class="fc" id="L632">            int te = w[1];</span>
+<span class="fc bfc" id="L633" title="All 4 branches covered.">            while (ts &gt; 0 &amp;&amp; !Character.isWhitespace(text.charAt(ts - 1))) {</span>
+<span class="fc" id="L634">                ts--;</span>
+            }
+<span class="fc bfc" id="L636" title="All 4 branches covered.">            while (te &lt; text.length() &amp;&amp; !Character.isWhitespace(text.charAt(te))) {</span>
+<span class="fc" id="L637">                te++;</span>
+            }
+<span class="fc" id="L639">            String token = text.substring(ts, te);</span>
+<span class="fc bfc" id="L640" title="All 4 branches covered.">            if (token.indexOf(&quot;://&quot;) &gt;= 0 || token.indexOf('@') &gt;= 0</span>
+<span class="pc bpc" id="L641" title="1 of 2 branches missed.">                    || token.startsWith(&quot;www.&quot;)) {</span>
+<span class="nc" id="L642">                continue;</span>
+            }
+<span class="fc bfc" id="L644" title="All 2 branches covered.">            if (!isCorrect(text.substring(w[0], w[1]))) {</span>
+<span class="fc" id="L645">                out.add(new ProofIssue(w[0], w[1], ProofIssue.SPELLING,</span>
+                        &quot;Possible spelling mistake&quot;, null));
+            }
+<span class="fc" id="L648">        }</span>
+<span class="fc" id="L649">        return out;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

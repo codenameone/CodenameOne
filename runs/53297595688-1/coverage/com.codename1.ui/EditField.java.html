@@ -1,0 +1,516 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>EditField.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui</a> &gt; <span class="el_source">EditField.java</span></div><h1>EditField.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.ui;
+
+import com.codename1.ui.accessibility.AccessibilityManager;
+import com.codename1.ui.editor.EditorHost;
+import com.codename1.ui.editor.EditorView;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.events.ActionSource;
+import com.codename1.ui.events.DataChangedListener;
+import com.codename1.ui.geom.Dimension;
+import com.codename1.ui.plaf.Style;
+import com.codename1.ui.util.EventDispatcher;
+
+/// A pure Codename One text field.
+///
+/// `EditField` is a drop-in alternative to `TextField` / `TextArea` that edits text entirely with the
+/// framework's own text engine (the same engine that backs `CodeEditor` and `RichTextArea`) instead of
+/// a native peer. Selection, caret movement, word / line navigation, undo and clipboard all work on
+/// every port: on iOS, Android and JavaScript the platform soft keyboard, hardware keyboard and IME
+/// drive it through the low-level text-input SPI; on the desktop ports the raw physical-keyboard path
+/// is used. Because there is no native peer the field is a real, self-contained lightweight component
+/// -- it never floats above the UI, scrolls perfectly with its parent and can live anywhere a
+/// `Component` can.
+///
+/// It intentionally mirrors the common `TextField` / `TextArea` API (`#setText(String)`, `#getText()`,
+/// `#setHint(String)`, `#setConstraint(int)`, `#addDataChangedListener(DataChangedListener)`,
+/// `#addActionListener(ActionListener)`, `#setSingleLineTextArea(boolean)`) and implements the same
+/// `TextHolder` and `ActionSource` interfaces those components do, so code written against those
+/// interfaces (validators, form binding, generic listeners) works unchanged. It also offers the same
+/// constructor families: the `TextField`-style constructors create single-line fields while the
+/// `TextArea`-style `(rows, columns)` constructors create multi-line editors, making the single- vs
+/// multi-line choice explicit at construction. It is still a distinct class -- not assignable to
+/// `TextField` / `TextArea` -- so switching to the pure engine is always a deliberate, opt-in choice.
+///
+/// ```java
+/// // single line, like TextField
+/// EditField name = new EditField(&quot;&quot;, &quot;Name&quot;, TextArea.EMAILADDR);
+/// name.addActionListener(e -&gt; submit(name.getText()));
+/// form.add(name);
+///
+/// // multi line, like TextArea
+/// EditField notes = new EditField(5, 30);
+/// form.add(notes);
+/// ```
+public class EditField extends EditorView implements EditorHost, TextHolder, ActionSource {
+<span class="fc" id="L69">    private String hint = &quot;&quot;;</span>
+<span class="fc" id="L70">    private boolean singleLine = true;</span>
+<span class="fc" id="L71">    private int rows = 1;</span>
+<span class="fc" id="L72">    private int columns = 20;</span>
+<span class="fc" id="L73">    private int constraint = TextArea.ANY;</span>
+    private String autofillHint;
+<span class="fc" id="L75">    private int actionType = TextInputConfig.ACTION_DONE;</span>
+<span class="fc" id="L76">    private final EventDispatcher dataListeners = new EventDispatcher();</span>
+<span class="fc" id="L77">    private final EventDispatcher actionListeners = new EventDispatcher();</span>
+
+    /// Creates an empty single-line field.
+    public EditField() {
+<span class="fc" id="L81">        this(&quot;&quot;);</span>
+<span class="fc" id="L82">    }</span>
+
+    /// Creates an empty single-line field with the given visible column count.
+    ///
+    /// #### Parameters
+    ///
+    /// - `columns`: the number of visible columns used to compute the preferred width
+    public EditField(int columns) {
+<span class="nc" id="L90">        this(&quot;&quot;);</span>
+<span class="nc" id="L91">        setColumns(columns);</span>
+<span class="nc" id="L92">    }</span>
+
+    /// Creates a single-line field with the given initial text.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the initial text
+    public EditField(String text) {
+<span class="fc" id="L100">        super(null, false);</span>
+<span class="fc" id="L101">        setEditorHost(this);</span>
+<span class="fc" id="L102">        setUIID(&quot;TextField&quot;);</span>
+<span class="pc bpc" id="L103" title="1 of 4 branches missed.">        if (text != null &amp;&amp; text.length() &gt; 0) {</span>
+<span class="fc" id="L104">            setText(text);</span>
+        }
+<span class="fc" id="L106">    }</span>
+
+    /// Creates a single-line field with the given text and visible column count.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the initial text
+    ///
+    /// - `columns`: the number of visible columns
+    public EditField(String text, int columns) {
+<span class="nc" id="L116">        this(text);</span>
+<span class="nc" id="L117">        setColumns(columns);</span>
+<span class="nc" id="L118">    }</span>
+
+    /// Creates a single-line field with the given text and hint.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the initial text
+    ///
+    /// - `hint`: the placeholder shown while empty
+    public EditField(String text, String hint) {
+<span class="nc" id="L128">        this(text);</span>
+<span class="nc" id="L129">        setHint(hint);</span>
+<span class="nc" id="L130">    }</span>
+
+    /// Creates a single-line field with the given text, hint and constraint.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the initial text
+    ///
+    /// - `hint`: the placeholder shown while empty
+    ///
+    /// - `constraint`: one of the `TextArea` constraint constants (e.g. `TextArea#EMAILADDR`)
+    public EditField(String text, String hint, int constraint) {
+<span class="fc" id="L142">        this(text);</span>
+<span class="fc" id="L143">        setHint(hint);</span>
+<span class="fc" id="L144">        setConstraint(constraint);</span>
+<span class="fc" id="L145">    }</span>
+
+    /// Creates a single-line field with the given text, hint, visible column count and constraint.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the initial text
+    ///
+    /// - `hint`: the placeholder shown while empty
+    ///
+    /// - `columns`: the number of visible columns
+    ///
+    /// - `constraint`: one of the `TextArea` constraint constants (e.g. `TextArea#EMAILADDR`)
+    public EditField(String text, String hint, int columns, int constraint) {
+<span class="fc" id="L159">        this(text);</span>
+<span class="fc" id="L160">        setHint(hint);</span>
+<span class="fc" id="L161">        setColumns(columns);</span>
+<span class="fc" id="L162">        setConstraint(constraint);</span>
+<span class="fc" id="L163">    }</span>
+
+    /// Creates an empty multi-line field with the given visible row and column counts (the `TextArea`
+    /// equivalent). Using this constructor sets the field to multi-line mode.
+    ///
+    /// #### Parameters
+    ///
+    /// - `rows`: the number of visible rows used to compute the preferred height
+    ///
+    /// - `columns`: the number of visible columns
+    public EditField(int rows, int columns) {
+<span class="fc" id="L174">        this(&quot;&quot;);</span>
+<span class="fc" id="L175">        setSingleLineTextArea(false);</span>
+<span class="fc" id="L176">        setRows(rows);</span>
+<span class="fc" id="L177">        setColumns(columns);</span>
+<span class="fc" id="L178">    }</span>
+
+    /// Creates a multi-line field with the given text, visible row and column counts (the `TextArea`
+    /// equivalent). Using this constructor sets the field to multi-line mode.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the initial text
+    ///
+    /// - `rows`: the number of visible rows
+    ///
+    /// - `columns`: the number of visible columns
+    public EditField(String text, int rows, int columns) {
+<span class="nc" id="L191">        this(text);</span>
+<span class="nc" id="L192">        setSingleLineTextArea(false);</span>
+<span class="nc" id="L193">        setRows(rows);</span>
+<span class="nc" id="L194">        setColumns(columns);</span>
+<span class="nc" id="L195">    }</span>
+
+    /// Creates a multi-line field with the given text, visible row and column counts and constraint
+    /// (the `TextArea` equivalent). Using this constructor sets the field to multi-line mode.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the initial text
+    ///
+    /// - `rows`: the number of visible rows
+    ///
+    /// - `columns`: the number of visible columns
+    ///
+    /// - `constraint`: one of the `TextArea` constraint constants
+    public EditField(String text, int rows, int columns, int constraint) {
+<span class="nc" id="L210">        this(text);</span>
+<span class="nc" id="L211">        setSingleLineTextArea(false);</span>
+<span class="nc" id="L212">        setRows(rows);</span>
+<span class="nc" id="L213">        setColumns(columns);</span>
+<span class="nc" id="L214">        setConstraint(constraint);</span>
+<span class="nc" id="L215">    }</span>
+
+    // ---- EditorHost bridge to the platform text-input SPI ----
+
+    @Override
+    public boolean isTextInputSupported() {
+<span class="fc" id="L221">        return Display.impl.isTextInputSupported();</span>
+    }
+
+    @Override
+    public Object startTextInput(TextInputClient client, TextInputConfig config) {
+<span class="fc" id="L226">        return Display.impl.startTextInput(client, config);</span>
+    }
+
+    @Override
+    public void updateTextInputState(Object handle, TextInputState state) {
+<span class="nc" id="L231">        Display.impl.updateTextInputState(handle, state);</span>
+<span class="nc" id="L232">    }</span>
+
+    @Override
+    public void stopTextInput(Object handle) {
+<span class="nc" id="L236">        Display.impl.stopTextInput(handle);</span>
+<span class="nc" id="L237">    }</span>
+
+    @Override
+    public void editorChanged() {
+<span class="fc" id="L241">        dataListeners.fireDataChangeEvent(getCaretOffset(), DataChangedListener.CHANGED);</span>
+<span class="fc" id="L242">    }</span>
+
+    @Override
+    public void fireEditorEvent(String type, String value) {
+        // EditField exposes typed listeners (data change, action) rather than the semantic event
+        // channel the rich/code editors use, so there is nothing to route here.
+<span class="fc" id="L248">    }</span>
+
+    // ---- single line behavior ----
+
+    @Override
+    public TextInputConfig getConfig() {
+<span class="fc" id="L254">        TextInputConfig cfg = new TextInputConfig();</span>
+<span class="fc bfc" id="L255" title="All 2 branches covered.">        cfg.setMultiline(!singleLine);</span>
+<span class="fc" id="L256">        cfg.setConstraint(constraint);</span>
+<span class="fc" id="L257">        cfg.setAutofillHint(autofillHint);</span>
+<span class="fc bfc" id="L258" title="All 2 branches covered.">        if (singleLine) {</span>
+<span class="fc" id="L259">            cfg.setActionType(actionType);</span>
+        }
+<span class="fc" id="L261">        return cfg;</span>
+    }
+
+    @Override
+    public void onEditorAction(int action) {
+<span class="pc bpc" id="L266" title="1 of 2 branches missed.">        if (singleLine) {</span>
+<span class="fc" id="L267">            fireAction();</span>
+<span class="fc" id="L268">            return;</span>
+        }
+<span class="nc" id="L270">        super.onEditorAction(action);</span>
+<span class="nc" id="L271">    }</span>
+
+    @Override
+    protected boolean handleTypedText(String text) {
+<span class="pc bpc" id="L275" title="2 of 8 branches missed.">        if (singleLine &amp;&amp; text != null &amp;&amp; (text.indexOf('\n') &gt;= 0 || text.indexOf('\r') &gt;= 0)) {</span>
+            // a single-line field never contains a line break: a bare newline (the return key) fires the
+            // action, a pasted multi-line value keeps only its first line
+<span class="fc bfc" id="L278" title="All 2 branches covered.">            boolean bareNewline = text.length() == 1;</span>
+<span class="fc" id="L279">            String cleaned = stripLineBreaks(text);</span>
+<span class="fc bfc" id="L280" title="All 2 branches covered.">            if (cleaned.length() &gt; 0) {</span>
+<span class="fc" id="L281">                insertText(cleaned);</span>
+            }
+<span class="fc bfc" id="L283" title="All 2 branches covered.">            if (bareNewline) {</span>
+<span class="fc" id="L284">                fireAction();</span>
+            }
+<span class="fc" id="L286">            return true;</span>
+        }
+<span class="fc" id="L288">        return super.handleTypedText(text);</span>
+    }
+
+    // the text a cancelled composition replaced is going back
+    private boolean restoring;
+
+    /// Whatever way the text arrives, a single-line field takes no line break. Text it was set to
+    /// can have one, and has it back when the composition that replaced it is cancelled.
+    @Override
+    protected void replaceRange(int start, int end, String text, boolean record) {
+<span class="pc bpc" id="L298" title="1 of 6 branches missed.">        super.replaceRange(start, end, singleLine &amp;&amp; !restoring &amp;&amp; text != null ? stripLineBreaks(text) : text, record);</span>
+<span class="fc" id="L299">    }</span>
+
+    @Override
+    public void setComposingText(String text, int relativeCaret) {
+<span class="pc bpc" id="L303" title="1 of 4 branches missed.">        super.setComposingText(singleLine &amp;&amp; text != null ? stripLineBreaks(text) : text, relativeCaret);</span>
+<span class="fc" id="L304">    }</span>
+
+    @Override
+    public void cancelComposing() {
+<span class="fc" id="L308">        restoring = true;</span>
+        try {
+<span class="fc" id="L310">            super.cancelComposing();</span>
+        } finally {
+<span class="fc" id="L312">            restoring = false;</span>
+        }
+<span class="fc" id="L314">    }</span>
+
+    private static String stripLineBreaks(String text) {
+<span class="fc" id="L317">        StringBuilder sb = new StringBuilder(text.length());</span>
+<span class="fc bfc" id="L318" title="All 2 branches covered.">        for (int i = 0; i &lt; text.length(); i++) {</span>
+<span class="fc" id="L319">            char c = text.charAt(i);</span>
+<span class="pc bpc" id="L320" title="1 of 4 branches missed.">            if (c != '\n' &amp;&amp; c != '\r') {</span>
+<span class="fc" id="L321">                sb.append(c);</span>
+            }
+        }
+<span class="fc" id="L324">        return sb.toString();</span>
+    }
+
+    // ---- TextField-like API ----
+
+    /// Sets the placeholder text shown while the field is empty.
+    ///
+    /// #### Parameters
+    ///
+    /// - `hint`: the placeholder, or null / empty for none
+    public EditField setHint(String hint) {
+<span class="pc bpc" id="L335" title="1 of 2 branches missed.">        this.hint = hint == null ? &quot;&quot; : hint;</span>
+<span class="fc" id="L336">        repaint();</span>
+<span class="fc" id="L337">        return this;</span>
+    }
+
+    /// Returns the placeholder text.
+    @Override
+    public String getHint() {
+<span class="fc" id="L343">        return hint;</span>
+    }
+
+    /// True for a single-line field (the default). A single-line field fires its action listeners on the
+    /// return key instead of inserting a line break.
+    public boolean isSingleLineTextArea() {
+<span class="fc" id="L349">        return singleLine;</span>
+    }
+
+    /// Sets whether this is a single-line field. Passing false makes it a multi-line editor.
+    ///
+    /// #### Parameters
+    ///
+    /// - `singleLine`: true for a single line, false for multi-line
+    public void setSingleLineTextArea(boolean singleLine) {
+<span class="fc" id="L358">        this.singleLine = singleLine;</span>
+<span class="pc bpc" id="L359" title="3 of 4 branches missed.">        if (singleLine &amp;&amp; rows &gt; 1) {</span>
+<span class="nc" id="L360">            rows = 1;</span>
+        }
+<span class="fc" id="L362">    }</span>
+
+    /// Sets the input constraint (one of the `TextArea` constraint constants) that hints the platform
+    /// keyboard (e.g. email, numeric, URL).
+    ///
+    /// #### Parameters
+    ///
+    /// - `constraint`: a `TextArea` constraint constant
+    public void setConstraint(int constraint) {
+<span class="fc" id="L371">        this.constraint = constraint;</span>
+        // a screen reader is told that a password is typed here, and never what it is
+<span class="fc" id="L373">        accessibilityChanged(AccessibilityManager.CHANGE_STATE);</span>
+<span class="fc" id="L374">    }</span>
+
+    /// Returns the input constraint.
+    public int getConstraint() {
+<span class="fc" id="L378">        return constraint;</span>
+    }
+
+    /// Says what the field holds for autofill; see `TextArea#setAutofillHint(String)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `autofillHint`: one of the `AutofillHint` constants, or null to derive it from the
+    /// constraint
+    public void setAutofillHint(String autofillHint) {
+<span class="nc" id="L388">        this.autofillHint = autofillHint;</span>
+<span class="nc" id="L389">    }</span>
+
+    /// The field's autofill hint: the one set, else the one its constraint implies.
+    ///
+    /// #### Returns
+    ///
+    /// the hint, or null
+    public String getAutofillHint() {
+<span class="nc bnc" id="L397" title="All 2 branches missed.">        return autofillHint != null ? autofillHint : AutofillHint.fromConstraint(constraint);</span>
+    }
+
+    /// Sets the soft-keyboard action button for a single-line field (one of the
+    /// `TextInputConfig#ACTION_DONE` family).
+    public void setActionType(int actionType) {
+<span class="nc" id="L403">        this.actionType = actionType;</span>
+<span class="nc" id="L404">    }</span>
+
+    /// Sets the number of visible rows used to compute the preferred height (multi-line fields).
+    public void setRows(int rows) {
+<span class="fc" id="L408">        this.rows = Math.max(1, rows);</span>
+<span class="pc bpc" id="L409" title="1 of 2 branches missed.">        if (this.rows &gt; 1) {</span>
+<span class="fc" id="L410">            singleLine = false;</span>
+        }
+<span class="fc" id="L412">    }</span>
+
+    /// Returns the number of visible rows.
+    public int getRows() {
+<span class="fc" id="L416">        return rows;</span>
+    }
+
+    /// Sets the number of visible columns used to compute the preferred width.
+    public void setColumns(int columns) {
+<span class="fc" id="L421">        this.columns = Math.max(1, columns);</span>
+<span class="fc" id="L422">    }</span>
+
+    /// Returns the number of visible columns.
+    public int getColumns() {
+<span class="fc" id="L426">        return columns;</span>
+    }
+
+    /// Sets whether the field is editable. A non-editable field still allows selection and copying.
+    ///
+    /// #### Parameters
+    ///
+    /// - `editable`: true to allow editing
+    public void setEditable(boolean editable) {
+<span class="fc" id="L435">        setEditableState(editable);</span>
+<span class="fc" id="L436">    }</span>
+
+    /// Returns whether the field is editable.
+    @Override
+    public boolean isEditable() {
+<span class="fc" id="L441">        return isEditableState();</span>
+    }
+
+    /// Adds a listener notified whenever the text changes.
+    public void addDataChangedListener(DataChangedListener l) {
+<span class="fc" id="L446">        dataListeners.addListener(l);</span>
+<span class="fc" id="L447">    }</span>
+
+    /// Removes a data changed listener.
+    public void removeDataChangedListener(DataChangedListener l) {
+<span class="nc" id="L451">        dataListeners.removeListener(l);</span>
+<span class="nc" id="L452">    }</span>
+
+    /// Adds a listener notified when the action key (return on a single-line field) is pressed.
+    @Override
+    public void addActionListener(ActionListener l) {
+<span class="fc" id="L457">        actionListeners.addListener(l);</span>
+<span class="fc" id="L458">    }</span>
+
+    /// Removes an action listener.
+    @Override
+    public void removeActionListener(ActionListener l) {
+<span class="nc" id="L463">        actionListeners.removeListener(l);</span>
+<span class="nc" id="L464">    }</span>
+
+    private void fireAction() {
+<span class="pc bpc" id="L467" title="1 of 2 branches missed.">        if (actionListeners.hasListeners()) {</span>
+<span class="fc" id="L468">            actionListeners.fireActionEvent(new ActionEvent(this, ActionEvent.Type.Edit));</span>
+        }
+<span class="fc" id="L470">    }</span>
+
+    // ---- rendering / sizing ----
+
+    @Override
+    public void paint(Graphics g) {
+<span class="fc" id="L476">        super.paint(g);</span>
+<span class="pc bpc" id="L477" title="1 of 6 branches missed.">        if (hint.length() &gt; 0 &amp;&amp; getText().length() == 0 &amp;&amp; !hasFocus()) {</span>
+<span class="nc" id="L478">            paintPlaceholder(g);</span>
+        }
+<span class="fc" id="L480">    }</span>
+
+    private void paintPlaceholder(Graphics g) {
+<span class="nc" id="L483">        Style s = getStyle();</span>
+<span class="nc" id="L484">        Font f = s.getFont();</span>
+<span class="nc" id="L485">        g.setColor(hintColor(s));</span>
+<span class="nc" id="L486">        g.setFont(f);</span>
+<span class="nc" id="L487">        int x = getX() + s.getPaddingLeftNoRTL();</span>
+<span class="nc" id="L488">        int y = getY() + s.getPaddingTop();</span>
+<span class="nc" id="L489">        int baseline = getHeight() - s.getPaddingTop() - s.getPaddingBottom() - f.getHeight();</span>
+<span class="nc" id="L490">        g.drawString(hint, x, y + Math.max(0, baseline / 2));</span>
+<span class="nc" id="L491">    }</span>
+
+    private int hintColor(Style s) {
+        // a muted version of the foreground; falls back to a mid grey
+<span class="nc" id="L495">        int fg = s.getFgColor();</span>
+<span class="nc" id="L496">        int r = (fg &gt;&gt; 16) &amp; 0xff;</span>
+<span class="nc" id="L497">        int gg = (fg &gt;&gt; 8) &amp; 0xff;</span>
+<span class="nc" id="L498">        int b = fg &amp; 0xff;</span>
+<span class="nc" id="L499">        r = (r + 0x80) / 2;</span>
+<span class="nc" id="L500">        gg = (gg + 0x80) / 2;</span>
+<span class="nc" id="L501">        b = (b + 0x80) / 2;</span>
+<span class="nc" id="L502">        return (r &lt;&lt; 16) | (gg &lt;&lt; 8) | b;</span>
+    }
+
+    @Override
+    protected Dimension calcPreferredSize() {
+<span class="fc" id="L507">        Style s = getStyle();</span>
+<span class="fc" id="L508">        Font f = s.getFont();</span>
+<span class="fc" id="L509">        int w = columns * f.charWidth('m') + s.getPaddingLeftNoRTL() + s.getPaddingRightNoRTL();</span>
+<span class="fc" id="L510">        int lineHeight = getLineHeight();</span>
+<span class="pc bpc" id="L511" title="1 of 2 branches missed.">        int visibleRows = singleLine ? 1 : Math.max(1, rows);</span>
+<span class="fc" id="L512">        int h = visibleRows * lineHeight + s.getPaddingTop() + s.getPaddingBottom();</span>
+<span class="fc" id="L513">        return new Dimension(w, h);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

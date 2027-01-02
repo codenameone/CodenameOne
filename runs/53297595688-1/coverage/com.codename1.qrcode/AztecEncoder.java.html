@@ -1,0 +1,355 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AztecEncoder.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.qrcode</a> &gt; <span class="el_source">AztecEncoder.java</span></div><h1>AztecEncoder.java</h1><pre class="source lang-java linenums">/*
+ * Copyright 2013 ZXing authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the &quot;License&quot;);
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an &quot;AS IS&quot; BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+/*
+ * Rewritten for Codename One from ZXing's com.google.zxing.aztec.encoder.Encoder
+ * and com.google.zxing.common.reedsolomon: data is carried in one binary shift
+ * from upper mode instead of ZXing's optimizing high-level encoder, the
+ * Galois fields and Reed-Solomon coder are folded into this class, and the
+ * source is Java 5 with no ZXing types.
+ */
+package com.codename1.qrcode;
+
+/// Aztec encoder behind [BarcodeImage#AZTEC]: the smallest compact (one to
+/// four layers) or full (up to 32 layers) symbol holding the data with at
+/// least a third of the bits spent on error correction.
+final class AztecEncoder {
+    static final int EC_PERCENT = 33;
+<span class="fc" id="L30">    private static final int[] WORD_SIZE = {</span>
+        4, 6, 6, 8, 8, 8, 8, 8, 8, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10,
+        12, 12, 12, 12, 12, 12, 12, 12, 12, 12
+    };
+
+    private AztecEncoder() {
+    }
+
+    /// Bit buffer, most significant bit first.
+<span class="fc" id="L39">    static final class Bits {</span>
+<span class="fc" id="L40">        boolean[] b = new boolean[64];</span>
+        int size;
+
+        void add(int value, int n) {
+<span class="fc bfc" id="L44" title="All 2 branches covered.">            for (int i = n - 1; i &gt;= 0; i--) {</span>
+<span class="fc bfc" id="L45" title="All 2 branches covered.">                if (size == b.length) {</span>
+<span class="fc" id="L46">                    boolean[] nb = new boolean[size * 2];</span>
+<span class="fc" id="L47">                    System.arraycopy(b, 0, nb, 0, size);</span>
+<span class="fc" id="L48">                    b = nb;</span>
+                }
+<span class="fc bfc" id="L50" title="All 2 branches covered.">                b[size++] = ((value &gt;&gt; i) &amp; 1) != 0;</span>
+            }
+<span class="fc" id="L52">        }</span>
+
+        boolean get(int i) {
+<span class="pc bpc" id="L55" title="1 of 4 branches missed.">            return i &lt; size &amp;&amp; b[i];</span>
+        }
+    }
+
+    /// Upper mode binary shift (code 31), the length, then every byte.
+    static Bits highLevel(byte[] data) {
+<span class="fc" id="L61">        int len = data.length;</span>
+<span class="pc bpc" id="L62" title="1 of 2 branches missed.">        if (len &gt; 2047 + 31) {</span>
+<span class="nc" id="L63">            throw new IllegalArgumentException(&quot;too much data for an Aztec symbol&quot;);</span>
+        }
+<span class="fc" id="L65">        Bits bits = new Bits();</span>
+<span class="fc" id="L66">        bits.add(31, 5);</span>
+<span class="fc bfc" id="L67" title="All 2 branches covered.">        if (len &lt;= 31) {</span>
+<span class="fc" id="L68">            bits.add(len, 5);</span>
+        } else {
+<span class="fc" id="L70">            bits.add(0, 5);</span>
+<span class="fc" id="L71">            bits.add(len - 31, 11);</span>
+        }
+<span class="fc bfc" id="L73" title="All 2 branches covered.">        for (int i = 0; i &lt; len; i++) {</span>
+<span class="fc" id="L74">            bits.add(data[i] &amp; 0xff, 8);</span>
+        }
+<span class="fc" id="L76">        return bits;</span>
+    }
+
+    static int totalBitsInLayer(int layers, boolean compact) {
+<span class="fc bfc" id="L80" title="All 2 branches covered.">        return ((compact ? 88 : 112) + 16 * layers) * layers;</span>
+    }
+
+    /// Symbol side in modules, alignment grid included.
+    static int matrixSize(int layers, boolean compact) {
+<span class="fc bfc" id="L85" title="All 2 branches covered.">        int base = (compact ? 11 : 14) + layers * 4;</span>
+<span class="fc bfc" id="L86" title="All 2 branches covered.">        return compact ? base : base + 1 + 2 * ((base / 2 - 1) / 15);</span>
+    }
+
+    static boolean[][] encode(byte[] data) {
+<span class="fc" id="L90">        Bits bits = highLevel(data);</span>
+<span class="fc" id="L91">        int eccBits = bits.size * EC_PERCENT / 100 + 11;</span>
+<span class="fc" id="L92">        int totalSizeBits = bits.size + eccBits;</span>
+<span class="fc" id="L93">        boolean compact = false;</span>
+<span class="fc" id="L94">        int layers = 0;</span>
+<span class="fc" id="L95">        int totalBitsInLayer = 0;</span>
+<span class="fc" id="L96">        int wordSize = 0;</span>
+<span class="fc" id="L97">        Bits stuffed = null;</span>
+<span class="fc" id="L98">        for (int i = 0; ; i++) {</span>
+<span class="pc bpc" id="L99" title="1 of 2 branches missed.">            if (i &gt; 32) {</span>
+<span class="nc" id="L100">                throw new IllegalArgumentException(&quot;too much data for an Aztec symbol&quot;);</span>
+            }
+<span class="fc bfc" id="L102" title="All 2 branches covered.">            compact = i &lt;= 3;</span>
+<span class="fc bfc" id="L103" title="All 2 branches covered.">            layers = compact ? i + 1 : i;</span>
+<span class="fc" id="L104">            totalBitsInLayer = totalBitsInLayer(layers, compact);</span>
+<span class="fc bfc" id="L105" title="All 2 branches covered.">            if (totalSizeBits &gt; totalBitsInLayer) {</span>
+<span class="fc" id="L106">                continue;</span>
+            }
+<span class="pc bpc" id="L108" title="3 of 4 branches missed.">            if (stuffed == null || wordSize != WORD_SIZE[layers]) {</span>
+<span class="fc" id="L109">                wordSize = WORD_SIZE[layers];</span>
+<span class="fc" id="L110">                stuffed = stuffBits(bits, wordSize);</span>
+            }
+<span class="fc" id="L112">            int usable = totalBitsInLayer - (totalBitsInLayer % wordSize);</span>
+<span class="pc bpc" id="L113" title="1 of 4 branches missed.">            if (compact &amp;&amp; stuffed.size &gt; wordSize * 64) {</span>
+<span class="nc" id="L114">                continue;</span>
+            }
+<span class="pc bpc" id="L116" title="1 of 2 branches missed.">            if (stuffed.size + eccBits &lt;= usable) {</span>
+<span class="fc" id="L117">                break;</span>
+            }
+        }
+<span class="fc" id="L120">        Bits message = checkWords(stuffed, totalBitsInLayer, wordSize);</span>
+<span class="fc" id="L121">        int words = stuffed.size / wordSize;</span>
+<span class="fc" id="L122">        Bits mode = modeMessage(compact, layers, words);</span>
+<span class="fc bfc" id="L123" title="All 2 branches covered.">        int base = (compact ? 11 : 14) + layers * 4;</span>
+<span class="fc" id="L124">        int[] map = new int[base];</span>
+<span class="fc" id="L125">        int size = matrixSize(layers, compact);</span>
+<span class="fc bfc" id="L126" title="All 2 branches covered.">        if (compact) {</span>
+<span class="fc bfc" id="L127" title="All 2 branches covered.">            for (int i = 0; i &lt; base; i++) {</span>
+<span class="fc" id="L128">                map[i] = i;</span>
+            }
+        } else {
+<span class="fc" id="L131">            int origCenter = base / 2;</span>
+<span class="fc" id="L132">            int center = size / 2;</span>
+<span class="fc bfc" id="L133" title="All 2 branches covered.">            for (int i = 0; i &lt; origCenter; i++) {</span>
+<span class="fc" id="L134">                int off = i + i / 15;</span>
+<span class="fc" id="L135">                map[origCenter - i - 1] = center - off - 1;</span>
+<span class="fc" id="L136">                map[origCenter + i] = center + off + 1;</span>
+            }
+        }
+<span class="fc" id="L139">        boolean[][] m = new boolean[size][size];</span>
+<span class="fc bfc" id="L140" title="All 2 branches covered.">        for (int i = 0, rowOffset = 0; i &lt; layers; i++) {</span>
+<span class="fc bfc" id="L141" title="All 2 branches covered.">            int rowSize = (layers - i) * 4 + (compact ? 9 : 12);</span>
+<span class="fc bfc" id="L142" title="All 2 branches covered.">            for (int j = 0; j &lt; rowSize; j++) {</span>
+<span class="fc" id="L143">                int co = j * 2;</span>
+<span class="fc bfc" id="L144" title="All 2 branches covered.">                for (int k = 0; k &lt; 2; k++) {</span>
+<span class="fc bfc" id="L145" title="All 2 branches covered.">                    if (message.get(rowOffset + co + k)) {</span>
+<span class="fc" id="L146">                        set(m, map[i * 2 + k], map[i * 2 + j]);</span>
+                    }
+<span class="fc bfc" id="L148" title="All 2 branches covered.">                    if (message.get(rowOffset + rowSize * 2 + co + k)) {</span>
+<span class="fc" id="L149">                        set(m, map[i * 2 + j], map[base - 1 - i * 2 - k]);</span>
+                    }
+<span class="fc bfc" id="L151" title="All 2 branches covered.">                    if (message.get(rowOffset + rowSize * 4 + co + k)) {</span>
+<span class="fc" id="L152">                        set(m, map[base - 1 - i * 2 - k], map[base - 1 - i * 2 - j]);</span>
+                    }
+<span class="fc bfc" id="L154" title="All 2 branches covered.">                    if (message.get(rowOffset + rowSize * 6 + co + k)) {</span>
+<span class="fc" id="L155">                        set(m, map[base - 1 - i * 2 - j], map[i * 2 + k]);</span>
+                    }
+                }
+            }
+<span class="fc" id="L159">            rowOffset += rowSize * 8;</span>
+        }
+<span class="fc" id="L161">        drawModeMessage(m, compact, size, mode);</span>
+<span class="fc" id="L162">        int c = size / 2;</span>
+<span class="fc bfc" id="L163" title="All 2 branches covered.">        if (compact) {</span>
+<span class="fc" id="L164">            bullsEye(m, c, 5);</span>
+        } else {
+<span class="fc" id="L166">            bullsEye(m, c, 7);</span>
+<span class="fc bfc" id="L167" title="All 2 branches covered.">            for (int i = 0, j = 0; i &lt; base / 2 - 1; i += 15, j += 16) {</span>
+<span class="fc bfc" id="L168" title="All 2 branches covered.">                for (int k = c &amp; 1; k &lt; size; k += 2) {</span>
+<span class="fc" id="L169">                    set(m, c - j, k);</span>
+<span class="fc" id="L170">                    set(m, c + j, k);</span>
+<span class="fc" id="L171">                    set(m, k, c - j);</span>
+<span class="fc" id="L172">                    set(m, k, c + j);</span>
+                }
+            }
+        }
+<span class="fc" id="L176">        return m;</span>
+    }
+
+    private static void set(boolean[][] m, int x, int y) {
+<span class="fc" id="L180">        m[y][x] = true;</span>
+<span class="fc" id="L181">    }</span>
+
+    private static void bullsEye(boolean[][] m, int c, int size) {
+<span class="fc bfc" id="L184" title="All 2 branches covered.">        for (int i = 0; i &lt; size; i += 2) {</span>
+<span class="fc bfc" id="L185" title="All 2 branches covered.">            for (int j = c - i; j &lt;= c + i; j++) {</span>
+<span class="fc" id="L186">                set(m, j, c - i);</span>
+<span class="fc" id="L187">                set(m, j, c + i);</span>
+<span class="fc" id="L188">                set(m, c - i, j);</span>
+<span class="fc" id="L189">                set(m, c + i, j);</span>
+            }
+        }
+<span class="fc" id="L192">        set(m, c - size, c - size);</span>
+<span class="fc" id="L193">        set(m, c - size + 1, c - size);</span>
+<span class="fc" id="L194">        set(m, c - size, c - size + 1);</span>
+<span class="fc" id="L195">        set(m, c + size, c - size);</span>
+<span class="fc" id="L196">        set(m, c + size, c - size + 1);</span>
+<span class="fc" id="L197">        set(m, c + size, c + size - 1);</span>
+<span class="fc" id="L198">    }</span>
+
+    static Bits modeMessage(boolean compact, int layers, int words) {
+<span class="fc" id="L201">        Bits mode = new Bits();</span>
+<span class="fc bfc" id="L202" title="All 2 branches covered.">        if (compact) {</span>
+<span class="fc" id="L203">            mode.add(layers - 1, 2);</span>
+<span class="fc" id="L204">            mode.add(words - 1, 6);</span>
+<span class="fc" id="L205">            return checkWords(mode, 28, 4);</span>
+        }
+<span class="fc" id="L207">        mode.add(layers - 1, 5);</span>
+<span class="fc" id="L208">        mode.add(words - 1, 11);</span>
+<span class="fc" id="L209">        return checkWords(mode, 40, 4);</span>
+    }
+
+    private static void drawModeMessage(boolean[][] m, boolean compact, int size, Bits mode) {
+<span class="fc" id="L213">        int c = size / 2;</span>
+<span class="fc bfc" id="L214" title="All 2 branches covered.">        if (compact) {</span>
+<span class="fc bfc" id="L215" title="All 2 branches covered.">            for (int i = 0; i &lt; 7; i++) {</span>
+<span class="fc" id="L216">                int off = c - 3 + i;</span>
+<span class="fc bfc" id="L217" title="All 2 branches covered.">                if (mode.get(i)) {</span>
+<span class="fc" id="L218">                    set(m, off, c - 5);</span>
+                }
+<span class="fc bfc" id="L220" title="All 2 branches covered.">                if (mode.get(i + 7)) {</span>
+<span class="fc" id="L221">                    set(m, c + 5, off);</span>
+                }
+<span class="fc bfc" id="L223" title="All 2 branches covered.">                if (mode.get(20 - i)) {</span>
+<span class="fc" id="L224">                    set(m, off, c + 5);</span>
+                }
+<span class="fc bfc" id="L226" title="All 2 branches covered.">                if (mode.get(27 - i)) {</span>
+<span class="fc" id="L227">                    set(m, c - 5, off);</span>
+                }
+            }
+        } else {
+<span class="fc bfc" id="L231" title="All 2 branches covered.">            for (int i = 0; i &lt; 10; i++) {</span>
+<span class="fc" id="L232">                int off = c - 5 + i + i / 5;</span>
+<span class="fc bfc" id="L233" title="All 2 branches covered.">                if (mode.get(i)) {</span>
+<span class="fc" id="L234">                    set(m, off, c - 7);</span>
+                }
+<span class="fc bfc" id="L236" title="All 2 branches covered.">                if (mode.get(i + 10)) {</span>
+<span class="fc" id="L237">                    set(m, c + 7, off);</span>
+                }
+<span class="fc bfc" id="L239" title="All 2 branches covered.">                if (mode.get(29 - i)) {</span>
+<span class="fc" id="L240">                    set(m, off, c + 7);</span>
+                }
+<span class="fc bfc" id="L242" title="All 2 branches covered.">                if (mode.get(39 - i)) {</span>
+<span class="fc" id="L243">                    set(m, c - 7, off);</span>
+                }
+            }
+        }
+<span class="fc" id="L247">    }</span>
+
+    private static Bits checkWords(Bits in, int totalBits, int wordSize) {
+<span class="fc" id="L250">        int dataWords = in.size / wordSize;</span>
+<span class="fc" id="L251">        int totalWords = totalBits / wordSize;</span>
+<span class="fc" id="L252">        int[] words = new int[totalWords];</span>
+<span class="fc bfc" id="L253" title="All 2 branches covered.">        for (int i = 0; i &lt; dataWords; i++) {</span>
+<span class="fc" id="L254">            int v = 0;</span>
+<span class="fc bfc" id="L255" title="All 2 branches covered.">            for (int j = 0; j &lt; wordSize; j++) {</span>
+<span class="fc bfc" id="L256" title="All 2 branches covered.">                if (in.get(i * wordSize + j)) {</span>
+<span class="fc" id="L257">                    v |= 1 &lt;&lt; (wordSize - j - 1);</span>
+                }
+            }
+<span class="fc" id="L260">            words[i] = v;</span>
+        }
+<span class="fc" id="L262">        int[] ec = reedSolomon(words, dataWords, totalWords - dataWords, primitive(wordSize), 1 &lt;&lt; wordSize);</span>
+<span class="fc" id="L263">        System.arraycopy(ec, 0, words, dataWords, ec.length);</span>
+<span class="fc" id="L264">        Bits out = new Bits();</span>
+<span class="fc" id="L265">        out.add(0, totalBits % wordSize);</span>
+<span class="fc bfc" id="L266" title="All 2 branches covered.">        for (int i = 0; i &lt; totalWords; i++) {</span>
+<span class="fc" id="L267">            out.add(words[i], wordSize);</span>
+        }
+<span class="fc" id="L269">        return out;</span>
+    }
+
+    /// The field polynomial Aztec uses for a codeword size.
+    static int primitive(int wordSize) {
+<span class="pc bpc" id="L274" title="2 of 5 branches missed.">        switch (wordSize) {</span>
+            case 4:
+<span class="fc" id="L276">                return 0x13;</span>
+            case 6:
+<span class="fc" id="L278">                return 0x43;</span>
+            case 8:
+<span class="fc" id="L280">                return 0x12d;</span>
+            case 10:
+<span class="nc" id="L282">                return 0x409;</span>
+            default:
+<span class="nc" id="L284">                return 0x1069;</span>
+        }
+    }
+
+    /// Reed-Solomon check words over GF(`fieldSize`) with generator roots
+    /// alpha^1 .. alpha^`ecWords`.
+    static int[] reedSolomon(int[] data, int dataWords, int ecWords, int poly, int fieldSize) {
+<span class="fc" id="L291">        int[] exp = new int[fieldSize * 2];</span>
+<span class="fc" id="L292">        int[] log = new int[fieldSize];</span>
+<span class="fc" id="L293">        int x = 1;</span>
+<span class="fc bfc" id="L294" title="All 2 branches covered.">        for (int i = 0; i &lt; fieldSize - 1; i++) {</span>
+<span class="fc" id="L295">            exp[i] = x;</span>
+<span class="fc" id="L296">            exp[i + fieldSize - 1] = x;</span>
+<span class="fc" id="L297">            log[x] = i;</span>
+<span class="fc" id="L298">            x &lt;&lt;= 1;</span>
+<span class="fc bfc" id="L299" title="All 2 branches covered.">            if (x &gt;= fieldSize) {</span>
+<span class="fc" id="L300">                x ^= poly;</span>
+            }
+        }
+<span class="fc" id="L303">        int[] g = new int[ecWords + 1];</span>
+<span class="fc" id="L304">        g[0] = 1;</span>
+<span class="fc bfc" id="L305" title="All 2 branches covered.">        for (int i = 1; i &lt;= ecWords; i++) {</span>
+<span class="fc" id="L306">            int root = exp[i];</span>
+<span class="fc bfc" id="L307" title="All 2 branches covered.">            for (int j = i; j &gt;= 1; j--) {</span>
+<span class="fc" id="L308">                g[j] = g[j - 1] ^ mul(g[j], root, exp, log, fieldSize);</span>
+            }
+<span class="fc" id="L310">            g[0] = mul(g[0], root, exp, log, fieldSize);</span>
+        }
+        // g[j] is the coefficient of x^j; g[ecWords] == 1
+<span class="fc" id="L313">        int[] rem = new int[ecWords];</span>
+<span class="fc bfc" id="L314" title="All 2 branches covered.">        for (int i = 0; i &lt; dataWords; i++) {</span>
+<span class="fc" id="L315">            int f = data[i] ^ rem[0];</span>
+<span class="fc bfc" id="L316" title="All 2 branches covered.">            for (int j = 0; j &lt; ecWords - 1; j++) {</span>
+<span class="fc" id="L317">                rem[j] = rem[j + 1] ^ mul(f, g[ecWords - 1 - j], exp, log, fieldSize);</span>
+            }
+<span class="fc" id="L319">            rem[ecWords - 1] = mul(f, g[0], exp, log, fieldSize);</span>
+        }
+<span class="fc" id="L321">        return rem;</span>
+    }
+
+    private static int mul(int a, int b, int[] exp, int[] log, int fieldSize) {
+<span class="pc bpc" id="L325" title="1 of 4 branches missed.">        if (a == 0 || b == 0) {</span>
+<span class="fc" id="L326">            return 0;</span>
+        }
+<span class="fc" id="L328">        return exp[(log[a] + log[b]) % (fieldSize - 1)];</span>
+    }
+
+    private static Bits stuffBits(Bits bits, int wordSize) {
+<span class="fc" id="L332">        Bits out = new Bits();</span>
+<span class="fc" id="L333">        int n = bits.size;</span>
+<span class="fc" id="L334">        int mask = (1 &lt;&lt; wordSize) - 2;</span>
+<span class="fc bfc" id="L335" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i += wordSize) {</span>
+<span class="fc" id="L336">            int word = 0;</span>
+<span class="fc bfc" id="L337" title="All 2 branches covered.">            for (int j = 0; j &lt; wordSize; j++) {</span>
+<span class="fc bfc" id="L338" title="All 4 branches covered.">                if (i + j &gt;= n || bits.get(i + j)) {</span>
+<span class="fc" id="L339">                    word |= 1 &lt;&lt; (wordSize - 1 - j);</span>
+                }
+            }
+<span class="fc bfc" id="L342" title="All 2 branches covered.">            if ((word &amp; mask) == mask) {</span>
+<span class="fc" id="L343">                out.add(word &amp; mask, wordSize);</span>
+<span class="fc" id="L344">                i--;</span>
+<span class="pc bpc" id="L345" title="1 of 2 branches missed.">            } else if ((word &amp; mask) == 0) {</span>
+<span class="nc" id="L346">                out.add(word | 1, wordSize);</span>
+<span class="nc" id="L347">                i--;</span>
+            } else {
+<span class="fc" id="L349">                out.add(word, wordSize);</span>
+            }
+        }
+<span class="fc" id="L352">        return out;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,420 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MessagingBinding.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.components</a> &gt; <span class="el_source">MessagingBinding.java</span></div><h1>MessagingBinding.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.messaging.Capability;
+import com.codename1.messaging.ChatEntry;
+import com.codename1.messaging.Conversation;
+import com.codename1.messaging.ConversationMessage;
+import com.codename1.messaging.DeliveryStatus;
+import com.codename1.messaging.Direction;
+import com.codename1.messaging.Draft;
+import com.codename1.messaging.MessagePage;
+import com.codename1.messaging.MessagingAccount;
+import com.codename1.messaging.MessagingEvent;
+import com.codename1.messaging.MessagingListener;
+import com.codename1.ui.Command;
+import com.codename1.ui.Display;
+import com.codename1.ui.FontImage;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.util.AsyncResource;
+import com.codename1.util.SuccessCallback;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/// Wires a [ChatView] to one conversation of a
+/// `com.codename1.messaging.MessagingAccount`: it loads the newest history,
+/// shows messages as they arrive and change, sends what the user types, and
+/// shows the typing indicator. It works the same for every account -- mail,
+/// chat services, or an `com.codename1.ai.LlmAccount`.
+///
+/// A bubble's menu offers what the account can do: Copy always, a few
+/// reactions when it supports [Capability#REACTIONS], and Delete on the
+/// user's own messages when it supports [Capability#DELETE].
+///
+/// ```java
+/// void showConversation(ChatView chatView, MessagingAccount account,
+///         Conversation conversation) {
+///     MessagingBinding b = MessagingBinding.bind(chatView, account, conversation);
+///     // later, when leaving the screen
+///     b.unbind();
+/// }
+/// ```
+public final class MessagingBinding {
+    /// Quick reactions: thumbs up, heart, face with tears of joy.
+<span class="fc" id="L69">    private static final String[] REACTIONS = {&quot;\uD83D\uDC4D&quot;, &quot;\u2764\uFE0F&quot;, &quot;\uD83D\uDE02&quot;};</span>
+
+    private final ChatView view;
+    private final MessagingAccount account;
+    private final Conversation conversation;
+    private final MessagingListener listener;
+    private String olderCursor;
+<span class="fc" id="L76">    private boolean bound = true;</span>
+    private boolean loading;
+    private boolean firstPageLoaded;
+    private int sendCount;
+    private ActionListener older;
+
+<span class="fc" id="L82">    private MessagingBinding(ChatView view, MessagingAccount account, Conversation conversation) {</span>
+<span class="fc" id="L83">        this.view = view;</span>
+<span class="fc" id="L84">        this.account = account;</span>
+<span class="fc" id="L85">        this.conversation = conversation;</span>
+<span class="fc" id="L86">        this.listener = new MessagingListener() {</span>
+            @Override
+            public void messagingEvent(MessagingEvent e) {
+<span class="fc" id="L89">                onEvent(e);</span>
+<span class="fc" id="L90">            }</span>
+        };
+<span class="fc" id="L92">    }</span>
+
+    /// Binds `view` to `conversation`. The account should be connected.
+    ///
+    /// #### Parameters
+    ///
+    /// - `view`: the chat view
+    ///
+    /// - `account`: the account
+    ///
+    /// - `conversation`: the conversation to show
+    ///
+    /// #### Returns
+    ///
+    /// the binding, to [#unbind()] later
+    public static MessagingBinding bind(ChatView view, MessagingAccount account,
+            Conversation conversation) {
+<span class="fc" id="L109">        return bind(view, account, conversation, 30);</span>
+    }
+
+    /// Binds `view` to `conversation`, loading `pageSize` messages of history
+    /// first. The account should be connected.
+    ///
+    /// #### Parameters
+    ///
+    /// - `view`: the chat view
+    ///
+    /// - `account`: the account
+    ///
+    /// - `conversation`: the conversation to show
+    ///
+    /// - `pageSize`: how many messages of history to load first
+    ///
+    /// #### Returns
+    ///
+    /// the binding, to [#unbind()] later
+    public static MessagingBinding bind(ChatView view, MessagingAccount account,
+            Conversation conversation, final int pageSize) {
+<span class="fc" id="L130">        final MessagingBinding b = new MessagingBinding(view, account, conversation);</span>
+<span class="fc" id="L131">        account.addListener(b.listener);</span>
+<span class="fc" id="L132">        view.setOnSend(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="fc" id="L135">                b.sendInput();</span>
+<span class="fc" id="L136">            }</span>
+        });
+<span class="fc" id="L138">        view.setMessageCommands(new ChatView.MessageCommands() {</span>
+            @Override
+            public Command[] commandsFor(ChatEntry entry) {
+<span class="fc" id="L141">                return b.commandsFor(entry);</span>
+            }
+        });
+        // Scrolling to the top of the view pages back through history.
+<span class="fc" id="L145">        b.older = new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="fc" id="L148">                b.loadOlder(pageSize);</span>
+<span class="fc" id="L149">            }</span>
+        };
+<span class="fc" id="L151">        view.addLoadOlderListener(b.older);</span>
+<span class="fc" id="L152">        b.loadOlder(pageSize);</span>
+<span class="fc" id="L153">        return b;</span>
+    }
+
+    /// Loads the page of history before what is shown and puts it above.
+    ///
+    /// #### Parameters
+    ///
+    /// - `limit`: the most messages to load
+    public void loadOlder(int limit) {
+        // One page at a time: a second request would ask for the same cursor
+        // and prepend the same page twice.
+<span class="pc bpc" id="L164" title="1 of 4 branches missed.">        if (loading || !bound) {</span>
+<span class="fc" id="L165">            return;</span>
+        }
+<span class="fc bfc" id="L167" title="All 2 branches covered.">        final boolean first = !firstPageLoaded;</span>
+<span class="pc bpc" id="L168" title="1 of 4 branches missed.">        if (!first &amp;&amp; olderCursor == null) {</span>
+<span class="nc" id="L169">            view.setHasMoreHistory(false);</span>
+<span class="nc" id="L170">            return;</span>
+        }
+<span class="fc" id="L172">        loading = true;</span>
+<span class="fc" id="L173">        AsyncResource&lt;MessagePage&gt; r = account.loadMessages(conversation, olderCursor, limit);</span>
+<span class="fc" id="L174">        r.except(new SuccessCallback&lt;Throwable&gt;() {</span>
+            @Override
+            public void onSucess(Throwable err) {
+<span class="nc" id="L177">                loading = false;</span>
+<span class="nc bnc" id="L178" title="All 2 branches missed.">                if (bound) {</span>
+                    // Let the next scroll to the top try again.
+<span class="nc" id="L180">                    view.setHasMoreHistory(true);</span>
+                }
+<span class="nc" id="L182">            }</span>
+        });
+<span class="fc" id="L184">        r.ready(new SuccessCallback&lt;MessagePage&gt;() {</span>
+            @Override
+            public void onSucess(MessagePage page) {
+<span class="fc" id="L187">                loading = false;</span>
+<span class="pc bpc" id="L188" title="1 of 2 branches missed.">                if (!bound) {</span>
+<span class="nc" id="L189">                    return;</span>
+                }
+<span class="fc" id="L191">                firstPageLoaded = true;</span>
+<span class="fc" id="L192">                olderCursor = page.getOlderCursor();</span>
+<span class="fc" id="L193">                completeShown(page.getMessages());</span>
+<span class="fc" id="L194">                view.mergeHistory(page.getMessages());</span>
+<span class="fc bfc" id="L195" title="All 2 branches covered.">                view.setHasMoreHistory(olderCursor != null);</span>
+<span class="fc bfc" id="L196" title="All 4 branches covered.">                if (first &amp;&amp; !page.getMessages().isEmpty()) {</span>
+<span class="fc" id="L197">                    account.markRead(conversation, null);</span>
+                }
+<span class="fc" id="L199">            }</span>
+        });
+<span class="fc" id="L201">    }</span>
+
+    /// A message that arrives while its page is being loaded is in both, and the
+    /// listener has shown it already. What is shown stays: an edit may have reached it
+    /// after the page was read. Unless it is only the announcement of a message, as mail
+    /// sends one with no body: then the page has the message itself.
+    private void completeShown(List&lt;ConversationMessage&gt; page) {
+<span class="fc" id="L208">        Map&lt;String, ChatEntry&gt; shown = new HashMap&lt;String, ChatEntry&gt;();</span>
+<span class="fc bfc" id="L209" title="All 2 branches covered.">        for (ChatEntry e : view.getEntries()) {</span>
+<span class="pc bpc" id="L210" title="1 of 2 branches missed.">            if (e.getId() != null) {</span>
+<span class="fc" id="L211">                shown.put(e.getId(), e);</span>
+            }
+<span class="fc" id="L213">        }</span>
+<span class="fc bfc" id="L214" title="All 2 branches covered.">        for (ConversationMessage m : page) {</span>
+<span class="fc" id="L215">            ChatEntry e = shown.get(m.getId());</span>
+<span class="pc bpc" id="L216" title="1 of 6 branches missed.">            if (e == null &amp;&amp; m.getClientId() != null &amp;&amp; shown.containsKey(m.getClientId())) {</span>
+                // Sent from here, and in the page before the service confirmed it.
+<span class="fc" id="L218">                view.replaceMessage(m.getClientId(), m);</span>
+<span class="pc bpc" id="L219" title="1 of 6 branches missed.">            } else if (e != null &amp;&amp; !hasContent(e) &amp;&amp; hasContent(m)) {</span>
+<span class="fc" id="L220">                view.replaceMessage(m.getId(), m);</span>
+            }
+<span class="fc" id="L222">        }</span>
+<span class="fc" id="L223">    }</span>
+
+    private static boolean hasContent(ChatEntry e) {
+<span class="pc bpc" id="L226" title="3 of 8 branches missed.">        return e.getText() != null &amp;&amp; e.getText().length() &gt; 0 || !e.getAttachments().isEmpty()</span>
+<span class="pc bpc" id="L227" title="1 of 2 branches missed.">                || e instanceof ConversationMessage &amp;&amp; ((ConversationMessage) e).getHtml() != null;</span>
+    }
+
+    /// Whether `m` only announces a message that is shown whole, because the page that has
+    /// it was loaded first.
+    private boolean isShownWhole(ConversationMessage m) {
+<span class="fc bfc" id="L233" title="All 2 branches covered.">        if (!hasContent(m)) {</span>
+<span class="fc bfc" id="L234" title="All 2 branches covered.">            for (ChatEntry e : view.getEntries()) {</span>
+<span class="pc bpc" id="L235" title="1 of 4 branches missed.">                if (m.getId() != null &amp;&amp; m.getId().equals(e.getId())) {</span>
+<span class="fc" id="L236">                    return hasContent(e);</span>
+                }
+<span class="fc" id="L238">            }</span>
+        }
+<span class="fc" id="L240">        return false;</span>
+    }
+
+    /// True if older history can be loaded.
+    ///
+    /// #### Returns
+    ///
+    /// whether [#loadOlder(int)] has more to fetch
+    public boolean hasOlder() {
+<span class="fc bfc" id="L249" title="All 2 branches covered.">        return olderCursor != null;</span>
+    }
+
+    /// Stops following the conversation and releases the view's send action.
+    public void unbind() {
+<span class="fc" id="L254">        bound = false;</span>
+<span class="fc" id="L255">        account.removeListener(listener);</span>
+<span class="fc" id="L256">        view.setOnSend(null);</span>
+<span class="fc" id="L257">        view.setMessageCommands(null);</span>
+<span class="pc bpc" id="L258" title="1 of 2 branches missed.">        if (older != null) {</span>
+<span class="fc" id="L259">            view.removeLoadOlderListener(older);</span>
+        }
+<span class="fc" id="L261">    }</span>
+
+    private static final class CopyText implements ActionListener {
+        private final String text;
+
+<span class="fc" id="L266">        CopyText(String text) {</span>
+<span class="fc" id="L267">            this.text = text;</span>
+<span class="fc" id="L268">        }</span>
+
+        @Override
+        public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L272">            Display.getInstance().copyToClipboard(text);</span>
+<span class="nc" id="L273">        }</span>
+    }
+
+    Command[] commandsFor(final ChatEntry entry) {
+<span class="fc" id="L277">        List&lt;Command&gt; out = new ArrayList&lt;Command&gt;();</span>
+<span class="fc" id="L278">        final String text = entry.getText();</span>
+<span class="pc bpc" id="L279" title="2 of 4 branches missed.">        if (text != null &amp;&amp; text.length() &gt; 0) {</span>
+<span class="fc" id="L280">            out.add(Command.createMaterial(&quot;Copy&quot;, FontImage.MATERIAL_CONTENT_COPY, new CopyText(text)));</span>
+        }
+        // A message not yet on the service has nothing to react to or delete.
+<span class="pc bpc" id="L283" title="2 of 4 branches missed.">        if (!(entry instanceof ConversationMessage) || !bound</span>
+<span class="pc bpc" id="L284" title="1 of 2 branches missed.">                || entry.getStatus() == DeliveryStatus.PENDING</span>
+<span class="pc bpc" id="L285" title="1 of 2 branches missed.">                || entry.getStatus() == DeliveryStatus.FAILED) {</span>
+<span class="nc" id="L286">            return out.toArray(new Command[out.size()]);</span>
+        }
+<span class="fc" id="L288">        final ConversationMessage m = (ConversationMessage) entry;</span>
+<span class="pc bpc" id="L289" title="1 of 2 branches missed.">        if (account.supports(Capability.REACTIONS)) {</span>
+<span class="nc bnc" id="L290" title="All 2 branches missed.">            for (final String emoji : REACTIONS) {</span>
+<span class="nc" id="L291">                out.add(Command.create(emoji, null, new ActionListener() {</span>
+                    @Override
+                    public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L294">                        account.react(m, emoji, true);</span>
+<span class="nc" id="L295">                    }</span>
+                }));
+            }
+        }
+<span class="pc bpc" id="L299" title="2 of 4 branches missed.">        if (account.supports(Capability.EDIT) &amp;&amp; m.getDirection() == Direction.OUTGOING</span>
+<span class="nc bnc" id="L300" title="All 8 branches missed.">                &amp;&amp; account.canChange(m) &amp;&amp; text != null &amp;&amp; text.length() &gt; 0 &amp;&amp; m.getAttachments().isEmpty()) {</span>
+<span class="nc" id="L301">            out.add(Command.createMaterial(&quot;Edit&quot;, FontImage.MATERIAL_EDIT, new ActionListener() {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L304">                    com.codename1.ui.TextArea field = new com.codename1.ui.TextArea(text, 3, 30);</span>
+<span class="nc" id="L305">                    Command save = new Command(&quot;Save&quot;);</span>
+<span class="nc" id="L306">                    Command picked = com.codename1.ui.Dialog.show(&quot;Edit message&quot;, field,</span>
+                            new Command[] {new Command(&quot;Cancel&quot;), save});
+<span class="nc" id="L308">                    String t = field.getText();</span>
+<span class="nc bnc" id="L309" title="All 4 branches missed.">                    if (picked == save &amp;&amp; t != null //NOPMD CompareObjectsWithEquals - identity of the pressed command</span>
+<span class="nc bnc" id="L310" title="All 4 branches missed.">                            &amp;&amp; t.trim().length() &gt; 0 &amp;&amp; !t.equals(text)) {</span>
+<span class="nc" id="L311">                        account.edit(m, t).ready(new SuccessCallback&lt;Boolean&gt;() {</span>
+                            @Override
+                            public void onSucess(Boolean ok) {
+<span class="nc bnc" id="L314" title="All 2 branches missed.">                                if (bound) {</span>
+<span class="nc" id="L315">                                    view.updateMessage(m);</span>
+                                }
+<span class="nc" id="L317">                            }</span>
+                        });
+                    }
+<span class="nc" id="L320">                }</span>
+            }));
+        }
+<span class="pc bpc" id="L323" title="3 of 4 branches missed.">        if (account.supports(Capability.DELETE) &amp;&amp; m.getDirection() == Direction.OUTGOING</span>
+<span class="nc bnc" id="L324" title="All 2 branches missed.">                &amp;&amp; account.canChange(m)) {</span>
+<span class="nc" id="L325">            out.add(Command.createMaterial(&quot;Delete&quot;, FontImage.MATERIAL_DELETE,</span>
+<span class="nc" id="L326">                    new ActionListener() {</span>
+                        @Override
+                        public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L329">                            account.delete(m);</span>
+<span class="nc" id="L330">                        }</span>
+                    }));
+        }
+<span class="fc" id="L333">        return out.toArray(new Command[out.size()]);</span>
+    }
+
+    private void sendInput() {
+<span class="fc" id="L337">        String text = view.getInput().getText();</span>
+<span class="pc bpc" id="L338" title="2 of 4 branches missed.">        if (text == null || text.length() == 0) {</span>
+<span class="nc" id="L339">            return;</span>
+        }
+<span class="fc" id="L341">        view.getInput().clear();</span>
+<span class="fc" id="L342">        account.setTyping(conversation, false);</span>
+        // The text shows at once as pending, so nothing typed vanishes: it
+        // becomes the sent message, or is marked failed where it stands.
+<span class="fc" id="L345">        String clientId = &quot;local-&quot; + (++sendCount) + &quot;-&quot; + System.currentTimeMillis();</span>
+<span class="fc" id="L346">        final ConversationMessage pending = new ConversationMessage(clientId,</span>
+<span class="fc" id="L347">                conversation.getId(), account.getSelf(), Direction.OUTGOING, text);</span>
+<span class="fc" id="L348">        pending.setClientId(clientId);</span>
+<span class="fc" id="L349">        pending.setTimestamp(System.currentTimeMillis());</span>
+<span class="fc" id="L350">        pending.setStatus(DeliveryStatus.PENDING);</span>
+<span class="fc" id="L351">        view.addMessage(pending);</span>
+<span class="fc" id="L352">        AsyncResource&lt;ConversationMessage&gt; r = account.send(conversation, new Draft(text).setClientId(clientId));</span>
+<span class="fc" id="L353">        r.except(new SuccessCallback&lt;Throwable&gt;() {</span>
+            @Override
+            public void onSucess(Throwable err) {
+<span class="pc bpc" id="L356" title="1 of 2 branches missed.">                if (bound) {</span>
+<span class="fc" id="L357">                    pending.setStatus(DeliveryStatus.FAILED);</span>
+<span class="fc" id="L358">                    view.updateMessage(pending);</span>
+                }
+<span class="fc" id="L360">            }</span>
+        });
+<span class="fc" id="L362">        r.ready(new SuccessCallback&lt;ConversationMessage&gt;() {</span>
+            @Override
+            public void onSucess(ConversationMessage sent) {
+<span class="pc bpc" id="L365" title="2 of 4 branches missed.">                if (!bound || sent == null) {</span>
+<span class="nc" id="L366">                    return;</span>
+                }
+                // The service's echo may already have added it.
+<span class="fc bfc" id="L369" title="All 2 branches covered.">                if (view.updateMessage(sent)) {</span>
+<span class="fc" id="L370">                    view.removeMessage(pending.getId());</span>
+<span class="pc bpc" id="L371" title="1 of 2 branches missed.">                } else if (!view.replaceMessage(pending.getId(), sent)) {</span>
+<span class="nc" id="L372">                    view.addMessage(sent);</span>
+                }
+<span class="fc" id="L374">            }</span>
+        });
+<span class="fc" id="L376">    }</span>
+
+    private void onEvent(MessagingEvent e) {
+        // A dispatch already queued when unbind ran must not reach the view,
+        // which may be bound to another conversation by now.
+<span class="fc bfc" id="L381" title="All 2 branches covered.">        if (!bound) {</span>
+<span class="fc" id="L382">            return;</span>
+        }
+<span class="fc" id="L384">        Conversation c = e.getConversation();</span>
+<span class="fc" id="L385">        ConversationMessage m = e.getMessage();</span>
+<span class="pc bpc" id="L386" title="1 of 4 branches missed.">        boolean ours = c != null ? c.getId().equals(conversation.getId())</span>
+<span class="pc bnc" id="L387" title="All 2 branches missed.">                : m != null &amp;&amp; conversation.getId().equals(m.getConversationId());</span>
+<span class="fc bfc" id="L388" title="All 2 branches covered.">        if (!ours) {</span>
+<span class="fc" id="L389">            return;</span>
+        }
+<span class="pc bpc" id="L391" title="1 of 5 branches missed.">        switch (e.getType()) {</span>
+            case MESSAGE_RECEIVED:
+<span class="fc bfc" id="L393" title="All 2 branches covered.">                if (isShownWhole(m)) {</span>
+<span class="fc" id="L394">                    break;</span>
+                }
+                // An echo of what this binding sent replaces its pending bubble, unless the
+                // history already brought the message.
+<span class="fc bfc" id="L398" title="All 2 branches covered.">                if (view.updateMessage(m)) {</span>
+<span class="pc bpc" id="L399" title="2 of 4 branches missed.">                    if (m.getClientId() != null &amp;&amp; !m.getClientId().equals(m.getId())) {</span>
+<span class="fc" id="L400">                        view.removeMessage(m.getClientId());</span>
+                    }
+<span class="pc bpc" id="L402" title="1 of 4 branches missed.">                } else if (m.getClientId() == null || !view.replaceMessage(m.getClientId(), m)) {</span>
+<span class="fc" id="L403">                    view.addMessage(m);</span>
+                }
+                break;
+            case MESSAGE_UPDATED:
+<span class="fc" id="L407">                view.updateMessage(m);</span>
+<span class="fc" id="L408">                break;</span>
+            case MESSAGE_DELETED:
+<span class="fc" id="L410">                view.removeMessage(m.getId());</span>
+<span class="fc" id="L411">                break;</span>
+            case TYPING:
+<span class="nc" id="L413">                view.setTypingIndicatorVisible(e.isTyping());</span>
+<span class="nc" id="L414">                break;</span>
+            default:
+                break;
+        }
+<span class="fc" id="L418">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

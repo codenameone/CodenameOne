@@ -1,0 +1,1067 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ImapStore.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.mail.store</a> &gt; <span class="el_source">ImapStore.java</span></div><h1>ImapStore.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.mail.store;
+
+import com.codename1.io.StreamConnection;
+import com.codename1.mail.MailServerSettings;
+import com.codename1.impl.backend.StrictBase64;
+import com.codename1.mail.FetchedMail;
+import com.codename1.mail.MailAuthenticationException;
+import com.codename1.mail.MailException;
+import com.codename1.mail.MailReceiver;
+import com.codename1.mail.MimeParser;
+import com.codename1.impl.backend.WireBuffer;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/// An IMAP4rev1 mailbox (RFC 3501), for a mail client on a device and for a
+/// server reading an inbox.
+///
+/// A client lists mailboxes with [#listFolders()] (names in modified UTF-7
+/// are decoded, and RFC 6154 special uses are reported), opens one with
+/// [#openFolder(String)], pages its headers with [#listMessages(int, int)] or
+/// catches up with [#listMessagesAfter(long)], reads a message with
+/// [#fetchMessage(String)], and changes it with [#setFlags(String, boolean, String[])],
+/// [#copy(String, String)], [#move(String, String)] and [#delete(String)].
+/// [#append(String, String[], byte[])] files sent mail and drafts. [#idle()] waits
+/// for new mail on a connection kept for it.
+///
+/// - Sign-in with `LOGIN`, `AUTHENTICATE PLAIN` or `AUTHENTICATE XOAUTH2`
+///   (when [com.codename1.mail.MailServerSettings#setAccessToken(String, String)] was used), and only over TLS unless
+///   `allowInsecureAuth` is set.
+/// - `STARTTLS`, with injected cleartext refused as in SMTP.
+/// - [#fetch] (the [MailReceiver] side) selects the folder, runs `UID SEARCH UNSEEN NOT DELETED` or
+///   `UID SEARCH NOT DELETED` and then
+///   `UID FETCH &lt;uid&gt; BODY.PEEK[]` per message, which leaves its read mark
+///   alone; [#markSeen] sets it.
+/// - [#markSeen] and [#delete] act on the folder of the last [#fetch].
+///   [#delete] flags the message `\Deleted`. When the server advertises
+///   UIDPLUS (RFC 4315) it then removes that message alone with
+///   `UID EXPUNGE &lt;uid&gt;`. Without UIDPLUS the message is only flagged: a bare
+///   EXPUNGE would also remove every message another client flagged
+///   `\Deleted` and has not yet expunged. It is removed when [#close] ends
+///   the session (IMAP `CLOSE`), when a [#fetch] of another folder closes this
+///   one, or when [#expunge] is called, and each removes every flagged message
+///   in the folder. A flagged message is not fetched again meanwhile.
+/// - A message larger than [com.codename1.mail.MailServerSettings#getMaxMessageSize()] is drained from
+///   the connection without being kept and listed as skipped
+///   ([FetchedMail#getSkipped]); the rest of the folder is still read.
+///
+/// A `NO` or `BAD` reply is a [MailException] carrying the server's text.
+@com.codename1.impl.SharedWithBackend
+public final class ImapStore extends StoreConnection implements MailReceiver {
+    private int tag;
+    private String selected;
+<span class="fc" id="L77">    private final List&lt;Untagged&gt; untagged = new ArrayList&lt;Untagged&gt;();</span>
+    /// The literal bytes read for the command under way, kept or drained. A
+    /// server may send any number of untagged literals before its tagged reply,
+    /// so the total is held to `maxMessageSize` (plus one oversized literal,
+    /// which is drained) and passing it ends the session.
+    private long literalBytes;
+    /// Whether an oversized literal was already drained for this command; a
+    /// second one is a hostile server, not a large message.
+    private boolean drained;
+    /// Null until CAPABILITY is asked, and again after STARTTLS and sign-in,
+    /// which change what a server offers (RFC 3501 6.2.1).
+    private List&lt;String&gt; capabilities;
+    /// The configured read timeout, restored after IDLE lifts it.
+    private int readTimeout;
+    /// The text after the tag of the last command's OK, with its response code.
+    private String lastStatus;
+    private MailboxStatus status;
+<span class="fc" id="L94">    private final Object idleLock = new Object();</span>
+    /// The tag of the IDLE under way, or null.
+    private String idleTag;
+    private boolean idleContinued;
+    private boolean idleDoneRequested;
+    private boolean idleDoneSent;
+    /// A message was flagged `\Deleted` without UIDPLUS, so [#close] sends CLOSE.
+    private boolean pendingExpunge;
+
+    /// One untagged response: the line with its literals cut out, and the
+    /// literal that followed `BODY[]` in it, if any.
+    private static final class Untagged {
+        final String line;
+        byte[] body;
+        boolean bodyTooLarge;
+        /// Every literal in the line, in order; null for one drained as too large.
+<span class="fc" id="L110">        List&lt;byte[]&gt; literals = new ArrayList&lt;byte[]&gt;();</span>
+
+<span class="fc" id="L112">        Untagged(String line) {</span>
+<span class="fc" id="L113">            this.line = line;</span>
+<span class="fc" id="L114">        }</span>
+    }
+
+    private ImapStore(StreamConnection tcp, String host, boolean allowInsecureAuth,
+            int maxMessageSize) {
+<span class="fc" id="L119">        super(tcp, host, allowInsecureAuth, maxMessageSize);</span>
+<span class="fc" id="L120">    }</span>
+
+    /// Connects and signs in as the settings describe.
+    ///
+    /// #### Parameters
+    ///
+    /// - `settings`: the server and credentials
+    ///
+    /// #### Returns
+    ///
+    /// the signed-in store
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: if it cannot connect or sign in
+    ///
+    /// On the server, `com.codename1.backend.mail.MailReceivers` builds the
+    /// settings from the `cn1.mail.store.*` configuration.
+    public static ImapStore open(MailServerSettings settings) throws IOException {
+<span class="fc" id="L139">        StreamConnection tcp = connect(settings, settings.getPort(993, 143));</span>
+<span class="fc" id="L140">        ImapStore s = new ImapStore(tcp, settings.getHost(), settings.isAllowInsecureAuth(),</span>
+<span class="fc" id="L141">                settings.getMaxMessageSize());</span>
+<span class="fc" id="L142">        s.readTimeout = settings.getReadTimeout();</span>
+        try {
+<span class="fc" id="L144">            String greeting = s.readLine();</span>
+<span class="fc" id="L145">            boolean preauth = greeting.regionMatches(true, 0, &quot;* PREAUTH&quot;, 0, 9);</span>
+<span class="pc bpc" id="L146" title="1 of 4 branches missed.">            if (!preauth &amp;&amp; !greeting.regionMatches(true, 0, &quot;* OK&quot;, 0, 4)) {</span>
+<span class="nc" id="L147">                throw new MailException(&quot;The mail server refused the connection: &quot;</span>
+<span class="nc" id="L148">                        + quote(greeting));</span>
+            }
+<span class="pc bpc" id="L150" title="1 of 4 branches missed.">            if (preauth &amp;&amp; settings.getSecurity() == MailServerSettings.Security.STARTTLS) {</span>
+                // A PREAUTH greeting ends the chance to STARTTLS (RFC 9051 7.1.4),
+                // and anyone on the wire can send one to keep the session in the
+                // clear. A client that requires TLS must hang up (RFC 9051 6.2.1).
+<span class="fc" id="L154">                throw new MailException(&quot;The mail server skipped STARTTLS with a PREAUTH &quot;</span>
+                        + &quot;greeting; the connection was dropped rather than used in the clear&quot;);
+            }
+<span class="pc bpc" id="L157" title="1 of 2 branches missed.">            if (settings.getSecurity() == MailServerSettings.Security.STARTTLS) {</span>
+<span class="nc" id="L158">                s.run(&quot;STARTTLS&quot;, &quot;STARTTLS&quot;, null, false);</span>
+<span class="nc" id="L159">                s.upgrade();</span>
+<span class="nc" id="L160">                s.capabilities = null;</span>
+            }
+<span class="fc" id="L162">            String user = settings.getUsername();</span>
+<span class="pc bpc" id="L163" title="2 of 4 branches missed.">            if (user != null &amp;&amp; !preauth) {</span>
+<span class="fc" id="L164">                s.checkAuthAllowed();</span>
+<span class="fc" id="L165">                s.signIn(settings, user);</span>
+<span class="fc" id="L166">                s.capabilities = null;</span>
+            }
+<span class="fc" id="L168">            return s;</span>
+<span class="fc" id="L169">        } catch (IOException err) {</span>
+<span class="fc" id="L170">            s.closeSocket();</span>
+<span class="fc" id="L171">            throw err;</span>
+        }
+    }
+
+    private void signIn(MailServerSettings settings, String user) throws IOException {
+<span class="fc" id="L176">        String token = settings.getAccessToken();</span>
+<span class="pc bpc" id="L177" title="1 of 2 branches missed.">        String password = settings.getPassword() == null ? &quot;&quot; : settings.getPassword();</span>
+<span class="pc bpc" id="L178" title="1 of 2 branches missed.">        if (token != null) {</span>
+<span class="nc" id="L179">            run(&quot;AUTHENTICATE XOAUTH2&quot;, &quot;the sign-in&quot;, StrictBase64.encode(WireBuffer.utf8(&quot;user=&quot;</span>
+                    + user + &quot;\001auth=Bearer &quot; + token + &quot;\001\001&quot;)), true);
+<span class="nc" id="L181">            return;</span>
+        }
+<span class="pc bpc" id="L183" title="1 of 2 branches missed.">        String mechanism = settings.getAuthMechanism() == null ? &quot;login&quot; : settings.getAuthMechanism();</span>
+<span class="pc bpc" id="L184" title="1 of 2 branches missed.">        if (&quot;plain&quot;.equalsIgnoreCase(mechanism)) {</span>
+<span class="nc" id="L185">            run(&quot;AUTHENTICATE PLAIN&quot;, &quot;the sign-in&quot;, StrictBase64.encode(WireBuffer.utf8(&quot;\000&quot;</span>
+                    + user + &quot;\000&quot; + password)), true);
+<span class="pc bpc" id="L187" title="1 of 2 branches missed.">        } else if (&quot;login&quot;.equalsIgnoreCase(mechanism)) {</span>
+<span class="fc" id="L188">            run(&quot;LOGIN &quot; + quoted(user) + &quot; &quot; + quoted(password), &quot;the sign-in&quot;, null, true);</span>
+        } else {
+<span class="nc" id="L190">            throw new MailAuthenticationException(&quot;The sign-in mechanism &quot; + mechanism</span>
+                    + &quot; is not a mechanism this client has; it has login and plain&quot;, 0);
+        }
+<span class="fc" id="L193">    }</span>
+
+    /// An IMAP quoted string. A line break cannot be quoted, and is refused.
+    static String quoted(String value) throws MailException {
+<span class="fc" id="L197">        StringBuilder sb = new StringBuilder(value.length() + 2);</span>
+<span class="fc" id="L198">        sb.append('&quot;');</span>
+<span class="fc bfc" id="L199" title="All 2 branches covered.">        for (int i = 0; i &lt; value.length(); i++) {</span>
+<span class="fc" id="L200">            char c = value.charAt(i);</span>
+<span class="pc bpc" id="L201" title="3 of 6 branches missed.">            if (c == '\r' || c == '\n' || c == 0) {</span>
+<span class="nc" id="L202">                throw new MailException(&quot;An IMAP argument may not contain a line break&quot;);</span>
+            }
+<span class="pc bpc" id="L204" title="2 of 4 branches missed.">            if (c == '&quot;' || c == '\\') {</span>
+<span class="nc" id="L205">                sb.append('\\');</span>
+            }
+<span class="fc" id="L207">            sb.append(c);</span>
+        }
+<span class="fc" id="L209">        return sb.append('&quot;').toString();</span>
+    }
+
+    /// Sends a tagged command and reads to its completion, collecting the
+    /// untagged lines and literals. `continuation` answers the server's first
+    /// `+`; later ones get an empty line, which is how XOAUTH2 asks for the
+    /// verdict after reporting a failure.
+    private void run(String command, String what, String continuation, boolean auth)
+            throws IOException {
+<span class="fc" id="L218">        run(command, what, continuation, null, auth);</span>
+<span class="fc" id="L219">    }</span>
+
+    /// As above; `literal`, when not null, is written raw after the server's
+    /// first `+`, followed by the CR LF that ends the command.
+    private void run(String command, String what, String continuation, byte[] literal,
+            boolean auth) throws IOException {
+<span class="fc" id="L225">        untagged.clear();</span>
+<span class="fc" id="L226">        literalBytes = 0;</span>
+<span class="fc" id="L227">        drained = false;</span>
+<span class="fc" id="L228">        tag++;</span>
+<span class="fc" id="L229">        String t = &quot;A&quot; + tag;</span>
+<span class="fc" id="L230">        command(t + &quot; &quot; + command);</span>
+<span class="fc" id="L231">        boolean answered = false;</span>
+        while (true) {
+<span class="fc" id="L233">            Untagged u = new Untagged(null);</span>
+<span class="fc" id="L234">            String l = response(u);</span>
+<span class="fc bfc" id="L235" title="All 2 branches covered.">            if (l.startsWith(&quot;+&quot;)) {</span>
+<span class="pc bpc" id="L236" title="2 of 4 branches missed.">                if (literal != null &amp;&amp; !answered) {</span>
+<span class="fc" id="L237">                    writeRaw(literal);</span>
+<span class="fc" id="L238">                    command(&quot;&quot;);</span>
+<span class="fc" id="L239">                    answered = true;</span>
+<span class="nc bnc" id="L240" title="All 4 branches missed.">                } else if (continuation != null &amp;&amp; !answered) {</span>
+<span class="nc" id="L241">                    command(continuation);</span>
+<span class="nc" id="L242">                    answered = true;</span>
+                } else {
+                    // Deliberate: a failed XOAUTH2 or OAUTHBEARER login sends a
+                    // challenge carrying the error, and RFC 7628 requires an
+                    // empty response before the server's tagged NO.
+<span class="nc" id="L247">                    command(&quot;&quot;);</span>
+                }
+<span class="fc bfc" id="L249" title="All 2 branches covered.">            } else if (l.startsWith(t + &quot; &quot;)) {</span>
+<span class="fc" id="L250">                String status = l.substring(t.length() + 1);</span>
+<span class="pc bpc" id="L251" title="1 of 2 branches missed.">                if (status.regionMatches(true, 0, &quot;OK&quot;, 0, 2)) {</span>
+<span class="fc" id="L252">                    lastStatus = status;</span>
+<span class="fc" id="L253">                    return;</span>
+                }
+<span class="nc" id="L255">                String msg = &quot;The mail server refused &quot; + what + &quot;: &quot; + quote(status);</span>
+<span class="nc bnc" id="L256" title="All 2 branches missed.">                if (auth) {</span>
+<span class="nc" id="L257">                    throw new MailAuthenticationException(msg, 0);</span>
+                }
+<span class="nc" id="L259">                throw new MailException(msg);</span>
+<span class="pc bpc" id="L260" title="1 of 2 branches missed.">            } else if (l.startsWith(&quot;*&quot;)) {</span>
+<span class="fc" id="L261">                Untagged done = new Untagged(l);</span>
+<span class="fc" id="L262">                done.body = u.body;</span>
+<span class="fc" id="L263">                done.bodyTooLarge = u.bodyTooLarge;</span>
+<span class="fc" id="L264">                done.literals = u.literals;</span>
+<span class="fc" id="L265">                untagged.add(done);</span>
+<span class="fc" id="L266">            } else {</span>
+<span class="nc" id="L267">                throw new MailException(&quot;Malformed reply from the mail server: &quot; + quote(l));</span>
+            }
+<span class="fc" id="L269">        }</span>
+    }
+
+    /// One response line; a `{n}` at its end is a literal of exactly n bytes,
+    /// after which the line continues. A literal right after `BODY[]` is kept in
+    /// `into`, or drained and marked too large; any other literal is drained.
+    private String response(Untagged into) throws IOException {
+<span class="fc" id="L276">        String l = readLine();</span>
+<span class="fc" id="L277">        StringBuilder whole = null;</span>
+<span class="fc bfc" id="L278" title="All 2 branches covered.">        while (l.endsWith(&quot;}&quot;)) {</span>
+<span class="fc" id="L279">            int open = l.lastIndexOf('{');</span>
+<span class="pc bpc" id="L280" title="1 of 2 branches missed.">            if (open &lt; 0) {</span>
+<span class="nc" id="L281">                break;</span>
+            }
+<span class="fc" id="L283">            long n = 0;</span>
+<span class="fc bfc" id="L284" title="All 2 branches covered.">            for (int i = open + 1; i &lt; l.length() - 1; i++) {</span>
+<span class="fc" id="L285">                char c = l.charAt(i);</span>
+<span class="pc bpc" id="L286" title="3 of 6 branches missed.">                if (c &lt; '0' || c &gt; '9' || n &gt; Integer.MAX_VALUE) {</span>
+<span class="nc" id="L287">                    throw new MailException(&quot;Malformed literal from the mail server&quot;);</span>
+                }
+<span class="fc" id="L289">                n = n * 10 + (c - '0');</span>
+            }
+<span class="fc" id="L291">            boolean body = endsWithBody(l, open);</span>
+<span class="pc bpc" id="L292" title="1 of 2 branches missed.">            if (n &gt; maxMessageSize) {</span>
+<span class="nc bnc" id="L293" title="All 4 branches missed.">                if (drained || !body) {</span>
+<span class="nc" id="L294">                    throw new MailException(&quot;The mail server sent more than &quot;</span>
+                            + &quot;the maximum message size in one reply&quot;);
+                }
+<span class="nc" id="L297">                drained = true;</span>
+<span class="nc" id="L298">                drain(n);</span>
+<span class="nc" id="L299">                into.literals.add(null);</span>
+<span class="nc" id="L300">                into.body = null;</span>
+<span class="nc" id="L301">                into.bodyTooLarge = true;</span>
+            } else {
+<span class="fc" id="L303">                literalBytes += n;</span>
+<span class="pc bpc" id="L304" title="1 of 2 branches missed.">                if (literalBytes &gt; maxMessageSize) {</span>
+<span class="nc" id="L305">                    throw new MailException(&quot;The mail server sent more than &quot;</span>
+                            + &quot;the maximum message size in one reply&quot;);
+                }
+<span class="fc" id="L308">                byte[] data = wire.readFully((int) n);</span>
+<span class="fc" id="L309">                into.literals.add(data);</span>
+<span class="fc bfc" id="L310" title="All 2 branches covered.">                if (body) {</span>
+<span class="fc" id="L311">                    into.body = data;</span>
+                }
+            }
+<span class="fc bfc" id="L314" title="All 2 branches covered.">            if (whole == null) {</span>
+<span class="fc" id="L315">                whole = new StringBuilder(l);</span>
+            } else {
+<span class="fc" id="L317">                whole.append(l);</span>
+            }
+            // Empty literals cost nothing above, so the text and the count
+            // need their own limit or {0} lines would grow this forever.
+<span class="pc bpc" id="L321" title="1 of 4 branches missed.">            if (whole.length() &gt; maxMessageSize || into.literals.size() &gt; 100000) {</span>
+<span class="fc" id="L322">                throw new MailException(&quot;The mail server sent more than &quot;</span>
+                        + &quot;the maximum message size in one reply&quot;);
+            }
+<span class="fc" id="L325">            l = readLine();</span>
+<span class="fc" id="L326">        }</span>
+<span class="fc bfc" id="L327" title="All 2 branches covered.">        if (whole == null) {</span>
+<span class="fc" id="L328">            return l;</span>
+        }
+<span class="fc" id="L330">        return whole.append(l).toString();</span>
+    }
+
+    /// Reads and discards `n` literal bytes, a block at a time.
+    private void drain(long n) throws IOException {
+<span class="nc" id="L335">        long left = n;</span>
+<span class="nc bnc" id="L336" title="All 2 branches missed.">        while (left &gt; 0) {</span>
+<span class="nc" id="L337">            int chunk = (int) Math.min(left, 65536);</span>
+<span class="nc" id="L338">            wire.readFully(chunk);</span>
+<span class="nc" id="L339">            left -= chunk;</span>
+<span class="nc" id="L340">        }</span>
+<span class="nc" id="L341">    }</span>
+
+    /// Whether the text before the `{` at `open` ends with `BODY[]`.
+    private static boolean endsWithBody(String l, int open) {
+<span class="fc" id="L345">        int end = open;</span>
+<span class="pc bpc" id="L346" title="1 of 4 branches missed.">        while (end &gt; 0 &amp;&amp; l.charAt(end - 1) == ' ') {</span>
+<span class="fc" id="L347">            end--;</span>
+        }
+<span class="pc bpc" id="L349" title="1 of 4 branches missed.">        return end &gt;= 6 &amp;&amp; l.regionMatches(true, end - 6, &quot;BODY[]&quot;, 0, 6);</span>
+    }
+
+    private MailboxStatus select(String folder) throws IOException {
+<span class="fc bfc" id="L353" title="All 2 branches covered.">        String name = folder == null ? &quot;INBOX&quot; : folder;</span>
+<span class="pc bpc" id="L354" title="5 of 6 branches missed.">        if (pendingExpunge &amp;&amp; selected != null &amp;&amp; !selected.equals(name)) {</span>
+            // SELECT closes the current folder without expunging it (RFC 3501
+            // 6.4.2), so a delete flagged there would be lost: CLOSE it first.
+<span class="nc" id="L357">            run(&quot;CLOSE&quot;, &quot;CLOSE&quot;, null, false);</span>
+<span class="nc" id="L358">            pendingExpunge = false;</span>
+        }
+<span class="fc" id="L360">        run(&quot;SELECT &quot; + quoted(ModifiedUtf7.encode(name)), &quot;SELECT &quot; + name, null, false);</span>
+<span class="fc" id="L361">        selected = name;</span>
+<span class="fc" id="L362">        int exists = 0;</span>
+<span class="fc" id="L363">        long validity = 0;</span>
+<span class="fc" id="L364">        long next = 0;</span>
+<span class="fc bfc" id="L365" title="All 2 branches covered.">        for (Untagged u : untagged) {</span>
+<span class="fc" id="L366">            String l = u.line;</span>
+<span class="pc bpc" id="L367" title="1 of 4 branches missed.">            if (l.length() &gt; 9 &amp;&amp; l.regionMatches(true, l.length() - 7, &quot; EXISTS&quot;, 0, 7)) {</span>
+<span class="fc" id="L368">                exists = (int) longValue(l.substring(2, l.length() - 7));</span>
+            }
+<span class="fc" id="L370">            validity = Math.max(validity, responseCode(l, &quot;UIDVALIDITY&quot;));</span>
+<span class="fc" id="L371">            next = Math.max(next, responseCode(l, &quot;UIDNEXT&quot;));</span>
+<span class="fc" id="L372">        }</span>
+<span class="fc" id="L373">        status = new MailboxStatus(name, exists, validity, next);</span>
+<span class="fc" id="L374">        return status;</span>
+    }
+
+    /// The number in a `[CODE n]` response code of `l`, or 0.
+    private static long responseCode(String l, String code) {
+<span class="fc" id="L379">        int at = indexOfIgnoreCase(l, &quot;[&quot; + code + &quot; &quot;, 0);</span>
+<span class="fc bfc" id="L380" title="All 2 branches covered.">        if (at &lt; 0) {</span>
+<span class="fc" id="L381">            return 0;</span>
+        }
+<span class="fc" id="L383">        int s = at + code.length() + 2;</span>
+<span class="fc" id="L384">        int e = s;</span>
+<span class="pc bpc" id="L385" title="2 of 6 branches missed.">        while (e &lt; l.length() &amp;&amp; l.charAt(e) &gt;= '0' &amp;&amp; l.charAt(e) &lt;= '9') {</span>
+<span class="fc" id="L386">            e++;</span>
+        }
+<span class="pc bpc" id="L388" title="1 of 2 branches missed.">        return e &gt; s ? longValue(l.substring(s, e)) : 0;</span>
+    }
+
+    private static long longValue(String s) {
+<span class="fc" id="L392">        long v = 0;</span>
+<span class="fc bfc" id="L393" title="All 2 branches covered.">        for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="fc" id="L394">            char c = s.charAt(i);</span>
+<span class="pc bpc" id="L395" title="3 of 6 branches missed.">            if (c &lt; '0' || c &gt; '9' || v &gt; Long.MAX_VALUE / 10 - 10) {</span>
+<span class="nc" id="L396">                return 0;</span>
+            }
+<span class="fc" id="L398">            v = v * 10 + (c - '0');</span>
+        }
+<span class="fc" id="L400">        return v;</span>
+    }
+
+    @Override
+    public List&lt;FetchedMail&gt; fetch(String folder, boolean unseenOnly) throws IOException {
+<span class="nc" id="L405">        select(folder);</span>
+        // A message flagged for deletion but not yet expunged is not handed out again.
+<span class="nc bnc" id="L407" title="All 2 branches missed.">        run(unseenOnly ? &quot;UID SEARCH UNSEEN NOT DELETED&quot; : &quot;UID SEARCH NOT DELETED&quot;, &quot;SEARCH&quot;, null, false);</span>
+<span class="nc" id="L408">        List&lt;String&gt; uids = new ArrayList&lt;String&gt;();</span>
+<span class="nc bnc" id="L409" title="All 2 branches missed.">        for (Untagged u : untagged) {</span>
+<span class="nc" id="L410">            String l = u.line;</span>
+<span class="nc bnc" id="L411" title="All 2 branches missed.">            if (l.regionMatches(true, 0, &quot;* SEARCH&quot;, 0, 8)) {</span>
+<span class="nc" id="L412">                int i = 8;</span>
+<span class="nc bnc" id="L413" title="All 2 branches missed.">                while (i &lt; l.length()) {</span>
+<span class="nc" id="L414">                    int sp = l.indexOf(' ', i);</span>
+<span class="nc bnc" id="L415" title="All 2 branches missed.">                    int end = sp &lt; 0 ? l.length() : sp;</span>
+<span class="nc bnc" id="L416" title="All 2 branches missed.">                    if (end &gt; i) {</span>
+<span class="nc" id="L417">                        uids.add(number(l.substring(i, end)));</span>
+                    }
+<span class="nc" id="L419">                    i = end + 1;</span>
+<span class="nc" id="L420">                }</span>
+            }
+<span class="nc" id="L422">        }</span>
+<span class="nc" id="L423">        List&lt;FetchedMail&gt; out = new ArrayList&lt;FetchedMail&gt;(uids.size());</span>
+<span class="nc bnc" id="L424" title="All 2 branches missed.">        for (String uid : uids) {</span>
+<span class="nc" id="L425">            FetchedMail m = body(uid);</span>
+<span class="nc bnc" id="L426" title="All 2 branches missed.">            if (m != null) {</span>
+<span class="nc" id="L427">                out.add(m);</span>
+            }
+<span class="nc" id="L429">        }</span>
+<span class="nc" id="L430">        return out;</span>
+    }
+
+    /// The whole message `uid`, or null when it is gone.
+    private FetchedMail body(String uid) throws IOException {
+<span class="fc" id="L435">        run(&quot;UID FETCH &quot; + uid + &quot; BODY.PEEK[]&quot;, &quot;FETCH&quot;, null, false);</span>
+        // Only the FETCH response carrying BODY[] for this uid counts; a
+        // server may send unsolicited FETCH responses (flag changes, other
+        // messages) in the same reply. A message expunged by another
+        // session since the search answers none, and is left out.
+<span class="fc bfc" id="L440" title="All 2 branches covered.">        for (Untagged u : untagged) {</span>
+<span class="pc bpc" id="L441" title="4 of 6 branches missed.">            if ((u.body != null || u.bodyTooLarge) &amp;&amp; isFetch(u.line)</span>
+<span class="pc bpc" id="L442" title="1 of 2 branches missed.">                    &amp;&amp; uid.equals(fetchUid(u.line))) {</span>
+<span class="pc bpc" id="L443" title="1 of 2 branches missed.">                if (u.bodyTooLarge) {</span>
+<span class="nc" id="L444">                    return new FetchedMail(uid, null, Pop3Store.TOO_LARGE);</span>
+                }
+<span class="fc" id="L446">                return new FetchedMail(uid, MimeParser.parse(u.body));</span>
+            }
+<span class="nc" id="L448">        }</span>
+<span class="fc" id="L449">        return null;</span>
+    }
+
+    /// Whether `l` is `* &lt;n&gt; FETCH ...`.
+    private static boolean isFetch(String l) {
+<span class="pc bpc" id="L454" title="1 of 2 branches missed.">        if (!l.startsWith(&quot;* &quot;)) {</span>
+<span class="nc" id="L455">            return false;</span>
+        }
+<span class="fc" id="L457">        int i = 2;</span>
+<span class="pc bpc" id="L458" title="2 of 6 branches missed.">        while (i &lt; l.length() &amp;&amp; l.charAt(i) &gt;= '0' &amp;&amp; l.charAt(i) &lt;= '9') {</span>
+<span class="fc" id="L459">            i++;</span>
+        }
+<span class="pc bpc" id="L461" title="1 of 4 branches missed.">        return i &gt; 2 &amp;&amp; l.regionMatches(true, i, &quot; FETCH &quot;, 0, 7);</span>
+    }
+
+    /// The value of the `UID` item of a FETCH response, or null.
+    private static String fetchUid(String l) {
+<span class="fc" id="L466">        int i = 0;</span>
+        while (true) {
+<span class="fc" id="L468">            int at = indexOfIgnoreCase(l, &quot;UID &quot;, i);</span>
+<span class="pc bpc" id="L469" title="1 of 2 branches missed.">            if (at &lt; 0) {</span>
+<span class="nc" id="L470">                return null;</span>
+            }
+<span class="pc bpc" id="L472" title="1 of 2 branches missed.">            char before = at == 0 ? ' ' : l.charAt(at - 1);</span>
+<span class="pc bpc" id="L473" title="3 of 4 branches missed.">            if (before == '(' || before == ' ') {</span>
+<span class="fc" id="L474">                int s = at + 4;</span>
+<span class="fc" id="L475">                int e = s;</span>
+<span class="pc bpc" id="L476" title="2 of 6 branches missed.">                while (e &lt; l.length() &amp;&amp; l.charAt(e) &gt;= '0' &amp;&amp; l.charAt(e) &lt;= '9') {</span>
+<span class="fc" id="L477">                    e++;</span>
+                }
+<span class="pc bpc" id="L479" title="1 of 2 branches missed.">                if (e &gt; s) {</span>
+<span class="fc" id="L480">                    return l.substring(s, e);</span>
+                }
+            }
+<span class="nc" id="L483">            i = at + 4;</span>
+<span class="nc" id="L484">        }</span>
+    }
+
+    private static int indexOfIgnoreCase(String l, String what, int from) {
+<span class="fc bfc" id="L488" title="All 2 branches covered.">        for (int i = from; i + what.length() &lt;= l.length(); i++) {</span>
+<span class="fc bfc" id="L489" title="All 2 branches covered.">            if (l.regionMatches(true, i, what, 0, what.length())) {</span>
+<span class="fc" id="L490">                return i;</span>
+            }
+        }
+<span class="fc" id="L493">        return -1;</span>
+    }
+
+    private static String number(String s) throws MailException {
+<span class="pc bpc" id="L497" title="1 of 2 branches missed.">        if (s.length() &gt; 10) {</span>
+<span class="nc" id="L498">            throw new MailException(&quot;Malformed uid from the mail server: &quot; + quote(s));</span>
+        }
+<span class="fc bfc" id="L500" title="All 2 branches covered.">        for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="fc" id="L501">            char c = s.charAt(i);</span>
+<span class="pc bpc" id="L502" title="2 of 4 branches missed.">            if (c &lt; '0' || c &gt; '9') {</span>
+<span class="nc" id="L503">                throw new MailException(&quot;Malformed uid: &quot; + quote(s));</span>
+            }
+        }
+<span class="fc" id="L506">        return s;</span>
+    }
+
+    private String uid(String uid) throws MailException {
+<span class="pc bpc" id="L510" title="1 of 2 branches missed.">        if (selected == null) {</span>
+<span class="nc" id="L511">            throw new MailException(&quot;No folder is selected; fetch first&quot;);</span>
+        }
+<span class="fc" id="L513">        return number(uid);</span>
+    }
+
+    @Override
+    public void markSeen(String uid) throws IOException {
+<span class="nc" id="L518">        run(&quot;UID STORE &quot; + uid(uid) + &quot; +FLAGS (\\Seen)&quot;, &quot;STORE&quot;, null, false);</span>
+<span class="nc" id="L519">    }</span>
+
+    @Override
+    public void delete(String uid) throws IOException {
+<span class="fc" id="L523">        String n = uid(uid);</span>
+<span class="fc" id="L524">        run(&quot;UID STORE &quot; + n + &quot; +FLAGS (\\Deleted)&quot;, &quot;STORE&quot;, null, false);</span>
+<span class="pc bpc" id="L525" title="1 of 2 branches missed.">        if (hasCapability(&quot;UIDPLUS&quot;)) {</span>
+<span class="fc" id="L526">            run(&quot;UID EXPUNGE &quot; + n, &quot;UID EXPUNGE&quot;, null, false);</span>
+        } else {
+<span class="nc" id="L528">            pendingExpunge = true;</span>
+        }
+<span class="fc" id="L530">    }</span>
+
+    /// Removes every message flagged `\Deleted` in the folder of the last
+    /// [#fetch], including any another client flagged. Needed only when the
+    /// server lacks UIDPLUS and the messages must go before [#close].
+    public void expunge() throws IOException {
+<span class="nc bnc" id="L536" title="All 2 branches missed.">        if (selected == null) {</span>
+<span class="nc" id="L537">            throw new MailException(&quot;No folder is selected; fetch first&quot;);</span>
+        }
+<span class="nc" id="L539">        run(&quot;EXPUNGE&quot;, &quot;EXPUNGE&quot;, null, false);</span>
+<span class="nc" id="L540">        pendingExpunge = false;</span>
+<span class="nc" id="L541">    }</span>
+
+    /// Whether the server offers `name`, such as `IDLE`, `MOVE` or `UIDPLUS`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the capability, compared without case
+    ///
+    /// #### Returns
+    ///
+    /// true when offered
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: if the server cannot be asked
+    public boolean hasCapability(String name) throws IOException {
+<span class="fc bfc" id="L557" title="All 2 branches covered.">        if (capabilities == null) {</span>
+<span class="fc" id="L558">            run(&quot;CAPABILITY&quot;, &quot;CAPABILITY&quot;, null, false);</span>
+<span class="fc" id="L559">            List&lt;String&gt; found = new ArrayList&lt;String&gt;();</span>
+<span class="fc bfc" id="L560" title="All 2 branches covered.">            for (Untagged u : untagged) {</span>
+<span class="fc" id="L561">                String l = u.line;</span>
+<span class="pc bpc" id="L562" title="1 of 2 branches missed.">                if (l.regionMatches(true, 0, &quot;* CAPABILITY &quot;, 0, 13)) {</span>
+<span class="fc" id="L563">                    List&lt;Object&gt; words = ImapTokens.parse(l, 13, u.literals);</span>
+<span class="fc bfc" id="L564" title="All 2 branches covered.">                    for (Object w : words) {</span>
+<span class="pc bpc" id="L565" title="1 of 2 branches missed.">                        if (w instanceof String) {</span>
+<span class="fc" id="L566">                            found.add((String) w);</span>
+                        }
+<span class="fc" id="L568">                    }</span>
+                }
+<span class="fc" id="L570">            }</span>
+<span class="fc" id="L571">            capabilities = found;</span>
+        }
+<span class="fc bfc" id="L573" title="All 2 branches covered.">        for (String c : capabilities) {</span>
+<span class="fc bfc" id="L574" title="All 2 branches covered.">            if (c.equalsIgnoreCase(name)) {</span>
+<span class="fc" id="L575">                return true;</span>
+            }
+<span class="fc" id="L577">        }</span>
+<span class="fc" id="L578">        return false;</span>
+    }
+
+    /// Every mailbox on the server.
+    ///
+    /// #### Returns
+    ///
+    /// the mailboxes, in the order the server listed them
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: if the server refuses or the connection fails
+    public List&lt;MailFolder&gt; listFolders() throws IOException {
+<span class="fc" id="L591">        run(&quot;LIST \&quot;\&quot; \&quot;*\&quot;&quot;, &quot;LIST&quot;, null, false);</span>
+<span class="fc" id="L592">        List&lt;MailFolder&gt; out = new ArrayList&lt;MailFolder&gt;();</span>
+<span class="fc bfc" id="L593" title="All 2 branches covered.">        for (Untagged u : untagged) {</span>
+<span class="pc bpc" id="L594" title="1 of 2 branches missed.">            if (!u.line.regionMatches(true, 0, &quot;* LIST &quot;, 0, 7)) {</span>
+<span class="nc" id="L595">                continue;</span>
+            }
+<span class="fc" id="L597">            List&lt;Object&gt; v = ImapTokens.parse(u.line, 7, u.literals);</span>
+<span class="pc bpc" id="L598" title="2 of 4 branches missed.">            if (v.size() &lt; 3 || !(v.get(0) instanceof List)) {</span>
+<span class="nc" id="L599">                throw new MailException(&quot;Malformed LIST reply: &quot; + quote(u.line));</span>
+            }
+<span class="fc" id="L601">            List&lt;String&gt; attributes = new ArrayList&lt;String&gt;();</span>
+<span class="fc bfc" id="L602" title="All 2 branches covered.">            for (Object a : (List&lt;?&gt;) v.get(0)) {</span>
+<span class="pc bpc" id="L603" title="1 of 2 branches missed.">                if (a instanceof String) {</span>
+<span class="fc" id="L604">                    attributes.add((String) a);</span>
+                }
+<span class="fc" id="L606">            }</span>
+<span class="pc bpc" id="L607" title="1 of 2 branches missed.">            String delimiter = v.get(1) instanceof String ? (String) v.get(1) : null;</span>
+<span class="fc" id="L608">            String raw = text(v.get(2));</span>
+<span class="pc bpc" id="L609" title="1 of 2 branches missed.">            if (raw == null) {</span>
+<span class="nc" id="L610">                continue;</span>
+            }
+<span class="fc" id="L612">            out.add(new MailFolder(ModifiedUtf7.decode(raw), delimiter,</span>
+<span class="fc" id="L613">                    Collections.unmodifiableList(attributes)));</span>
+<span class="fc" id="L614">        }</span>
+<span class="fc" id="L615">        return out;</span>
+    }
+
+    /// A string value: an atom, a quoted string or a literal read as UTF-8.
+    private static String text(Object value) {
+<span class="fc bfc" id="L620" title="All 2 branches covered.">        if (value instanceof String) {</span>
+<span class="fc" id="L621">            return (String) value;</span>
+        }
+<span class="pc bpc" id="L623" title="1 of 2 branches missed.">        if (value instanceof byte[]) {</span>
+<span class="fc" id="L624">            byte[] b = (byte[]) value;</span>
+            try {
+<span class="fc" id="L626">                return new String(b, 0, b.length, &quot;UTF-8&quot;);</span>
+<span class="nc" id="L627">            } catch (java.io.UnsupportedEncodingException err) {</span>
+<span class="nc" id="L628">                return null;</span>
+            }
+        }
+<span class="nc" id="L631">        return null;</span>
+    }
+
+    /// Opens a mailbox; later calls that take a uid act on it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `folder`: the name as [MailFolder#getName()] gives it; null for the inbox
+    ///
+    /// #### Returns
+    ///
+    /// the message count and the values a cache keys on
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: if there is no such mailbox or the connection fails
+    public MailboxStatus openFolder(String folder) throws IOException {
+<span class="fc" id="L648">        return select(folder);</span>
+    }
+
+    private static final String SUMMARY_ITEMS = &quot;(UID FLAGS RFC822.SIZE INTERNALDATE &quot;
+            + &quot;BODY.PEEK[HEADER.FIELDS (FROM TO CC REPLY-TO SUBJECT DATE MESSAGE-ID &quot;
+            + &quot;IN-REPLY-TO REFERENCES CONTENT-TYPE)])&quot;;
+
+    /// A page of the open mailbox, newest first, without bodies.
+    ///
+    /// #### Parameters
+    ///
+    /// - `offset`: how many of the newest messages to skip
+    ///
+    /// - `count`: the most to return
+    ///
+    /// #### Returns
+    ///
+    /// the summaries, newest first; empty past the oldest message
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: if no mailbox is open or the connection fails
+    public List&lt;MessageSummary&gt; listMessages(int offset, int count) throws IOException {
+<span class="pc bpc" id="L671" title="1 of 2 branches missed.">        if (status == null) {</span>
+<span class="nc" id="L672">            throw new MailException(&quot;No folder is open; call openFolder first&quot;);</span>
+        }
+<span class="fc" id="L674">        int last = status.getExists() - offset;</span>
+<span class="fc" id="L675">        int first = Math.max(1, last - count + 1);</span>
+<span class="pc bpc" id="L676" title="1 of 4 branches missed.">        if (last &lt; 1 || count &lt; 1) {</span>
+<span class="fc" id="L677">            return new ArrayList&lt;MessageSummary&gt;();</span>
+        }
+<span class="fc" id="L679">        run(&quot;FETCH &quot; + first + &quot;:&quot; + last + &quot; &quot; + SUMMARY_ITEMS, &quot;FETCH&quot;, null, false);</span>
+<span class="fc" id="L680">        List&lt;MessageSummary&gt; out = summaries();</span>
+<span class="fc" id="L681">        Collections.reverse(out);</span>
+<span class="fc" id="L682">        return out;</span>
+    }
+
+    /// The messages of the open mailbox with a uid above `uid`, oldest first:
+    /// what arrived since a cache last looked.
+    ///
+    /// #### Parameters
+    ///
+    /// - `uid`: the highest uid already known, or 0 for all
+    ///
+    /// #### Returns
+    ///
+    /// the summaries, oldest first
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: if no mailbox is open or the connection fails
+    public List&lt;MessageSummary&gt; listMessagesAfter(long uid) throws IOException {
+<span class="pc bpc" id="L700" title="1 of 2 branches missed.">        if (status == null) {</span>
+<span class="nc" id="L701">            throw new MailException(&quot;No folder is open; call openFolder first&quot;);</span>
+        }
+<span class="fc" id="L703">        run(&quot;UID FETCH &quot; + (uid + 1) + &quot;:* &quot; + SUMMARY_ITEMS, &quot;FETCH&quot;, null, false);</span>
+<span class="fc" id="L704">        List&lt;MessageSummary&gt; out = summaries();</span>
+        // &quot;n:*&quot; always matches the highest uid, even when it is below n.
+<span class="fc bfc" id="L706" title="All 2 branches covered.">        for (int i = out.size() - 1; i &gt;= 0; i--) {</span>
+<span class="pc bpc" id="L707" title="1 of 2 branches missed.">            if (longValue(out.get(i).getUid()) &lt;= uid) {</span>
+<span class="nc" id="L708">                out.remove(i);</span>
+            }
+        }
+<span class="fc" id="L711">        return out;</span>
+    }
+
+    private List&lt;MessageSummary&gt; summaries() throws IOException {
+<span class="fc" id="L715">        List&lt;MessageSummary&gt; out = new ArrayList&lt;MessageSummary&gt;();</span>
+<span class="fc bfc" id="L716" title="All 2 branches covered.">        for (Untagged u : untagged) {</span>
+<span class="pc bpc" id="L717" title="1 of 2 branches missed.">            if (!isFetch(u.line)) {</span>
+<span class="nc" id="L718">                continue;</span>
+            }
+<span class="fc" id="L720">            List&lt;Object&gt; v = ImapTokens.parse(u.line, 2, u.literals);</span>
+<span class="pc bpc" id="L721" title="2 of 4 branches missed.">            if (v.size() &lt; 3 || !(v.get(2) instanceof List)) {</span>
+<span class="nc" id="L722">                continue;</span>
+            }
+<span class="fc" id="L724">            List&lt;?&gt; items = (List&lt;?&gt;) v.get(2);</span>
+<span class="fc" id="L725">            String uid = null;</span>
+<span class="fc" id="L726">            List&lt;String&gt; flags = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L727">            long size = -1;</span>
+<span class="fc" id="L728">            String date = null;</span>
+<span class="fc" id="L729">            byte[] headers = null;</span>
+<span class="fc bfc" id="L730" title="All 2 branches covered.">            for (int i = 0; i + 1 &lt; items.size(); i += 2) {</span>
+<span class="pc bpc" id="L731" title="1 of 2 branches missed.">                String key = items.get(i) instanceof String ? (String) items.get(i) : &quot;&quot;;</span>
+<span class="fc" id="L732">                Object value = items.get(i + 1);</span>
+<span class="fc bfc" id="L733" title="All 2 branches covered.">                if (&quot;UID&quot;.equalsIgnoreCase(key)) {</span>
+<span class="fc" id="L734">                    uid = text(value);</span>
+<span class="pc bpc" id="L735" title="1 of 4 branches missed.">                } else if (&quot;FLAGS&quot;.equalsIgnoreCase(key) &amp;&amp; value instanceof List) {</span>
+<span class="fc bfc" id="L736" title="All 2 branches covered.">                    for (Object f : (List&lt;?&gt;) value) {</span>
+<span class="pc bpc" id="L737" title="1 of 2 branches missed.">                        if (f instanceof String) {</span>
+<span class="fc" id="L738">                            flags.add((String) f);</span>
+                        }
+<span class="fc" id="L740">                    }</span>
+<span class="fc bfc" id="L741" title="All 2 branches covered.">                } else if (&quot;RFC822.SIZE&quot;.equalsIgnoreCase(key)) {</span>
+<span class="fc" id="L742">                    String n = text(value);</span>
+<span class="pc bpc" id="L743" title="1 of 2 branches missed.">                    size = n == null ? -1 : longValue(n);</span>
+<span class="fc bfc" id="L744" title="All 2 branches covered.">                } else if (&quot;INTERNALDATE&quot;.equalsIgnoreCase(key)) {</span>
+<span class="fc" id="L745">                    date = text(value);</span>
+<span class="pc bpc" id="L746" title="2 of 4 branches missed.">                } else if (key.regionMatches(true, 0, &quot;BODY[HEADER&quot;, 0, 11)</span>
+                        &amp;&amp; value instanceof byte[]) {
+<span class="fc" id="L748">                    headers = (byte[]) value;</span>
+                }
+            }
+            // An unsolicited FETCH (a flag change elsewhere) has no headers.
+<span class="pc bpc" id="L752" title="1 of 4 branches missed.">            if (uid == null || headers == null) {</span>
+<span class="nc" id="L753">                continue;</span>
+            }
+<span class="fc" id="L755">            out.add(new MessageSummary(number(uid), Collections.unmodifiableList(flags), size,</span>
+<span class="fc" id="L756">                    date, MimeParser.parse(headers)));</span>
+<span class="fc" id="L757">        }</span>
+<span class="fc" id="L758">        return out;</span>
+    }
+
+    /// The whole message `uid` from the open mailbox.
+    ///
+    /// #### Parameters
+    ///
+    /// - `uid`: from [MessageSummary#getUid()]
+    ///
+    /// #### Returns
+    ///
+    /// the message, a placeholder naming the limit when it is larger than the
+    /// maximum message size, or null when it no longer exists
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: if no mailbox is open or the connection fails
+    public FetchedMail fetchMessage(String uid) throws IOException {
+<span class="fc" id="L776">        return body(uid(uid));</span>
+    }
+
+    /// Sets or clears flags on a message of the open mailbox.
+    ///
+    /// #### Parameters
+    ///
+    /// - `uid`: the message
+    ///
+    /// - `add`: true to set the flags, false to clear them
+    ///
+    /// - `flags`: such as `\Seen`, `\Flagged`, `\Answered` or a keyword
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: if a flag is malformed or the server refuses
+    public void setFlags(String uid, boolean add, String[] flags) throws IOException {
+<span class="pc bpc" id="L793" title="1 of 2 branches missed.">        run(&quot;UID STORE &quot; + uid(uid) + (add ? &quot; +FLAGS.SILENT &quot; : &quot; -FLAGS.SILENT &quot;)</span>
+<span class="fc" id="L794">                + flagList(flags), &quot;STORE&quot;, null, false);</span>
+<span class="fc" id="L795">    }</span>
+
+    /// `(\Seen $Label)`, each flag checked to be an IMAP flag.
+    private static String flagList(String[] flags) throws MailException {
+<span class="fc" id="L799">        StringBuilder sb = new StringBuilder(&quot;(&quot;);</span>
+<span class="fc bfc" id="L800" title="All 2 branches covered.">        for (int i = 0; i &lt; flags.length; i++) {</span>
+<span class="fc" id="L801">            String f = flags[i];</span>
+<span class="fc bfc" id="L802" title="All 2 branches covered.">            int start = f.startsWith(&quot;\\&quot;) ? 1 : 0;</span>
+<span class="pc bpc" id="L803" title="1 of 2 branches missed.">            if (f.length() &lt;= start) {</span>
+<span class="nc" id="L804">                throw new MailException(&quot;Not an IMAP flag: &quot; + quote(f));</span>
+            }
+<span class="fc bfc" id="L806" title="All 2 branches covered.">            for (int j = start; j &lt; f.length(); j++) {</span>
+<span class="fc" id="L807">                char c = f.charAt(j);</span>
+<span class="pc bpc" id="L808" title="3 of 6 branches missed.">                if (c &lt;= ' ' || c &gt; '~' || &quot;(){%*\&quot;\\]&quot;.indexOf(c) &gt;= 0) {</span>
+<span class="nc" id="L809">                    throw new MailException(&quot;Not an IMAP flag: &quot; + quote(f));</span>
+                }
+            }
+<span class="fc bfc" id="L812" title="All 2 branches covered.">            if (i &gt; 0) {</span>
+<span class="fc" id="L813">                sb.append(' ');</span>
+            }
+<span class="fc" id="L815">            sb.append(f);</span>
+        }
+<span class="fc" id="L817">        return sb.append(')').toString();</span>
+    }
+
+    /// Copies a message of the open mailbox into another.
+    ///
+    /// #### Parameters
+    ///
+    /// - `uid`: the message
+    ///
+    /// - `folder`: the destination
+    ///
+    /// #### Returns
+    ///
+    /// the copy's uid there, or null when the server does not report it
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: if the server refuses or the connection fails
+    public String copy(String uid, String folder) throws IOException {
+<span class="fc" id="L836">        run(&quot;UID COPY &quot; + uid(uid) + &quot; &quot; + quoted(ModifiedUtf7.encode(folder)), &quot;COPY&quot;, null,</span>
+                false);
+<span class="fc" id="L838">        return copiedUid();</span>
+    }
+
+    /// Moves a message of the open mailbox into another: MOVE where the server
+    /// has it (RFC 6851), otherwise a copy and a delete.
+    ///
+    /// #### Parameters
+    ///
+    /// - `uid`: the message
+    ///
+    /// - `folder`: the destination
+    ///
+    /// #### Returns
+    ///
+    /// the message's uid there, or null when the server does not report it
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: if the server refuses or the connection fails
+    public String move(String uid, String folder) throws IOException {
+<span class="fc bfc" id="L858" title="All 2 branches covered.">        if (hasCapability(&quot;MOVE&quot;)) {</span>
+<span class="fc" id="L859">            run(&quot;UID MOVE &quot; + uid(uid) + &quot; &quot; + quoted(ModifiedUtf7.encode(folder)), &quot;MOVE&quot;,</span>
+                    null, false);
+<span class="fc" id="L861">            return copiedUid();</span>
+        }
+<span class="fc" id="L863">        String copied = copy(uid, folder);</span>
+<span class="fc" id="L864">        delete(uid);</span>
+<span class="fc" id="L865">        return copied;</span>
+    }
+
+    /// The new uid of a `[COPYUID validity from to]` code, tagged or untagged.
+    private String copiedUid() {
+<span class="fc" id="L870">        String code = codeValue(lastStatus, &quot;COPYUID&quot;);</span>
+<span class="fc bfc" id="L871" title="All 4 branches covered.">        for (int i = 0; code == null &amp;&amp; i &lt; untagged.size(); i++) {</span>
+<span class="fc" id="L872">            code = codeValue(untagged.get(i).line, &quot;COPYUID&quot;);</span>
+        }
+<span class="fc bfc" id="L874" title="All 2 branches covered.">        if (code == null) {</span>
+<span class="fc" id="L875">            return null;</span>
+        }
+<span class="fc" id="L877">        int sp = code.lastIndexOf(' ');</span>
+<span class="pc bpc" id="L878" title="1 of 2 branches missed.">        return sp &lt; 0 ? null : code.substring(sp + 1);</span>
+    }
+
+    /// The text of a `[CODE ...]` response code in `l`, or null.
+    private static String codeValue(String l, String code) {
+<span class="pc bpc" id="L883" title="1 of 2 branches missed.">        if (l == null) {</span>
+<span class="nc" id="L884">            return null;</span>
+        }
+<span class="fc" id="L886">        int at = indexOfIgnoreCase(l, &quot;[&quot; + code + &quot; &quot;, 0);</span>
+<span class="fc bfc" id="L887" title="All 2 branches covered.">        if (at &lt; 0) {</span>
+<span class="fc" id="L888">            return null;</span>
+        }
+<span class="fc" id="L890">        int end = l.indexOf(']', at);</span>
+<span class="pc bpc" id="L891" title="1 of 2 branches missed.">        return end &lt; 0 ? null : l.substring(at + code.length() + 2, end);</span>
+    }
+
+    /// Stores a message in a mailbox, as a client keeps sent mail and drafts.
+    ///
+    /// #### Parameters
+    ///
+    /// - `folder`: the mailbox
+    ///
+    /// - `flags`: the flags to give it, such as `\Seen` or `\Draft`; may be empty
+    ///
+    /// - `message`: the RFC 5322 bytes, as [com.codename1.mail.MimeWriter] writes them
+    ///
+    /// #### Returns
+    ///
+    /// the stored message's uid, or null when the server does not report it
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: if the server refuses or the connection fails
+    public String append(String folder, String[] flags, byte[] message) throws IOException {
+<span class="pc bpc" id="L912" title="2 of 4 branches missed.">        String list = flags == null || flags.length == 0 ? &quot;&quot; : flagList(flags) + &quot; &quot;;</span>
+<span class="fc" id="L913">        run(&quot;APPEND &quot; + quoted(ModifiedUtf7.encode(folder)) + &quot; &quot; + list + &quot;{&quot;</span>
+                + message.length + &quot;}&quot;, &quot;APPEND&quot;, null, message, false);
+<span class="fc" id="L915">        String code = codeValue(lastStatus, &quot;APPENDUID&quot;);</span>
+<span class="pc bpc" id="L916" title="1 of 2 branches missed.">        if (code == null) {</span>
+<span class="nc" id="L917">            return null;</span>
+        }
+<span class="fc" id="L919">        int sp = code.lastIndexOf(' ');</span>
+<span class="pc bpc" id="L920" title="1 of 2 branches missed.">        return sp &lt; 0 ? null : code.substring(sp + 1);</span>
+    }
+
+    /// Asks the server for news of the open mailbox.
+    ///
+    /// #### Returns
+    ///
+    /// true when it reported new, removed or changed messages
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: if the connection fails
+    public boolean noop() throws IOException {
+<span class="fc" id="L933">        run(&quot;NOOP&quot;, &quot;NOOP&quot;, null, false);</span>
+<span class="pc bpc" id="L934" title="1 of 2 branches missed.">        for (Untagged u : untagged) {</span>
+<span class="pc bpc" id="L935" title="1 of 2 branches missed.">            if (isChange(u.line)) {</span>
+<span class="fc" id="L936">                return true;</span>
+            }
+<span class="nc" id="L938">        }</span>
+<span class="nc" id="L939">        return false;</span>
+    }
+
+    /// Whether `l` is `* n EXISTS`, `* n EXPUNGE` or `* n FETCH ...`.
+    private static boolean isChange(String l) {
+<span class="pc bpc" id="L944" title="2 of 4 branches missed.">        return isFetch(l) || l.regionMatches(true, l.length() - 7, &quot; EXISTS&quot;, 0, 7)</span>
+<span class="pc bnc" id="L945" title="All 2 branches missed.">                || l.regionMatches(true, l.length() - 8, &quot; EXPUNGE&quot;, 0, 8);</span>
+    }
+
+    /// Waits for the open mailbox to change, with IDLE (RFC 2177). It blocks
+    /// until the server reports new, removed or changed messages, or until
+    /// another thread calls [#stopIdle()].
+    ///
+    /// Give the connection to IDLE alone: nothing else can be sent while it
+    /// waits. Servers end an IDLE after 30 minutes, so stop and restart it
+    /// sooner than that. A server without the capability is polled with
+    /// [#noop()] instead.
+    ///
+    /// #### Returns
+    ///
+    /// true when the mailbox changed, false when stopped
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: if the server has no IDLE, no mailbox is open or the
+    ///   connection fails
+    public boolean idle() throws IOException {
+<span class="pc bpc" id="L966" title="1 of 2 branches missed.">        if (selected == null) {</span>
+<span class="nc" id="L967">            throw new MailException(&quot;No folder is open; call openFolder first&quot;);</span>
+        }
+<span class="pc bpc" id="L969" title="1 of 2 branches missed.">        if (!hasCapability(&quot;IDLE&quot;)) {</span>
+<span class="nc" id="L970">            throw new MailException(&quot;The mail server does not offer IDLE; poll with noop()&quot;);</span>
+        }
+<span class="fc" id="L972">        untagged.clear();</span>
+<span class="fc" id="L973">        literalBytes = 0;</span>
+<span class="fc" id="L974">        drained = false;</span>
+<span class="fc" id="L975">        tag++;</span>
+<span class="fc" id="L976">        String t = &quot;A&quot; + tag;</span>
+<span class="fc" id="L977">        synchronized (idleLock) {</span>
+<span class="fc" id="L978">            idleTag = t;</span>
+<span class="fc" id="L979">            idleDoneSent = false;</span>
+<span class="fc" id="L980">            idleContinued = false;</span>
+<span class="fc" id="L981">            idleDoneRequested = false;</span>
+<span class="fc" id="L982">            command(t + &quot; IDLE&quot;);</span>
+<span class="fc" id="L983">        }</span>
+<span class="fc" id="L984">        boolean changed = false;</span>
+<span class="fc" id="L985">        boolean waiting = false;</span>
+        try {
+            while (true) {
+<span class="fc" id="L988">                Untagged u = new Untagged(null);</span>
+<span class="fc" id="L989">                String l = response(u);</span>
+<span class="fc bfc" id="L990" title="All 2 branches covered.">                if (l.startsWith(&quot;+&quot;)) {</span>
+<span class="pc bpc" id="L991" title="1 of 2 branches missed.">                    if (!waiting) {</span>
+<span class="fc" id="L992">                        waiting = true;</span>
+<span class="fc" id="L993">                        tcp.setReadTimeout(0);</span>
+<span class="fc" id="L994">                        synchronized (idleLock) {</span>
+<span class="fc" id="L995">                            idleContinued = true;</span>
+<span class="pc bpc" id="L996" title="1 of 2 branches missed.">                            if (idleDoneRequested) {</span>
+<span class="nc" id="L997">                                sendDone();</span>
+                            }
+<span class="fc" id="L999">                        }</span>
+                    }
+<span class="fc bfc" id="L1001" title="All 2 branches covered.">                } else if (l.startsWith(t + &quot; &quot;)) {</span>
+<span class="fc" id="L1002">                    String result = l.substring(t.length() + 1);</span>
+<span class="pc bpc" id="L1003" title="1 of 2 branches missed.">                    if (!result.regionMatches(true, 0, &quot;OK&quot;, 0, 2)) {</span>
+<span class="nc" id="L1004">                        throw new MailException(&quot;The mail server refused IDLE: &quot;</span>
+<span class="nc" id="L1005">                                + quote(result));</span>
+                    }
+<span class="fc" id="L1007">                    return changed;</span>
+<span class="pc bpc" id="L1008" title="1 of 2 branches missed.">                } else if (l.startsWith(&quot;*&quot;)) {</span>
+<span class="pc bpc" id="L1009" title="1 of 2 branches missed.">                    if (isChange(l)) {</span>
+<span class="fc" id="L1010">                        changed = true;</span>
+<span class="fc" id="L1011">                        sendDone();</span>
+                    }
+                } else {
+<span class="nc" id="L1014">                    throw new MailException(&quot;Malformed reply from the mail server: &quot;</span>
+<span class="nc" id="L1015">                            + quote(l));</span>
+                }
+<span class="fc" id="L1017">            }</span>
+        } finally {
+<span class="fc" id="L1019">            synchronized (idleLock) {</span>
+<span class="fc" id="L1020">                idleTag = null;</span>
+<span class="fc" id="L1021">            }</span>
+<span class="pc bpc" id="L1022" title="2 of 4 branches missed.">            if (waiting &amp;&amp; readTimeout &gt; 0) {</span>
+<span class="fc" id="L1023">                tcp.setReadTimeout(readTimeout);</span>
+            }
+        }
+    }
+
+    /// Ends an [#idle()] under way on another thread, which then returns false
+    /// unless the mailbox changed first. Does nothing when no IDLE is running.
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: if the connection fails
+    public void stopIdle() throws IOException {
+<span class="fc" id="L1035">        sendDone();</span>
+<span class="fc" id="L1036">    }</span>
+
+    /// DONE may follow only the server's `+` (RFC 2177); asked for sooner, it
+    /// is sent when that arrives.
+    private void sendDone() throws IOException {
+<span class="fc" id="L1041">        synchronized (idleLock) {</span>
+<span class="pc bpc" id="L1042" title="2 of 4 branches missed.">            if (idleTag != null &amp;&amp; !idleContinued) {</span>
+<span class="nc" id="L1043">                idleDoneRequested = true;</span>
+<span class="pc bpc" id="L1044" title="2 of 4 branches missed.">            } else if (idleTag != null &amp;&amp; !idleDoneSent) {</span>
+<span class="fc" id="L1045">                idleDoneSent = true;</span>
+<span class="fc" id="L1046">                command(&quot;DONE&quot;);</span>
+            }
+<span class="fc" id="L1048">        }</span>
+<span class="fc" id="L1049">    }</span>
+
+    @Override
+    public void close() throws IOException {
+<span class="pc bpc" id="L1053" title="1 of 2 branches missed.">        if (closed) {</span>
+<span class="nc" id="L1054">            return;</span>
+        }
+        try {
+<span class="pc bpc" id="L1057" title="1 of 2 branches missed.">            if (pendingExpunge) {</span>
+<span class="nc" id="L1058">                run(&quot;CLOSE&quot;, &quot;CLOSE&quot;, null, false);</span>
+<span class="nc" id="L1059">                pendingExpunge = false;</span>
+            }
+<span class="fc" id="L1061">            run(&quot;LOGOUT&quot;, &quot;LOGOUT&quot;, null, false);</span>
+        } finally {
+<span class="fc" id="L1063">            closeSocket();</span>
+        }
+<span class="fc" id="L1065">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

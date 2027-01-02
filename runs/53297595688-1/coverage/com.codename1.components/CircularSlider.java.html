@@ -1,0 +1,376 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CircularSlider.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.components</a> &gt; <span class="el_source">CircularSlider.java</span></div><h1>CircularSlider.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.ui.CN;
+import com.codename1.ui.Component;
+import com.codename1.ui.Display;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.geom.Dimension;
+import com.codename1.ui.plaf.Style;
+import com.codename1.ui.util.EventDispatcher;
+import com.codename1.util.MathUtil;
+
+/// A round slider: a value picked by dragging a thumb along an arc, as on a
+/// thermostat or a volume knob.
+///
+/// ```java
+/// CircularSlider dial = new CircularSlider(0, 100);
+/// dial.setValue(40);
+/// dial.addActionListener(e -&gt; Log.p(&quot;Value &quot; + dial.getValue()));
+/// ```
+///
+/// Angles are in degrees, with 0 at three o'clock and positive values counter
+/// clockwise, the convention of `Graphics.drawArc`. The default arc starts at 225
+/// (lower left) and sweeps -270 degrees, clockwise over the top to the lower right.
+/// A tap or drag anywhere on the component moves the thumb to the nearest point of
+/// the arc. Left/down and right/up keys change the value by one step. The filled
+/// part uses the accent colour of the UIID `CircularSlider`, the rest a track colour.
+public class CircularSlider extends Component {
+    private final int min;
+    private final int max;
+    private int value;
+<span class="fc" id="L55">    private int step = 1;</span>
+<span class="fc" id="L56">    private int startAngle = 225;</span>
+<span class="fc" id="L57">    private int sweepAngle = -270;</span>
+<span class="fc" id="L58">    private boolean editable = true;</span>
+<span class="fc" id="L59">    private final EventDispatcher listeners = new EventDispatcher();</span>
+
+    /// A slider from 0 to 100.
+    public CircularSlider() {
+<span class="nc" id="L63">        this(0, 100);</span>
+<span class="nc" id="L64">    }</span>
+
+    /// A slider over a range.
+    ///
+    /// #### Parameters
+    ///
+    /// - `min`: the smallest value
+    ///
+    /// - `max`: the largest value, greater than `min`
+<span class="fc" id="L73">    public CircularSlider(int min, int max) {</span>
+<span class="fc bfc" id="L74" title="All 2 branches covered.">        if (max &lt;= min) {</span>
+<span class="fc" id="L75">            throw new IllegalArgumentException(&quot;max must be greater than min&quot;);</span>
+        }
+<span class="fc" id="L77">        this.min = min;</span>
+<span class="fc" id="L78">        this.max = max;</span>
+<span class="fc" id="L79">        this.value = min;</span>
+<span class="fc" id="L80">        setUIID(Palette.uiid(this, &quot;CircularSlider&quot;, &quot;Container&quot;));</span>
+<span class="fc" id="L81">        setFocusable(true);</span>
+<span class="fc" id="L82">    }</span>
+
+    /// The smallest value.
+    ///
+    /// #### Returns
+    ///
+    /// the minimum
+    public int getMin() {
+<span class="nc" id="L90">        return min;</span>
+    }
+
+    /// The largest value.
+    ///
+    /// #### Returns
+    ///
+    /// the maximum
+    public int getMax() {
+<span class="nc" id="L99">        return max;</span>
+    }
+
+    /// The current value.
+    ///
+    /// #### Returns
+    ///
+    /// a value from `#getMin()` to `#getMax()`
+    public int getValue() {
+<span class="fc" id="L108">        return value;</span>
+    }
+
+    /// Sets the value without notifying listeners.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the value, clamped to the range
+    public void setValue(int value) {
+<span class="fc" id="L117">        int v = Math.max(min, Math.min(max, value));</span>
+<span class="pc bpc" id="L118" title="1 of 2 branches missed.">        if (v != this.value) {</span>
+<span class="fc" id="L119">            this.value = v;</span>
+<span class="fc" id="L120">            repaint();</span>
+        }
+<span class="fc" id="L122">    }</span>
+
+    /// Sets the amount a key press changes the value and the granularity of a drag.
+    ///
+    /// #### Parameters
+    ///
+    /// - `step`: a positive step
+    public void setStep(int step) {
+<span class="pc bpc" id="L130" title="1 of 2 branches missed.">        if (step &lt;= 0) {</span>
+<span class="nc" id="L131">            throw new IllegalArgumentException(&quot;The step must be positive&quot;);</span>
+        }
+<span class="fc" id="L133">        this.step = step;</span>
+<span class="fc" id="L134">    }</span>
+
+    /// The step.
+    ///
+    /// #### Returns
+    ///
+    /// the amount a key press changes the value
+    public int getStep() {
+<span class="nc" id="L142">        return step;</span>
+    }
+
+    /// Sets the arc the thumb travels along.
+    ///
+    /// #### Parameters
+    ///
+    /// - `startAngle`: where the minimum sits, in degrees, 0 at three o'clock
+    ///
+    /// - `sweepAngle`: the extent of the arc; negative runs clockwise. Its magnitude is 1 to 360
+    public void setArc(int startAngle, int sweepAngle) {
+<span class="pc bpc" id="L153" title="2 of 4 branches missed.">        if (sweepAngle == 0 || Math.abs(sweepAngle) &gt; 360) {</span>
+<span class="nc" id="L154">            throw new IllegalArgumentException(&quot;The sweep must be 1 to 360 degrees either way&quot;);</span>
+        }
+<span class="fc" id="L156">        this.startAngle = startAngle;</span>
+<span class="fc" id="L157">        this.sweepAngle = sweepAngle;</span>
+<span class="fc" id="L158">        repaint();</span>
+<span class="fc" id="L159">    }</span>
+
+    /// Where the arc starts.
+    ///
+    /// #### Returns
+    ///
+    /// the start angle in degrees
+    public int getStartAngle() {
+<span class="nc" id="L167">        return startAngle;</span>
+    }
+
+    /// The extent of the arc.
+    ///
+    /// #### Returns
+    ///
+    /// the sweep in degrees, negative for clockwise
+    public int getSweepAngle() {
+<span class="nc" id="L176">        return sweepAngle;</span>
+    }
+
+    /// Whether the user can change the value.
+    ///
+    /// #### Parameters
+    ///
+    /// - `editable`: false to make the slider display only
+    public void setEditable(boolean editable) {
+<span class="fc" id="L185">        this.editable = editable;</span>
+<span class="fc" id="L186">        setFocusable(editable);</span>
+<span class="fc" id="L187">    }</span>
+
+    /// Whether the user can change the value.
+    ///
+    /// #### Returns
+    ///
+    /// true unless turned off
+    @Override
+    public boolean isEditable() {
+<span class="nc" id="L196">        return editable;</span>
+    }
+
+    /// Listens for the user changing the value.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addActionListener(ActionListener l) {
+<span class="fc" id="L205">        listeners.addListener(l);</span>
+<span class="fc" id="L206">    }</span>
+
+    /// Removes a listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeActionListener(ActionListener l) {
+<span class="nc" id="L214">        listeners.removeListener(l);</span>
+<span class="nc" id="L215">    }</span>
+
+    /// The value at an angle, snapped to the step. An angle outside the arc goes to
+    /// the nearer end.
+    ///
+    /// #### Parameters
+    ///
+    /// - `angle`: degrees, 0 at three o'clock, counter clockwise
+    ///
+    /// #### Returns
+    ///
+    /// the value the thumb would show there
+    public int valueAtAngle(double angle) {
+<span class="fc" id="L228">        double sweep = Math.abs(sweepAngle);</span>
+<span class="pc bpc" id="L229" title="1 of 2 branches missed.">        double d = sweepAngle &lt; 0 ? startAngle - angle : angle - startAngle;</span>
+<span class="fc" id="L230">        d = d % 360;</span>
+<span class="fc bfc" id="L231" title="All 2 branches covered.">        if (d &lt; 0) {</span>
+<span class="fc" id="L232">            d += 360;</span>
+        }
+<span class="fc bfc" id="L234" title="All 2 branches covered.">        if (d &gt; sweep) {</span>
+            // Past the end: snap to whichever end is nearer, going round either way.
+<span class="fc bfc" id="L236" title="All 2 branches covered.">            d = d - sweep &lt; 360 - d ? sweep : 0;</span>
+        }
+<span class="fc" id="L238">        double raw = (max - min) * d / sweep;</span>
+<span class="fc" id="L239">        int snapped = min + (int) Math.floor(raw / step + 0.5) * step;</span>
+<span class="fc" id="L240">        return Math.max(min, Math.min(max, snapped));</span>
+    }
+
+    /// The angle of the thumb for a value.
+    ///
+    /// #### Parameters
+    ///
+    /// - `v`: a value in the range
+    ///
+    /// #### Returns
+    ///
+    /// degrees, 0 at three o'clock, counter clockwise
+    public double angleForValue(int v) {
+<span class="fc" id="L253">        return startAngle + sweepAngle * (double) (v - min) / (max - min);</span>
+    }
+
+    private void userSet(int v) {
+<span class="fc bfc" id="L257" title="All 2 branches covered.">        if (!editable) {</span>
+<span class="fc" id="L258">            return;</span>
+        }
+<span class="fc" id="L260">        int old = value;</span>
+<span class="fc" id="L261">        setValue(v);</span>
+<span class="pc bpc" id="L262" title="1 of 2 branches missed.">        if (old != value) {</span>
+<span class="fc" id="L263">            listeners.fireActionEvent(new ActionEvent(this));</span>
+        }
+<span class="fc" id="L265">    }</span>
+
+    private void track(int x, int y, boolean dragging) {
+<span class="fc" id="L268">        int cx = getAbsoluteX() + getWidth() / 2;</span>
+<span class="fc" id="L269">        int cy = getAbsoluteY() + getHeight() / 2;</span>
+<span class="pc bpc" id="L270" title="1 of 4 branches missed.">        if (x == cx &amp;&amp; y == cy) {</span>
+<span class="nc" id="L271">            return;</span>
+        }
+<span class="fc" id="L273">        double a = Math.toDegrees(MathUtil.atan2(cy - y, x - cx));</span>
+<span class="fc" id="L274">        int v = valueAtAngle(a);</span>
+<span class="fc bfc" id="L275" title="All 2 branches covered.">        userSet(dragging ? dragTarget(v) : v);</span>
+<span class="fc" id="L276">    }</span>
+
+    /// During a drag, a jump of more than half the range is the finger
+    /// crossing the seam where the arc's two ends meet -- on a full circle
+    /// they are the same point -- so the value pins to the end it was
+    /// nearer to instead of flipping between `min` and `max`.
+    int dragTarget(int v) {
+<span class="fc bfc" id="L283" title="All 2 branches covered.">        if (Math.abs(v - value) * 2 &gt; max - min) {</span>
+<span class="fc bfc" id="L284" title="All 2 branches covered.">            return value * 2 &gt; max + min ? max : min;</span>
+        }
+<span class="fc" id="L286">        return v;</span>
+    }
+
+    @Override
+    public void pointerPressed(int x, int y) {
+<span class="fc" id="L291">        super.pointerPressed(x, y);</span>
+<span class="fc" id="L292">        track(x, y, false);</span>
+<span class="fc" id="L293">    }</span>
+
+    @Override
+    public void pointerDragged(int x, int y) {
+<span class="fc" id="L297">        super.pointerDragged(x, y);</span>
+<span class="fc" id="L298">        track(x, y, true);</span>
+<span class="fc" id="L299">    }</span>
+
+    @Override
+    public void keyReleased(int keyCode) {
+<span class="nc" id="L303">        int game = Display.getInstance().getGameAction(keyCode);</span>
+<span class="nc bnc" id="L304" title="All 4 branches missed.">        if (game == Display.GAME_RIGHT || game == Display.GAME_UP) {</span>
+<span class="nc" id="L305">            userSet(value + step);</span>
+<span class="nc" id="L306">            return;</span>
+        }
+<span class="nc bnc" id="L308" title="All 4 branches missed.">        if (game == Display.GAME_LEFT || game == Display.GAME_DOWN) {</span>
+<span class="nc" id="L309">            userSet(value - step);</span>
+<span class="nc" id="L310">            return;</span>
+        }
+<span class="nc" id="L312">        super.keyReleased(keyCode);</span>
+<span class="nc" id="L313">    }</span>
+
+    @Override
+    protected boolean isStickyDrag() {
+<span class="nc" id="L317">        return editable;</span>
+    }
+
+    @Override
+    protected Dimension calcPreferredSize() {
+<span class="nc" id="L322">        int size = CN.convertToPixels(25);</span>
+<span class="nc" id="L323">        Style s = getStyle();</span>
+<span class="nc" id="L324">        return new Dimension(size + s.getHorizontalPadding(), size + s.getVerticalPadding());</span>
+    }
+
+    @Override
+    public void paint(Graphics g) {
+<span class="fc" id="L329">        Style s = getStyle();</span>
+<span class="fc" id="L330">        int w = getWidth() - s.getHorizontalPadding();</span>
+<span class="fc" id="L331">        int h = getHeight() - s.getVerticalPadding();</span>
+<span class="fc" id="L332">        int d = Math.min(w, h);</span>
+<span class="fc" id="L333">        int stroke = Math.max(2, d / 10);</span>
+<span class="fc" id="L334">        int thumb = stroke * 2;</span>
+<span class="fc" id="L335">        int ring = d - thumb;</span>
+<span class="pc bpc" id="L336" title="1 of 2 branches missed.">        if (ring &lt;= stroke) {</span>
+<span class="nc" id="L337">            return;</span>
+        }
+<span class="fc" id="L339">        int cx = getX() + s.getPaddingLeftNoRTL() + w / 2;</span>
+<span class="fc" id="L340">        int cy = getY() + s.getPaddingTop() + h / 2;</span>
+<span class="fc" id="L341">        int oldColor = g.getColor();</span>
+<span class="fc" id="L342">        int alpha = g.concatenateAlpha(s.getFgAlpha());</span>
+<span class="fc" id="L343">        boolean aa = g.isAntiAliased();</span>
+<span class="fc" id="L344">        g.setAntiAliased(true);</span>
+<span class="fc" id="L345">        int outer = ring + stroke;</span>
+<span class="fc" id="L346">        int inner = ring - stroke;</span>
+<span class="fc" id="L347">        int accent = Palette.accent(this, &quot;CircularSlider&quot;);</span>
+<span class="fc" id="L348">        int filled = (int) Math.round(angleForValue(value) - startAngle);</span>
+<span class="fc" id="L349">        g.setColor(Palette.track(this, &quot;CircularSlider&quot;));</span>
+<span class="fc" id="L350">        g.fillArc(cx - outer / 2, cy - outer / 2, outer, outer, startAngle, sweepAngle);</span>
+<span class="pc bpc" id="L351" title="1 of 2 branches missed.">        if (filled != 0) {</span>
+<span class="fc" id="L352">            g.setColor(accent);</span>
+<span class="fc" id="L353">            g.fillArc(cx - outer / 2, cy - outer / 2, outer, outer, startAngle, filled);</span>
+        }
+<span class="fc" id="L355">        g.setColor(Palette.background(this));</span>
+<span class="fc" id="L356">        g.fillArc(cx - inner / 2, cy - inner / 2, inner, inner, 0, 360);</span>
+<span class="fc" id="L357">        double rad = Math.toRadians(angleForValue(value));</span>
+<span class="fc" id="L358">        int tx = cx + (int) Math.round(Math.cos(rad) * ring / 2);</span>
+<span class="fc" id="L359">        int ty = cy - (int) Math.round(Math.sin(rad) * ring / 2);</span>
+<span class="fc" id="L360">        g.setColor(accent);</span>
+<span class="fc" id="L361">        g.fillArc(tx - thumb / 2, ty - thumb / 2, thumb, thumb, 0, 360);</span>
+<span class="fc" id="L362">        g.setAntiAliased(aa);</span>
+<span class="fc" id="L363">        g.setColor(oldColor);</span>
+<span class="fc" id="L364">        g.setAlpha(alpha);</span>
+<span class="fc" id="L365">    }</span>
+
+    @Override
+    public String getAccessibilityText() {
+<span class="fc" id="L369">        String t = super.getAccessibilityText();</span>
+<span class="pc bpc" id="L370" title="3 of 4 branches missed.">        if (t != null &amp;&amp; t.length() &gt; 0) {</span>
+<span class="nc" id="L371">            return t;</span>
+        }
+<span class="fc" id="L373">        return value + &quot; of &quot; + min + &quot; to &quot; + max;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

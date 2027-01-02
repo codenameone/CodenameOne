@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RatingDialog.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.appreview</a> &gt; <span class="el_source">RatingDialog.java</span></div><h1>RatingDialog.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ *
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Codename One in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.appreview;
+
+import com.codename1.components.RatingBar;
+import com.codename1.components.SpanLabel;
+import com.codename1.messaging.Message;
+import com.codename1.ui.Button;
+import com.codename1.ui.CN;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.Display;
+import com.codename1.ui.Sheet;
+import com.codename1.ui.TextArea;
+import com.codename1.ui.accessibility.AccessibilityAction;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.layouts.BoxLayout;
+
+/// The Codename One drawn rating widget shown by [AppReview] when no native
+/// review prompt is available. It is presented as a bottom [Sheet] so the user
+/// can dismiss it with a swipe rather than a blocking modal: a row of stars,
+/// then a high rating routes to the store while a low rating opens a private
+/// feedback step.
+///
+/// This class is intentionally package private -- apps interact with it
+/// exclusively through [AppReview].
+final class RatingDialog {
+    private static final int MAX_STARS = 5;
+
+    private RatingDialog() {
+    }
+
+    static void show(final AppReview config) {
+<span class="nc" id="L56">        String appName = CN.getProperty(&quot;AppName&quot;, &quot;this app&quot;);</span>
+<span class="nc" id="L57">        final Sheet sheet = new Sheet(null, &quot;Enjoying &quot; + appName + &quot;?&quot;);</span>
+<span class="nc" id="L58">        Container content = sheet.getContentPane();</span>
+<span class="nc" id="L59">        content.setLayout(BoxLayout.y());</span>
+
+<span class="nc" id="L61">        SpanLabel prompt = new SpanLabel(&quot;Tap a star to rate your experience.&quot;);</span>
+<span class="nc" id="L62">        prompt.setUIID(&quot;DialogBody&quot;);</span>
+<span class="nc" id="L63">        content.add(prompt);</span>
+
+        // The one star control of the framework: RatingBar paints, hit-tests
+        // and keys the stars. Whole stars only, and the rating is committed
+        // when the finger lifts, so dragging across the
+        // row previews a value before it is sent. From the keyboard the arrows
+        // move the value and Fire sends it.
+<span class="nc" id="L70">        final RatingBar stars = new RatingBar(MAX_STARS) {</span>
+            @Override
+            public void keyReleased(int keyCode) {
+<span class="nc bnc" id="L73" title="All 2 branches missed.">                if (Display.getInstance().getGameAction(keyCode) == Display.GAME_FIRE) {</span>
+<span class="nc" id="L74">                    commit(sheet, config, this);</span>
+<span class="nc" id="L75">                    return;</span>
+                }
+<span class="nc" id="L77">                super.keyReleased(keyCode);</span>
+<span class="nc" id="L78">            }</span>
+        };
+<span class="nc" id="L80">        stars.setStep(1f);</span>
+<span class="nc" id="L81">        stars.setValue(0f);</span>
+        // A screen reader adjusts the stars with increment/decrement and sends
+        // the rating with a double tap, as Fire does from the keyboard.
+<span class="nc" id="L84">        stars.getSemantics().addAction(new AccessibilityAction(AccessibilityAction.ACTIVATE, null,</span>
+<span class="nc" id="L85">                new AccessibilityAction.Handler() {</span>
+                    @Override
+                    public boolean perform(Component source, Object argument) {
+<span class="nc" id="L88">                        commit(sheet, config, stars);</span>
+<span class="nc" id="L89">                        return true;</span>
+                    }
+                }));
+<span class="nc" id="L92">        stars.addPointerReleasedListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L95">                commit(sheet, config, stars);</span>
+<span class="nc" id="L96">            }</span>
+        });
+<span class="nc" id="L98">        content.add(stars);</span>
+
+<span class="nc" id="L100">        Button never = new Button(&quot;Don't ask again&quot;);</span>
+<span class="nc" id="L101">        never.setUIID(&quot;DialogCommandText&quot;);</span>
+<span class="nc" id="L102">        never.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L105">                config.markCompleted();</span>
+<span class="nc" id="L106">                sheet.back();</span>
+<span class="nc" id="L107">            }</span>
+        });
+<span class="nc" id="L109">        content.add(never);</span>
+
+<span class="nc" id="L111">        sheet.show();</span>
+<span class="nc" id="L112">    }</span>
+
+    private static void commit(Sheet sheet, AppReview config, RatingBar stars) {
+<span class="nc" id="L115">        int value = Math.round(stars.getValue());</span>
+<span class="nc bnc" id="L116" title="All 4 branches missed.">        if (value &lt; 1 || !stars.isEditable()) {</span>
+<span class="nc" id="L117">            return;</span>
+        }
+<span class="nc" id="L119">        stars.setEditable(false);</span>
+<span class="nc" id="L120">        sheet.back();</span>
+<span class="nc" id="L121">        onRating(config, value);</span>
+<span class="nc" id="L122">    }</span>
+
+    private static void onRating(AppReview config, int rating) {
+<span class="nc bnc" id="L125" title="All 2 branches missed.">        if (rating &gt;= config.getHighRatingThreshold()) {</span>
+<span class="nc" id="L126">            config.markCompleted();</span>
+<span class="nc" id="L127">            openStore(config);</span>
+        } else {
+<span class="nc" id="L129">            collectFeedback(config, rating);</span>
+        }
+<span class="nc" id="L131">    }</span>
+
+    private static void openStore(AppReview config) {
+        // Even within the fallback widget the native prompt may have become
+        // available (e.g. a positive rating on an older flow); prefer it.
+<span class="nc bnc" id="L136" title="All 2 branches missed.">        if (CN.isNativeInAppReviewSupported()) {</span>
+<span class="nc" id="L137">            CN.requestNativeInAppReview(null);</span>
+<span class="nc" id="L138">            return;</span>
+        }
+<span class="nc" id="L140">        String storeUrl = config.getStoreUrl();</span>
+<span class="nc bnc" id="L141" title="All 4 branches missed.">        if (storeUrl != null &amp;&amp; storeUrl.length() &gt; 0) {</span>
+<span class="nc" id="L142">            CN.execute(storeUrl);</span>
+        }
+<span class="nc" id="L144">    }</span>
+
+    private static void collectFeedback(final AppReview config, final int rating) {
+<span class="nc" id="L147">        FeedbackListener listener = config.getFeedbackListener();</span>
+<span class="nc bnc" id="L148" title="All 4 branches missed.">        if (listener != null &amp;&amp; listener.lowRating(rating)) {</span>
+            // The listener is presenting its own feedback experience.
+<span class="nc" id="L150">            config.markCompleted();</span>
+<span class="nc" id="L151">            return;</span>
+        }
+
+<span class="nc" id="L154">        String supportEmail = config.getSupportEmail();</span>
+<span class="nc bnc" id="L155" title="All 6 branches missed.">        if ((listener == null &amp;&amp; (supportEmail == null || supportEmail.length() == 0))) {</span>
+            // Nowhere to route the feedback -- nothing more to do.
+<span class="nc" id="L157">            config.markCompleted();</span>
+<span class="nc" id="L158">            return;</span>
+        }
+
+<span class="nc" id="L161">        final Sheet sheet = new Sheet(null, &quot;Help us improve&quot;);</span>
+<span class="nc" id="L162">        Container content = sheet.getContentPane();</span>
+<span class="nc" id="L163">        content.setLayout(BoxLayout.y());</span>
+<span class="nc" id="L164">        SpanLabel prompt = new SpanLabel(&quot;Sorry to hear it wasn't great. What can we do better?&quot;);</span>
+<span class="nc" id="L165">        prompt.setUIID(&quot;DialogBody&quot;);</span>
+<span class="nc" id="L166">        content.add(prompt);</span>
+
+<span class="nc" id="L168">        final TextArea feedback = new TextArea(&quot;&quot;, 4, 20);</span>
+<span class="nc" id="L169">        feedback.setHint(&quot;Your feedback&quot;);</span>
+<span class="nc" id="L170">        content.add(feedback);</span>
+
+<span class="nc" id="L172">        Button send = new Button(&quot;Send&quot;);</span>
+<span class="nc" id="L173">        send.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L176">                String text = feedback.getText();</span>
+<span class="nc bnc" id="L177" title="All 2 branches missed.">                if (text == null) {</span>
+<span class="nc" id="L178">                    text = &quot;&quot;;</span>
+                }
+<span class="nc" id="L180">                config.markCompleted();</span>
+<span class="nc" id="L181">                sheet.back();</span>
+<span class="nc" id="L182">                deliverFeedback(config, rating, text);</span>
+<span class="nc" id="L183">            }</span>
+        });
+<span class="nc" id="L185">        content.add(send);</span>
+
+<span class="nc" id="L187">        sheet.show();</span>
+<span class="nc" id="L188">    }</span>
+
+    private static void deliverFeedback(AppReview config, int rating, String text) {
+<span class="nc" id="L191">        FeedbackListener listener = config.getFeedbackListener();</span>
+<span class="nc bnc" id="L192" title="All 2 branches missed.">        if (listener != null) {</span>
+<span class="nc" id="L193">            listener.feedback(rating, text);</span>
+<span class="nc" id="L194">            return;</span>
+        }
+<span class="nc" id="L196">        String supportEmail = config.getSupportEmail();</span>
+<span class="nc bnc" id="L197" title="All 4 branches missed.">        if (supportEmail != null &amp;&amp; supportEmail.length() &gt; 0) {</span>
+<span class="nc" id="L198">            String appName = CN.getProperty(&quot;AppName&quot;, &quot;the app&quot;);</span>
+<span class="nc" id="L199">            Message msg = new Message(text);</span>
+<span class="nc" id="L200">            Message.sendMessage(new String[]{supportEmail}, &quot;Feedback for &quot; + appName, msg);</span>
+        }
+<span class="nc" id="L202">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

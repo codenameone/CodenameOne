@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GameLevelImport.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gaming.platformer.view</a> &gt; <span class="el_source">GameLevelImport.java</span></div><h1>GameLevelImport.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.gaming.platformer.view;
+
+import com.codename1.gaming.level.GameElement;
+import com.codename1.gaming.level.GameLevel;
+import com.codename1.gaming.level.Layer;
+import com.codename1.gaming.platformer.LevelData;
+import com.codename1.gaming.platformer.LevelJson;
+
+import java.util.Map;
+
+/// Turns a `GameLevel` -- what the game builder and `com.codename1.gaming.level`
+/// author -- into a platformer `LevelData`.
+///
+/// The two describe different things on purpose. A `GameLevel` is authoring
+/// data for any game: layers of painted tiles and placed elements, positions in
+/// doubles, resolved to sprites or models by a `LevelRealizer`, optionally
+/// streamed by region through a `GameWorld`. A `LevelData` is the input of a
+/// deterministic simulation that a server replays: whole tiles with collision
+/// meaning, 16.16 fixed point, no images and no doubles, so it can be marked
+/// `@SharedWithBackend`. A common base class would have to hold neither the
+/// sprites nor the doubles, which leaves nothing worth sharing; the connection is
+/// this one-way import instead, done once when a level is loaded.
+///
+/// Tiles come from every `Layer.Kind#TILE` layer: each painted asset is looked
+/// up in `tiles` and becomes that `Tile` character (`#`, `=`, `H`, ...); an
+/// asset missing from the map is decoration and stays empty. Elements become
+/// entries of `entities`, typed by `entities.get(assetId)`, at the cell their
+/// center is in, with their properties copied over. The types `spawn` and `goal`
+/// set the level's spawn and goal instead. Anything unmapped is skipped.
+///
+/// ```java {class=&quot;cn1-no-try&quot;}
+/// Map&lt;String, Character&gt; tiles = new HashMap&lt;String, Character&gt;();
+/// tiles.put(&quot;grass&quot;, Character.valueOf('#'));
+/// Map&lt;String, String&gt; entities = new HashMap&lt;String, String&gt;();
+/// entities.put(&quot;coin&quot;, &quot;coin&quot;);
+/// entities.put(&quot;start&quot;, &quot;spawn&quot;);
+/// PlatformWorld world = GameLevelImport.toLevelData(level, tiles, entities).createWorld(seed);
+/// ```
+public final class GameLevelImport {
+    private GameLevelImport() {
+    }
+
+    /// Converts a level.
+    ///
+    /// #### Parameters
+    ///
+    /// - `level`: the authored level; its grid size and tile size are kept
+    /// - `tiles`: asset id to `Tile` character
+    /// - `entities`: asset id to `LevelData` entity type, or `spawn`/`goal`
+    ///
+    /// #### Returns
+    ///
+    /// the level data
+    public static LevelData toLevelData(GameLevel level, Map&lt;String, Character&gt; tiles, Map&lt;String, String&gt; entities) {
+<span class="fc" id="L78">        int cols = Math.max(1, level.getCols());</span>
+<span class="fc" id="L79">        int rows = Math.max(1, level.getRows());</span>
+<span class="fc" id="L80">        int ts = Math.max(1, level.getTileSize());</span>
+<span class="fc" id="L81">        StringBuilder[] grid = new StringBuilder[rows];</span>
+<span class="fc bfc" id="L82" title="All 2 branches covered.">        for (int r = 0; r &lt; rows; r++) {</span>
+<span class="fc" id="L83">            grid[r] = new StringBuilder(cols);</span>
+<span class="fc bfc" id="L84" title="All 2 branches covered.">            for (int c = 0; c &lt; cols; c++) {</span>
+<span class="fc" id="L85">                grid[r].append('.');</span>
+            }
+        }
+<span class="fc bfc" id="L88" title="All 2 branches covered.">        for (Layer layer : level.layers()) {</span>
+<span class="pc bpc" id="L89" title="1 of 2 branches missed.">            if (layer.getKind() != Layer.Kind.TILE) {</span>
+<span class="nc" id="L90">                continue;</span>
+            }
+<span class="fc bfc" id="L92" title="All 2 branches covered.">            for (Map.Entry&lt;String, String&gt; e : layer.tiles().entrySet()) {</span>
+<span class="fc" id="L93">                Character ch = tiles.get(e.getValue());</span>
+<span class="fc" id="L94">                int[] cr = cell(e.getKey());</span>
+<span class="pc bpc" id="L95" title="5 of 12 branches missed.">                if (ch != null &amp;&amp; cr != null &amp;&amp; cr[0] &gt;= 0 &amp;&amp; cr[0] &lt; cols &amp;&amp; cr[1] &gt;= 0 &amp;&amp; cr[1] &lt; rows) {</span>
+<span class="fc" id="L96">                    grid[cr[1]].setCharAt(cr[0], ch.charValue());</span>
+                }
+<span class="fc" id="L98">            }</span>
+<span class="fc" id="L99">        }</span>
+<span class="fc" id="L100">        StringBuilder sb = new StringBuilder(&quot;{\&quot;tileSize\&quot;:&quot;).append(ts).append(&quot;,\&quot;tiles\&quot;:[&quot;);</span>
+<span class="fc bfc" id="L101" title="All 2 branches covered.">        for (int r = 0; r &lt; rows; r++) {</span>
+<span class="fc bfc" id="L102" title="All 2 branches covered.">            if (r &gt; 0) {</span>
+<span class="fc" id="L103">                sb.append(',');</span>
+            }
+<span class="fc" id="L105">            LevelJson.quote(sb, grid[r].toString());</span>
+        }
+<span class="fc" id="L107">        sb.append(&quot;],\&quot;entities\&quot;:[&quot;);</span>
+<span class="fc" id="L108">        boolean first = true;</span>
+<span class="fc bfc" id="L109" title="All 2 branches covered.">        for (GameElement el : level.elements()) {</span>
+<span class="fc" id="L110">            String type = entities.get(el.getAssetId());</span>
+<span class="fc bfc" id="L111" title="All 2 branches covered.">            if (type == null) {</span>
+<span class="fc" id="L112">                continue;</span>
+            }
+<span class="fc" id="L114">            int col = (int) Math.floor(el.getX() / ts);</span>
+<span class="fc" id="L115">            int row = (int) Math.floor(el.getY() / ts);</span>
+<span class="fc bfc" id="L116" title="All 2 branches covered.">            if (&quot;spawn&quot;.equals(type)) {</span>
+<span class="fc" id="L117">                sb.insert(1, &quot;\&quot;spawn\&quot;:[&quot; + col + &quot;,&quot; + row + &quot;],&quot;);</span>
+<span class="fc" id="L118">                continue;</span>
+            }
+<span class="pc bpc" id="L120" title="1 of 2 branches missed.">            if (&quot;goal&quot;.equals(type)) {</span>
+<span class="nc" id="L121">                sb.insert(1, &quot;\&quot;goal\&quot;:[&quot; + col + &quot;,&quot; + row + &quot;,1,1],&quot;);</span>
+<span class="nc" id="L122">                continue;</span>
+            }
+<span class="pc bpc" id="L124" title="1 of 2 branches missed.">            if (!first) {</span>
+<span class="nc" id="L125">                sb.append(',');</span>
+            }
+<span class="fc" id="L127">            first = false;</span>
+<span class="fc" id="L128">            sb.append(&quot;{\&quot;type\&quot;:&quot;);</span>
+<span class="fc" id="L129">            LevelJson.quote(sb, type);</span>
+<span class="fc" id="L130">            sb.append(&quot;,\&quot;at\&quot;:[&quot;).append(col).append(',').append(row).append(']');</span>
+<span class="fc bfc" id="L131" title="All 2 branches covered.">            for (Map.Entry&lt;String, Object&gt; p : el.properties().entrySet()) {</span>
+<span class="pc bpc" id="L132" title="2 of 4 branches missed.">                if (&quot;type&quot;.equals(p.getKey()) || &quot;at&quot;.equals(p.getKey())) {</span>
+<span class="nc" id="L133">                    continue;</span>
+                }
+<span class="fc" id="L135">                sb.append(',');</span>
+<span class="fc" id="L136">                LevelJson.quote(sb, p.getKey());</span>
+<span class="fc" id="L137">                sb.append(':');</span>
+<span class="fc" id="L138">                value(sb, p.getValue());</span>
+<span class="fc" id="L139">            }</span>
+<span class="fc" id="L140">            sb.append('}');</span>
+<span class="fc" id="L141">        }</span>
+<span class="fc" id="L142">        sb.append(&quot;]}&quot;);</span>
+<span class="fc" id="L143">        return LevelData.parse(sb.toString());</span>
+    }
+
+    private static void value(StringBuilder sb, Object v) {
+<span class="pc bpc" id="L147" title="1 of 2 branches missed.">        if (v instanceof Boolean) {</span>
+<span class="nc" id="L148">            sb.append(v);</span>
+<span class="pc bpc" id="L149" title="1 of 2 branches missed.">        } else if (v instanceof Number) {</span>
+<span class="fc" id="L150">            double d = ((Number) v).doubleValue();</span>
+<span class="pc bpc" id="L151" title="2 of 4 branches missed.">            if (d == Math.floor(d) &amp;&amp; Math.abs(d) &lt; 1e9) {</span>
+<span class="fc" id="L152">                sb.append((long) d);</span>
+            } else {
+<span class="nc" id="L154">                sb.append(d);</span>
+            }
+<span class="fc" id="L156">        } else {</span>
+<span class="nc" id="L157">            LevelJson.quote(sb, String.valueOf(v));</span>
+        }
+<span class="fc" id="L159">    }</span>
+
+    private static int[] cell(String key) {
+<span class="fc" id="L162">        int comma = key.indexOf(',');</span>
+<span class="pc bpc" id="L163" title="1 of 2 branches missed.">        if (comma &lt; 0) {</span>
+<span class="nc" id="L164">            return null;</span>
+        }
+        try {
+<span class="fc" id="L167">            return new int[] {Integer.parseInt(key.substring(0, comma).trim()), Integer.parseInt(key.substring(comma + 1).trim())};</span>
+<span class="nc" id="L168">        } catch (NumberFormatException e) {</span>
+<span class="nc" id="L169">            return null;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

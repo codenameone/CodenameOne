@@ -1,0 +1,1154 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CollabDocument.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.collab</a> &gt; <span class="el_source">CollabDocument.java</span></div><h1>CollabDocument.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.collab;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/// A set of named shared objects that several replicas edit at the same time and
+/// that converge without a server deciding anything.
+///
+/// Every replica holds its own `CollabDocument`. A local edit through one of its
+/// objects applies at once and produces an `Op`, delivered to
+/// `CollabListener.localOperation`; whatever transport the application uses
+/// carries it to the other replicas, which pass it to `receive`. Operations may
+/// arrive late, twice, or before the operations they depend on: a duplicate is
+/// ignored and an early one waits until it can apply. Once two replicas have
+/// received the same operations they hold the same content, whatever order the
+/// operations came in.
+///
+/// That is what makes editing offline work: a replica with no connection keeps
+/// editing, and its operations are exchanged when it reconnects (`opsSince`).
+///
+/// ```java
+/// String deviceId = &quot;phone-1&quot;;
+/// CollabDocument doc = new CollabDocument(deviceId);
+/// SharedText body = doc.getText(&quot;body&quot;);
+/// doc.addListener(new CollabAdapter() {
+///     public void localOperation(Op op) {
+///         String wire = OpCodec.encode(op); // send this to the other replicas
+///     }
+/// });
+/// body.insert(0, &quot;Hello&quot;);
+/// ```
+///
+/// The class is not thread safe. Use it on the EDT and marshal network callbacks
+/// there.
+///
+/// #### Delivery
+///
+/// Each operation carries its replica's sequence number (`Op.getSeq`), and a
+/// replica applies another replica's operations in that order, holding back any
+/// that arrive early. The version vector (`getVersion`) is therefore exact: it
+/// never claims an operation that is only waiting. Transports may reorder,
+/// duplicate and batch freely.
+@com.codename1.impl.SharedWithBackend
+public final class CollabDocument {
+    private final String replica;
+    private long clock;
+<span class="fc" id="L75">    private final Map&lt;String, SharedObject&gt; objects = new HashMap&lt;String, SharedObject&gt;();</span>
+<span class="fc" id="L76">    private final Map&lt;String, OpId&gt; creators = new HashMap&lt;String, OpId&gt;();</span>
+    // Per name, the object of the other shape (sequence or map) than the one exposed: the
+    // state of a kind that lost the name, and the operations the exposed kind cannot take.
+    // A later winner of that shape absorbs it, so no operation is lost while kinds change.
+<span class="fc" id="L80">    private final Map&lt;String, SharedObject&gt; aside = new HashMap&lt;String, SharedObject&gt;();</span>
+<span class="fc" id="L81">    private final List&lt;Op&gt; log = new ArrayList&lt;Op&gt;();</span>
+<span class="fc" id="L82">    private final Set&lt;OpId&gt; seen = new HashSet&lt;OpId&gt;();</span>
+<span class="fc" id="L83">    private final Map&lt;String, Long&gt; version = new HashMap&lt;String, Long&gt;();</span>
+    // Operations waiting for ones they depend on, by replica and then by sequence number: the
+    // only one of a replica's that can be next is the one after what was applied from it, so
+    // draining looks that up rather than rescanning everything that waits.
+<span class="fc" id="L87">    private final Map&lt;String, Map&lt;Long, Op&gt;&gt; pending = new HashMap&lt;String, Map&lt;Long, Op&gt;&gt;();</span>
+    private int pendingCount;
+<span class="fc" id="L89">    private final List&lt;CollabListener&gt; listeners = new ArrayList&lt;CollabListener&gt;();</span>
+    // Changes listeners have not heard of yet. They are told once an operation or a snapshot
+    // is wholly applied, never in the middle: a listener may edit the document, and an edit
+    // made before a snapshot's version is in place would reuse a sequence number. What it
+    // changes joins the end, so every listener hears every change in the order it happened.
+<span class="fc" id="L94">    private final LinkedList&lt;Change&gt; changes = new LinkedList&lt;Change&gt;();</span>
+    private boolean delivering;
+<span class="fc" id="L96">    private final List&lt;List&lt;Edit&gt;&gt; undoStack = new ArrayList&lt;List&lt;Edit&gt;&gt;();</span>
+<span class="fc" id="L97">    private final List&lt;List&lt;Edit&gt;&gt; redoStack = new ArrayList&lt;List&lt;Edit&gt;&gt;();</span>
+    // Map stamps an undo or redo replaced: the entry got the value it had under the key's
+    // stamp back, under the value's new stamp, so a step that expects the key stands for it.
+<span class="fc" id="L100">    private final Map&lt;OpId, OpId&gt; superseded = new HashMap&lt;OpId, OpId&gt;();</span>
+    private List&lt;Edit&gt; group;
+    private int groupDepth;
+    private boolean remote;
+    /// The step an undo or redo under way records, once it has one.
+    private List&lt;Edit&gt; replayed;
+    private boolean undoing;
+    private boolean redoing;
+<span class="fc" id="L108">    private int undoLimit = 200;</span>
+    private SharedText runObject;
+    private boolean runInsert;
+    private int runIndex;
+<span class="fc" id="L112">    private final StringBuilder run = new StringBuilder(); //NOPMD AvoidStringBufferField - reused for every text run, cleared on flush</span>
+    private boolean runRemote;
+    private boolean batch;
+
+    /// Creates an empty document for one replica.
+    ///
+    /// #### Parameters
+    ///
+    /// - `replica`: an id no other replica of this document uses, such as a
+    ///   random id generated on first launch plus a session counter; see
+    ///   `OpId.isValidReplica` for the characters it may not contain
+<span class="fc" id="L123">    public CollabDocument(String replica) {</span>
+<span class="pc bpc" id="L124" title="1 of 2 branches missed.">        if (!OpId.isValidReplica(replica)) {</span>
+<span class="nc" id="L125">            throw new IllegalArgumentException(&quot;Bad replica id: &quot; + replica);</span>
+        }
+<span class="fc" id="L127">        this.replica = replica;</span>
+<span class="fc" id="L128">    }</span>
+
+    /// This replica's id.
+    ///
+    /// #### Returns
+    ///
+    /// the id
+    public String getReplica() {
+<span class="nc" id="L136">        return replica;</span>
+    }
+
+    /// Adds a listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addListener(CollabListener l) {
+<span class="fc" id="L145">        listeners.add(l);</span>
+<span class="fc" id="L146">    }</span>
+
+    /// Removes a listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeListener(CollabListener l) {
+<span class="nc" id="L154">        listeners.remove(l);</span>
+<span class="nc" id="L155">    }</span>
+
+    /// The text called `name`, created when there is none yet.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the object's name
+    ///
+    /// #### Returns
+    ///
+    /// the text
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalStateException`: when `name` is an object of another kind
+    public SharedText getText(String name) {
+<span class="fc" id="L171">        SharedObject o = objects.get(name);</span>
+<span class="fc bfc" id="L172" title="All 2 branches covered.">        if (o == null) {</span>
+<span class="fc" id="L173">            o = create(name, &quot;text&quot;);</span>
+        }
+<span class="pc bpc" id="L175" title="1 of 2 branches missed.">        if (!(o instanceof SharedText)) {</span>
+<span class="nc" id="L176">            throw new IllegalStateException(name + &quot; is a &quot; + o.kind());</span>
+        }
+<span class="fc" id="L178">        return (SharedText) o;</span>
+    }
+
+    /// The list called `name`, created when there is none yet.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the object's name
+    ///
+    /// #### Returns
+    ///
+    /// the list
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalStateException`: when `name` is an object of another kind
+    public SharedList getList(String name) {
+<span class="fc" id="L195">        SharedObject o = objects.get(name);</span>
+<span class="fc bfc" id="L196" title="All 2 branches covered.">        if (o == null) {</span>
+<span class="fc" id="L197">            o = create(name, &quot;list&quot;);</span>
+        }
+<span class="pc bpc" id="L199" title="1 of 2 branches missed.">        if (!(o instanceof SharedList)) {</span>
+<span class="nc" id="L200">            throw new IllegalStateException(name + &quot; is a &quot; + o.kind());</span>
+        }
+<span class="fc" id="L202">        return (SharedList) o;</span>
+    }
+
+    /// The map called `name`, created when there is none yet.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the object's name
+    ///
+    /// #### Returns
+    ///
+    /// the map
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalStateException`: when `name` is an object of another kind
+    public SharedMap getMap(String name) {
+<span class="fc" id="L219">        SharedObject o = objects.get(name);</span>
+<span class="fc bfc" id="L220" title="All 2 branches covered.">        if (o == null) {</span>
+<span class="fc" id="L221">            o = create(name, &quot;map&quot;);</span>
+        }
+<span class="pc bpc" id="L223" title="1 of 2 branches missed.">        if (!(o instanceof SharedMap)) {</span>
+<span class="nc" id="L224">            throw new IllegalStateException(name + &quot; is a &quot; + o.kind());</span>
+        }
+<span class="fc" id="L226">        return (SharedMap) o;</span>
+    }
+
+    /// True when an object of this name exists.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the name
+    ///
+    /// #### Returns
+    ///
+    /// whether it exists
+    public boolean has(String name) {
+<span class="nc" id="L239">        return objects.containsKey(name);</span>
+    }
+
+    /// The names of every object, in no particular order.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the names
+    public List&lt;String&gt; getNames() {
+<span class="nc" id="L248">        return new ArrayList&lt;String&gt;(objects.keySet());</span>
+    }
+
+    private SharedObject create(String name, String kind) {
+<span class="fc" id="L252">        issue(name, Op.CREATE, null, null, kind);</span>
+<span class="fc" id="L253">        return objects.get(name);</span>
+    }
+
+    private static SharedObject instantiate(CollabDocument doc, String name, String kind) {
+<span class="fc bfc" id="L257" title="All 2 branches covered.">        if (&quot;text&quot;.equals(kind)) {</span>
+<span class="fc" id="L258">            return new SharedText(doc, name);</span>
+        }
+<span class="fc bfc" id="L260" title="All 2 branches covered.">        if (&quot;list&quot;.equals(kind)) {</span>
+<span class="fc" id="L261">            return new SharedList(doc, name);</span>
+        }
+<span class="pc bpc" id="L263" title="1 of 2 branches missed.">        if (&quot;map&quot;.equals(kind)) {</span>
+<span class="fc" id="L264">            return new SharedMap(doc, name);</span>
+        }
+<span class="nc" id="L266">        return null;</span>
+    }
+
+    // ---- local edits
+
+    Op issue(String target, int kind, OpId ref, String key, String value) {
+<span class="fc" id="L272">        Op op = new Op(new OpId(replica, ++clock), seqOf(replica) + 1, target, kind, ref, key, value);</span>
+        // a local edit, even one a listener makes while it handles a remote change: its events
+        // report it as local, and the remote change resumes as remote afterwards
+<span class="fc" id="L275">        boolean wasRemote = remote;</span>
+<span class="fc" id="L276">        remote = false;</span>
+        try {
+<span class="fc" id="L278">            Edit inverse = null;</span>
+<span class="fc bfc" id="L279" title="All 2 branches covered.">            if (kind != Op.CREATE) {</span>
+<span class="fc" id="L280">                SharedObject o = holderFor(op, true);</span>
+<span class="pc bpc" id="L281" title="2 of 4 branches missed.">                if (o != null &amp;&amp; o.accepts(op)) {</span>
+<span class="fc" id="L282">                    inverse = o.inverse(op);</span>
+                }
+            }
+<span class="fc" id="L285">            integrate(op);</span>
+<span class="fc bfc" id="L286" title="All 2 branches covered.">            if (inverse != null) {</span>
+<span class="fc" id="L287">                recordUndo(inverse);</span>
+            }
+<span class="fc bfc" id="L289" title="All 2 branches covered.">            for (CollabListener l : new ArrayList&lt;CollabListener&gt;(listeners)) {</span>
+<span class="fc" id="L290">                l.localOperation(op);</span>
+<span class="fc" id="L291">            }</span>
+<span class="fc bfc" id="L292" title="All 2 branches covered.">            if (groupDepth == 0) {</span>
+<span class="fc" id="L293">                flushRun();</span>
+            }
+<span class="fc bfc" id="L295" title="All 2 branches covered.">            if (pendingCount &gt; 0) {</span>
+                // the object this edit created may be what a waiting operation needs
+<span class="fc" id="L297">                remote = true;</span>
+<span class="fc" id="L298">                drainPending();</span>
+<span class="pc bpc" id="L299" title="1 of 2 branches missed.">                if (groupDepth == 0) {</span>
+<span class="fc" id="L300">                    flushRun();</span>
+                }
+            }
+        } finally {
+<span class="fc" id="L304">            remote = wasRemote;</span>
+        }
+<span class="fc" id="L306">        deliver();</span>
+<span class="fc" id="L307">        return op;</span>
+    }
+
+    private void recordUndo(Edit inverse) {
+<span class="fc bfc" id="L311" title="All 2 branches covered.">        if (group != null) {</span>
+<span class="fc" id="L312">            group.add(inverse);</span>
+<span class="fc" id="L313">            return;</span>
+        }
+<span class="fc" id="L315">        List&lt;Edit&gt; single = new ArrayList&lt;Edit&gt;(1);</span>
+<span class="fc" id="L316">        single.add(inverse);</span>
+<span class="fc" id="L317">        pushHistory(single);</span>
+<span class="fc" id="L318">    }</span>
+
+    private void pushHistory(List&lt;Edit&gt; edits) {
+<span class="fc bfc" id="L321" title="All 2 branches covered.">        if (edits.isEmpty()) {</span>
+<span class="fc" id="L322">            return;</span>
+        }
+<span class="fc bfc" id="L324" title="All 4 branches covered.">        if (undoing || redoing) {</span>
+            // what a listener edits in answer to an undo or redo is part of that step: as a
+            // step of its own it would be the one that the next redo or undo takes back
+<span class="fc bfc" id="L327" title="All 2 branches covered.">            if (replayed != null) {</span>
+<span class="fc" id="L328">                replayed.addAll(edits);</span>
+<span class="fc" id="L329">                return;</span>
+            }
+<span class="fc" id="L331">            replayed = edits;</span>
+        }
+<span class="fc bfc" id="L333" title="All 2 branches covered.">        if (undoing) {</span>
+<span class="fc" id="L334">            redoStack.add(edits);</span>
+<span class="fc" id="L335">            return;</span>
+        }
+<span class="fc" id="L337">        undoStack.add(edits);</span>
+<span class="fc bfc" id="L338" title="All 2 branches covered.">        while (undoStack.size() &gt; undoLimit) {</span>
+<span class="fc" id="L339">            undoStack.remove(0);</span>
+        }
+<span class="fc bfc" id="L341" title="All 2 branches covered.">        if (!redoing) {</span>
+<span class="fc" id="L342">            redoStack.clear();</span>
+        }
+<span class="fc" id="L344">    }</span>
+
+    /// Starts a group of local edits that undo and redo as one step. Groups nest;
+    /// only the outermost `endGroup` closes the step.
+    public void beginGroup() {
+<span class="fc" id="L349">        beginGroupInternal();</span>
+<span class="fc" id="L350">    }</span>
+
+    /// Ends a group started by `beginGroup`.
+    public void endGroup() {
+<span class="fc" id="L354">        endGroupInternal();</span>
+<span class="fc" id="L355">    }</span>
+
+    void beginGroupInternal() {
+<span class="fc bfc" id="L358" title="All 2 branches covered.">        if (groupDepth == 0) {</span>
+<span class="fc" id="L359">            group = new ArrayList&lt;Edit&gt;();</span>
+        }
+<span class="fc" id="L361">        groupDepth++;</span>
+<span class="fc" id="L362">    }</span>
+
+    void endGroupInternal() {
+<span class="pc bpc" id="L365" title="1 of 2 branches missed.">        if (groupDepth == 0) {</span>
+<span class="nc" id="L366">            throw new IllegalStateException(&quot;endGroup without beginGroup&quot;);</span>
+        }
+<span class="fc" id="L368">        groupDepth--;</span>
+<span class="fc bfc" id="L369" title="All 2 branches covered.">        if (groupDepth == 0) {</span>
+<span class="fc" id="L370">            List&lt;Edit&gt; done = group;</span>
+<span class="fc" id="L371">            group = null;</span>
+<span class="fc" id="L372">            pushHistory(done);</span>
+<span class="fc" id="L373">            flushRun();</span>
+<span class="fc" id="L374">            deliver();</span>
+        }
+<span class="fc" id="L376">    }</span>
+
+    /// True when there is a local step to undo.
+    ///
+    /// #### Returns
+    ///
+    /// whether `undo` would do something
+    public boolean canUndo() {
+<span class="fc bfc" id="L384" title="All 2 branches covered.">        return !undoStack.isEmpty();</span>
+    }
+
+    /// True when there is an undone step to redo.
+    ///
+    /// #### Returns
+    ///
+    /// whether `redo` would do something
+    public boolean canRedo() {
+<span class="pc bpc" id="L393" title="1 of 2 branches missed.">        return !redoStack.isEmpty();</span>
+    }
+
+    /// Undoes this replica's most recent step. Only local edits are undone; what
+    /// other replicas did since stays. The undo is itself a set of new
+    /// operations, sent to the other replicas like any edit.
+    ///
+    /// Undoing a deletion puts the text back even when another replica deleted the same text
+    /// at the same time. Whether that other deletion has arrived yet must not decide what an
+    /// undo does, and the user asked for the text.
+    public void undo() {
+<span class="pc bpc" id="L404" title="1 of 2 branches missed.">        if (undoStack.isEmpty()) {</span>
+<span class="nc" id="L405">            return;</span>
+        }
+<span class="fc" id="L407">        replay(undoStack.remove(undoStack.size() - 1), true);</span>
+<span class="fc" id="L408">    }</span>
+
+    /// Redoes the step most recently undone.
+    public void redo() {
+<span class="pc bpc" id="L412" title="1 of 2 branches missed.">        if (redoStack.isEmpty()) {</span>
+<span class="nc" id="L413">            return;</span>
+        }
+<span class="fc" id="L415">        replay(redoStack.remove(redoStack.size() - 1), false);</span>
+<span class="fc" id="L416">    }</span>
+
+    /// Takes `step` back. The flags and the step being recorded are put back afterwards, as a
+    /// listener may undo or redo too while it hears of this one.
+    private void replay(List&lt;Edit&gt; step, boolean undo) {
+<span class="fc" id="L421">        boolean wasUndoing = undoing;</span>
+<span class="fc" id="L422">        boolean wasRedoing = redoing;</span>
+<span class="fc" id="L423">        List&lt;Edit&gt; outer = replayed;</span>
+<span class="fc" id="L424">        undoing = undo;</span>
+<span class="fc bfc" id="L425" title="All 2 branches covered.">        redoing = !undo;</span>
+<span class="fc" id="L426">        replayed = null;</span>
+        try {
+<span class="fc" id="L428">            replay(step);</span>
+        } finally {
+<span class="fc" id="L430">            undoing = wasUndoing;</span>
+<span class="fc" id="L431">            redoing = wasRedoing;</span>
+            // when this replay took the outer one's step back, what a listener goes on to edit
+            // belongs to the step that did: the other is in neither history any more
+<span class="pc bpc" id="L434" title="2 of 6 branches missed.">            if (outer == null || holds(undoStack, outer) || holds(redoStack, outer)) {</span>
+<span class="fc" id="L435">                replayed = outer;</span>
+            }
+        }
+<span class="fc" id="L438">    }</span>
+
+    /// Whether `step` itself, not one with equal edits, is in a history.
+    private static boolean holds(List&lt;List&lt;Edit&gt;&gt; history, List&lt;Edit&gt; step) {
+<span class="fc bfc" id="L442" title="All 2 branches covered.">        for (List&lt;Edit&gt; s : history) {</span>
+<span class="pc bpc" id="L443" title="1 of 2 branches missed.">            if (s == step) { //NOPMD CompareObjectsWithEquals - this step, not an equal one</span>
+<span class="nc" id="L444">                return true;</span>
+            }
+<span class="fc" id="L446">        }</span>
+<span class="fc" id="L447">        return false;</span>
+    }
+
+    /// The id under which what `id` named is in the document now, after undo and redo.
+    private OpId latest(OpId id) {
+<span class="fc" id="L452">        OpId now = id;</span>
+<span class="fc bfc" id="L453" title="All 2 branches covered.">        while (superseded.containsKey(now)) {</span>
+<span class="fc" id="L454">            now = superseded.get(now);</span>
+        }
+<span class="fc" id="L456">        return now;</span>
+    }
+
+    private void replay(List&lt;Edit&gt; step) {
+<span class="fc" id="L460">        beginGroupInternal();</span>
+        try {
+<span class="fc bfc" id="L462" title="All 2 branches covered.">            for (int i = step.size() - 1; i &gt;= 0; i--) {</span>
+<span class="fc" id="L463">                Edit e = step.get(i);</span>
+<span class="fc" id="L464">                OpId ref = e.ref;</span>
+<span class="fc bfc" id="L465" title="All 2 branches covered.">                if (e.kind == Op.DELETE) {</span>
+                    // an element whose deletion was undone is back under a new id
+<span class="fc" id="L467">                    ref = latest(ref);</span>
+<span class="fc" id="L468">                    SharedObject o = holder(e.target, true);</span>
+<span class="pc bpc" id="L469" title="1 of 2 branches missed.">                    if (o instanceof SharedSequence) {</span>
+<span class="fc" id="L470">                        Rga.Node n = ((SharedSequence) o).rga.node(ref);</span>
+<span class="pc bpc" id="L471" title="2 of 4 branches missed.">                        if (n == null || n.deleted) {</span>
+<span class="nc" id="L472">                            continue;</span>
+                        }
+                    }
+                }
+<span class="fc bfc" id="L476" title="All 2 branches covered.">                if (e.expect != null) {</span>
+<span class="fc" id="L477">                    SharedObject o = holder(e.target, false);</span>
+<span class="fc" id="L478">                    OpId want = latest(e.expect);</span>
+<span class="pc bpc" id="L479" title="1 of 4 branches missed.">                    if (!(o instanceof SharedMap) || !want.equals(((SharedMap) o).stampOf(e.key))) {</span>
+<span class="fc" id="L480">                        continue;</span>
+                    }
+                }
+<span class="fc" id="L483">                Op done = issue(e.target, e.kind, ref, e.key, e.value);</span>
+<span class="fc bfc" id="L484" title="All 2 branches covered.">                if (e.kind == Op.INSERT) {</span>
+                    // puts back the element `ref` names, which older steps know by that id
+<span class="fc" id="L486">                    superseded.put(e.ref, done.getId());</span>
+<span class="fc bfc" id="L487" title="All 2 branches covered.">                } else if (e.restores != null) {</span>
+                    // a remote write in between gets a stamp nobody maps, so it still blocks
+<span class="fc" id="L489">                    superseded.put(e.restores, done.getId());</span>
+                }
+            }
+        } finally {
+<span class="fc" id="L493">            endGroupInternal();</span>
+        }
+<span class="fc" id="L495">    }</span>
+
+    /// The largest number of steps `undo` remembers; 200 by default.
+    ///
+    /// #### Parameters
+    ///
+    /// - `limit`: the new limit, 1 or more
+    public void setUndoLimit(int limit) {
+<span class="fc" id="L503">        undoLimit = Math.max(1, limit);</span>
+        // the oldest steps go now, so a lowered limit bounds what is already remembered
+<span class="fc bfc" id="L505" title="All 2 branches covered.">        while (undoStack.size() &gt; undoLimit) {</span>
+<span class="fc" id="L506">            undoStack.remove(0);</span>
+        }
+<span class="fc" id="L508">    }</span>
+
+    /// Forgets every undo and redo step, for example after loading a document.
+    public void clearHistory() {
+<span class="nc" id="L512">        undoStack.clear();</span>
+<span class="nc" id="L513">        redoStack.clear();</span>
+<span class="nc" id="L514">        superseded.clear();</span>
+<span class="nc" id="L515">    }</span>
+
+    // ---- remote edits
+
+    /// Applies an operation from another replica (or a stored one). Duplicates
+    /// are ignored; an operation whose dependencies have not arrived waits.
+    ///
+    /// #### Parameters
+    ///
+    /// - `op`: the operation
+    public void receive(Op op) {
+<span class="fc bfc" id="L526" title="All 4 branches covered.">        if (seen.contains(op.getId()) || op.getSeq() &lt;= seqOf(op.getId().getReplica())) {</span>
+<span class="fc" id="L527">            return;</span>
+        }
+<span class="fc bfc" id="L529" title="All 2 branches covered.">        if (!ready(op)) {</span>
+<span class="fc" id="L530">            String r = op.getId().getReplica();</span>
+<span class="fc" id="L531">            Map&lt;Long, Op&gt; waiting = pending.get(r);</span>
+<span class="fc bfc" id="L532" title="All 2 branches covered.">            if (waiting == null) {</span>
+<span class="fc" id="L533">                waiting = new HashMap&lt;Long, Op&gt;();</span>
+<span class="fc" id="L534">                pending.put(r, waiting);</span>
+            }
+<span class="fc" id="L536">            Long seq = Long.valueOf(op.getSeq());</span>
+<span class="pc bpc" id="L537" title="1 of 2 branches missed.">            if (!waiting.containsKey(seq)) {</span>
+<span class="fc" id="L538">                waiting.put(seq, op);</span>
+<span class="fc" id="L539">                pendingCount++;</span>
+            }
+<span class="fc" id="L541">            return;</span>
+        }
+<span class="fc" id="L543">        Map&lt;Long, Op&gt; held = pending.get(op.getId().getReplica());</span>
+<span class="pc bpc" id="L544" title="1 of 4 branches missed.">        if (held != null &amp;&amp; held.remove(Long.valueOf(op.getSeq())) != null) {</span>
+            // sent again, and applied from here: the copy that waited is no longer pending
+<span class="nc" id="L546">            pendingCount--;</span>
+<span class="nc bnc" id="L547" title="All 2 branches missed.">            if (held.isEmpty()) {</span>
+<span class="nc" id="L548">                pending.remove(op.getId().getReplica());</span>
+            }
+        }
+        // restored rather than cleared: a listener may call receive while it handles a remote
+        // change, and the outer change is still remote when that returns
+<span class="fc" id="L553">        boolean wasRemote = remote;</span>
+<span class="fc" id="L554">        remote = true;</span>
+        try {
+<span class="fc" id="L556">            integrate(op);</span>
+<span class="fc" id="L557">            drainPending();</span>
+        } finally {
+<span class="fc" id="L559">            remote = wasRemote;</span>
+<span class="fc bfc" id="L560" title="All 2 branches covered.">            if (!batch) {</span>
+<span class="fc" id="L561">                flushRun();</span>
+            }
+<span class="fc" id="L563">            deliver();</span>
+        }
+<span class="fc" id="L565">    }</span>
+
+    /// Applies several operations, in any order.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ops`: the operations
+    public void receiveAll(List&lt;Op&gt; ops) {
+<span class="pc bpc" id="L573" title="1 of 2 branches missed.">        boolean outer = !batch;</span>
+<span class="fc" id="L574">        batch = true;</span>
+        try {
+<span class="fc bfc" id="L576" title="All 2 branches covered.">            for (Op op : ops) {</span>
+<span class="fc" id="L577">                receive(op);</span>
+<span class="fc" id="L578">            }</span>
+        } finally {
+<span class="pc bpc" id="L580" title="1 of 2 branches missed.">            if (outer) {</span>
+<span class="fc" id="L581">                batch = false;</span>
+<span class="fc" id="L582">                flushRun();</span>
+<span class="fc" id="L583">                deliver();</span>
+            }
+        }
+<span class="fc" id="L586">    }</span>
+
+    private long seqOf(String r) {
+<span class="fc" id="L589">        Long v = version.get(r);</span>
+<span class="fc bfc" id="L590" title="All 2 branches covered.">        return v == null ? 0 : v.longValue();</span>
+    }
+
+    private boolean ready(Op op) {
+<span class="fc bfc" id="L594" title="All 2 branches covered.">        if (op.getSeq() != seqOf(op.getId().getReplica()) + 1) {</span>
+<span class="fc" id="L595">            return false;</span>
+        }
+<span class="fc bfc" id="L597" title="All 2 branches covered.">        if (op.getKind() == Op.CREATE) {</span>
+<span class="fc" id="L598">            return true;</span>
+        }
+<span class="fc bfc" id="L600" title="All 2 branches covered.">        if (objects.get(op.getTarget()) == null) {</span>
+<span class="fc" id="L601">            return false;</span>
+        }
+<span class="fc" id="L603">        SharedObject o = holderFor(op, false);</span>
+<span class="fc bfc" id="L604" title="All 2 branches covered.">        if (o == null) {</span>
+            // nothing of this shape yet: a sequence operation that names an element waits for it
+<span class="pc bpc" id="L606" title="3 of 4 branches missed.">            return !sequenceOp(op) || op.getRef() == null;</span>
+        }
+<span class="pc bpc" id="L608" title="1 of 4 branches missed.">        return !o.accepts(op) || o.canApply(op);</span>
+    }
+
+    private static boolean sequenceOp(Op op) {
+<span class="pc bpc" id="L612" title="3 of 6 branches missed.">        return op.getKind() == Op.INSERT || op.getKind() == Op.DELETE &amp;&amp; op.getRef() != null;</span>
+    }
+
+    private static boolean mapOp(Op op) {
+<span class="pc bpc" id="L616" title="2 of 4 branches missed.">        return op.getKind() == Op.SET &amp;&amp; op.getKey() != null;</span>
+    }
+
+    /// The object holding `name`'s state of one shape: the exposed object when it
+    /// has that shape, otherwise the one kept aside, or null.
+    private SharedObject holder(String name, boolean sequence) {
+<span class="fc" id="L622">        SharedObject o = objects.get(name);</span>
+<span class="pc bpc" id="L623" title="1 of 4 branches missed.">        if (o == null || (o instanceof SharedSequence) == sequence) {</span>
+<span class="fc" id="L624">            return o;</span>
+        }
+<span class="fc" id="L626">        return aside.get(name);</span>
+    }
+
+    /// The object an operation applies to: the exposed object when it takes the
+    /// operation, otherwise the one kept aside for its shape, made on demand when
+    /// `make` is true. Null when the name has no object or nothing takes it.
+    private SharedObject holderFor(Op op, boolean make) {
+<span class="fc" id="L633">        String name = op.getTarget();</span>
+<span class="fc" id="L634">        SharedObject o = objects.get(name);</span>
+<span class="pc bpc" id="L635" title="1 of 4 branches missed.">        if (o == null || o.accepts(op)) {</span>
+<span class="fc" id="L636">            return o;</span>
+        }
+<span class="fc" id="L638">        boolean sequence = sequenceOp(op);</span>
+<span class="pc bpc" id="L639" title="1 of 4 branches missed.">        if (!sequence &amp;&amp; !mapOp(op)) {</span>
+<span class="nc" id="L640">            return null;</span>
+        }
+<span class="fc" id="L642">        SharedObject h = holder(name, sequence);</span>
+<span class="pc bpc" id="L643" title="1 of 4 branches missed.">        if (h == null &amp;&amp; make) {</span>
+<span class="fc bfc" id="L644" title="All 2 branches covered.">            h = sequence ? (SharedObject) new SharedList(this, name) : new SharedMap(this, name);</span>
+<span class="fc" id="L645">            aside.put(name, h);</span>
+        }
+<span class="fc" id="L647">        return h;</span>
+    }
+
+    /// Makes `o` the exposed object for `name` in place of `old`. Listeners hear
+    /// what becomes visible, so `o` is published first: a listener that looks the
+    /// name up finds the object it was handed. An old object of the other shape
+    /// is kept aside, and whatever was aside of `o`'s shape is absorbed.
+    private void replace(String name, SharedObject old, SharedObject o) {
+<span class="fc" id="L655">        objects.put(name, o);</span>
+<span class="fc bfc" id="L656" title="All 2 branches covered.">        if (old == null) {</span>
+<span class="fc" id="L657">            return;</span>
+        }
+<span class="fc bfc" id="L659" title="All 2 branches covered.">        if ((old instanceof SharedSequence) == (o instanceof SharedSequence)) {</span>
+<span class="fc" id="L660">            o.absorb(old);</span>
+<span class="fc" id="L661">            return;</span>
+        }
+<span class="fc" id="L663">        SharedObject kept = aside.put(name, old);</span>
+<span class="fc bfc" id="L664" title="All 2 branches covered.">        if (kept != null) {</span>
+<span class="fc" id="L665">            o.absorb(kept);</span>
+        }
+<span class="fc" id="L667">    }</span>
+
+    private void drainPending() {
+<span class="fc" id="L670">        boolean progress = true;</span>
+<span class="fc bfc" id="L671" title="All 4 branches covered.">        while (progress &amp;&amp; pendingCount &gt; 0) {</span>
+<span class="fc" id="L672">            progress = false;</span>
+            // a copy: a replica's map is removed once it is empty
+<span class="fc bfc" id="L674" title="All 2 branches covered.">            for (String r : new ArrayList&lt;String&gt;(pending.keySet())) {</span>
+<span class="fc" id="L675">                Map&lt;Long, Op&gt; waiting = pending.get(r);</span>
+<span class="fc" id="L676">                Op op = waiting.get(Long.valueOf(seqOf(r) + 1));</span>
+<span class="pc bpc" id="L677" title="1 of 6 branches missed.">                while (op != null &amp;&amp; !seen.contains(op.getId()) &amp;&amp; ready(op)) {</span>
+<span class="fc" id="L678">                    waiting.remove(Long.valueOf(op.getSeq()));</span>
+<span class="fc" id="L679">                    pendingCount--;</span>
+<span class="fc" id="L680">                    integrate(op);</span>
+<span class="fc" id="L681">                    progress = true;</span>
+<span class="fc" id="L682">                    op = waiting.get(Long.valueOf(seqOf(r) + 1));</span>
+                }
+<span class="pc bpc" id="L684" title="1 of 4 branches missed.">                if (op != null &amp;&amp; seen.contains(op.getId())) {</span>
+                    // the same id under another sequence number: a duplicate, never applicable
+<span class="nc" id="L686">                    waiting.remove(Long.valueOf(op.getSeq()));</span>
+<span class="nc" id="L687">                    pendingCount--;</span>
+<span class="nc" id="L688">                    progress = true;</span>
+                }
+<span class="fc bfc" id="L690" title="All 2 branches covered.">                if (waiting.isEmpty()) {</span>
+<span class="fc" id="L691">                    pending.remove(r);</span>
+                }
+<span class="fc" id="L693">            }</span>
+        }
+<span class="fc" id="L695">    }</span>
+
+    // A snapshot moved what was applied from replica `r` past operations still waiting: the
+    // snapshot holds their effect, so they are dropped. The only place a replica's sequence
+    // number advances without applying the operation that waited for it.
+    private void dropCovered(String r) {
+<span class="fc" id="L701">        Map&lt;Long, Op&gt; waiting = pending.get(r);</span>
+<span class="fc bfc" id="L702" title="All 2 branches covered.">        if (waiting == null) {</span>
+<span class="fc" id="L703">            return;</span>
+        }
+<span class="fc" id="L705">        long applied = seqOf(r);</span>
+<span class="fc" id="L706">        List&lt;Long&gt; covered = new ArrayList&lt;Long&gt;();</span>
+<span class="fc bfc" id="L707" title="All 2 branches covered.">        for (Long seq : waiting.keySet()) {</span>
+<span class="fc bfc" id="L708" title="All 2 branches covered.">            if (seq.longValue() &lt;= applied) {</span>
+<span class="fc" id="L709">                covered.add(seq);</span>
+            }
+<span class="fc" id="L711">        }</span>
+<span class="fc bfc" id="L712" title="All 2 branches covered.">        for (Long seq : covered) {</span>
+<span class="fc" id="L713">            waiting.remove(seq);</span>
+<span class="fc" id="L714">            pendingCount--;</span>
+<span class="fc" id="L715">        }</span>
+<span class="fc bfc" id="L716" title="All 2 branches covered.">        if (waiting.isEmpty()) {</span>
+<span class="fc" id="L717">            pending.remove(r);</span>
+        }
+<span class="fc" id="L719">    }</span>
+
+    /// How many received operations are waiting for operations they depend on.
+    ///
+    /// #### Returns
+    ///
+    /// the count
+    public int getPendingCount() {
+<span class="fc" id="L727">        return pendingCount;</span>
+    }
+
+    private void integrate(Op op) {
+<span class="fc" id="L731">        seen.add(op.getId());</span>
+<span class="fc" id="L732">        log.add(op);</span>
+<span class="fc" id="L733">        long c = op.getId().getCounter();</span>
+<span class="fc bfc" id="L734" title="All 2 branches covered.">        if (c &gt; clock) {</span>
+<span class="fc" id="L735">            clock = c;</span>
+        }
+<span class="fc" id="L737">        version.put(op.getId().getReplica(), Long.valueOf(op.getSeq()));</span>
+<span class="fc bfc" id="L738" title="All 2 branches covered.">        if (op.getKind() == Op.CREATE) {</span>
+<span class="fc" id="L739">            create(op);</span>
+<span class="fc" id="L740">            return;</span>
+        }
+<span class="fc" id="L742">        SharedObject o = holderFor(op, true);</span>
+<span class="pc bpc" id="L743" title="2 of 4 branches missed.">        if (o != null &amp;&amp; o.accepts(op)) {</span>
+<span class="fc" id="L744">            o.apply(op);</span>
+        }
+<span class="fc" id="L746">    }</span>
+
+    /// Two replicas may create one name as different kinds at the same time.
+    /// The `CREATE` with the smaller id wins on every replica; when it arrives
+    /// after the loser, the winning kind absorbs the loser's state. Text and list
+    /// absorb each other; state of the other shape (sequence or map) is kept
+    /// aside rather than dropped, because a third, still smaller `CREATE` of
+    /// that shape may arrive later and must end with every operation of it.
+    private void create(Op op) {
+<span class="fc" id="L755">        String name = op.getTarget();</span>
+<span class="fc" id="L756">        OpId current = creators.get(name);</span>
+<span class="fc bfc" id="L757" title="All 4 branches covered.">        if (current != null &amp;&amp; current.compareTo(op.getId()) &lt;= 0) {</span>
+<span class="fc" id="L758">            return;</span>
+        }
+<span class="fc" id="L760">        SharedObject o = instantiate(this, name, op.getValue());</span>
+<span class="pc bpc" id="L761" title="1 of 2 branches missed.">        if (o == null) {</span>
+<span class="nc" id="L762">            return;</span>
+        }
+<span class="fc" id="L764">        SharedObject old = objects.get(name);</span>
+<span class="fc" id="L765">        creators.put(name, op.getId());</span>
+<span class="fc bfc" id="L766" title="All 4 branches covered.">        if (old != null &amp;&amp; old.kind().equals(o.kind())) {</span>
+            // the same kind: the object the application holds stays, only its creator changes
+<span class="fc" id="L768">            return;</span>
+        }
+        // Absorbing the loser's state equals replaying its operations here,
+        // and also covers state that arrived in a snapshot with no log.
+<span class="fc" id="L772">        replace(name, old, o);</span>
+<span class="fc" id="L773">    }</span>
+
+    // ---- sync
+
+    /// The first line of every snapshot; the number is the format version.
+    private static final String SNAPSHOT_HEADER = &quot;collab-snapshot 1&quot;;
+
+    /// The whole state of this document as text, tombstones included.
+    ///
+    /// The first line is `collab-snapshot 1`. Then a `v` line carries the
+    /// version vector, a `c` line the Lamport clock, and every object an `o`
+    /// line (name, kind, the id of the operation that created it) followed by
+    /// its state: an `n` line per sequence node in integration order (id,
+    /// origin, value, `1` when deleted), or an `e` line per map entry (key,
+    /// stamp, value, `~` when removed). State of the other shape that a losing
+    /// kind left under the same name follows as lines of its own tag. Fields are tab separated and escaped as in `OpCodec`, so the
+    /// text fits a WebSocket text frame or a database column. Output is
+    /// deterministic: objects and keys are sorted.
+    ///
+    /// Undo history is local and is not part of a snapshot. Tombstones are
+    /// never dropped, because an offline replica's operation may still name one.
+    ///
+    /// #### Returns
+    ///
+    /// the snapshot, for `mergeSnapshot` or `fromSnapshot`
+    public String snapshot() {
+<span class="fc" id="L799">        flushRun();</span>
+<span class="fc" id="L800">        deliver();</span>
+<span class="fc" id="L801">        StringBuilder sb = new StringBuilder(256);</span>
+<span class="fc" id="L802">        sb.append(SNAPSHOT_HEADER).append('\n');</span>
+<span class="fc" id="L803">        List&lt;String&gt; replicas = new ArrayList&lt;String&gt;(version.keySet());</span>
+<span class="fc" id="L804">        Collections.sort(replicas);</span>
+<span class="fc" id="L805">        StringBuilder v = new StringBuilder();</span>
+<span class="fc bfc" id="L806" title="All 2 branches covered.">        for (String r : replicas) {</span>
+<span class="fc bfc" id="L807" title="All 2 branches covered.">            if (v.length() &gt; 0) {</span>
+<span class="fc" id="L808">                v.append(',');</span>
+            }
+<span class="fc" id="L810">            v.append(r).append('=').append(version.get(r).longValue());</span>
+<span class="fc" id="L811">        }</span>
+<span class="fc" id="L812">        sb.append(&quot;v\t&quot;);</span>
+<span class="fc" id="L813">        OpCodec.field(sb, v.toString());</span>
+<span class="fc" id="L814">        sb.append('\n');</span>
+        // the clock is not implied by the retained ids: a DELETE's id is kept nowhere else,
+        // and a replica reloaded under its own id must not issue that id again
+<span class="fc" id="L817">        sb.append(&quot;c\t&quot;).append(clock).append('\n');</span>
+<span class="fc" id="L818">        List&lt;String&gt; names = new ArrayList&lt;String&gt;(objects.keySet());</span>
+<span class="fc" id="L819">        Collections.sort(names);</span>
+<span class="fc bfc" id="L820" title="All 2 branches covered.">        for (String name : names) {</span>
+<span class="fc" id="L821">            SharedObject o = objects.get(name);</span>
+<span class="fc" id="L822">            sb.append(&quot;o\t&quot;);</span>
+<span class="fc" id="L823">            OpCodec.field(sb, name);</span>
+<span class="fc" id="L824">            sb.append('\t').append(o.kind()).append('\t').append(creators.get(name).toString()).append('\n');</span>
+<span class="fc" id="L825">            o.writeState(sb);</span>
+<span class="fc" id="L826">            SharedObject h = aside.get(name);</span>
+<span class="fc bfc" id="L827" title="All 2 branches covered.">            if (h != null) {</span>
+<span class="fc" id="L828">                h.writeState(sb);</span>
+            }
+<span class="fc" id="L830">        }</span>
+<span class="fc" id="L831">        return sb.toString();</span>
+    }
+
+    /// Creates a replica whose state is a snapshot.
+    ///
+    /// #### Parameters
+    ///
+    /// - `replica`: the new replica's id
+    /// - `snapshot`: text from `snapshot()`
+    ///
+    /// #### Returns
+    ///
+    /// the document
+    public static CollabDocument fromSnapshot(String replica, String snapshot) {
+<span class="fc" id="L845">        CollabDocument doc = new CollabDocument(replica);</span>
+<span class="fc" id="L846">        doc.mergeSnapshot(snapshot);</span>
+<span class="fc" id="L847">        return doc;</span>
+    }
+
+    /// Merges a snapshot into this replica, which may already hold state and
+    /// operations waiting for others.
+    ///
+    /// Missing nodes are integrated as their operations would have been,
+    /// deletions applied, map entries settled by stamp, and the version vector
+    /// becomes the per-replica maximum. Merging is idempotent and commutes
+    /// with operations: a replica that merges a snapshot and then receives the
+    /// remaining operations ends identical to one that received them all.
+    /// Listeners hear the visible changes as remote edits, and operations that
+    /// were waiting for something the snapshot supplied are applied.
+    ///
+    /// Operations the snapshot covers are not added to the log, so `opsSince`
+    /// cannot serve them from here; a peer that needs them takes a snapshot.
+    ///
+    /// #### Parameters
+    ///
+    /// - `snapshot`: text from `snapshot()`
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalArgumentException`: if the text is not a snapshot
+    public void mergeSnapshot(String snapshot) {
+<span class="pc bpc" id="L872" title="2 of 4 branches missed.">        if (snapshot == null || !snapshot.startsWith(SNAPSHOT_HEADER + &quot;\n&quot;)) {</span>
+<span class="nc" id="L873">            throw new IllegalArgumentException(&quot;Not a collab snapshot&quot;);</span>
+        }
+<span class="fc" id="L875">        boolean wasRemote = remote;</span>
+<span class="fc" id="L876">        remote = true;</span>
+        try {
+<span class="fc" id="L878">            Map&lt;String, Long&gt; merged = null;</span>
+<span class="fc" id="L879">            String target = null;</span>
+<span class="fc" id="L880">            int start = SNAPSHOT_HEADER.length() + 1;</span>
+<span class="fc" id="L881">            int n = snapshot.length();</span>
+<span class="fc bfc" id="L882" title="All 2 branches covered.">            while (start &lt; n) {</span>
+<span class="fc" id="L883">                int end = snapshot.indexOf('\n', start);</span>
+<span class="pc bpc" id="L884" title="1 of 2 branches missed.">                if (end &lt; 0) {</span>
+<span class="nc" id="L885">                    end = n;</span>
+                }
+<span class="pc bpc" id="L887" title="1 of 2 branches missed.">                if (end &gt; start) {</span>
+<span class="fc" id="L888">                    List&lt;String&gt; f = OpCodec.split(snapshot.substring(start, end));</span>
+<span class="fc" id="L889">                    String tag = f.get(0);</span>
+<span class="pc bpc" id="L890" title="1 of 4 branches missed.">                    if (&quot;v&quot;.equals(tag) &amp;&amp; f.size() == 2) {</span>
+<span class="fc" id="L891">                        merged = OpCodec.decodeVersion(f.get(1));</span>
+<span class="fc bfc" id="L892" title="All 4 branches covered.">                    } else if (&quot;c&quot;.equals(tag) &amp;&amp; f.size() == 2) {</span>
+<span class="fc" id="L893">                        long c = Long.parseLong(f.get(1));</span>
+                        // held to the bound every id is held to: a clock past it would make each
+                        // later local edit issue an id that peers refuse
+<span class="pc bpc" id="L896" title="1 of 4 branches missed.">                        if (c &lt; 0 || c &gt; OpId.MAX_COUNTER) {</span>
+<span class="fc" id="L897">                            throw new IllegalArgumentException(&quot;Clock out of range: &quot; + c);</span>
+                        }
+<span class="fc bfc" id="L899" title="All 2 branches covered.">                        if (c &gt; clock) {</span>
+<span class="fc" id="L900">                            clock = c;</span>
+                        }
+<span class="pc bpc" id="L902" title="1 of 4 branches missed.">                    } else if (&quot;o&quot;.equals(tag) &amp;&amp; f.size() == 4) {</span>
+<span class="fc" id="L903">                        target = f.get(1);</span>
+<span class="fc" id="L904">                        adopt(target, f.get(2), observe(OpId.parse(f.get(3))));</span>
+<span class="pc bpc" id="L905" title="1 of 4 branches missed.">                    } else if (&quot;n&quot;.equals(tag) &amp;&amp; f.size() == 5) {</span>
+<span class="fc" id="L906">                        OpId id = observe(OpId.parse(f.get(1)));</span>
+<span class="fc bfc" id="L907" title="All 2 branches covered.">                        OpId origin = f.get(2) == null ? null : OpId.parse(f.get(2));</span>
+                        // by tag, not by the exposed kind: a node of a kind that lost here goes aside
+<span class="pc bpc" id="L909" title="1 of 2 branches missed.">                        SharedObject h = target == null ? null : holderFor(new Op(id, 1, target, Op.INSERT, origin, null, f.get(3)), true);</span>
+<span class="pc bpc" id="L910" title="1 of 2 branches missed.">                        if (h instanceof SharedSequence) {</span>
+<span class="fc" id="L911">                            ((SharedSequence) h).mergeNode(id, origin, f.get(3), &quot;1&quot;.equals(f.get(4)));</span>
+                        }
+<span class="pc bpc" id="L913" title="1 of 4 branches missed.">                    } else if (&quot;e&quot;.equals(tag) &amp;&amp; f.size() == 4) {</span>
+<span class="fc" id="L914">                        OpId stamp = observe(OpId.parse(f.get(2)));</span>
+<span class="pc bpc" id="L915" title="2 of 4 branches missed.">                        SharedObject h = target == null || f.get(1) == null ? null : holderFor(new Op(stamp, 1, target, Op.SET, null, f.get(1), f.get(3)), true);</span>
+<span class="pc bpc" id="L916" title="1 of 2 branches missed.">                        if (h instanceof SharedMap) {</span>
+<span class="fc" id="L917">                            ((SharedMap) h).mergeEntry(f.get(1), stamp, f.get(3));</span>
+                        }
+<span class="pc bpc" id="L919" title="2 of 6 branches missed.">                    } else if (tag == null || tag.length() == 1 &amp;&amp; &quot;vcone&quot;.indexOf(tag.charAt(0)) &gt;= 0) {</span>
+                        // a known tag with the wrong shape is a corrupt snapshot
+<span class="fc" id="L921">                        throw new IllegalArgumentException(&quot;Bad snapshot line: &quot; + snapshot.substring(start, end));</span>
+                    }
+                    // any other tag is skipped, not refused: a line a later version adds
+                    // must not stop an older reader from loading the rest of the snapshot
+                }
+<span class="fc" id="L926">                start = end + 1;</span>
+<span class="fc" id="L927">            }</span>
+<span class="pc bpc" id="L928" title="1 of 2 branches missed.">            if (merged != null) {</span>
+<span class="fc bfc" id="L929" title="All 2 branches covered.">                for (Map.Entry&lt;String, Long&gt; e : merged.entrySet()) {</span>
+<span class="fc bfc" id="L930" title="All 2 branches covered.">                    if (e.getValue().longValue() &gt; seqOf(e.getKey())) {</span>
+<span class="fc" id="L931">                        version.put(e.getKey(), e.getValue());</span>
+<span class="fc" id="L932">                        dropCovered(e.getKey());</span>
+                    }
+<span class="fc" id="L934">                }</span>
+            }
+<span class="fc" id="L936">            drainPending();</span>
+        } finally {
+<span class="fc" id="L938">            remote = wasRemote;</span>
+<span class="pc bpc" id="L939" title="1 of 2 branches missed.">            if (!batch) {</span>
+<span class="fc" id="L940">                flushRun();</span>
+            }
+<span class="fc" id="L942">            deliver();</span>
+        }
+<span class="fc" id="L944">    }</span>
+
+    /// Keeps the Lamport clock ahead of every id a snapshot brings in, so a
+    /// later local insert sorts after the node it follows.
+    private OpId observe(OpId id) {
+<span class="pc bpc" id="L949" title="2 of 4 branches missed.">        if (id != null &amp;&amp; id.getCounter() &gt; clock) {</span>
+<span class="nc" id="L950">            clock = id.getCounter();</span>
+        }
+<span class="fc" id="L952">        return id;</span>
+    }
+
+    /// Settles which object holds a name after a snapshot's `o` line, with the
+    /// same rule as concurrent `CREATE` operations: the lowest creator wins.
+    private SharedObject adopt(String name, String kind, OpId creator) {
+<span class="fc" id="L958">        SharedObject local = objects.get(name);</span>
+<span class="fc" id="L959">        OpId current = creators.get(name);</span>
+<span class="fc bfc" id="L960" title="All 4 branches covered.">        if (current != null &amp;&amp; current.compareTo(creator) &lt;= 0) {</span>
+<span class="fc" id="L961">            return local;</span>
+        }
+<span class="fc" id="L963">        SharedObject o = instantiate(this, name, kind);</span>
+<span class="pc bpc" id="L964" title="1 of 2 branches missed.">        if (o == null) {</span>
+<span class="nc" id="L965">            return local;</span>
+        }
+<span class="fc" id="L967">        creators.put(name, creator);</span>
+<span class="fc bfc" id="L968" title="All 4 branches covered.">        if (local != null &amp;&amp; local.kind().equals(o.kind())) {</span>
+<span class="fc" id="L969">            return local;</span>
+        }
+<span class="fc" id="L971">        replace(name, local, o);</span>
+<span class="fc" id="L972">        return o;</span>
+    }
+
+
+    /// What this replica has: for each replica, how many of its operations have
+    /// been applied here.
+    /// Send it to a peer, which answers with `opsSince`.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the version vector
+    public Map&lt;String, Long&gt; getVersion() {
+<span class="fc" id="L984">        return new HashMap&lt;String, Long&gt;(version);</span>
+    }
+
+    /// The operations a replica at `peerVersion` has not seen, in the order this
+    /// replica applied them.
+    ///
+    /// #### Parameters
+    ///
+    /// - `peerVersion`: the peer's `getVersion()`, or null or empty for everything
+    ///
+    /// #### Returns
+    ///
+    /// the operations to send
+    public List&lt;Op&gt; opsSince(Map&lt;String, Long&gt; peerVersion) {
+<span class="fc" id="L998">        List&lt;Op&gt; out = new ArrayList&lt;Op&gt;();</span>
+<span class="fc bfc" id="L999" title="All 2 branches covered.">        for (Op op : log) {</span>
+<span class="fc bfc" id="L1000" title="All 2 branches covered.">            Long v = peerVersion == null ? null : peerVersion.get(op.getId().getReplica());</span>
+<span class="fc bfc" id="L1001" title="All 4 branches covered.">            if (v == null || v.longValue() &lt; op.getSeq()) {</span>
+<span class="fc" id="L1002">                out.add(op);</span>
+            }
+<span class="fc" id="L1004">        }</span>
+<span class="fc" id="L1005">        return out;</span>
+    }
+
+    /// Every operation applied so far, in order: the document's full state.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the log
+    public List&lt;Op&gt; getLog() {
+<span class="fc" id="L1014">        return new ArrayList&lt;Op&gt;(log);</span>
+    }
+
+    // ---- events
+
+    void fireInserted(SharedObject o, int index, String value) {
+<span class="fc bfc" id="L1020" title="All 2 branches covered.">        if (!isExposed(o)) {</span>
+<span class="fc" id="L1021">            return;</span>
+        }
+<span class="fc bfc" id="L1023" title="All 2 branches covered.">        if (o instanceof SharedText) {</span>
+<span class="fc" id="L1024">            SharedText t = (SharedText) o;</span>
+<span class="pc bpc" id="L1025" title="1 of 6 branches missed.">            if (runObject == t &amp;&amp; runInsert //NOPMD CompareObjectsWithEquals - the run belongs to this very object</span>
+<span class="fc bfc" id="L1026" title="All 2 branches covered.">                    &amp;&amp; runRemote == remote &amp;&amp; index == runIndex + run.length()) {</span>
+<span class="fc" id="L1027">                run.append(value);</span>
+<span class="fc" id="L1028">                return;</span>
+            }
+<span class="fc" id="L1030">            flushRun();</span>
+<span class="fc" id="L1031">            startRun(t, true, index, value);</span>
+<span class="fc" id="L1032">            return;</span>
+        }
+<span class="fc" id="L1034">        flushRun();</span>
+<span class="fc" id="L1035">        changes.add(new Change(Op.INSERT, o, index, null, null, value, remote));</span>
+<span class="fc" id="L1036">    }</span>
+
+    void fireDeleted(SharedObject o, int index, String value) {
+<span class="pc bpc" id="L1039" title="1 of 2 branches missed.">        if (!isExposed(o)) {</span>
+<span class="nc" id="L1040">            return;</span>
+        }
+<span class="fc bfc" id="L1042" title="All 2 branches covered.">        if (o instanceof SharedText) {</span>
+<span class="fc" id="L1043">            SharedText t = (SharedText) o;</span>
+<span class="pc bpc" id="L1044" title="1 of 6 branches missed.">            if (runObject == t &amp;&amp; !runInsert //NOPMD CompareObjectsWithEquals - the run belongs to this very object</span>
+                    &amp;&amp; runRemote == remote) {
+<span class="fc bfc" id="L1046" title="All 2 branches covered.">                if (index == runIndex) {</span>
+<span class="fc" id="L1047">                    run.append(value);</span>
+<span class="fc" id="L1048">                    return;</span>
+                }
+<span class="fc bfc" id="L1050" title="All 2 branches covered.">                if (index == runIndex - 1) {</span>
+<span class="fc" id="L1051">                    run.insert(0, value);</span>
+<span class="fc" id="L1052">                    runIndex = index;</span>
+<span class="fc" id="L1053">                    return;</span>
+                }
+            }
+<span class="fc" id="L1056">            flushRun();</span>
+<span class="fc" id="L1057">            startRun(t, false, index, value);</span>
+<span class="fc" id="L1058">            return;</span>
+        }
+<span class="fc" id="L1060">        flushRun();</span>
+<span class="fc" id="L1061">        changes.add(new Change(Op.DELETE, o, index, null, null, value, remote));</span>
+<span class="fc" id="L1062">    }</span>
+
+    void fireEntryChanged(SharedMap m, String key, String oldValue, String newValue) {
+<span class="fc bfc" id="L1065" title="All 2 branches covered.">        if (!isExposed(m)) {</span>
+<span class="fc" id="L1066">            return;</span>
+        }
+<span class="fc" id="L1068">        flushRun();</span>
+<span class="fc" id="L1069">        changes.add(new Change(Op.SET, m, 0, key, oldValue, newValue, remote));</span>
+<span class="fc" id="L1070">    }</span>
+
+    // State kept aside is invisible, so its changes are not reported.
+    private boolean isExposed(SharedObject o) {
+<span class="fc bfc" id="L1074" title="All 2 branches covered.">        return objects.get(o.getName()) == o; //NOPMD CompareObjectsWithEquals - the exposed object itself, not an equal one</span>
+    }
+
+    private void startRun(SharedText t, boolean insert, int index, String value) {
+<span class="fc" id="L1078">        runObject = t;</span>
+<span class="fc" id="L1079">        runInsert = insert;</span>
+<span class="fc" id="L1080">        runIndex = index;</span>
+<span class="fc" id="L1081">        runRemote = remote;</span>
+<span class="fc" id="L1082">        run.setLength(0);</span>
+<span class="fc" id="L1083">        run.append(value);</span>
+<span class="fc" id="L1084">    }</span>
+
+    /// Ends the text change being gathered, if any. Consecutive characters typed, pasted,
+    /// deleted or received together reach listeners as one run.
+    private void flushRun() {
+<span class="fc bfc" id="L1089" title="All 2 branches covered.">        if (runObject == null) {</span>
+<span class="fc" id="L1090">            return;</span>
+        }
+<span class="fc bfc" id="L1092" title="All 2 branches covered.">        changes.add(new Change(runInsert ? Op.INSERT : Op.DELETE, runObject, runIndex, null, null,</span>
+<span class="fc" id="L1093">                run.toString(), runRemote));</span>
+<span class="fc" id="L1094">        runObject = null;</span>
+<span class="fc" id="L1095">        run.setLength(0);</span>
+<span class="fc" id="L1096">    }</span>
+
+    /// Tells the listeners what changed. A call from inside a listener returns at once: the
+    /// one already running goes on until nothing is left, so a listener that edits the
+    /// document does not have its own change overtake the one the next listener is due.
+    ///
+    /// Nothing is told while a group is open, an undo or redo included: a listener that edits
+    /// would be answering a text that the rest of the group goes on to change.
+    private void deliver() {
+<span class="fc bfc" id="L1105" title="All 4 branches covered.">        if (delivering || groupDepth &gt; 0) {</span>
+<span class="fc" id="L1106">            return;</span>
+        }
+<span class="fc" id="L1108">        delivering = true;</span>
+        try {
+<span class="fc bfc" id="L1110" title="All 2 branches covered.">            while (!changes.isEmpty()) {</span>
+<span class="fc" id="L1111">                Change c = changes.removeFirst();</span>
+<span class="fc bfc" id="L1112" title="All 2 branches covered.">                if (objects.get(c.object.getName()) != c.object) { //NOPMD CompareObjectsWithEquals - the same object</span>
+                    // replaced by one of another kind since: a listener that looks the name up
+                    // would find that one, which reports its own content
+<span class="fc" id="L1115">                    continue;</span>
+                }
+<span class="fc bfc" id="L1117" title="All 2 branches covered.">                for (CollabListener l : new ArrayList&lt;CollabListener&gt;(listeners)) {</span>
+<span class="fc bfc" id="L1118" title="All 2 branches covered.">                    if (c.kind == Op.INSERT) {</span>
+<span class="fc" id="L1119">                        l.inserted(c.object, c.index, c.value, c.remote);</span>
+<span class="fc bfc" id="L1120" title="All 2 branches covered.">                    } else if (c.kind == Op.DELETE) {</span>
+<span class="fc" id="L1121">                        l.deleted(c.object, c.index, c.value, c.remote);</span>
+                    } else {
+<span class="fc" id="L1123">                        l.entryChanged((SharedMap) c.object, c.key, c.oldValue, c.value, c.remote);</span>
+                    }
+<span class="fc" id="L1125">                }</span>
+<span class="fc" id="L1126">            }</span>
+        } finally {
+<span class="fc" id="L1128">            delivering = false;</span>
+        }
+<span class="fc" id="L1130">    }</span>
+
+    /// One change waiting to be reported: an `Op` kind and what the listener's method takes.
+    private static final class Change {
+        final int kind;
+        final SharedObject object;
+        final int index;
+        final String key;
+        final String oldValue;
+        final String value;
+        final boolean remote;
+
+        Change(int kind, SharedObject object, int index, String key, String oldValue, String value,
+<span class="fc" id="L1143">                boolean remote) {</span>
+<span class="fc" id="L1144">            this.kind = kind;</span>
+<span class="fc" id="L1145">            this.object = object;</span>
+<span class="fc" id="L1146">            this.index = index;</span>
+<span class="fc" id="L1147">            this.key = key;</span>
+<span class="fc" id="L1148">            this.oldValue = oldValue;</span>
+<span class="fc" id="L1149">            this.value = value;</span>
+<span class="fc" id="L1150">            this.remote = remote;</span>
+<span class="fc" id="L1151">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

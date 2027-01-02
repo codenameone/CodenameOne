@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>FunnelSeries.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart.series</a> &gt; <span class="el_source">FunnelSeries.java</span></div><h1>FunnelSeries.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart.series;
+
+import com.codename1.ui.Font;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.chart.ChartContext;
+import com.codename1.ui.chart.ChartPoint;
+import com.codename1.ui.chart.axis.Axis;
+import com.codename1.ui.chart.layout.LabelLayout;
+import com.codename1.ui.geom.GeneralPath;
+
+/// A funnel: stages of a process as centred bands whose widths are proportional to their
+/// values, each labelled with its value and the share of the first stage that reached it.
+///
+/// ```java
+/// new FunnelSeries(&quot;Signup&quot;).setData(new String[]{&quot;Visited&quot;, &quot;Signed up&quot;, &quot;Paid&quot;}, new double[]{1000, 300, 45});
+/// ```
+///
+/// ![A funnel](https://www.codenameone.com/developer-guide/img/generated/chart-funnel.png)
+public class FunnelSeries extends CategoricalSeries {
+<span class="fc" id="L42">    private float[] lastTop = new float[0];</span>
+<span class="fc" id="L43">    private float[] lastH = new float[0];</span>
+    private int lastCount;
+<span class="fc" id="L45">    private final GeneralPath stagePath = new GeneralPath();</span>
+    private float lastCx;
+    private float lastScale;
+
+    /// Creates an empty funnel.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the series name
+    public FunnelSeries(String name) {
+<span class="fc" id="L55">        super(name);</span>
+<span class="fc" id="L56">    }</span>
+
+    @Override
+    public void paint(ChartContext ctx) {
+<span class="fc" id="L60">        Graphics g = ctx.getGraphics();</span>
+<span class="fc" id="L61">        Font f = ctx.getFont();</span>
+<span class="fc" id="L62">        int fh = f.getHeight();</span>
+<span class="fc" id="L63">        int n = size();</span>
+<span class="fc" id="L64">        int shown = 0;</span>
+<span class="fc" id="L65">        double max = 0;</span>
+<span class="fc bfc" id="L66" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+            // only stages on screen set the scale; a hidden giant must not shrink the rest
+<span class="pc bpc" id="L68" title="1 of 2 branches missed.">            if (isShown(i)) {</span>
+<span class="fc" id="L69">                shown++;</span>
+<span class="fc" id="L70">                max = Math.max(max, clean(displayValue(ctx, i)));</span>
+            }
+        }
+        // grown only when the stage count grows; lastCount bounds what the hit tests read
+<span class="fc bfc" id="L74" title="All 2 branches covered.">        if (lastTop.length &lt; n) {</span>
+<span class="fc" id="L75">            lastTop = new float[n];</span>
+<span class="fc" id="L76">            lastH = new float[n];</span>
+        }
+<span class="fc bfc" id="L78" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L79">            lastTop[i] = 0;</span>
+<span class="fc" id="L80">            lastH[i] = 0;</span>
+        }
+<span class="fc" id="L82">        lastCount = n;</span>
+<span class="pc bpc" id="L83" title="2 of 4 branches missed.">        if (shown == 0 || max &lt;= 0) {</span>
+<span class="nc" id="L84">            return;</span>
+        }
+<span class="fc" id="L86">        int gap = ctx.mm(0.6f);</span>
+<span class="pc bpc" id="L87" title="1 of 2 branches missed.">        if (shown &gt; 1) {</span>
+            // a short chart gives up the gaps before the bands: each band keeps at least a pixel
+<span class="fc" id="L89">            gap = Math.max(0, Math.min(gap, (ctx.getPlotHeight() - shown) / (shown - 1)));</span>
+        }
+<span class="fc" id="L91">        float bandH = (ctx.getPlotHeight() - gap * (shown - 1)) / (float) shown;</span>
+<span class="fc bfc" id="L92" title="All 2 branches covered.">        if (bandH &lt; 1) {</span>
+<span class="fc" id="L93">            return;</span>
+        }
+<span class="fc" id="L95">        float cx = ctx.getPlotX() + ctx.getPlotWidth() / 2f;</span>
+<span class="fc" id="L96">        float maxW = ctx.getPlotWidth();</span>
+<span class="fc" id="L97">        lastCx = cx;</span>
+<span class="fc" id="L98">        lastScale = (float) (maxW / max);</span>
+<span class="pc bpc" id="L99" title="1 of 2 branches missed.">        float t = isEntering(ctx) ? ctx.getProgress() : 1;</span>
+<span class="fc" id="L100">        float y = ctx.getPlotY();</span>
+<span class="fc" id="L101">        double first = -1;</span>
+<span class="fc" id="L102">        int alpha = g.getAlpha();</span>
+<span class="fc" id="L103">        g.setAlpha((int) (alpha * getVisibilityFraction()));</span>
+<span class="fc bfc" id="L104" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="pc bpc" id="L105" title="1 of 2 branches missed.">            if (!isShown(i)) {</span>
+<span class="nc" id="L106">                lastTop[i] = y;</span>
+<span class="nc" id="L107">                continue;</span>
+            }
+<span class="fc" id="L109">            double v = clean(displayValue(ctx, i)) * t;</span>
+<span class="fc" id="L110">            double next = v;</span>
+<span class="pc bfc" id="L111" title="All 2 branches covered.">            for (int j = i + 1; j &lt; n; j++) {</span>
+<span class="pc bpc" id="L112" title="1 of 2 branches missed.">                if (isShown(j)) {</span>
+<span class="fc" id="L113">                    next = clean(displayValue(ctx, j)) * t;</span>
+<span class="fc" id="L114">                    break;</span>
+                }
+            }
+<span class="fc" id="L117">            float w0 = (float) (v / max * maxW);</span>
+<span class="fc" id="L118">            float w1 = (float) (next / max * maxW);</span>
+<span class="fc" id="L119">            GeneralPath p = stagePath;</span>
+<span class="fc" id="L120">            p.reset();</span>
+<span class="fc" id="L121">            p.moveTo(cx - w0 / 2, y);</span>
+<span class="fc" id="L122">            p.lineTo(cx + w0 / 2, y);</span>
+<span class="fc" id="L123">            p.lineTo(cx + w1 / 2, y + bandH);</span>
+<span class="fc" id="L124">            p.lineTo(cx - w1 / 2, y + bandH);</span>
+<span class="fc" id="L125">            p.closePath();</span>
+<span class="fc" id="L126">            g.setColor(getColor(i));</span>
+<span class="fc" id="L127">            g.fillShape(p);</span>
+<span class="fc" id="L128">            lastTop[i] = y;</span>
+<span class="fc" id="L129">            lastH[i] = bandH;</span>
+            // labels and percentages use the value as drawn: a NaN or negative stage reads as 0
+<span class="fc" id="L131">            double shownValue = clean(values[i]);</span>
+<span class="fc bfc" id="L132" title="All 2 branches covered.">            if (first &lt; 0) {</span>
+<span class="fc" id="L133">                first = shownValue;</span>
+            }
+<span class="pc bpc" id="L135" title="1 of 4 branches missed.">            if (t &gt;= 1 &amp;&amp; bandH &gt;= fh) {</span>
+<span class="pc bpc" id="L136" title="1 of 2 branches missed.">                String pct = first &gt; 0 ? &quot;  &quot; + Axis.formatNumber(shownValue * 100 / first, 0) + &quot;%&quot; : &quot;&quot;;</span>
+<span class="fc" id="L137">                String text = LabelLayout.ellipsize(f, labels[i] + &quot;  &quot; + formatValue(ctx, shownValue) + pct, (int) maxW);</span>
+<span class="fc" id="L138">                int tw = f.stringWidth(text);</span>
+<span class="fc" id="L139">                int tx = Math.round(cx - tw / 2f);</span>
+<span class="fc" id="L140">                int ty = Math.round(y + (bandH - fh) / 2);</span>
+<span class="fc bfc" id="L141" title="All 2 branches covered.">                boolean inside = tw + ctx.mm(2) &lt; Math.min(w0, w1);</span>
+<span class="fc bfc" id="L142" title="All 2 branches covered.">                g.setColor(inside ? BarSeries.contrast(getColor(i)) : ctx.getTheme().getTextColor());</span>
+<span class="pc bpc" id="L143" title="1 of 2 branches missed.">                if (ctx.getLabels().placeAt(tx, ty, tw, fh)) {</span>
+<span class="fc" id="L144">                    g.drawString(text, tx, ty);</span>
+                }
+            }
+<span class="fc" id="L147">            y += bandH + gap;</span>
+        }
+<span class="fc" id="L149">        g.setAlpha(alpha);</span>
+<span class="fc" id="L150">    }</span>
+
+    @Override
+    public ChartPoint hitTest(ChartContext ctx, int x, int y, int radius) {
+<span class="fc" id="L154">        float ay = y + ctx.getOriginY();</span>
+<span class="fc" id="L155">        float ax = x + ctx.getOriginX();</span>
+        // the arrays of the last paint may be longer than data changed since
+<span class="fc" id="L157">        int n = Math.min(lastCount, values.length);</span>
+<span class="fc bfc" id="L158" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="pc bpc" id="L159" title="3 of 6 branches missed.">            if (lastH[i] &gt; 0 &amp;&amp; ay &gt;= lastTop[i] &amp;&amp; ay &lt;= lastTop[i] + lastH[i]</span>
+<span class="nc bnc" id="L160" title="All 2 branches missed.">                    &amp;&amp; Math.abs(ax - lastCx) &lt;= Math.max(clean(displayValue(ctx, i)) * lastScale / 2, radius)) {</span>
+<span class="nc" id="L161">                return getPoint(ctx, i);</span>
+            }
+        }
+<span class="fc" id="L164">        return null;</span>
+    }
+
+    @Override
+    public ChartPoint getPoint(ChartContext ctx, int i) {
+<span class="pc bpc" id="L169" title="3 of 6 branches missed.">        if (i &lt; 0 || i &gt;= lastCount || lastH[i] &lt;= 0) {</span>
+<span class="nc" id="L170">            return null;</span>
+        }
+<span class="fc" id="L172">        return point(ctx, i, lastCx, lastTop[i] + lastH[i] / 2);</span>
+    }
+
+    private static double clean(double v) {
+<span class="fc bfc" id="L176" title="All 4 branches covered.">        return v &gt; 0 &amp;&amp; v &lt; Double.POSITIVE_INFINITY ? v : 0; // NaN, infinities and negatives count as nothing</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,428 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PdfLayout.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.pdf</a> &gt; <span class="el_source">PdfLayout.java</span></div><h1>PdfLayout.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.pdf;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// Flows paragraphs, tables, images and spacing down the pages of a
+/// [PdfDocument], adding pages as they fill up.
+///
+/// ```java
+/// String longText = &quot;Revenue grew in every region this quarter.&quot;;
+/// PdfDocument doc = new PdfDocument();
+/// PdfLayout layout = new PdfLayout(doc, PdfPageSize.A4, 54);
+/// layout.setPageDecorator(new PdfLayout.PageDecorator() {
+///     public void decorate(PdfPage page, int number, int count) {
+///         page.getCanvas().setFont(PdfFont.HELVETICA, 9)
+///                 .drawText(&quot;Page &quot; + number + &quot; of &quot; + count, 54, page.getHeight() - 30);
+///     }
+/// });
+/// layout.add(new PdfParagraph(&quot;Quarterly report&quot;, PdfFont.HELVETICA_BOLD, 20));
+/// layout.add(new PdfParagraph(longText, PdfFont.TIMES_ROMAN, 11)
+///         .setAlignment(PdfParagraph.ALIGN_JUSTIFY));
+/// layout.finish();
+/// byte[] pdf = doc.toByteArray();
+/// ```
+///
+/// The layout draws through the pages' ordinary canvases, so free drawing
+/// can be mixed in: [#getCurrentPage()] and [#getY()] say where the flow
+/// stands.
+@com.codename1.impl.SharedWithBackend
+public final class PdfLayout {
+    /// Draws the parts of a page outside the flow: running headers,
+    /// footers, page numbers.
+    public interface PageDecorator {
+        /// Decorates `page`, number `number` (from 1) of the `count` pages
+        /// the layout produced. Called by [PdfLayout#finish()], when the
+        /// total is known.
+        void decorate(PdfPage page, int number, int count);
+    }
+
+    /// Images are placed against the left margin.
+    public static final int ALIGN_LEFT = 0;
+    /// Images are centered.
+    public static final int ALIGN_CENTER = 1;
+    /// Images are placed against the right margin.
+    public static final int ALIGN_RIGHT = 2;
+
+    /// What a height may exceed its room by, in points: the sums of line heights are rounded, each in its own
+    /// order, and what fits exactly must not move to another page for that.
+    private static final float ROUNDING = 0.05f;
+
+    private final PdfDocument document;
+    private final PdfPageSize size;
+    private float top;
+    private float right;
+    private float bottom;
+    private float left;
+    private PageDecorator decorator;
+<span class="fc" id="L80">    private final List&lt;PdfPage&gt; pages = new ArrayList&lt;PdfPage&gt;();</span>
+    private PdfPage page;
+    private float y;
+    private boolean finished;
+
+    /// A layout adding pages of `size` to `document`, with `margin` points
+    /// on every side.
+<span class="fc" id="L87">    public PdfLayout(PdfDocument document, PdfPageSize size, float margin) {</span>
+<span class="fc" id="L88">        this.document = document;</span>
+<span class="fc" id="L89">        this.size = size;</span>
+<span class="fc" id="L90">        top = right = bottom = left = margin;</span>
+<span class="fc" id="L91">    }</span>
+
+    /// Sets the four margins in points. Applies from the next page.
+    public PdfLayout setMargins(float top, float right, float bottom, float left) {
+<span class="nc" id="L95">        this.top = top;</span>
+<span class="nc" id="L96">        this.right = right;</span>
+<span class="nc" id="L97">        this.bottom = bottom;</span>
+<span class="nc" id="L98">        this.left = left;</span>
+<span class="nc" id="L99">        return this;</span>
+    }
+
+    /// Sets the decorator called for every page by [#finish()].
+    public PdfLayout setPageDecorator(PageDecorator decorator) {
+<span class="fc" id="L104">        this.decorator = decorator;</span>
+<span class="fc" id="L105">        return this;</span>
+    }
+
+    /// The page the flow is on, starting one if there is none yet.
+    public PdfPage getCurrentPage() {
+<span class="fc bfc" id="L110" title="All 2 branches covered.">        if (page == null) {</span>
+<span class="fc" id="L111">            newPage();</span>
+        }
+<span class="fc" id="L113">        return page;</span>
+    }
+
+    /// The distance from the top of the current page to where the next
+    /// element starts.
+    public float getY() {
+<span class="fc" id="L119">        getCurrentPage();</span>
+<span class="fc" id="L120">        return y;</span>
+    }
+
+    /// The width between the side margins.
+    public float getContentWidth() {
+<span class="fc" id="L125">        return size.getWidth() - left - right;</span>
+    }
+
+    /// The height left on the current page, down to the bottom margin.
+    public float getRemainingHeight() {
+<span class="fc" id="L130">        getCurrentPage();</span>
+<span class="fc" id="L131">        return Math.max(0, limit() - y);</span>
+    }
+
+    /// The height of `table` in this layout when it is not split, without the space after it. With
+    /// [#getRemainingHeight()] and [#addPageBreak()] this keeps anything together with what follows.
+    public float getHeight(PdfTable table) {
+<span class="fc" id="L137">        float[] colX = table.columnEdges(left, getContentWidth());</span>
+<span class="fc" id="L138">        float height = 0;</span>
+<span class="fc bfc" id="L139" title="All 2 branches covered.">        for (List&lt;PdfTable.Cell&gt; row : table.rows()) {</span>
+<span class="fc" id="L140">            height += rowHeight(table, row, colX);</span>
+<span class="fc" id="L141">        }</span>
+<span class="fc" id="L142">        return height;</span>
+    }
+
+    /// The height of `paragraph` in this layout, without the space before and after it.
+    public float getHeight(PdfParagraph paragraph) {
+<span class="fc" id="L147">        return paragraph.height(getContentWidth());</span>
+    }
+
+    private static float rowHeight(PdfTable table, List&lt;PdfTable.Cell&gt; row, float[] colX) {
+<span class="fc" id="L151">        float height = 0;</span>
+<span class="fc" id="L152">        int col = 0;</span>
+<span class="fc bfc" id="L153" title="All 2 branches covered.">        for (PdfTable.Cell c : row) {</span>
+<span class="fc" id="L154">            float width = colX[col + c.colspan] - colX[col];</span>
+<span class="fc" id="L155">            height = Math.max(height, c.paragraph.height(Math.max(1, width - 2 * table.padding)));</span>
+<span class="fc" id="L156">            col += c.colspan;</span>
+<span class="fc" id="L157">        }</span>
+<span class="fc" id="L158">        return height + 2 * table.padding;</span>
+    }
+
+    private float limit() {
+<span class="fc" id="L162">        return size.getHeight() - bottom;</span>
+    }
+
+    private void newPage() {
+<span class="fc" id="L166">        page = document.addPage(size);</span>
+<span class="fc" id="L167">        pages.add(page);</span>
+<span class="fc" id="L168">        y = top;</span>
+<span class="fc" id="L169">    }</span>
+
+    private void ensure(float height) {
+<span class="fc" id="L172">        getCurrentPage();</span>
+<span class="pc bpc" id="L173" title="3 of 4 branches missed.">        if (y + height &gt; limit() + ROUNDING &amp;&amp; y &gt; top) {</span>
+<span class="nc" id="L174">            newPage();</span>
+        }
+<span class="fc" id="L176">    }</span>
+
+    /// Adds vertical space. Space that runs past the bottom margin ends
+    /// the page and is not carried over.
+    public PdfLayout addSpace(float points) {
+<span class="fc" id="L181">        getCurrentPage();</span>
+<span class="fc" id="L182">        y += points;</span>
+<span class="pc bpc" id="L183" title="1 of 2 branches missed.">        if (y &gt; limit()) {</span>
+<span class="nc" id="L184">            newPage();</span>
+        }
+<span class="fc" id="L186">        return this;</span>
+    }
+
+    /// Continues the flow at the top of a new page.
+    public PdfLayout addPageBreak() {
+<span class="nc" id="L191">        newPage();</span>
+<span class="nc" id="L192">        return this;</span>
+    }
+
+    /// Adds a horizontal line across the content width.
+    public PdfLayout addRule(float lineWidth, int rgb) {
+<span class="nc" id="L197">        ensure(lineWidth + 8);</span>
+<span class="nc" id="L198">        y += 4;</span>
+<span class="nc" id="L199">        page.getCanvas().save().setStrokeColor(rgb).setLineWidth(lineWidth)</span>
+<span class="nc" id="L200">                .drawLine(left, y, left + getContentWidth(), y).restore();</span>
+<span class="nc" id="L201">        y += lineWidth + 4;</span>
+<span class="nc" id="L202">        return this;</span>
+    }
+
+    /// Adds `image` `width` points wide, keeping its aspect ratio; a width
+    /// wider than the content is reduced to fit, and so is an image taller
+    /// than a page.
+    public PdfLayout addImage(PdfImage image, float width, int alignment) {
+<span class="nc" id="L209">        float w = Math.min(width, getContentWidth());</span>
+<span class="nc" id="L210">        float h = w * image.getHeight() / image.getWidth();</span>
+<span class="nc" id="L211">        float maxH = limit() - top;</span>
+<span class="nc bnc" id="L212" title="All 2 branches missed.">        if (h &gt; maxH) {</span>
+<span class="nc" id="L213">            w = w * maxH / h;</span>
+<span class="nc" id="L214">            h = maxH;</span>
+        }
+<span class="nc" id="L216">        ensure(h);</span>
+<span class="nc" id="L217">        float x = left;</span>
+<span class="nc bnc" id="L218" title="All 2 branches missed.">        if (alignment == ALIGN_CENTER) {</span>
+<span class="nc" id="L219">            x += (getContentWidth() - w) / 2;</span>
+<span class="nc bnc" id="L220" title="All 2 branches missed.">        } else if (alignment == ALIGN_RIGHT) {</span>
+<span class="nc" id="L221">            x += getContentWidth() - w;</span>
+        }
+<span class="nc" id="L223">        page.getCanvas().drawImage(image, x, y, w, h);</span>
+<span class="nc" id="L224">        y += h + 6;</span>
+<span class="nc" id="L225">        return this;</span>
+    }
+
+    /// Adds a paragraph, continuing it on new pages as needed.
+    public PdfLayout add(PdfParagraph paragraph) {
+<span class="fc" id="L230">        getCurrentPage();</span>
+<span class="fc bfc" id="L231" title="All 2 branches covered.">        if (y &gt; top) {</span>
+<span class="fc" id="L232">            y += paragraph.spaceBefore;</span>
+        }
+<span class="fc" id="L234">        List&lt;PdfParagraph.Line&gt; lines = paragraph.lines(getContentWidth());</span>
+<span class="fc bfc" id="L235" title="All 2 branches covered.">        for (int i = 0; i &lt; lines.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed like the surrounding decoder loops</span>
+<span class="fc" id="L236">            PdfParagraph.Line line = lines.get(i);</span>
+<span class="fc" id="L237">            ensure(line.height);</span>
+<span class="fc" id="L238">            page.getCanvas().save();</span>
+<span class="fc" id="L239">            paragraph.draw(page, line, left, y, getContentWidth());</span>
+<span class="fc" id="L240">            page.getCanvas().restore();</span>
+<span class="fc" id="L241">            y += line.height;</span>
+        }
+<span class="fc" id="L243">        y += paragraph.spaceAfter;</span>
+<span class="fc" id="L244">        return this;</span>
+    }
+
+    /// Adds a table, splitting it across pages as needed.
+    public PdfLayout add(PdfTable table) {
+<span class="fc" id="L249">        getCurrentPage();</span>
+<span class="fc" id="L250">        float[] colX = table.columnEdges(left, getContentWidth());</span>
+<span class="fc" id="L251">        List&lt;List&lt;PdfTable.Cell&gt;&gt; rows = table.rows();</span>
+<span class="fc" id="L252">        int headers = Math.min(table.headerRows, rows.size());</span>
+<span class="fc bfc" id="L253" title="All 2 branches covered.">        float whole = table.together ? getHeight(table) : 0;</span>
+<span class="fc bfc" id="L254" title="All 4 branches covered.">        if (whole &gt; limit() - y + ROUNDING &amp;&amp; whole &lt;= limit() - top + ROUNDING</span>
+<span class="pc bpc" id="L255" title="1 of 4 branches missed.">                || headers &lt; rows.size() &amp;&amp; !startFits(table, rows, headers, colX)) {</span>
+<span class="fc" id="L256">            newPage();</span>
+        }
+<span class="fc bfc" id="L258" title="All 2 branches covered.">        boolean repeat = headers &gt; 0;</span>
+<span class="fc" id="L259">        float headerHeight = 0;</span>
+<span class="fc bfc" id="L260" title="All 2 branches covered.">        for (int r = 0; r &lt; rows.size(); r++) {</span>
+<span class="fc bfc" id="L261" title="All 4 branches covered.">            if (r == headers &amp;&amp; repeat) {</span>
+                // A header that fills more than half a page would leave a
+                // line or two of body per continuation page; it is drawn
+                // once and not repeated. The rows' own heights are summed,
+                // since a header can itself cross a page break.
+<span class="fc bfc" id="L266" title="All 2 branches covered.">                repeat = headerHeight &lt;= (limit() - top) / 2;</span>
+            }
+<span class="fc bfc" id="L268" title="All 10 branches covered.">            float h = drawRow(table, rows.get(r), colX, r &gt;= headers &amp;&amp; repeat ? rows.subList(0, headers) : null,</span>
+                    // The first row also stays below a header that is not repeated.
+                    r == headers || r &gt; headers &amp;&amp; repeat ? headerHeight : 0);
+<span class="fc bfc" id="L271" title="All 2 branches covered.">            if (r &lt; headers) {</span>
+<span class="fc" id="L272">                headerHeight += h;</span>
+            }
+        }
+<span class="fc" id="L275">        y += table.spaceAfter;</span>
+<span class="fc" id="L276">        return this;</span>
+    }
+
+    /// Whether the header and the start of the first row below it, or all of that row when rows
+    /// are kept together, fit on this page. Also true when another page has no room for them either.
+    private boolean startFits(PdfTable table, List&lt;List&lt;PdfTable.Cell&gt;&gt; rows, int headers, float[] colX) {
+<span class="fc bfc" id="L282" title="All 4 branches covered.">        if (headers &lt;= 0 || y &lt;= top) {</span>
+<span class="fc" id="L283">            return true;</span>
+        }
+<span class="fc" id="L285">        float height = 0;</span>
+<span class="fc bfc" id="L286" title="All 2 branches covered.">        for (int r = 0; r &lt; headers; r++) {</span>
+<span class="fc" id="L287">            height += rowHeight(table, rows.get(r), colX);</span>
+        }
+<span class="fc" id="L289">        List&lt;PdfTable.Cell&gt; first = rows.get(headers);</span>
+<span class="fc" id="L290">        float whole = rowHeight(table, first, colX);</span>
+<span class="pc bpc" id="L291" title="3 of 4 branches missed.">        if (table.rowsTogether &amp;&amp; height + whole &lt;= limit() - top + ROUNDING) {</span>
+<span class="nc" id="L292">            height += whole;</span>
+        } else {
+<span class="fc" id="L294">            float line = 0;</span>
+<span class="fc" id="L295">            int col = 0;</span>
+<span class="fc bfc" id="L296" title="All 2 branches covered.">            for (PdfTable.Cell c : first) {</span>
+<span class="fc" id="L297">                float width = colX[col + c.colspan] - colX[col];</span>
+<span class="fc" id="L298">                line = Math.max(line, c.paragraph.lines(Math.max(1, width - 2 * table.padding)).get(0).height);</span>
+<span class="fc" id="L299">                col += c.colspan;</span>
+<span class="fc" id="L300">            }</span>
+<span class="fc" id="L301">            height += line + 2 * table.padding;</span>
+        }
+<span class="pc bpc" id="L303" title="1 of 4 branches missed.">        return height &lt;= limit() - y + ROUNDING || height &gt; limit() - top + ROUNDING;</span>
+    }
+
+    /// Draws one row, across pages as needed; answers the total height of
+    /// its fragments.
+    private float drawRow(PdfTable table, List&lt;PdfTable.Cell&gt; row, float[] colX,
+            List&lt;List&lt;PdfTable.Cell&gt;&gt; headerRows, float headerHeight) {
+<span class="fc" id="L310">        float drawn = 0;</span>
+<span class="fc" id="L311">        int n = row.size();</span>
+<span class="fc" id="L312">        float pad = table.padding;</span>
+<span class="fc" id="L313">        float[] cx = new float[n];</span>
+<span class="fc" id="L314">        float[] cw = new float[n];</span>
+<span class="fc" id="L315">        List&lt;List&lt;PdfParagraph.Line&gt;&gt; lines = new ArrayList&lt;List&lt;PdfParagraph.Line&gt;&gt;();</span>
+<span class="fc" id="L316">        int col = 0;</span>
+<span class="fc bfc" id="L317" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L318">            PdfTable.Cell c = row.get(i);</span>
+<span class="fc" id="L319">            cx[i] = colX[col];</span>
+<span class="fc" id="L320">            cw[i] = colX[col + c.colspan] - colX[col];</span>
+<span class="fc" id="L321">            col += c.colspan;</span>
+<span class="fc" id="L322">            lines.add(c.paragraph.lines(Math.max(1, cw[i] - 2 * pad)));</span>
+        }
+<span class="fc" id="L324">        int[] next = new int[n];</span>
+<span class="fc bfc" id="L325" title="All 2 branches covered.">        if (table.rowsTogether) {</span>
+<span class="fc" id="L326">            float whole = 0;</span>
+<span class="fc bfc" id="L327" title="All 2 branches covered.">            for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L328">                float h = 0;</span>
+<span class="fc bfc" id="L329" title="All 2 branches covered.">                for (PdfParagraph.Line line : lines.get(i)) {</span>
+<span class="fc" id="L330">                    h += line.height;</span>
+<span class="fc" id="L331">                }</span>
+<span class="fc" id="L332">                whole = Math.max(whole, h + 2 * pad);</span>
+            }
+            // On a page that has only the header it gets no more room by moving on.
+<span class="fc bfc" id="L335" title="All 4 branches covered.">            if (whole &gt; limit() - y + ROUNDING &amp;&amp; whole &lt;= limit() - top - headerHeight + ROUNDING) {</span>
+<span class="fc" id="L336">                continueOnNewPage(table, headerRows, colX);</span>
+            }
+        }
+        while (true) {
+<span class="fc" id="L340">            float avail = limit() - y - 2 * pad + ROUNDING;</span>
+<span class="fc" id="L341">            float firstLine = 0;</span>
+<span class="fc bfc" id="L342" title="All 2 branches covered.">            for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc bfc" id="L343" title="All 2 branches covered.">                if (next[i] &lt; lines.get(i).size()) {</span>
+<span class="fc" id="L344">                    firstLine = Math.max(firstLine, lines.get(i).get(next[i]).height);</span>
+                }
+            }
+<span class="pc bpc" id="L347" title="1 of 4 branches missed.">            if (firstLine &gt; avail &amp;&amp; y &gt; top) {</span>
+<span class="fc" id="L348">                continueOnNewPage(table, headerRows, colX);</span>
+<span class="fc" id="L349">                avail = limit() - y - 2 * pad + ROUNDING;</span>
+            }
+<span class="fc" id="L351">            float rowHeight = 0;</span>
+<span class="fc" id="L352">            int[] end = new int[n];</span>
+<span class="fc bfc" id="L353" title="All 2 branches covered.">            for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L354">                List&lt;PdfParagraph.Line&gt; ls = lines.get(i);</span>
+<span class="fc" id="L355">                float h = 0;</span>
+<span class="fc" id="L356">                int k = next[i];</span>
+<span class="pc bpc" id="L357" title="1 of 6 branches missed.">                while (k &lt; ls.size() &amp;&amp; (h + ls.get(k).height &lt;= avail || k == next[i])) {</span>
+<span class="fc" id="L358">                    h += ls.get(k).height;</span>
+<span class="fc" id="L359">                    k++;</span>
+                }
+<span class="fc" id="L361">                end[i] = k;</span>
+<span class="fc" id="L362">                rowHeight = Math.max(rowHeight, h);</span>
+            }
+<span class="fc" id="L364">            float height = rowHeight + 2 * pad;</span>
+<span class="fc" id="L365">            PdfCanvas c = page.getCanvas();</span>
+<span class="fc" id="L366">            c.save();</span>
+<span class="fc bfc" id="L367" title="All 2 branches covered.">            for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L368">                PdfTable.Cell cell = row.get(i);</span>
+<span class="pc bpc" id="L369" title="1 of 2 branches missed.">                if (cell.background &gt;= 0) {</span>
+<span class="nc" id="L370">                    c.setFillColor(cell.background).fillRect(cx[i], y, cw[i], height);</span>
+                }
+<span class="fc" id="L372">                float ly = y + pad;</span>
+<span class="fc bfc" id="L373" title="All 2 branches covered.">                for (int k = next[i]; k &lt; end[i]; k++) {</span>
+<span class="fc" id="L374">                    PdfParagraph.Line line = lines.get(i).get(k);</span>
+<span class="fc" id="L375">                    c.save();</span>
+<span class="fc" id="L376">                    cell.paragraph.draw(page, line, cx[i] + pad, ly, cw[i] - 2 * pad);</span>
+<span class="fc" id="L377">                    c.restore();</span>
+<span class="fc" id="L378">                    ly += line.height;</span>
+                }
+<span class="pc bpc" id="L380" title="1 of 2 branches missed.">                if (table.borderWidth &gt; 0) {</span>
+<span class="fc" id="L381">                    c.setStrokeColor(table.borderColor).setLineWidth(table.borderWidth)</span>
+<span class="fc" id="L382">                            .strokeRect(cx[i], y, cw[i], height);</span>
+                }
+            }
+<span class="fc" id="L385">            c.restore();</span>
+<span class="fc" id="L386">            y += height;</span>
+<span class="fc" id="L387">            drawn += height;</span>
+<span class="fc" id="L388">            boolean done = true;</span>
+<span class="fc bfc" id="L389" title="All 2 branches covered.">            for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L390">                next[i] = end[i];</span>
+<span class="fc bfc" id="L391" title="All 2 branches covered.">                if (next[i] &lt; lines.get(i).size()) {</span>
+<span class="fc" id="L392">                    done = false;</span>
+                }
+            }
+<span class="fc bfc" id="L395" title="All 2 branches covered.">            if (done) {</span>
+<span class="fc" id="L396">                return drawn;</span>
+            }
+<span class="fc" id="L398">            continueOnNewPage(table, headerRows, colX);</span>
+<span class="fc" id="L399">        }</span>
+    }
+
+    private void continueOnNewPage(PdfTable table, List&lt;List&lt;PdfTable.Cell&gt;&gt; headerRows, float[] colX) {
+<span class="fc" id="L403">        newPage();</span>
+<span class="fc bfc" id="L404" title="All 2 branches covered.">        if (headerRows != null) {</span>
+<span class="fc bfc" id="L405" title="All 2 branches covered.">            for (List&lt;PdfTable.Cell&gt; header : headerRows) {</span>
+<span class="fc" id="L406">                drawRow(table, header, colX, null, 0);</span>
+<span class="fc" id="L407">            }</span>
+        }
+<span class="fc" id="L409">    }</span>
+
+    /// Runs the page decorator over every page this layout added. Call it
+    /// once, after the last element.
+    public void finish() {
+<span class="pc bpc" id="L414" title="1 of 2 branches missed.">        if (finished) {</span>
+<span class="nc" id="L415">            return;</span>
+        }
+<span class="fc" id="L417">        finished = true;</span>
+<span class="fc bfc" id="L418" title="All 2 branches covered.">        if (decorator == null) {</span>
+<span class="fc" id="L419">            return;</span>
+        }
+<span class="fc bfc" id="L421" title="All 2 branches covered.">        for (int i = 0; i &lt; pages.size(); i++) {</span>
+<span class="fc" id="L422">            PdfPage p = pages.get(i);</span>
+<span class="fc" id="L423">            p.getCanvas().beginOverlay();</span>
+<span class="fc" id="L424">            decorator.decorate(p, i + 1, pages.size());</span>
+        }
+<span class="fc" id="L426">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>
