@@ -249,6 +249,7 @@ throws is reported as a skipped screen.
 
 `cn1:ui-diff` uses it to compare every screen with an earlier commit (`references/ui-diff.md`), with
 `--flows DIR` (screens reached by step files), `--stable` (no clocks, animations or old storage) and
+`--transitions` (film how every form comes up) and
 `--no-lint`, which leaves out the contact sheets and the index too. A size ending in `:ios` or
 `:android` gets that platform's native theme. `--jobs N` captures N variants at once (one, unless `--stable` gives each its own storage), and `--cp @FILE` reads the class path from a file.
 
@@ -290,6 +291,7 @@ java tools/Sim.java screenshot shot.png
 java tools/Sim.java record-start flow.mp4 && java tools/Sim.java record-stop
 java tools/Sim.java mark cart            # before an edit; `mark cart after` prints how to compare
 java tools/Sim.java flow start order     # note taps and typing as a flow for cn1:ui-diff
+java tools/Sim.java flow film Added      # the next step noted is filmed
 ```
 
 The comment at the top of the file lists every command, including `device-screenshot` and `device-record` for an iOS simulator or an Android emulator.

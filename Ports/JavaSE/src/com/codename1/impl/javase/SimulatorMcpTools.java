@@ -53,12 +53,26 @@ final class SimulatorMcpTools {
 
     private final JavaSEPort port;
 
+    private final AnimationWatch watch = new AnimationWatch(mainPackage(), null);
+
+    private static String mainPackage() {
+        String main = System.getProperty("MainClass", "");
+        return main.substring(0, main.lastIndexOf('.') + 1);
+    }
+
     private SimulatorMcpTools(JavaSEPort port) {
         this.port = port;
     }
 
     static void register(JavaSEPort port, MCPServer server) {
-        new SimulatorMcpTools(port).addAll(server);
+        final SimulatorMcpTools tools = new SimulatorMcpTools(port);
+        tools.addAll(server);
+        // From now on, and not only while a film is made: the tap that starts an animation comes before.
+        Display.getInstance().callSerially(new Runnable() {
+            public void run() {
+                tools.watch.trace(true);
+            }
+        });
         registerVerify(port, server);
         registerCapture(server);
         SimulatorVerifier.startIfRequested(port, server);
@@ -685,7 +699,9 @@ final class SimulatorMcpTools {
         server.addTool(new Tool("sim_record_film",
                 "Films an animation deterministically as one contact-sheet PNG: steps the frozen clock "
                         + "(ui_clock_freeze first) by everyMs over overMs and captures the screen at each step, "
-                        + "transition frames included. Call it right after the tap that starts the animation.",
+                        + "transition frames included. Call it right after the tap that starts the animation. "
+                        + "The result lists under problems what is broken: a layout in the middle of the animation or "
+                        + "before it, or a jump at its end, with the line of code.",
                 "{\"type\":\"object\",\"properties\":{"
                         + "\"path\":{\"type\":\"string\",\"description\":\"PNG file to write\"},"
                         + "\"overMs\":{\"type\":\"integer\",\"description\":\"animation time to film, default 600\"},"
@@ -704,11 +720,16 @@ final class SimulatorMcpTools {
                         Object sc = a.get("scale");
                         double scale = sc instanceof Number ? ((Number) sc).doubleValue() : 0.5;
                         java.io.File out = new java.io.File(path);
-                        int frames = filmFrames(out, overMs, everyMs, Math.max(0.1, Math.min(1.0, scale)));
+                        java.util.List<Object> problems = new java.util.ArrayList<Object>();
+                        int frames = filmFrames(out, overMs, everyMs, Math.max(0.1, Math.min(1.0, scale)), problems);
                         Map<String, Object> result = new LinkedHashMap<String, Object>();
                         result.put("path", out.getAbsolutePath());
                         result.put("frames", Integer.valueOf(frames));
                         result.put("everyMs", Long.valueOf(everyMs));
+                        result.put("problems", problems);
+                        if (watch.getFailure() != null) {
+                            result.put("note", "The animation could not be checked for problems: " + watch.getFailure());
+                        }
                         return JSONParser.toJson(result);
                     }
                 }));
@@ -978,7 +999,8 @@ final class SimulatorMcpTools {
     /// Steps the frozen animation clock and captures the presented simulator frame at
     /// each step into a grid. The presented frame, not a repaint of the current form,
     /// so a form transition is filmed as it is shown. Runs on the server's thread.
-    private int filmFrames(java.io.File out, long overMs, long everyMs, double scale) throws IOException {
+    private int filmFrames(java.io.File out, long overMs, long everyMs, double scale, java.util.List<Object> problems)
+            throws IOException {
         if (!com.codename1.ui.animations.AnimationTime.isOverridden()) {
             throw new IllegalStateException("The clock is not frozen; call ui_clock_freeze first");
         }
@@ -988,12 +1010,14 @@ final class SimulatorMcpTools {
         }
         long start = com.codename1.ui.animations.AnimationTime.now();
         java.util.List<java.awt.image.BufferedImage> shots = new java.util.ArrayList<java.awt.image.BufferedImage>();
+        lookForProblems();
         for (long t = 0; t <= overMs; t += everyMs) {
             long target = start + t;
             while (com.codename1.ui.animations.AnimationTime.now() < target) {
                 com.codename1.ui.animations.AnimationTime.setTime(
                         Math.min(target, com.codename1.ui.animations.AnimationTime.now() + 16));
                 paintOneFrame();
+                lookForProblems();
             }
             paintOneFrame();
             java.awt.image.BufferedImage shot = port.captureSimulatorFrame(RecordingOptions.Frame.SCREEN);
@@ -1002,6 +1026,7 @@ final class SimulatorMcpTools {
                 shots.add(scaled(shot, scale));
             }
         }
+        problemsSince(start, problems);
         if (shots.isEmpty()) {
             throw new IllegalStateException("No screen to capture");
         }
@@ -1050,6 +1075,65 @@ final class SimulatorMcpTools {
             g.dispose();
         }
         return out;
+    }
+
+    private void lookForProblems() {
+        onEdtIfFree(new Runnable() {
+            public void run() {
+                watch.look(Display.getInstance().getCurrent(), new java.util.ArrayList<Object>());
+            }
+        });
+    }
+
+    /// Adds what was found wrong since `start`, and forgets it. It is read from here: a form transition that is
+    /// still under way would keep the EDT from telling.
+    private void problemsSince(final long start, final java.util.List<Object> out) {
+        for (AnimationWatch.Problem p : watch.getProblems(start)) {
+            Map<String, Object> one = new LinkedHashMap<String, Object>();
+            one.put("kind", p.kind);
+            one.put("ms", Long.valueOf(p.at - start));
+            one.put("component", p.component);
+            one.put("what", p.what);
+            if (p.line != null) {
+                one.put("at", p.line.toString());
+            }
+            out.add(one);
+        }
+        onEdtIfFree(new Runnable() {
+            public void run() {
+                watch.begin(Display.getInstance().getCurrent());
+            }
+        });
+    }
+
+    /// Runs `r` on the EDT, or not at all while a form transition lets nothing through: no component is
+    /// laid out or animated then.
+    private static void onEdtIfFree(final Runnable r) {
+        if (Display.getInstance().getRunningTransition() != null) {
+            // Waiting to find that out would cost a fifth of a second for every step of the clock.
+            return;
+        }
+        final java.util.concurrent.atomic.AtomicInteger turn = new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.CountDownLatch ran = new java.util.concurrent.CountDownLatch(1);
+        Display.getInstance().callSerially(new Runnable() {
+            public void run() {
+                if (turn.compareAndSet(0, 1)) {
+                    try {
+                        r.run();
+                    } finally {
+                        ran.countDown();
+                    }
+                }
+            }
+        });
+        try {
+            if (ran.await(200, java.util.concurrent.TimeUnit.MILLISECONDS) || turn.compareAndSet(0, 2)) {
+                return;
+            }
+            ran.await(20, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /// Two EDT round trips, so one whole loop (paint included) runs between them. A form

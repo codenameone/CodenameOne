@@ -22,6 +22,7 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.junit.EdtTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.Form;
 import org.junit.jupiter.api.Test;
@@ -139,7 +140,8 @@ class DocumentEditingTest extends UITestBase {
         assertEquals(1, calls[0]);
     }
 
-    @Test
+    // On the EDT, as an application: a paint beside it can store a layout of the document before.
+    @EdtTest
     void viewTypesThroughTheModel() {
         DocumentModel m = new DocumentModel(doc(para("a", "abc"), para("b", "def")));
         DocumentView v = new DocumentView(m);

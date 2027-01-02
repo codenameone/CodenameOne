@@ -67,7 +67,65 @@ def unchanged(report, screens):
         for variant, shot in screens[name]["shots"].items():
             with open(shot["after"].rsplit(".", 1)[0] + ".tsv", encoding="utf-8") as model:
                 check(("\nSTART\n" in model.read()) == first, f"{name} in {variant}: is it the first screen?")
+    films_are_the_same(screens)
     captured_as_themselves(screens)
+
+
+FILMS = ("Layout", "Early", "Late", "Jump", "Hierarchy", "Unlayout", "Replace", "Sheet", "Next",
+         "Timer", "Wait", "Two", "Hidden", "Long", "Sequence", "Load")
+
+
+def film(screens, name, variant="phone-light"):
+    return screens["motion." + name]["shots"].get(variant, {}).get("film", {})
+
+
+def films_are_the_same(screens):
+    """Both sides are the same code: every picture of every film has to be the same file, byte for byte."""
+    for name in FILMS:
+        check("motion." + name in screens, f"motion.{name} was not captured: {sorted(screens)}")
+        if "motion." + name not in screens:
+            continue
+        f = film(screens, name)
+        check("before" in f and "after" in f, f"{name} was not filmed on both sides: {f}")
+        if "before" not in f or "after" not in f:
+            continue
+        if name == "Long":
+            check(f["before"]["cut"], "a transition of four seconds was not cut")
+        elif name != "Hidden":
+            check(not f["before"]["cut"] and 200 <= f["before"]["end"] <= 500,
+                  f"{name} ends at {f['before']['length']}")
+        check([p for p in f["problems"] if not p["hint"]] == [], f"{name} is right and is said to be broken: "
+              + str(f["problems"]))
+        sides = [[(x["ms"], open(x["picture"], "rb").read()) for x in f[side]["frames"]] for side in ("before", "after")]
+        check(sides[0] == sides[1], f"two films of {name} are not the same")
+        check(name == "Hidden" or len({data for _, data in sides[0]}) > 4, f"nothing moves in the film of {name}")
+        if "phone-dark" in screens["motion." + name]["shots"]:
+            check("film" not in screens["motion." + name]["shots"]["phone-dark"], f"{name} was filmed in dark mode")
+
+
+def films_differ(report, screens):
+    for name, kind, line in (("Early", "nothing-to-animate", "// early"), ("Late", "laid-out", "// late"),
+                             ("Jump", "jump", "box.animateLayout(300)"), ("Wait", "laid-out", "// waiting"),
+                             ("Two", "jump", "box.animateLayout(160)"),
+                             ("Sequence", "laid-out", "// the second one waits")):
+        found = [p for p in film(screens, name)["problems"] if not p["hint"]]
+        check({p["kind"] for p in found} == {kind}, f"{name} should have the problem {kind}, has {found}")
+        broken = stable(screens["motion." + name], "broken")
+        # Each of the two moves what is below it.
+        check(len(broken) == (2 if name == "Two" else 1), f"{name} is broken in {len(broken)} ways")
+        for change in broken[:1]:
+            caused_by(report, change, "MotionForm.java", line)
+    flash = [p for p in film(screens, "Late")["problems"] if p["kind"] == "laid-out"]
+    check(flash and os.path.isfile(flash[0].get("picture", "")), "there is no picture of what showed for a moment")
+    for name, words, line in (("Layout", "length 304 ms -> 608 ms", "animateLayout(600)"),
+                              ("Replace", "fade 300 ms -> fade 150 ms", "createFade(150)"),
+                              ("Next", "slide horizontal 300 ms -> slide horizontal forward 300 ms", "setTransitionOutAnimator")):
+        caused_by(report, one(screens["motion." + name], "animated", words), "MotionForm.java", line)
+        check(not stable(screens["motion." + name], "broken"), f"{name} is right")
+        check(os.path.isfile(film(screens, name).get("sheet", "")), f"{name} has no frames side by side")
+    for name in ("Hierarchy", "Unlayout", "Sheet", "Timer", "Hidden", "Long", "Load"):
+        check(screens["motion." + name]["state"] == "unchanged", f"{name} is {screens['motion.' + name]['state']}: "
+              + str([c["summary"] for c in screens["motion." + name]["changes"]]))
 
 
 def captured_as_themselves(screens):
@@ -81,10 +139,11 @@ def captured_as_themselves(screens):
 def changed(report, screens):
     states = {"CartForm": "changed", "NewForm": "added", "OldForm": "removed", "order.Placed": "changed",
               "SettingsForm": "unchanged", "settings.Picked": "unchanged", "LoadingForm": "unchanged",
-              "HomeForm": "unstable", "ProfileForm": "changed", "CrashForm": "added"}
+              "MotionForm": "unchanged", "HomeForm": "unstable", "ProfileForm": "changed", "CrashForm": "added"}
     for name, state in states.items():
         check(name in screens and screens[name]["state"] == state,
               f"{name} should be {state}, is {screens.get(name, {}).get('state')}")
+    films_differ(report, screens)
     captured_as_themselves(screens)
     cart = screens["CartForm"]
     caused_by(report, one(cart, "restyled", "RoundButton"), "theme.css", "RoundButton")

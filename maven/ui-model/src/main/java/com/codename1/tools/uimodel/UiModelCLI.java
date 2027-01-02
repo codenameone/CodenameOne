@@ -138,7 +138,7 @@ public final class UiModelCLI {
     private boolean parse(String[] args) {
         List<String> known = Arrays.asList("--root", "--module", "--base", "--expect", "--review", "--out", "--flows",
                 "--forms", "--sizes", "--modes", "--maven", "--classpath", "--classes", "--before", "--after", "--reason",
-                "--by", "--role", "--look");
+                "--by", "--role", "--look", "--transitions");
         for (int i = 1; i < args.length; i++) {
             String a = args[i];
             if (!a.startsWith("--")) {
@@ -256,6 +256,7 @@ public final class UiModelCLI {
             r.sizes = option("--sizes");
         }
         r.modes = option("--modes");
+        r.transitions = option("--transitions");
         r.maven = option("--maven");
         r.buildArgs.addAll(buildArgs);
         if (option("--classpath") != null && option("--classes") != null) {
@@ -316,8 +317,11 @@ public final class UiModelCLI {
             return 0;
         }
         List<String> names = "none".equals(expect) ? new ArrayList<String>() : Arrays.asList(expect.split(","));
-        List<JSONObject> unexpected = r.unexpected(names);
+        List<JSONObject> unexpected = new Report(reviewed).unexpected(names);
         for (JSONObject s : unexpected) {
+            for (JSONObject c : Report.broken(s)) {
+                err.println("ui-diff: a broken animation on " + s.getString("name") + ": " + c.getString("summary"));
+            }
             err.println("ui-diff: not expected: " + s.getString("name") + " is " + s.getString("state")
                     + (s.optString("reason").length() == 0 ? "" : " (" + s.getString("reason") + ")"));
         }

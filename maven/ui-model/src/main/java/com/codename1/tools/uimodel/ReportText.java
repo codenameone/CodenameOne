@@ -53,6 +53,7 @@ final class ReportText {
                 }
             }
         }
+        t.known();
         t.unchanged();
         t.causes();
         t.resolved();
@@ -108,6 +109,7 @@ final class ReportText {
                 change(c, all, changes, full);
             }
         }
+        films(s, all, full);
         if (full) {
             JSONObject shots = s.getJSONObject("shots");
             for (String variant : all) {
@@ -117,6 +119,50 @@ final class ReportText {
                 for (String side : new String[]{"before", "after", "diff"}) {
                     if (shot.has(side)) {
                         line("    " + side + " " + shot.getString(side));
+                    }
+                }
+            }
+        }
+    }
+
+    /// What is known of the animations and is no change, and with `full` where the frames are.
+    private void films(JSONObject s, List<String> all, boolean full) {
+        List<String> said = new ArrayList<String>();
+        for (String variant : all) {
+            JSONObject film = s.getJSONObject("shots").getJSONObject(variant).optJSONObject("film");
+            if (film == null) {
+                continue;
+            }
+            if (full) {
+                JSONObject b = film.optJSONObject("before");
+                JSONObject a = film.optJSONObject("after");
+                line("  film " + variant + ": " + (b == null ? "none" : b.getString("length")) + " -> "
+                        + (a == null ? "none" : a.getString("length")));
+                if (film.has("sheet")) {
+                    line("    frames side by side " + film.getString("sheet"));
+                }
+                JSONArray frames = (a == null ? b : a).getJSONArray("frames");
+                line("    frames " + new java.io.File(frames.getJSONObject(0).getString("picture")).getParent());
+                String dark = variant.substring(0, variant.lastIndexOf('-') + 1) + "dark";
+                if (!variant.equals(dark) && all.contains(dark)
+                        && !s.getJSONObject("shots").getJSONObject(dark).has("film")) {
+                    line("    filmed in light mode only: things move the same in dark mode");
+                }
+                if (film.has("note")) {
+                    line("    " + film.getString("note"));
+                }
+            }
+            for (JSONObject p : Report.objects(film.getJSONArray("problems"))) {
+                if (full && p.has("picture")) {
+                    line("    at " + p.getInt("ms") + " ms it showed this for a moment " + p.getString("picture"));
+                }
+                if (p.getBoolean("hint") ? full : p.getBoolean("known")) {
+                    String text = (p.getBoolean("hint") ? "hint: " : "broken at the base too: ")
+                            + p.getString("component") + ": " + p.getString("what")
+                            + (p.getInt("line") == 0 ? "" : " (" + p.getString("file") + ":" + p.getInt("line") + ")");
+                    if (!said.contains(text)) {
+                        said.add(text);
+                        line("  " + text);
                     }
                 }
             }
@@ -193,6 +239,20 @@ final class ReportText {
         String by = verdict.optString("by");
         boolean says = UiModelSession.PERSON.equals(verdict.optString("role")) || UiModelSession.AGENT.equals(by);
         return by + (says ? "" : " (" + UiModelSession.AGENT + ")");
+    }
+
+    /// Animations that are broken on a screen with no change to list.
+    private void known() {
+        for (JSONObject s : Report.objects(r.getJSONArray("screens"))) {
+            if (!ScreenDiff.UNCHANGED.equals(s.getString("state"))) {
+                continue;
+            }
+            int from = out.length();
+            films(s, Report.strings(s.getJSONArray("variants")), false);
+            if (out.length() > from) {
+                out.insert(from, "\nUNCHANGED " + s.getString("name") + "\n");
+            }
+        }
     }
 
     private void unchanged() {

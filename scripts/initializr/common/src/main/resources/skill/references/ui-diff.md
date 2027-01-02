@@ -70,16 +70,37 @@ shot Cart
 
 `tap` finds a control by its name, its text, its accessibility identifier or label, or for a container with a lead component by all the texts in it (`tap Language, English`).
 
-Steps: `form`, `tap`, `type`, `back`, `wait <ms>`, `settle`, `ignore <label>`, `shot <Name>` (each name once in a flow, whatever its case). Without `form` it starts on the application's first screen. When you have just driven the simulator to a screen, write the flow down while you do it:
+Steps: `form`, `tap`, `type`, `back`, `wait <ms>`, `settle`, `ignore <label>`, `shot <Name>` (each name once in a flow, whatever its case), `film <Name> = <tap, type, back or form step>`. Without `form` it starts on the application's first screen. When you have just driven the simulator to a screen, write the flow down while you do it:
 
 ```bash
 S=.agent-skills/codename-one/tools/Sim.java
 java $S flow start order                 # at the first screen; or: flow start order com.example.CartForm
 java $S tap "Add to cart" && java $S flow shot Cart
+java $S flow film Added && java $S tap "Add to cart"   # film what the next step starts
 java $S flow save
 ```
 
 Commit flows: they make the screen part of every later comparison.
+
+## Film animations, and find the broken ones
+
+```
+form com.example.CartForm
+film Added = tap Add to cart
+```
+
+`film` runs the step with the animation clock held, moves it on 16 ms at a time until nothing moves, and compares both films at the same millisecond; the screen at rest is compared as `cart.Added`. Use it for whatever you animate: `animateLayout`, `animateHierarchy`, `replace`, a transition, a sheet, a dialog. `java ui-diff.jar show cart.Added` prints the contact sheet (`frames side by side`, before above after) and the directory of single frames: open the sheet and look. `cn1.uidiff.transitions=true` also films how every form comes up.
+
+`broken` is a fault in the code, with its line, and fails `expect` even on a screen you named:
+
+| It says | Cause | Fix |
+|---|---|---|
+| laid out while it was moving | `revalidate()` or `forceRevalidate()` during the animation, often from a network callback or `callSerially` (from a `UITimer` it does no harm: the animation moves on before the next paint) | do it in the callback, or after `animateLayoutAndWait` |
+| laid out before its animation began | `revalidate()` before `animateLayout()` | remove the `revalidate()`: `animateLayout` lays out itself |
+| what is around it jumped | `inner.animateLayout()` and the parent has to grow | animate the parent that holds both |
+| hint: grows out of the corner | a new component has no bounds yet | fine if meant; else give it a start with `setX`/`setY`/`setWidth`/`setHeight` |
+
+`broken at the base too` is not yours; fix it or leave it, but say so. In a running simulator, `java $S freeze`, `tap`, then `java $S film out.png` reports the same problems.
 
 ## Seconds, not minutes: marks
 

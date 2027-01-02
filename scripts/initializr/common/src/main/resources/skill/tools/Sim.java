@@ -37,6 +37,7 @@
 ///   java Sim.java mark <name> after            save it again and print how to compare the two
 ///   java Sim.java flow start <name> [form class]  note the taps and typing that follow as a flow
 ///   java Sim.java flow shot <Name>             this is a screen cn1:ui-diff should compare
+///   java Sim.java flow film <Name>             film what the next tap or typing starts, and compare that
 ///   java Sim.java flow save | flow cancel      write src/test/ui-flows/<name>.flow, or forget it
 ///   java Sim.java record-start <out.mp4|.gif> [json]  start a video (simulator only, needs ffmpeg);
 ///                                              json adds options: frame, fps, script, ...
@@ -304,6 +305,7 @@ public class Sim {
 
     private static void step(String line) throws Exception {
         if (Files.isRegularFile(flowFile())) {
+            // After `flow film <Name>` the file ends in the middle of a line, which this step is the rest of.
             Files.writeString(flowFile(), line.replace('\n', ' ') + "\n", java.nio.file.StandardOpenOption.APPEND);
         }
     }
@@ -324,15 +326,33 @@ public class Sim {
                         + " application's first screen, so the simulator has to be there now; with a form class after"
                         + " the name it is played from that form"));
             }
+            case "film" -> {
+                need(args, 2);
+                if (isFilmOpen(file) || rest(args, 2).contains("=")) {
+                    System.err.println(isFilmOpen(file) ? "The film before this one still waits for the step it is of."
+                            : "An equals sign ends the name of a film; give it another name.");
+                    System.exit(1);
+                }
+                Files.writeString(file, "film " + rest(args, 2).trim() + " = ", java.nio.file.StandardOpenOption.APPEND);
+                System.out.println("The next tap or typing is filmed when the flow is played");
+            }
             case "shot" -> {
                 need(args, 2);
+                if (isFilmOpen(file)) {
+                    System.err.println("The film waits for the step it is of: tap or type first.");
+                    System.exit(1);
+                }
                 step("shot " + rest(args, 2));
                 System.out.println("noted");
             }
             case "cancel" -> Files.delete(file);
             case "save" -> {
                 List<String> lines = Files.readAllLines(file);
-                if (lines.stream().noneMatch(l -> l.startsWith("shot "))) {
+                if (isFilmOpen(file)) {
+                    System.err.println("The film at the end of this flow is of nothing yet: tap or type first.");
+                    System.exit(1);
+                }
+                if (lines.stream().noneMatch(l -> l.startsWith("shot ") || l.startsWith("film "))) {
                     System.err.println("This flow compares nothing yet: say which screens matter with `flow shot <Name>`.");
                     System.exit(1);
                 }
@@ -349,6 +369,11 @@ public class Sim {
                 System.exit(2);
             }
         }
+    }
+
+    private static boolean isFilmOpen(Path file) throws java.io.IOException {
+        String s = Files.readString(file);
+        return !s.endsWith("\n") && s.substring(s.lastIndexOf('\n') + 1).startsWith("film ");
     }
 
     /** What a flow calls this node: its identifier if it has one, else its label. Node ids do not last.

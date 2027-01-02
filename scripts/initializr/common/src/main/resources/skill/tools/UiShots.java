@@ -86,6 +86,10 @@ import javax.imageio.ImageIO;
 ///   Nothing is shown on the desktop, but the captures need a display: on a Linux
 ///   server run it under `xvfb-run`.
 ///
+///   A flow's `film <Name> = <step>` films what the step starts, with `--stable`, into `<flow>.<Name>.film`
+///   beside the picture of the screen it ends on (light mode only, when both are captured);
+///   `--transitions` films how each form comes up too.
+///
 ///   `--stable` is for shots that will be compared with another run's, and is how
 ///   `cn1:ui-diff` runs this tool: a frozen animation clock, storage that starts empty,
 ///   and one locale and time zone. `--no-lint` leaves out the linters, the sheets
@@ -101,7 +105,7 @@ public class UiShots {
     public static void main(String[] args) throws Exception {
         String main = null, cp = null, classes = "common/target/classes", out = "target/ui-shots", tools = null;
         String flowsDir = null;
-        boolean stable = false, lint = true;
+        boolean stable = false, lint = true, transitions = false;
         int jobs = 0;
         String sizesArg = "phone=390x844@6,desktop=1280x800@3.78", modesArg = "light,dark";
         List<String> forms = null;
@@ -118,6 +122,7 @@ public class UiShots {
                 case "--allow": allow = args[++i]; break;
                 case "--flows": flowsDir = args[++i]; break;
                 case "--stable": stable = true; break;
+                case "--transitions": transitions = true; break;
                 case "--no-lint": lint = false; break;
                 case "--jobs": jobs = Math.max(1, Integer.parseInt(args[++i])); break;
                 case "--forms":
@@ -153,7 +158,7 @@ public class UiShots {
         for (Path flow : flows) {
             for (String l : steps(flow)) {
                 String[] step = parts(l);
-                if (step[0].equals("shot")) flowShots.put(flowShot(flow, step[1]), flow);
+                if (isPicture(step[0])) flowShots.put(flowShot(flow, pictureName(l)), flow);
             }
         }
         System.out.println("UiShots: " + (forms.size() + 1) + " screens (start form + " + forms.size() + " Form classes)"
@@ -200,6 +205,7 @@ public class UiShots {
         }
         jvm.addAll(List.of("DumpForm", main));
         if (stable) jvm.add("--stable");
+        if (transitions) jvm.add("--transitions");
         boolean uiidsAsked = !lint;
         List<Callable<String>> work = new ArrayList<>();
         for (var size : sizes.entrySet()) {
@@ -212,6 +218,8 @@ public class UiShots {
                 cmd.addAll(List.of("--width", size.getValue()[0], "--height", size.getValue()[1],
                         "--ppmm", size.getValue()[2], "--shots-dir", dir.toString()));
                 if (mode.equals("dark")) cmd.add("--dark");
+                // Things move in dark mode as they do in light, and filming takes longer than the rest.
+                if (mode.equals("dark") && modes.length > 1) cmd.add("--no-films");
                 if (!size.getValue()[3].isEmpty()) { cmd.add("--platform"); cmd.add(size.getValue()[3]); }
                 for (Path flow : flows) {
                     List<String> fc = new ArrayList<>(cmd);
@@ -317,7 +325,8 @@ public class UiShots {
         List<String> models = new ArrayList<>();
         try (Stream<Path> st = Files.walk(outDir)) {
             // Not the list of screens, which is no screen.
-            st.filter(p -> p.toString().endsWith(".tsv") && !p.endsWith("screens.tsv")).sorted()
+            st.filter(p -> p.toString().endsWith(".tsv") && !p.endsWith("screens.tsv")
+                            && !p.getParent().toString().endsWith(".film")).sorted()
                     .forEach(p -> models.add(p.toString()));
         }
         if (allow != null) { models.add(0, allow); models.add(0, "--allow"); }
@@ -372,6 +381,15 @@ public class UiShots {
         return new String[]{p[0], p.length < 2 ? "" : p[1]};
     }
 
+    static boolean isPicture(String verb) { return verb.equals("shot") || verb.equals("film"); }
+
+    /// What a `shot` or a `film` calls its picture. DumpForm.pictureName does the same.
+    static String pictureName(String line) {
+        String[] p = parts(line);
+        int eq = p[1].indexOf(" = ");
+        return p[0].equals("film") && eq >= 0 ? p[1].substring(0, eq).trim() : p[1];
+    }
+
     /// What is wrong with the names of the shots in `flows`, or null. Of two with one name only the last would
     /// be there to look at, and a file system can take `cart` for `Cart`.
     static String sameShot(List<Path> flows) throws IOException {
@@ -382,9 +400,10 @@ public class UiShots {
                 line++;
                 String[] step = parts(l);
                 String here = flow.getFileName() + ":" + line;
-                if (!step[0].equals("shot")) continue;
-                if (step[1].isEmpty()) return here + ": write it as: shot <name>";
-                String name = flowShot(flow, step[1]);
+                if (!isPicture(step[0])) continue;
+                if (step[0].equals("film") && !step[1].contains(" = ")) return here + ": write it as: film <name> = <step>";
+                if (pictureName(l).isEmpty()) return here + ": write it as: shot <name>";
+                String name = flowShot(flow, pictureName(l));
                 String other = taken.put(name.toLowerCase(Locale.ROOT), here);
                 if (other != null) return other + " and " + here + " would both be the screen " + name + "; give one another name";
             }
@@ -490,6 +509,13 @@ public class UiShots {
         try (Stream<Path> st = Files.list(dir)) {
             for (Path p : (Iterable<Path>) st::iterator) {
                 String n = p.getFileName().toString();
+                if (n.endsWith(".film") && Files.isDirectory(p)) {
+                    try (Stream<Path> frames = Files.list(p)) {
+                        for (Path f : (Iterable<Path>) frames::iterator) Files.delete(f);
+                    }
+                    Files.delete(p);
+                    continue;
+                }
                 if (n.endsWith(".png") || n.endsWith(".tsv") || n.endsWith(".error.txt") || n.equals("_tour.txt")) Files.delete(p);
             }
         }
@@ -501,7 +527,7 @@ public class UiShots {
     static void usage() {
         System.err.println("Usage: java UiShots.java <MainClass> --cp <project-classpath> [--classes DIR] [--out DIR]"
                 + " [--forms A,B] [--tour CLASS] [--allow RULE:UIID,...] [--sizes name=WxH@ppmm[:ios|:android],...]"
-                + " [--modes light,dark] [--flows DIR] [--stable] [--no-lint] [--jobs N] [--tools DIR]");
+                + " [--modes light,dark] [--flows DIR] [--stable] [--transitions] [--no-lint] [--jobs N] [--tools DIR]");
         System.exit(2);
     }
 

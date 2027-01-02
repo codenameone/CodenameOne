@@ -34,3 +34,10 @@ java $S mark cart
 # edit theme.css or the form in the GUI Builder
 java $S mark cart after
 // end::appendix-goal-ui-diff-bash-005[]
+
+// tag::appendix-goal-ui-diff-bash-006[]
+# src/test/ui-flows/cart.flow
+form com.example.CartForm
+film Added = tap Add to cart
+film Checkout = tap Check out
+// end::appendix-goal-ui-diff-bash-006[]
