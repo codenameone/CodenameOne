@@ -171,7 +171,9 @@ class DatabaseImpl extends Database {
     public DatabaseImpl(String databaseName, String path) throws IOException {
         // Normalized, so two spellings of one path are one registry entry: the claim a key
         // change takes is worth nothing if the other connection is filed under "/a/./b".
-        this.aliasKey = IOSImplementation.managedKeyAliasForPath(path);
+        // A database in memory is no file: resolved, its name would be that of a file called
+        // ":memory:" in the working directory, which could then not be deleted.
+        this.aliasKey = ":memory:".equals(path) ? path : IOSImplementation.managedKeyAliasForPath(path);
         // The same string, and it has to be. Database.delete and the conversion claim ask the
         // implementation for the identity and count registrations under what comes back, so a
         // connection filed under the absolute path was invisible to a delete asking about the

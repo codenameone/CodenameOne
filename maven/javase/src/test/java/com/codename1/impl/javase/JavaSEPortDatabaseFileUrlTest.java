@@ -93,9 +93,7 @@ public class JavaSEPortDatabaseFileUrlTest {
     @Test
     public void databasesInMemoryAreApartAndLeaveNoFile() throws IOException {
         assertTrue(port.isInMemoryDatabaseSupported());
-        Database one = port.openInMemoryDB();
-        Database two = port.openInMemoryDB();
-        try {
+        try (Database one = port.openInMemoryDB(); Database two = port.openInMemoryDB()) {
             one.execute("CREATE TABLE t (n INTEGER)");
             one.execute("INSERT INTO t VALUES (7)");
             Cursor c = one.executeQuery("SELECT n FROM t");
@@ -106,9 +104,6 @@ public class JavaSEPortDatabaseFileUrlTest {
             c = two.executeQuery("SELECT n FROM t");
             assertFalse(c.next());
             c.close();
-        } finally {
-            one.close();
-            two.close();
         }
         assertFalse(new File(":memory:").exists());
     }

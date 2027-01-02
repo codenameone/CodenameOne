@@ -138,7 +138,8 @@ public class ThreadSafeDatabaseTest extends UITestBase {
                     order.add("first begins");
                     begun.countDown();
                     try {
-                        goOn.await(WORKER_STOP_TIMEOUT_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS);
+                        // longer than the second one has to get here: this must not end by itself before
+                        goOn.await(3 * WORKER_STOP_TIMEOUT_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS);
                     } catch (InterruptedException err) {
                         Thread.currentThread().interrupt();
                     }
@@ -159,14 +160,36 @@ public class ThreadSafeDatabaseTest extends UITestBase {
         first.start();
         Assertions.assertTrue(begun.await(WORKER_STOP_TIMEOUT_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS));
         second.start();
-        Thread.sleep(100);
-        Assertions.assertEquals(1, order.size(), "the second waits: " + order);
-        goOn.countDown();
+        try {
+            // It has handed its transaction over once it waits, and not before.
+            long deadline = System.currentTimeMillis() + WORKER_STOP_TIMEOUT_MILLIS;
+            while (!waitsForTheDatabase(second) && System.currentTimeMillis() < deadline) {
+                Thread.sleep(5);
+            }
+            Assertions.assertTrue(waitsForTheDatabase(second), "the second reached the database: " + second.getState());
+            Assertions.assertEquals(1, order.size(), "the second waits: " + order);
+        } finally {
+            goOn.countDown();
+        }
         first.join(WORKER_STOP_TIMEOUT_MILLIS);
         second.join(WORKER_STOP_TIMEOUT_MILLIS);
         Assertions.assertTrue(order.indexOf("second has its own: true") > order.indexOf("first fails"), order.toString());
         Assertions.assertFalse(tsDb.isInTransaction());
         tsDb.close();
+    }
+
+    /// Blocked inside a call of `ThreadSafeDatabase`, and not in class loading or anything else before it.
+    private static boolean waitsForTheDatabase(Thread t) {
+        Thread.State state = t.getState();
+        if (state != Thread.State.WAITING && state != Thread.State.TIMED_WAITING && state != Thread.State.BLOCKED) {
+            return false;
+        }
+        for (StackTraceElement call : t.getStackTrace()) {
+            if (call.getClassName().equals(ThreadSafeDatabase.class.getName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @FormTest
