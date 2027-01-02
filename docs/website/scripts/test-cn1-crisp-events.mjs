@@ -81,6 +81,8 @@ function load(
     location: {
       pathname,
       search,
+      reloads: 0,
+      reload() { this.reloads++; },
     },
     setTimeout(callback, delay = 0) {
       timers.push(callback);
@@ -131,6 +133,15 @@ function events(state) {
     "a blocked dwell event must not consume its session guard");
   assert.equal(state.sessionStorage.getItem("cn1-crisp-ev-BuildError"), null,
     "a blocked on-demand event must not consume its session guard");
+}
+
+{
+  const state = load("accepted");
+  state.decline.click();
+  assert.equal(state.window.location.reloads, 1, "declining must stop a chat client that runs already");
+  const never = load(null);
+  never.decline.click();
+  assert.equal(never.window.location.reloads, 0, "there is nothing to stop before the first opt-in");
 }
 
 {

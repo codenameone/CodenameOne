@@ -24,6 +24,7 @@ package com.codename1.mcp;
 
 import com.codename1.ai.Tool;
 import com.codename1.ai.ToolHandler;
+import com.codename1.impl.PushDispatcher;
 import com.codename1.io.JSONParser;
 import com.codename1.ui.Display;
 import com.codename1.ui.Desktop;
@@ -280,6 +281,9 @@ final class McpUiTools {
         final Display display = Display.getInstance();
         final Map<String, Object> out = new LinkedHashMap<String, Object>();
         final boolean[] ready = new boolean[1];
+        final boolean[] tooEarly = new boolean[1];
+        // The blocking calls that were in progress before the action
+        final int[] depth = new int[1];
         // Set when the caller stopped waiting (frozen clock, see below). A snapshot that
         // runs after that must not write into a map that was already returned.
         final boolean[] abandoned = new boolean[1];
@@ -288,6 +292,14 @@ final class McpUiTools {
             public void run() {
                 synchronized (lock) {
                     if (abandoned[0]) {
+                        return;
+                    }
+                    // Form.showModal flushes the EDT before the dialog is the current form, and
+                    // that runs this too. The screen has no dialog then: look again later. Asked
+                    // for by the waiting thread, as a call queued from here would keep the flush going.
+                    if (!complete[0] && PushDispatcher.getBlockingDepth() <= depth[0]) {
+                        tooEarly[0] = true;
+                        lock.notifyAll();
                         return;
                     }
                 }
@@ -330,6 +342,7 @@ final class McpUiTools {
                     // can land in one serial-call batch and the snapshot gets stuck
                     // behind the suspended modal action. Dialog's nested EDT loop
                     // can now run the snapshot and release the MCP reader.
+                    depth[0] = PushDispatcher.getBlockingDepth();
                     display.callSerially(snapshot);
                     action.run();
                 }
@@ -358,6 +371,12 @@ final class McpUiTools {
                         break;
                     }
                     try {
+                        if (tooEarly[0]) {
+                            tooEarly[0] = false;
+                            lock.wait(5);
+                            display.callSerially(snapshot);
+                            continue;
+                        }
                         lock.wait(frozen ? remaining : 0);
                     } catch (InterruptedException ex) {
                         throw new RuntimeException("Interrupted while waiting for UI action", ex);

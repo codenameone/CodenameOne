@@ -125,6 +125,12 @@ ChatRequest req = ChatRequest.builder()
     .build();
 ```
 
+Prefer `.responseJsonSchema("{\"type\":\"object\",...}")` when the shape is
+known: the model can only answer in that shape. List every property in
+`required` and set `additionalProperties` to `false`. It works with OpenAI,
+Anthropic, Gemini, Ollama, and with `LlmClient.system()` where
+`SystemLlmFeature.RESPONSE_SCHEMA` is available (iOS and macOS).
+
 ### Embeddings
 
 ```java

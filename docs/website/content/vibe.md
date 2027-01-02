@@ -5,7 +5,7 @@ url: /vibe/
 layout: product
 date: 2026-12-28
 images: ["/img/vibe/range.webp"]
-description: "Describe a business app, a website or a game, and Vibe builds it with the AI you already use. Shape it by hand, publish it, and take it all as a full Codename One project."
+description: "Make an app and a website for your business without code. Start from a finished example or describe it, with the AI you already use. Put it online, and take it all as a full Codename One project."
 keywords:
   - "vibe coding"
   - "AI app builder"
@@ -13,7 +13,7 @@ keywords:
   - "Lovable alternative"
 product:
   eyebrow: "Codename One Vibe, now in public beta"
-  sub: "An app for your business with its website, a game, or something for your friends. Describe it and watch it appear, built with the AI you already have. Underneath is a real Codename One app, free to take as far as you like."
+  sub: "Your business gets its own app and website: people book, order and pay, and you see your day. Say what you need, or start from a finished example. You need no code. Underneath is a real Codename One app, free to take as far as you like."
   ctas:
   - label: Start now
     href: https://cloud.codenameone.com/vibe/
@@ -39,6 +39,30 @@ product:
   - big: Everywhere
     text: "Web, iPhone, Android, Windows, Mac and Linux from the same app."
   sections:
+  - kind: cards
+    id: examples
+    eyebrow: Finished examples
+    title: Start from one that already works
+    sub: "Each opens as a complete app with its website. Put in your name, your prices and your hours. There are more, for [therapists and small clinics](/vibe/for/clinic/), [tutors and music teachers](/vibe/for/tutor/), [small shops](/vibe/for/shop/), [dog groomers](/vibe/for/dog-groomer/)."
+    cards:
+    - img: /img/vibe/for/yoga-studio.webp
+      title: "Yoga and pilates studios"
+      text: "Classes with a waitlist, and cards of 10. [See it](/vibe/for/yoga-studio/)"
+    - img: /img/vibe/for/hair-salon-or-spa.webp
+      title: "Hair salons, barbers and spas"
+      text: "Appointments with each stylist, at any hour. [See it](/vibe/for/hair-salon/)"
+    - img: /img/vibe/for/cleaning-or-home-service.webp
+      title: "Cleaners and home services"
+      text: "Visits, addresses and the jobs of the day. [See it](/vibe/for/cleaning/)"
+    - img: /img/vibe/for/restaurant-or-cafe.webp
+      title: "Restaurants and cafes"
+      text: "Table bookings and the menu. [See it](/vibe/for/restaurant/)"
+    - img: /img/vibe/for/bakery.webp
+      title: "Bakeries"
+      text: "Cakes and bread to collect, paid online. [See it](/vibe/for/bakery/)"
+    - img: /img/vibe/for/plumber.webp
+      title: "Plumbers, electricians and repairs"
+      text: "Jobs with a photo, from first message to paid. [See it](/vibe/for/plumber/)"
   - kind: split
     id: ai
     eyebrow: Built with AI
@@ -148,6 +172,8 @@ product:
       text: "Yes. It is a public beta, open to everybody. [Start now](https://cloud.codenameone.com/vibe/): you can build and try an app before you sign in."
     - title: "Do I need to know how to code?"
       text: "No. Describe it and press on things. If you do know, all of the code is there."
+    - title: "Can I reach a person?"
+      text: "Yes. [Open the chat](#chat) here, or press the chat button in Vibe. [What we promise](/vibe/promises/) has the rest: cancelling, your money back and your data."
     - title: "Which AI is best?"
       text: "The one you like. A strong assistant makes bigger changes in one go. The free one in your browser is good for one change at a time."
     - title: "Can I use Vibe without AI?"

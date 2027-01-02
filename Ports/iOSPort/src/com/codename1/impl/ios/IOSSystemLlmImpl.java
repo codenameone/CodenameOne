@@ -52,9 +52,9 @@ final class IOSSystemLlmImpl extends SystemLlmImpl {
 
     @Override
     public int start(int feature, String[] roles, String[] contents, byte[] image, int option,
-            int maxTokens, float temperature, int seed) {
+            int maxTokens, float temperature, int seed, String schema) {
         return IOSImplementation.nativeInstance.cn1SystemLlmStart(feature, roles, contents,
-                image, option, maxTokens, temperature, seed);
+                image, option, maxTokens, temperature, seed, schema);
     }
 
     @Override

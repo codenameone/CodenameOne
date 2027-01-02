@@ -47,8 +47,10 @@ public abstract class SystemLlmImpl {
     public static final int FEATURE_DESCRIBE_IMAGE = 4;
     /// Images inside chat messages.
     public static final int FEATURE_IMAGE_INPUT = 5;
+    /// Chat answers held to a JSON Schema.
+    public static final int FEATURE_RESPONSE_SCHEMA = 6;
     /// Number of features; feature constants are below it.
-    public static final int FEATURE_COUNT = 6;
+    public static final int FEATURE_COUNT = 7;
 
     /// The OS, the device or this build cannot offer the feature at all.
     public static final int STATUS_UNSUPPORTED = 0;
@@ -97,9 +99,11 @@ public abstract class SystemLlmImpl {
     /// @param maxTokens upper bound on generated tokens, `0` for the default
     /// @param temperature sampling temperature, negative for the default
     /// @param seed sampling seed, `-1` for none
+    /// @param schema the JSON Schema a chat answer has to follow, or `null`; only
+    /// passed where [#FEATURE_RESPONSE_SCHEMA] is available
     /// @return a positive handle, or `0` on failure
     public abstract int start(int feature, String[] roles, String[] contents, byte[] image,
-            int option, int maxTokens, float temperature, int seed);
+            int option, int maxTokens, float temperature, int seed, String schema);
 
     /// Waits for the next piece of text.
     ///

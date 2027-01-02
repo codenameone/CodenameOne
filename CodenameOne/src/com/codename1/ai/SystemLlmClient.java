@@ -77,7 +77,10 @@ import java.util.List;
 /// ever calling it has no bridge and is told [SystemLlmStatus#UNSUPPORTED].
 /// A request's seed has no effect on Apple platforms, whose model takes none.
 /// Tools, [ResponseFormat#JSON_OBJECT] and embeddings are not supported
-/// and fail the request with [LlmException.ErrorType#INVALID_REQUEST].
+/// and fail the request with [LlmException.ErrorType#INVALID_REQUEST]. For a
+/// structured answer use [ChatRequest.Builder#responseJsonSchema(String)]
+/// where [SystemLlmFeature#RESPONSE_SCHEMA] is available, which today is on
+/// Apple platforms. Such an answer arrives as one piece, also when streamed.
 ///
 /// Requests run one at a time on a background thread, in the order they were
 /// made. Results and streaming callbacks arrive on the EDT.
@@ -265,13 +268,14 @@ public final class SystemLlmClient extends LlmClient {
                 : req.getTemperature().floatValue();
         final int seed = req.getSeed() == null ? -1 : (int) req.getSeed().longValue();
         final List<String> stopSequences = req.getStopSequences();
+        final String schema = req.getResponseJsonSchema();
         submit(new Runnable() {
             @Override
             public void run() {
                 try {
                     LocalLlmClient.StopScanner stops = new LocalLlmClient.StopScanner(stopSequences);
                     generate(feature, roles, contents, img, 0, maxTokens,
-                            temperature, seed, stops, listener);
+                            temperature, seed, schema, stops, listener);
                     final ChatResponse r = new ChatResponse(ChatMessage.assistant(stops.text()),
                             null, "stop", null, getProvider());
                     complete(result, r);
@@ -352,7 +356,7 @@ public final class SystemLlmClient extends LlmClient {
                 try {
                     LocalLlmClient.StopScanner out = new LocalLlmClient.StopScanner(null);
                     generate(feature, new String[] {"user"}, new String[] {text}, image, option,
-                            0, -1f, -1, out, null);
+                            0, -1f, -1, null, out, null);
                     complete(result, out.text().trim());
                 } catch (LlmException ex) {
                     fail(result, ex);
@@ -368,17 +372,15 @@ public final class SystemLlmClient extends LlmClient {
     ///
     /// @return `true` when a stop sequence ended the text
     private boolean generate(int feature, String[] roles, String[] contents, byte[] image,
-            int option, int maxTokens, float temperature, int seed,
+            int option, int maxTokens, float temperature, int seed, String schema,
             LocalLlmClient.StopScanner stops, StreamingListener listener) throws LlmException {
         SystemLlmImpl impl = Display.getInstance().getSystemLlmBackend();
-        SystemLlmStatus status = toStatus(impl.getStatus(feature));
-        if (!status.isAvailable()) {
-            String reason = impl.getStatusReason(feature);
-            throw invalid("The operating system model cannot run this request ("
-                    + status + ")" + (reason == null ? "" : ": " + reason));
+        require(impl, feature);
+        if (schema != null) {
+            require(impl, SystemLlmImpl.FEATURE_RESPONSE_SCHEMA);
         }
         int handle = impl.start(feature, roles, contents, image, option, maxTokens,
-                temperature, seed);
+                temperature, seed, schema);
         if (handle == 0) {
             String err = impl.getLastError(0);
             throw failure(err == null ? "The request could not be started" : err);
@@ -420,12 +422,23 @@ public final class SystemLlmClient extends LlmClient {
         worker.run(task);
     }
 
+    private static void require(SystemLlmImpl impl, int feature) throws LlmException {
+        SystemLlmStatus status = toStatus(impl.getStatus(feature));
+        if (!status.isAvailable()) {
+            String reason = impl.getStatusReason(feature);
+            throw invalid("The operating system model cannot run this request ("
+                    + status + ")" + (reason == null ? "" : ": " + reason));
+        }
+    }
+
     static String unsupportedFeature(ChatRequest req) {
         if (req.getTools() != null && !req.getTools().isEmpty()) {
             return "Tools are not supported by operating system models";
         }
-        if (req.getResponseFormat() == ResponseFormat.JSON_OBJECT) {
-            return "JSON output is not supported by operating system models";
+        if (req.getResponseJsonSchema() == null
+                && req.getResponseFormat() == ResponseFormat.JSON_OBJECT) {
+            return "JSON output without a schema is not supported by operating system models; "
+                    + "use responseJsonSchema";
         }
         List<ChatMessage> messages = req.getMessages();
         int images = 0;

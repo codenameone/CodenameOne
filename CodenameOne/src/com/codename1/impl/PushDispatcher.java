@@ -151,6 +151,13 @@ public final class PushDispatcher {
         }
     }
 
+    /// #### Returns
+    ///
+    /// how many blocking calls are in progress on the EDT, one inside the other. Read it on the EDT
+    public static int getBlockingDepth() {
+        return blockingDepth;
+    }
+
     private static void run(Runnable delivery) {
         int saved = deliveryDepth;
         deliveryDepth = blockingDepth;
