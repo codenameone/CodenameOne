@@ -482,18 +482,21 @@ public final class Workbook {
         }
     }
 
-    // calculates them before a cell is read from outside a calculation
+    // calculates them before a cell is read from outside a calculation; what one fills may be what
+    // another, calculated before it, reads for its own size, and that one waits again
     void settleSpills() {
-        if (unspilled == null || calcNesting > 0) {
+        if (calcNesting > 0) {
             return;
         }
-        ArrayList<Cell> waiting = unspilled;
-        unspilled = null;
-        unspilledRow = Integer.MAX_VALUE;
-        unspilledColumn = Integer.MAX_VALUE;
-        for (Cell c : waiting) {
-            if (c.sheet != null && c.formula != null && c.state == Cell.DIRTY) {
-                valueOf(c);
+        for (int round = 0; unspilled != null && round < MAX_SPILL_ROUNDS; round++) {
+            ArrayList<Cell> waiting = unspilled;
+            unspilled = null;
+            unspilledRow = Integer.MAX_VALUE;
+            unspilledColumn = Integer.MAX_VALUE;
+            for (Cell c : waiting) {
+                if (c.sheet != null && c.formula != null && c.state == Cell.DIRTY) {
+                    valueOf(c);
+                }
             }
         }
     }
@@ -651,6 +654,9 @@ public final class Workbook {
     private boolean date1904;
     /// Set while a file is read: cells change and nobody is told.
     boolean silent;
+
+    // two formulas whose sizes depend on each other may never settle
+    private static final int MAX_SPILL_ROUNDS = 32;
     private List<WorkbookListener> listeners;
     private List<SheetChartListener> chartListeners;
     private List<SheetLayoutListener> layoutListeners;

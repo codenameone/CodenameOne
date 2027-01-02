@@ -780,4 +780,22 @@ class SpreadsheetFileDetailsTest extends UITestBase {
         assertEquals(1000, s.getColumnWidth(0), 0);
         assertEquals(11, SheetPdfExport.toPdf(b).getPageCount());
     }
+
+    // what one formula fills decides how many cells another fills, whichever was entered first
+    @Test
+    void anExportHasWhatAFormulaFillsAfterAnother() {
+        Workbook b = new Workbook();
+        Sheet s = b.addSheet("S");
+        s.setCellFormula(0, 0, "SEQUENCE(IF(B50=0,1,200))");
+        s.setCellFormula(0, 1, "SEQUENCE(IF(C50=0,1,100))");
+        s.setCellFormula(0, 2, "SEQUENCE(60)");
+        int first = SheetPdfExport.toPdf(b).getPageCount();
+        assertEquals(200, s.getUsedRowCount());
+        assertEquals(first, SheetPdfExport.toPdf(b).getPageCount());
+        b = new Workbook();
+        s = b.addSheet("S");
+        s.setCellFormula(0, 0, "SEQUENCE(IF(B2=0,1,200))");
+        s.setCellFormula(0, 1, "SEQUENCE(IF(A2=0,2,1))");
+        assertTrue(s.getUsedRowCount() > 0, "two that undo each other end");
+    }
 }

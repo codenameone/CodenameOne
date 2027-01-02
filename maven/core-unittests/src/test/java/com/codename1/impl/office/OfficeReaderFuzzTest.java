@@ -308,9 +308,19 @@ class OfficeReaderFuzzTest extends UITestBase {
     /// The JDK's ZipInputStream throws IllegalArgumentException for an entry name that is not
     /// valid UTF-8; the readers catch it on purpose, and it is not a parser of ours failing.
     private static boolean fromJdkZip(Throwable c) {
-        StackTraceElement[] st = c.getStackTrace();
-        return c instanceof IllegalArgumentException && st.length > 0
-                && st[0].getClassName().startsWith("java.util.zip.");
+        if (!(c instanceof IllegalArgumentException)) {
+            return false;
+        }
+        // thrown by java.util.zip itself on JDK 8, by java.lang.String under it on later ones
+        for (StackTraceElement f : c.getStackTrace()) {
+            if (f.getClassName().startsWith("java.util.zip.")) {
+                return true;
+            }
+            if (f.getClassName().startsWith("com.codename1.")) {
+                return false;
+            }
+        }
+        return false;
     }
 
     private static String frame(StackTraceElement[] st) {
