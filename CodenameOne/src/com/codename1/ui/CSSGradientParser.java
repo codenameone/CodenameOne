@@ -352,6 +352,7 @@ final class CSSGradientParser {
         // is irrelevant. Scan from the right for the first top-level
         // whitespace that follows a digit-or-%, and return that index.
         int depth = 0;
+        // cn1-rule: BracketsByHand - a gradient is colours, angles and lengths, and holds no texts
         for (int i = part.length() - 1; i > 0; i--) {
             char c = part.charAt(i);
             if (c == ')') {
@@ -385,6 +386,7 @@ final class CSSGradientParser {
         List<String> out = new ArrayList<String>();
         int depth = 0;
         int start = 0;
+        // cn1-rule: BracketsByHand - a gradient is colours, angles and lengths, and holds no texts
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
             if (c == '(') {
@@ -406,6 +408,7 @@ final class CSSGradientParser {
         List<String> out = new ArrayList<String>();
         int depth = 0;
         StringBuilder sb = new StringBuilder();
+        // cn1-rule: BracketsByHand - a gradient is colours, angles and lengths, and holds no texts
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
             if (c == '(') {

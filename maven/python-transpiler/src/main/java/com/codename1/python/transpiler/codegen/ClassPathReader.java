@@ -290,7 +290,7 @@ public final class ClassPathReader implements AutoCloseable {
             String an = utf[in.readUnsignedShort()];
             int len = in.readInt();
             if (!"InnerClasses".equals(an)) {
-                in.readFully(new byte[len]);
+                pass(in, len);
                 continue;
             }
             int entries = in.readUnsignedShort();
@@ -305,6 +305,14 @@ public final class ClassPathReader implements AutoCloseable {
             }
         }
         return new ClassInfo(access, superName, interfaces, fields, methods);
+    }
+
+    /** Passes over an attribute nobody reads. A damaged length is an error here, not an array of that size. */
+    private static void pass(DataInputStream in, int len) throws IOException {
+        // cn1-rule: SkipsPastTheEnd - the class is in memory, where a skip ends with the bytes
+        if (len < 0 || in.skipBytes(len) != len) {
+            throw new IOException("attribute cut short");
+        }
     }
 
     private static List<Member> members(DataInputStream in, String[] utf) throws IOException {
@@ -322,7 +330,7 @@ public final class ClassPathReader implements AutoCloseable {
                 if ("Signature".equals(an) && len == 2) {
                     sig = utf[in.readUnsignedShort()];
                 } else {
-                    in.readFully(new byte[len]);
+                    pass(in, len);
                 }
             }
             r.add(new Member(access, name, desc, sig));

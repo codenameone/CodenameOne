@@ -76,6 +76,7 @@ public class ReactorCheck {
             }
             byte[] buf = new byte[256];
             ServerSocket.setBlocking(ready[0], true);
+            // cn1-rule: ReadsOnce - any part of the request proves that the reactor saw it
             int got = ServerSocket.read(ready[0], buf, 0, buf.length);
             System.out.println("read " + got + " bytes: "
                     + (got > 0 ? new String(buf, 0, got, "UTF-8").trim() : ""));

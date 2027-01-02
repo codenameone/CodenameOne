@@ -357,8 +357,12 @@ public final class ActivityThread {
                     if (!singleTop && !reuseInStack) {
                         // Destroyed once the new instance is showing, so
                         // the display never falls back to the host form.
-                        recreated = STACK.remove(i);
-                        recreated.activity.mFinished = true;
+                        // By what it is: a callback above may have
+                        // finished others below it.
+                        if (STACK.remove(target)) {
+                            recreated = target;
+                        }
+                        target.activity.mFinished = true;
                         break;
                     }
                     // Reuse keeps the original intent, as Android does, with
@@ -393,7 +397,11 @@ public final class ActivityThread {
                             return;
                         }
                     }
-                    STACK.remove(i);
+                    if (!STACK.remove(target)) {
+                        // onPause() of the one on top finished it: a new
+                        // instance is started below.
+                        break;
+                    }
                     STACK.add(target);
                     target.activity.onNewIntent(intent);
                     if (!isLive(target) || top() != target) {

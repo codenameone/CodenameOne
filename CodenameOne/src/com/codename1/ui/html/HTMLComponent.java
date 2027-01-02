@@ -1295,7 +1295,7 @@ public class HTMLComponent extends Container implements ActionListener, IOCallba
             }
 
             if (!marqueeComponents.isEmpty()) {
-                getTopLevelContainer().registerAnimated(this);
+                registerForAnimation();
                 int dir = getUIManager().getLookAndFeel().isRTL() ? 1 : -1;
                 marqueeMotion = Motion.createLinearMotion(0, dir * getWidth(), MARQUEE_DELAY / 2);
                 marqueeMotion.start();
@@ -1912,7 +1912,7 @@ public class HTMLComponent extends Container implements ActionListener, IOCallba
         externalCSS = null;
         if (getTopLevelContainer() != null) {
             marqueeMotion = null;
-            getTopLevelContainer().deregisterAnimated(this);
+            deregisterFromAnimation();
         }
 
     }
@@ -2247,6 +2247,9 @@ public class HTMLComponent extends Container implements ActionListener, IOCallba
     @Override
     protected void initComponent() {
         super.initComponent();
+        if (marqueeMotion != null) {
+            registerForAnimation();
+        }
         for (Enumeration e = accessKeys.keys(); e.hasMoreElements(); ) {
             int keyCode = ((Integer) e.nextElement()).intValue();
             if (getTopLevelContainer() != null) {
@@ -2259,6 +2262,7 @@ public class HTMLComponent extends Container implements ActionListener, IOCallba
     @Override
     protected void deinitialize() {
         super.deinitialize();
+        deregisterFromAnimation();
         for (Enumeration e = accessKeys.keys(); e.hasMoreElements(); ) {
             int keyCode = ((Integer) e.nextElement()).intValue();
             if (getTopLevelContainer() != null) {

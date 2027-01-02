@@ -518,6 +518,8 @@ final class LibraryClassPrefixScan {
                 continue;
             }
             while (length > 0) {
+                // cn1-rule: SkipsPastTheEnd - nothing skipped is thrown as truncated just below, and the caller
+                // falls back to the text scan
                 long skipped = in.skip(length);
                 if (skipped <= 0) {
                     // Nothing left to skip and the table says otherwise, so

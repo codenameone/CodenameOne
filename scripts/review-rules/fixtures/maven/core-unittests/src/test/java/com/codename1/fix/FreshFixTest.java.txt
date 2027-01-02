@@ -1,0 +1,17 @@
+package com.codename1.fix;
+
+import java.util.concurrent.CountDownLatch;
+
+class FreshFixTest {
+    private final CountDownLatch over = new CountDownLatch(1);
+
+    @Test
+    void one() {
+        over.countDown();
+    }
+
+    @Test
+    void two() {
+        over.countDown();
+    }
+}

@@ -1561,6 +1561,7 @@ public final class Display extends CN1Constants {
     private void paintTransitionAnimation() {
         Animation ani = animationQueue.get(0);
         if (!ani.animate()) {
+            // cn1-rule: ActsOnOldAnswer - animations are only added at the end, so the first is still this one
             animationQueue.remove(0);
             if (ani instanceof Transition) {
                 Form source = (Form) ((Transition) ani).getSource();

@@ -98,6 +98,7 @@ public class BuildRequest implements java.io.Externalizable {
         if(i == 0) {
             return null;
         } else {
+            // cn1-rule: SizeFromInput - the size is our own build client's, written by writeExternal below
             byte[] b = new byte[i];
             oi.readFully(b);
             return b;

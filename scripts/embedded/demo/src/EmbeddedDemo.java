@@ -153,6 +153,7 @@ public class EmbeddedDemo {
         try {
             java.io.InputStream in = com.codename1.io.FileSystemStorage.getInstance().openInputStream(url);
             byte[] b = new byte[1024];
+            // cn1-rule: ReadsOnce - the kernel answers a file of /proc this small in one read
             int n = in.read(b);
             in.close();
             return new String(b, 0, Math.max(0, n), "UTF-8").trim();
@@ -165,6 +166,7 @@ public class EmbeddedDemo {
         try {
             java.io.InputStream in = com.codename1.io.FileSystemStorage.getInstance().openInputStream("file:///proc/self/statm");
             byte[] b = new byte[128];
+            // cn1-rule: ReadsOnce - the kernel answers a file of /proc this small in one read
             int n = in.read(b);
             in.close();
             String s = new String(b, 0, Math.max(0, n), "UTF-8").trim();

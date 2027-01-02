@@ -5154,6 +5154,8 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
                     }
                     Object key = fk.length == 1 ? fk[0] : Identifier.of(fk);
                     if (same(key, entry.model.identifier(entry.entity))) {
+                        // cn1-rule: VisitsAgain - a ring of rows that all require each other cannot be stored, so
+                        // there is none to go round
                         delete(dependent);
                     }
                 }

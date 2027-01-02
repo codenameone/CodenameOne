@@ -1013,6 +1013,8 @@ public class RecyclerView extends ViewGroup {
         if (from < 0) {
             return;
         }
+        // cn1-rule: RemovesThenRefuses - the place is worked out among the views that are left, so it is always
+        // there
         detachViewFromParent(from);
         attachViewToParent(child, rawIndexForManaged(toIndex), child.getLayoutParams());
     }

@@ -302,6 +302,7 @@ public final class Type extends MemberInfo {
             return name;
         }
         int depth = 0;
+        // cn1-rule: BracketsByHand - the text is a type's full name, which holds no quotes
         for (int i = end; i < fullName.length(); i++) {
             char c = fullName.charAt(i);
             if (c == '[') {

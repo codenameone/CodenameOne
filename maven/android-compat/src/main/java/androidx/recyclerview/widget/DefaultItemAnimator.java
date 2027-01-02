@@ -329,8 +329,8 @@ public class DefaultItemAnimator extends SimpleItemAnimator {
             if (mPendingMoves.get(i).holder == item) {
                 view.setTranslationY(0);
                 view.setTranslationX(0);
-                dispatchMoveFinished(item);
                 mPendingMoves.remove(i);
+                dispatchMoveFinished(item);
             }
         }
         for (int i = mPendingChanges.size() - 1; i >= 0; i--) {
@@ -339,8 +339,8 @@ public class DefaultItemAnimator extends SimpleItemAnimator {
                 view.setAlpha(1);
                 view.setTranslationX(0);
                 view.setTranslationY(0);
-                dispatchChangeFinished(item, c.oldHolder == item);
                 mPendingChanges.remove(i);
+                dispatchChangeFinished(item, c.oldHolder == item);
             }
         }
         if (mPendingRemovals.remove(item)) {

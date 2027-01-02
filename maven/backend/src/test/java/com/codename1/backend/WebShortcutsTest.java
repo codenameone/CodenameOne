@@ -112,9 +112,8 @@ class WebShortcutsTest {
         HttpURLConnection c = open(port, path);
         assertEquals(200, c.getResponseCode());
         InputStream in = c.getInputStream();
-        byte[] body = new byte[256];
-        int n = in.read(body);
+        String body = new java.util.Scanner(in, "UTF-8").useDelimiter("\\A").next();
         in.close();
-        return new String(body, 0, n, "UTF-8");
+        return body;
     }
 }

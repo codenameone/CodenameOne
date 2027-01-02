@@ -36,12 +36,14 @@ public interface LoginFailureRepository extends CrudRepository<LoginFailure, Str
             @Param("cutoff") Instant cutoff);
 
     /// One more failure, counted by the database: two at once are two.
+    // cn1-rule: KeepsOldRows - the counting is all in statements, and nobody reads the row after them
     @Modifying
     @Query("update LoginFailure f set f.failures = f.failures + 1 where f.username = :username")
     int increment(@Param("username") String username);
 
     /// Locks the account when the count has reached `attempts`, and starts
     /// over; 1 when this call locked it.
+    // cn1-rule: KeepsOldRows - the counting is all in statements, and nobody reads the row after them
     @Modifying
     @Query("update LoginFailure f set f.lockedUntil = :until, f.failures = 0, f.firstAt = :now "
             + "where f.username = :username and f.failures >= :attempts")

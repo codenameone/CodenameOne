@@ -64,6 +64,7 @@ final class Scope {
     }
 
     Scope find(String name) {
+        // cn1-rule: NotCharged - scopes nest as deep as the functions in the source, which a run cannot add to
         for (Scope s = this; s != null; s = s.parent) {
             if (s.vars.containsKey(name) || s.locals != null && s.locals.contains(name)) {
                 return s;

@@ -119,8 +119,7 @@ final class LocalHealthCodec {
         sb.append(esc(src == null ? null : src.getDeviceModel())).append(FIELD);
         sb.append(esc(src == null ? null : src.getDeviceManufacturer()))
                 .append(FIELD);
-        sb.append(s.getRecordingMethod() == null
-                ? "" : s.getRecordingMethod().name()).append(FIELD);
+        sb.append(s.getRecordingMethod().name()).append(FIELD);
         appendMetadata(sb, s);
         sb.append(FIELD);
         appendPayload(sb, s, shape);

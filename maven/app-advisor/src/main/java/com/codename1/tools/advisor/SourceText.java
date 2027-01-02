@@ -118,6 +118,7 @@ final class SourceText {
         int end = at;
         while (end < text.length() && text.charAt(end) != '[' && text.charAt(end) != '>') {
             char c = text.charAt(end);
+            // cn1-rule: QuotesByHand - an attribute of XML has no escapes but entities, which hold no quote
             int close = c == '"' || c == '\'' ? text.indexOf(c, end + 1) : -1;
             end = close < 0 ? end + 1 : close + 1;
         }
@@ -255,6 +256,7 @@ final class SourceText {
         int name = at;
         while (at < text.length()) {
             char c = text.charAt(at);
+            // cn1-rule: QuotesByHand - an attribute of XML has no escapes but entities, which hold no quote
             int close = c == '"' || c == '\'' ? text.indexOf(c, at + 1) : -1;
             if (close >= 0) {
                 String value = text.substring(at + 1, close);

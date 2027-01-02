@@ -608,6 +608,7 @@ public final class ICalendarCodec {
         for (int i = 0; i < value.length(); i++) {
             char c = value.charAt(i);
             if (c == '"') {
+                // cn1-rule: QuotesByHand - a quoted parameter value has no escapes in RFC 5545
                 quoted = !quoted;
             } else if (c == ':' && !quoted) {
                 return i;

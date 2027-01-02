@@ -1262,6 +1262,8 @@ public class Resources {
                 case 0xF5: {
                     int svgSize = input.readInt();
                     if (Image.isSVGSupported()) {
+                        // cn1-rule: SizeFromInput - the size is our own resource compiler's, in a file that ships with
+                        // the application
                         byte[] s = new byte[svgSize];
                         input.readFully(s);
                         String baseURL = input.readUTF();
@@ -1273,10 +1275,7 @@ public class Resources {
                         }
                         return Image.createNativeSVG(baseURL, animated, s);
                     } else {
-                        svgSize -= input.skip(svgSize);
-                        while (svgSize > 0) {
-                            svgSize -= input.skip(svgSize);
-                        }
+                        skip(input, svgSize);
                         // read the base url, the animated property and screen ratios to skip them as well...
                         input.readUTF();
                         input.readBoolean();
@@ -1293,6 +1292,8 @@ public class Resources {
                 case 0xf7: {
                     int svgSize = input.readInt();
                     if (Image.isSVGSupported()) {
+                        // cn1-rule: SizeFromInput - the size is our own resource compiler's, in a file that ships with
+                        // the application
                         byte[] s = new byte[svgSize];
                         input.readFully(s);
                         input.readUTF();
@@ -1304,10 +1305,7 @@ public class Resources {
                         }
                         return svg;
                     } else {
-                        svgSize -= input.skip(svgSize);
-                        while (svgSize > 0) {
-                            svgSize -= input.skip(svgSize);
-                        }
+                        skip(input, svgSize);
                         // reading baseURL
                         input.readUTF();
 
@@ -1339,6 +1337,24 @@ public class Resources {
         return readMultiImage(input, false);
     }
 
+    /// Passes over bytes nobody reads. A stream may skip fewer than asked, or none;
+    /// a file that was cut short ends here with an exception.
+    private static void skip(DataInputStream input, int size) throws IOException {
+        int left = size;
+        while (left > 1) {
+            // cn1-rule: SkipsPastTheEnd - the last byte is read, which fails past the end
+            int skipped = (int) input.skip(left - 1);
+            if (skipped <= 0) {
+                input.readByte();
+                skipped = 1;
+            }
+            left -= skipped;
+        }
+        if (left > 0) {
+            input.readByte();
+        }
+    }
+
     Image readMultiImage(DataInputStream input, boolean skipAll) throws IOException {
         EncodedImage resultImage = null;
         if (dpi == -1) {
@@ -1347,6 +1363,8 @@ public class Resources {
         int dpiCount = input.readInt();
         int bestFitOffset = 0;
         int bestFitDPI = 0;
+        // cn1-rule: SizeFromInput - the size is our own resource compiler's, in a file that ships with the
+        // application
         int[] lengths = new int[dpiCount];
         int[] dpis = new int[dpiCount];
         boolean found = false;
@@ -1389,9 +1407,7 @@ public class Resources {
                     input.readFully(multiImageData, 0, size);
                     resultImage = EncodedImage.create(multiImageData);
                 } else {
-                    while (size > 0) {
-                        size -= input.skip(size);
-                    }
+                    skip(input, size);
                 }
             }
         }
@@ -1590,6 +1606,8 @@ public class Resources {
         float relRy = input.readFloat();
         float fromAngle = input.readFloat();
         int count = input.readInt();
+        // cn1-rule: SizeFromInput - the size is our own resource compiler's, in a file that ships with the
+        // application
         int[] colors = new int[count];
         float[] positions = new float[count];
         for (int i = 0; i < count; i++) {

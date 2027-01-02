@@ -155,20 +155,22 @@ final class PosMotion {
             if (!started) {
                 started = true;
                 motion.start();
-                final Form f = getComponentForm();
-                if (f != null) {
-                    f.registerAnimated(this);
-                }
             }
+            if (!motion.isFinished()) {
+                registerForAnimation();
+            }
+        }
+
+        @Override
+        protected void deinitialize() {
+            deregisterFromAnimation();
+            super.deinitialize();
         }
 
         @Override
         public boolean animate() {
             if (motion.isFinished()) {
-                Form f = getComponentForm();
-                if (f != null) {
-                    f.deregisterAnimated(this);
-                }
+                deregisterFromAnimation();
             }
             return true;
         }
@@ -263,7 +265,15 @@ final class PosMotion {
             shown = from;
             motion = Motion.createEaseOutMotion(0, 1000, celebrate ? 900 : 450);
             motion.start();
-            f.registerAnimated(this);
+            registerForAnimation();
+        }
+
+        @Override
+        protected void deinitialize() {
+            deregisterFromAnimation();
+            shown = target;
+            motion = null;
+            super.deinitialize();
         }
 
         private int current() {
@@ -279,10 +289,7 @@ final class PosMotion {
                 shown = target;
                 motion = null;
                 glow = 0;
-                Form f = getComponentForm();
-                if (f != null) {
-                    f.deregisterAnimated(this);
-                }
+                deregisterFromAnimation();
             }
             return true;
         }

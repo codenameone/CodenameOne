@@ -113,9 +113,9 @@ class WebSocketServerTest {
             OutputStream out = socket.getOutputStream();
             out.write("GET /anything HTTP/1.1\r\nHost: x\r\n\r\n".getBytes("ISO-8859-1"));
             out.flush();
-            byte[] buffer = new byte[256];
-            int read = socket.getInputStream().read(buffer);
-            assertTrue(new String(buffer, 0, read, "ISO-8859-1").startsWith("HTTP/1.1 200"));
+            byte[] status = new byte[12];
+            new java.io.DataInputStream(socket.getInputStream()).readFully(status);
+            assertEquals("HTTP/1.1 200", new String(status, "ISO-8859-1"));
         } finally {
             socket.close();
         }
@@ -217,9 +217,9 @@ class WebSocketServerTest {
             half.setSoTimeout(5000);
             half.getOutputStream().write("1\r\n\r\n".getBytes("ISO-8859-1"));
             half.getOutputStream().flush();
-            byte[] buffer = new byte[256];
-            int read = half.getInputStream().read(buffer);
-            assertTrue(read > 0 && new String(buffer, 0, read, "ISO-8859-1").startsWith("HTTP/1.1 200"),
+            byte[] status = new byte[12];
+            new java.io.DataInputStream(half.getInputStream()).readFully(status);
+            assertEquals("HTTP/1.1 200", new String(status, "ISO-8859-1"),
                     "the resumed head was not served");
         } finally {
             for(int iter = 0 ; iter < held.size() ; iter++) {
@@ -581,10 +581,18 @@ class WebSocketServerTest {
                     + extraHeaders + "\r\n" + (body == null ? "" : body);
             socket.getOutputStream().write(request.getBytes("ISO-8859-1"));
             socket.getOutputStream().flush();
-            byte[] buffer = new byte[1024];
-            int read = socket.getInputStream().read(buffer);
-            assertTrue(read > 0, "the server answered nothing");
-            return new String(buffer, 0, read, "ISO-8859-1");
+            // the head, up to the blank line that ends it
+            StringBuilder head = new StringBuilder();
+            int c = socket.getInputStream().read();
+            assertTrue(c >= 0, "the server answered nothing");
+            while (c >= 0) {
+                head.append((char) c);
+                if (head.toString().endsWith("\r\n\r\n")) {
+                    break;
+                }
+                c = socket.getInputStream().read();
+            }
+            return head.toString();
         } finally {
             socket.close();
         }

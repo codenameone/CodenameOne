@@ -211,6 +211,7 @@ public class CodeView extends EditorView {
             if (at < 0) {
                 return -1;
             }
+            // cn1-rule: LineStartEveryTime - a line is looked up once for every marker, and a file has a few
             int lineStart = source.lastIndexOf('\n', at) + 1;
             int lineEnd = source.indexOf('\n', at);
             if (lineEnd < 0) {

@@ -42,7 +42,7 @@ public interface ShiftRepository extends CrudRepository<Shift, String> {
 
     /// Hands an offered shift to `taker`. 1 when it did; 0 when somebody took
     /// it first or it was withdrawn.
-    @Modifying
+    @Modifying(clearAutomatically = true)
     @Query("update Shift s set s.staff = :taker, s.state = 'ASSIGNED' where s.id = :id"
             + " and s.state = 'SWAP_REQUESTED' and s.staff <> :taker")
     int take(@Param("id") String id, @Param("taker") String taker);

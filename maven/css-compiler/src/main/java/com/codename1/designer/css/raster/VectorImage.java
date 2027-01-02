@@ -929,9 +929,9 @@ public final class VectorImage {
         }
         SVGPaint outerFill = contextFill;
         SVGPaint outerStroke = contextStroke;
-        contextFill = style.getFill() == null ? SVGPaint.BLACK : style.getFill();
-        contextStroke = style.getStroke() == null ? SVGPaint.NONE : style.getStroke();
         try {
+            contextFill = style.getFill() == null ? SVGPaint.BLACK : style.getFill();
+            contextStroke = style.getStroke() == null ? SVGPaint.NONE : style.getStroke();
             paintMarkers(g, shape, style, start, mid, end, w, h);
         } finally {
             contextFill = outerFill;

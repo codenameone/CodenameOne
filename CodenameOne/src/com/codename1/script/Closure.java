@@ -154,6 +154,8 @@ final class Closure extends Callable {
             if (p < positional && p < args.length) {
                 throw c.error("TypeError", fn + " got multiple values for argument '" + kw + "'", line);
             }
+            // cn1-rule: NotCharged - a name given twice is refused, so there are never more of them than
+            // parameters
             for (int j = 0; j < k; j++) {
                 if (kw.equals(kwNames[j])) {
                     throw c.error("TypeError", fn + " got multiple values for keyword argument '"

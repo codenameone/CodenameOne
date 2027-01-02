@@ -906,6 +906,7 @@ public final class DevicePush {
      */
     private static String hostname() {
         try {
+            // cn1-rule: DeviceLacks - this part runs on the desktop, on a JDK, and never on a device
             String h = InetAddress.getLocalHost().getHostName();
             if (h != null && !h.isEmpty()) {
                 return h;
@@ -997,15 +998,18 @@ public final class DevicePush {
             // so refusing loudly beats passing null into createTempFile.
             throw new IOException("no parent directory for " + f);
         }
+        // cn1-rule: DeviceLacks - this part runs on the desktop, on a JDK, and never on a device
         boolean posix = f.getFileSystem().supportedFileAttributeViews().contains("posix");
         Path tmp;
         if (posix) {
             FileAttribute<Set<PosixFilePermission>> ownerOnly =
                     PosixFilePermissions.asFileAttribute(
                             PosixFilePermissions.fromString("rw-------"));
+            // cn1-rule: DeviceLacks - this part runs on the desktop, on a JDK, and never on a device
             tmp = Files.createTempFile(parent, "devruntime-secrets-", ".tmp", ownerOnly);
         } else {
             // Windows: the default ACL is the user's own, which is the intent.
+            // cn1-rule: DeviceLacks - this part runs on the desktop, on a JDK, and never on a device
             tmp = Files.createTempFile(parent, "devruntime-secrets-", ".tmp");
         }
         try {

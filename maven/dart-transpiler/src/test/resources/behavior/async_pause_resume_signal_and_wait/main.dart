@@ -9,7 +9,7 @@ void main() async {
   var log = <String>[];
   late StreamSubscription<int> sub;
   sub = slow(log).listen((x) async { log.add('L$x'); if (x == 1) { sub.pause(Future.delayed(Duration(milliseconds: 10), () => log.add('resume'))); } if (x == 2) { await sub.cancel(); log.add('cx'); } });
-  await Future.delayed(Duration(milliseconds: 60));
+  while (!log.contains('cx')) { await Future.delayed(Duration(milliseconds: 2)); }
   print(log.join(' '));
   print(await deep(500));
   var c = Completer<int>();

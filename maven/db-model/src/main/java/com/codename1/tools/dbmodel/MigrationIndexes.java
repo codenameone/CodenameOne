@@ -56,10 +56,13 @@ final class MigrationIndexes {
     private static final Pattern COLUMN_KEY = Pattern.compile("^\\s*" + ID + "\\s+[^,]*?\\b(?:UNIQUE|PRIMARY\\s+KEY)\\b",
             Pattern.CASE_INSENSITIVE);
 
+    private static final Pattern NOT_CODE = Pattern.compile("(?s)/\\*.*?\\*/|(?:--|#)[^\\n]*|'(?:[^'\\\\]|\\\\.)*+'"
+            + "|(\"\\w+\")|\"[^\"\\n]*\"");
+
     private final Map<String, Set<String>> leading = new HashMap<String, Set<String>>();
 
     void read(String sql) {
-        String text = stripComments(sql);
+        String text = bare(sql);
         Matcher m = CREATE_INDEX.matcher(text);
         while (m.find()) {
             add(m.group(2), m.group(3));
@@ -135,6 +138,7 @@ final class MigrationIndexes {
 
     private static int closing(String text, int open) {
         int depth = 0;
+        // cn1-rule: BracketsByHand - bare took comments and texts out of the statements before
         for (int i = open; i < text.length(); i++) {
             char c = text.charAt(i);
             if (c == '(') {
@@ -150,6 +154,7 @@ final class MigrationIndexes {
         java.util.List<String> out = new java.util.ArrayList<String>();
         int depth = 0;
         int start = 0;
+        // cn1-rule: BracketsByHand - bare took comments and texts out of the statements before
         for (int i = 0; i < body.length(); i++) {
             char c = body.charAt(i);
             if (c == '(') {
@@ -165,7 +170,14 @@ final class MigrationIndexes {
         return out;
     }
 
-    private static String stripComments(String sql) {
-        return sql.replaceAll("(?s)/\\*.*?\\*/", " ").replaceAll("(?m)(--|#).*$", " ");
+    /// The statements without comments and without what stands in quotes, either of which may hold a parenthesis.
+    /// A name in double quotes stays.
+    private static String bare(String sql) {
+        Matcher m = NOT_CODE.matcher(sql);
+        StringBuffer out = new StringBuffer();
+        while (m.find()) {
+            m.appendReplacement(out, m.group(1) != null ? "$1" : " ");
+        }
+        return m.appendTail(out).toString();
     }
 }

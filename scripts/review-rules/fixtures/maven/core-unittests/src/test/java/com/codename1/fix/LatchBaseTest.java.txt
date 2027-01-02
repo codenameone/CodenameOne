@@ -1,0 +1,5 @@
+package com.codename1.fix;
+
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class LatchBaseTest {
+}

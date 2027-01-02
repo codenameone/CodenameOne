@@ -642,6 +642,7 @@ public class NativeSignatureVerifier {
     /** Index of the ')' closing the '(' at {@code open}, or -1. */
     private static int matchParen(String code, int open) {
         int depth = 0;
+        // cn1-rule: BracketsByHand - blankNonCode took comments and texts out of the code before
         for (int iter = open; iter < code.length(); iter++) {
             char c = code.charAt(iter);
             if (c == '(') {
@@ -806,6 +807,7 @@ public class NativeSignatureVerifier {
         List<String> parts = new ArrayList<String>();
         int depth = 0;
         int start = 0;
+        // cn1-rule: BracketsByHand - blankNonCode took comments and texts out of the code before
         for (int iter = 0; iter < text.length(); iter++) {
             char c = text.charAt(iter);
             if (c == '(' || c == '[' || c == '<') {

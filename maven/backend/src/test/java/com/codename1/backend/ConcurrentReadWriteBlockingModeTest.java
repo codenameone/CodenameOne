@@ -84,6 +84,7 @@ class ConcurrentReadWriteBlockingModeTest {
                 writer.start();
                 peer.write(ByteBuffer.wrap(new byte[] {1}));
                 byte[] in = new byte[16];
+                // cn1-rule: ReadsOnce - one byte is sent, and any byte read will do
                 int n = ServerSocket.read(fd, in, 0, in.length);
                 writer.join();
                 if (n <= 0) {

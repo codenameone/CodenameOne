@@ -244,6 +244,7 @@ public class DocumentEditor extends Container {
                     removeComponent(p.component);
                 } else if (!p.embedded.equals(((LayoutItem) w[1]).component)) {
                     // an edit or an undo replaced it: the document wins
+                    // cn1-rule: ActsOnOldAnswer - comparing the embedded component changes no peers
                     peers.remove(key);
                     removeComponent(p.component);
                 }

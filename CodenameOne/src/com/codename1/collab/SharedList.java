@@ -90,6 +90,7 @@ public final class SharedList extends SharedSequence {
         CollabDocument doc = getDocument();
         doc.beginGroupInternal();
         try {
+            // cn1-rule: RemovesThenRefuses - both places were checked above, before anything is taken out
             remove(from, 1);
             insert(to, value);
         } finally {

@@ -933,6 +933,8 @@ public final class SQLiteDatabase extends SQLiteClosable {
         while (i < n) {
             char c = sql.charAt(i);
             if (c == '\'' || c == '"' || c == '`' || c == '[') {
+                // cn1-rule: QuotesByHand - SQL doubles a quote inside a text, which reads as two texts side by
+                // side
                 int close = sql.indexOf(c == '[' ? ']' : c, i + 1);
                 if (close < 0) {
                     return true;

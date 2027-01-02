@@ -4109,7 +4109,7 @@ public class BackendBeansTest {
             // Expect: 100-continue is answered with the 413, never the invitation.
             assertEquals("HTTP/1.1 413", raw(port, "/sign", over, "Expect: 100-continue\r\n").substring(0, 12));
             // Chunked: no length up front, refused once it passes the limit.
-            assertEquals("HTTP/1.1 413", raw(port, "/sign", over, "chunked").substring(0, 12));
+            assertEquals("HTTP/1.1 413", raw(port, "/sign", over, "chunk size").substring(0, 12));
             assertEquals("HTTP/1.1 200", raw(port, "/sign", at, "chunked").substring(0, 12));
         } finally {
             backend.stop();
@@ -4202,14 +4202,15 @@ public class BackendBeansTest {
     }
 
     /// One POST over a raw socket; `extra` is a header block, or "chunked" to
-    /// send the body as one chunk. Answers the status line and what follows,
+    /// send the body as one chunk, or "chunk size" for no more than that chunk's size. Answers the status line and what follows,
     /// with only the head written first when the request expects a 100.
     private static String raw(int port, String path, String body, String extra) throws Exception {
         java.net.Socket sock = new java.net.Socket("127.0.0.1", port);
         try {
             sock.setSoTimeout(5000);
             byte[] bytes = body.getBytes("UTF-8");
-            boolean chunked = "chunked".equals(extra);
+            boolean sizeOnly = "chunk size".equals(extra);
+            boolean chunked = sizeOnly || "chunked".equals(extra);
             StringBuilder head = new StringBuilder("POST " + path + " HTTP/1.1\r\nHost: x\r\n"
                     + "Content-Type: text/plain\r\nConnection: close\r\n");
             head.append(chunked ? "Transfer-Encoding: chunked\r\n" : "Content-Length: " + bytes.length + "\r\n");
@@ -4223,14 +4224,18 @@ public class BackendBeansTest {
             java.io.InputStream in = sock.getInputStream();
             if (extra != null && extra.startsWith("Expect")) {
                 // The server's answer to the head alone.
-                byte[] first = new byte[64];
-                int n = in.read(first);
-                return new String(first, 0, Math.max(n, 0), "US-ASCII");
+                byte[] status = new byte[12];
+                new java.io.DataInputStream(in).readFully(status);
+                return new String(status, "US-ASCII");
             }
             if (chunked) {
                 out.write((Integer.toHexString(bytes.length) + "\r\n").getBytes("US-ASCII"));
-                out.write(bytes);
-                out.write("\r\n0\r\n\r\n".getBytes("US-ASCII"));
+                // A chunk that is too large is refused for its size. Were it sent as well, the server
+                // would close on bytes it has not read, and that reset can overtake the answer.
+                if (!sizeOnly) {
+                    out.write(bytes);
+                    out.write("\r\n0\r\n\r\n".getBytes("US-ASCII"));
+                }
             } else {
                 out.write(bytes);
             }

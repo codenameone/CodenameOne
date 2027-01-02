@@ -38,6 +38,7 @@ public interface JourneyEnrollmentRepository extends CrudRepository<JourneyEnrol
 
     List<JourneyEnrollment> findByStatusAndResumeAtLessThanEqual(String status, Instant now);
 
+    // cn1-rule: KeepsOldRows - only updatedAt changes, and the caller that got the row sets it itself
     @Modifying
     @Query("update JourneyEnrollment e set e.updatedAt = :claim where e.id = :id and e.updatedAt = :seen")
     int claim(@Param("id") String id, @Param("seen") Instant seen, @Param("claim") Instant claim);

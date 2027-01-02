@@ -107,6 +107,7 @@ public final class FrameDriver {
         FrameCallback[] snapshot = CALLBACKS.toArray(new FrameCallback[CALLBACKS.size()]);
         for (FrameCallback c : snapshot) {
             if (CALLBACKS.contains(c) && !c.doFrame(now)) {
+                // cn1-rule: ActsOnOldAnswer - taken out by what it is, and gone already is as good
                 CALLBACKS.remove(c);
             }
         }

@@ -285,6 +285,7 @@ public class OutputStreamWriter extends java.io.Writer {
                 return;
             }
             if(pendingHigh != 0) {
+                // cn1-rule: GrowsPieceByPiece - it is one character, held over from the last write
                 str = pendingHigh + str;
                 pendingHigh = 0;
             }

@@ -103,6 +103,8 @@ public abstract class ComponentAdapter {
     public abstract boolean isCellEditable(int row, int column);
 
     /// The text of the cell.
+    // cn1-rule: WrapperMissesThis - Swing calls it on its one thread, and all of these end in the one method a
+    // wrapper overrides
     public String getString() {
         return getString(convertColumnIndexToModel(column));
     }
@@ -113,6 +115,8 @@ public abstract class ComponentAdapter {
     }
 
     /// The text at a view row and a model column.
+    // cn1-rule: WrapperMissesThis - Swing calls it on its one thread, and all of these end in the one method a
+    // wrapper overrides
     public String getFilteredStringAt(int row, int column) {
         return getStringAt(convertRowIndexToModel(row), column);
     }
@@ -124,6 +128,8 @@ public abstract class ComponentAdapter {
     }
 
     /// The value of the cell.
+    // cn1-rule: WrapperMissesThis - Swing calls it on its one thread, and all of these end in the one method a
+    // wrapper overrides
     public Object getValue() {
         return getValue(convertColumnIndexToModel(column));
     }
@@ -134,6 +140,8 @@ public abstract class ComponentAdapter {
     }
 
     /// The value at a view row and a model column.
+    // cn1-rule: WrapperMissesThis - Swing calls it on its one thread, and all of these end in the one method a
+    // wrapper overrides
     public Object getFilteredValueAt(int row, int column) {
         return getValueAt(convertRowIndexToModel(row), column);
     }

@@ -1304,10 +1304,9 @@ class BackendHttpIntegrationTest {
             }
         }
         Process ps = new ProcessBuilder("ps", "-o", "rss=", "-p", pid).start();
-        byte[] out = new byte[64];
-        int n = ps.getInputStream().read(out);
+        String out = new java.util.Scanner(ps.getInputStream(), "US-ASCII").useDelimiter("\\A").next();
         ps.waitFor();
-        return Long.parseLong(new String(out, 0, Math.max(n, 0), StandardCharsets.US_ASCII).trim());
+        return Long.parseLong(out.trim());
     }
 
     @Test
@@ -2652,11 +2651,10 @@ class BackendHttpIntegrationTest {
             out.flush();
             // The client is entitled to wait here. A server that never answers
             // makes every such client pay its whole timeout before sending.
-            byte[] interim = new byte[64];
-            int n = socket.getInputStream().read(interim);
-            String head = new String(interim, 0, Math.max(n, 0), StandardCharsets.UTF_8);
-            assertTrue(head.startsWith("HTTP/1.1 100"),
-                    "expected an interim 100 Continue, got: " + head.trim());
+            byte[] interim = new byte[12];
+            new java.io.DataInputStream(socket.getInputStream()).readFully(interim);
+            assertEquals("HTTP/1.1 100", new String(interim, StandardCharsets.UTF_8),
+                    "expected an interim 100 Continue");
         } finally {
             socket.close();
         }

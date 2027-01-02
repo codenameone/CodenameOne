@@ -1,0 +1,203 @@
+package com.codename1.fix;
+
+import com.codename1.ui.CN;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
+class OrderFix {
+    interface TextListener {
+        void changed(String s);
+    }
+
+    interface Answer {
+        void answered(String s);
+    }
+
+    TextListener listener;
+    Map<String, String> objects = new HashMap<String, String>();
+    Set<String> taken = new HashSet<String>();
+    OrderFix last;
+    int asked;
+    int depth;
+    String report;
+
+    void tell(String s) {
+        listener.changed(s);
+    }
+
+    void replace(String name, String value) {
+        String old = objects.get(name);
+        if (old != null) {
+            tell(old);
+        }
+        objects.put(name, value); // BAD ActsOnOldAnswer
+    }
+
+    void fill(String name, String value) {
+        String old = objects.get(name);
+        if (old == null) {
+            tell(name);
+            objects.put(name, value);
+        }
+    }
+
+    void replaceFirst(String name, String value) {
+        String old = objects.get(name);
+        objects.put(name, value);
+        if (old != null) {
+            tell(old);
+        }
+    }
+
+    void join() {
+        tell("x"); // BAD JoinsAfterTelling
+        last = this;
+    }
+
+    void joinFirst() {
+        last = this;
+        tell("x");
+    }
+
+    void remove(int i) {
+        depth -= i;
+    }
+
+    void insert(int i) {
+        if (i > depth) {
+            throw new IndexOutOfBoundsException();
+        }
+    }
+
+    void move(int from, int to) {
+        remove(from); // BAD RemovesThenRefuses
+        insert(to);
+    }
+
+    void any(int from) {
+        remove(from);
+        tell("moved");
+    }
+
+    void enter() {
+        int before = depth;
+        depth = 0; // BAD ChangedBeforeTry
+        check();
+        try {
+            tell("in");
+        } finally {
+            depth = before;
+        }
+    }
+
+    void enterTwice() {
+        int before = depth;
+        try {
+            depth = 0;
+            check();
+        } finally {
+            depth = before;
+        }
+        check();
+        try {
+            depth = 1;
+            tell("in");
+        } finally {
+            depth = before;
+        }
+    }
+
+    void enterSafely() {
+        int before = depth;
+        check();
+        depth = 0;
+        try {
+            tell("in");
+        } finally {
+            depth = before;
+        }
+    }
+
+    void check() {
+    }
+
+    void shoot(String name) {
+        taken.add(name); // BAD ReservedThenFails
+        try {
+            tell(name);
+        } catch (IllegalStateException e) {
+            check();
+        }
+    }
+
+    void shootAgain(String name) {
+        taken.add(name);
+        try {
+            tell(name);
+        } catch (IllegalStateException e) {
+            taken.remove(name);
+        }
+    }
+
+    void ask(String q, Answer a) {
+        CN.callSerially(() -> a.answered(q));
+    }
+
+    void open() {
+        ask("report", r -> show(r));
+    }
+
+    void show(String r) {
+        final int mine = ++asked; // BAD NumberedOnArrival
+        ask(r, x -> {
+            if (mine == asked) {
+                tell(x);
+            }
+        });
+    }
+
+    void openNumbered() {
+        final int mine = ++asked;
+        ask("report", x -> {
+            if (mine == asked) {
+                tell(x);
+            }
+        });
+    }
+
+    String load() {
+        return "loaded";
+    }
+
+    void review() {
+        final String answer = load();
+        CN.callSeriallyAndWait(() -> {
+            report = answer; // BAD OlderReplacesNewer
+        });
+    }
+
+    void reviewNumbered(int turn) {
+        final String answer = load();
+        CN.callSeriallyAndWait(() -> {
+            if (turn == asked) {
+                report = answer;
+            }
+        });
+    }
+
+    String recheck() {
+        check(s -> report = s);
+        long deadline = System.currentTimeMillis() + 100;
+        return deadline > 0 ? report : null;
+    }
+
+    void check(Answer a) {
+        CN.setTimeout(10000, () -> a.answered(null)); // BAD TimerPastDeadline
+    }
+
+    void unhurried(Answer a) {
+        CN.setTimeout(10000, () -> a.answered(null));
+    }
+}

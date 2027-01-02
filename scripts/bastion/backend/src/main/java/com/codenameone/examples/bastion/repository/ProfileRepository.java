@@ -29,6 +29,7 @@ import com.codenameone.examples.bastion.domain.Profile;
 public interface ProfileRepository extends CrudRepository<Profile, String> {
     /// Writes the row without changing it, which holds it until the
     /// transaction ends: what serializes two password changes of one account.
+    // cn1-rule: KeepsOldRows - the statement changes nothing, it only takes the row's lock
     @Modifying
     @Query("update Profile p set p.createdAt = p.createdAt where p.username = :username")
     int hold(@Param("username") String username);

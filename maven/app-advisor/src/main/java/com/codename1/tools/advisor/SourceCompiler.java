@@ -217,6 +217,8 @@ final class SourceCompiler {
             boolean statics = name < start - 1 && Character.isUpperCase(text.charAt(name));
             Map<String, String> one = new TreeMap<String, String>();
             one.put("Cn1Members.java", "class Cn1Members { }");
+            // cn1-rule: DropsProblems - the source is an empty class of ours, and the answer is what the reader
+            // found
             run(one, out, new Reader(owner, type(path, text), statics, found));
         }
         delete(out);

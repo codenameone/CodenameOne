@@ -1,0 +1,21 @@
+package com.codename1.fix;
+
+import java.util.concurrent.CountDownLatch;
+
+class LatchFixTest extends LatchBaseTest {
+    private final CountDownLatch over = new CountDownLatch(1); // BAD LatchOfAllTests
+
+    @Test
+    void one(boolean fails, Object thrown) {
+        assertEquals(fails, thrown instanceof Error); // BAD FalseIsAnything
+        assertEquals(true, thrown instanceof Error);
+    }
+
+    @Test
+    void two() {
+        over.countDown();
+    }
+
+    static void assertEquals(Object a, Object b) {
+    }
+}

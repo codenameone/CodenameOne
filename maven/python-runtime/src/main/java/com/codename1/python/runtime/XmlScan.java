@@ -592,6 +592,7 @@ final class XmlScan {
                     throw DECLINE;
                 }
                 char q = s.charAt(j);
+                // cn1-rule: QuotesByHand - an attribute of XML has no escapes but entities, which hold no quote
                 int ve = q == '"' || q == '\'' ? s.indexOf(q, j + 1) : -1;
                 if (ve < 0 || ve > e) {
                     throw DECLINE;

@@ -165,6 +165,7 @@ public final class CSSFilterParser {
         List<String> out = new ArrayList<String>();
         int depth = 0;
         int start = 0;
+        // cn1-rule: BracketsByHand - a filter list is functions of plain numbers, and holds no texts
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
             if (c == '(') {

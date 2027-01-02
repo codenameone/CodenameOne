@@ -102,6 +102,8 @@ final class CacheKeyCompiler {
         for (int i = 0; i < e.length(); i++) {
             char c = e.charAt(i);
             if (c == '\'') {
+                // cn1-rule: QuotesByHand - a literal of a cache key has no escapes, and a doubled quote closes it
+                // and opens it again
                 quoted = !quoted;
             } else if (c == '+' && !quoted) {
                 out.add(e.substring(start, i));

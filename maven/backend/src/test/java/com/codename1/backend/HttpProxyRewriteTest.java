@@ -64,10 +64,9 @@ class HttpProxyRewriteTest {
             assertEquals("yes", c.getHeaderField("X-Via"));
             assertNull(c.getHeaderField("X-Upstream"));
             InputStream in = c.getErrorStream();
-            byte[] body = new byte[256];
-            int n = in.read(body);
+            String body = new java.util.Scanner(in, "UTF-8").useDelimiter("\\A").next();
             in.close();
-            assertEquals("auth=secret key=null", new String(body, 0, n, "UTF-8"));
+            assertEquals("auth=secret key=null", body);
         } finally {
             b.stop();
         }

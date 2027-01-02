@@ -288,6 +288,7 @@ final class NativeBodies {
             return -1;
         }
         int parens = 0;
+        // cn1-rule: BracketsByHand - the brackets are those of a C parameter list, which holds no texts
         while (j >= 0) {
             char c = t.charAt(j);
             if (c == ')') {

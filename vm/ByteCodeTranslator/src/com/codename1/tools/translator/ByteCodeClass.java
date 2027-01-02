@@ -880,6 +880,8 @@ public class ByteCodeClass {
                     return true;
                 }
                 if(bi.getBaseClassObject() != null) {
+                    // cn1-rule: VisitsAgain - interfaces nest a few deep, and a set for every question would cost
+                    // more
                     boolean b = bi.isMethodFromBaseOrInterface(bm);
                     if(b) {
                         return true;
@@ -983,6 +985,7 @@ public class ByteCodeClass {
         }
         if (baseInterfacesObject != null) {
             for (ByteCodeClass bc : baseInterfacesObject) {
+                // cn1-rule: VisitsAgain - interfaces nest a few deep, and a set for every question would cost more
                 if (bc.isInterfaceInHierarchy(className)) {
                     return true;
                 }
@@ -2874,6 +2877,7 @@ public class ByteCodeClass {
             }
             // check if one of the interfaces we implement derives from this interface
             for(ByteCodeClass i : baseInterfacesObject) {
+                // cn1-rule: VisitsAgain - interfaces nest a few deep, and a set for every question would cost more
                 if(i.getBaseClassObject() == interfaceObj || i.doesImplement(interfaceObj)) {
                     return true;
                 }
@@ -3775,19 +3779,6 @@ public class ByteCodeClass {
             initial++;
         }
         return initial;
-    }
-    
-    public int getMethodCountIncludingBase() {
-        int size = methods.size();
-        if(baseClassObject != null) {
-            size += baseClassObject.getMethodCountIncludingBase();
-        }
-        if(baseInterfacesObject != null) {
-            for(ByteCodeClass bo : baseInterfacesObject) {
-                size += bo.getMethodCountIncludingBase();
-            }
-        }
-        return size;
     }
     
     /// Whether this class, or any superclass, declares something the collector traces: a

@@ -592,6 +592,8 @@ public final class ThemeAudit {
             return null;
         }
         int depth = 0;
+        // cn1-rule: BracketsByHand - only colours and sizes are told apart here; a text with a parenthesis reads
+        // as no variable
         for (int i = 3; i < v.length(); i++) {
             char c = v.charAt(i);
             if (c == '(') {

@@ -3013,7 +3013,17 @@ public class Toolbar extends Container {
     }
 
     @Override
+    protected void initComponent() {
+        super.initComponent();
+        if (hideShowMotion != null) {
+            // it was taken off while it moved
+            registerForAnimation();
+        }
+    }
+
+    @Override
     protected void deinitialize() {
+        deregisterFromAnimation();
         clearNativeTitleBarRegions();
         super.deinitialize();
     }
@@ -3548,7 +3558,7 @@ public class Toolbar extends Container {
             }
         }
         hideShowMotion = Motion.createSplineMotion(getY(), -getHeight(), 300);
-        getComponentForm().registerAnimated(this);
+        registerForAnimation();
         hideShowMotion.start();
     }
 
@@ -3568,7 +3578,7 @@ public class Toolbar extends Container {
             return;
         }
         hideShowMotion = Motion.createSplineMotion(getY(), initialY, 300);
-        f.registerAnimated(this);
+        registerForAnimation();
         hideShowMotion.start();
     }
 
@@ -3587,7 +3597,7 @@ public class Toolbar extends Container {
             f.repaint();
             boolean finished = hideShowMotion.isFinished();
             if (finished) {
-                f.deregisterAnimated(this);
+                deregisterFromAnimation();
                 hideShowMotion = null;
             }
             return !finished;

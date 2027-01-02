@@ -759,6 +759,8 @@ public class JTree extends JComponent implements Accessible, Scrollable {
                 } catch (ExpandVetoException e) {
                     return;
                 }
+                // cn1-rule: ActsOnOldAnswer - the state is what the caller asked for, whatever a listener did
+                // meanwhile
                 expandedState.put(p, Boolean.TRUE);
                 opened = true;
                 fireTreeExpanded(p);
@@ -773,6 +775,8 @@ public class JTree extends JComponent implements Accessible, Scrollable {
                     treeDidChange();
                     return;
                 }
+                // cn1-rule: ActsOnOldAnswer - the state is what the caller asked for, whatever a listener did
+                // meanwhile
                 expandedState.put(path, Boolean.TRUE);
                 treeDidChange();
                 fireTreeExpanded(path);
@@ -785,6 +789,8 @@ public class JTree extends JComponent implements Accessible, Scrollable {
             } catch (ExpandVetoException e) {
                 return;
             }
+            // cn1-rule: ActsOnOldAnswer - the state is what the caller asked for, whatever a listener did
+            // meanwhile
             expandedState.put(path, Boolean.FALSE);
             if (editingPath != null && path.isDescendant(editingPath) && !path.equals(editingPath)) {
                 cancelEditing();

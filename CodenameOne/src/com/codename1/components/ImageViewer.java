@@ -368,7 +368,8 @@ public class ImageViewer extends Component {
         } else {
             image.lock();
         }
-        if (image.isAnimation()) {
+        // a zoom that was under way when this left the form goes on
+        if (image.isAnimation() || zooming) {
             registerForAnimation();
         }
         eagerLock();
@@ -422,6 +423,7 @@ public class ImageViewer extends Component {
     @Override
     public void deinitialize() {
         super.deinitialize();
+        deregisterFromAnimation();
         image.unlock();
         eagerUnlock();
     }
@@ -1412,13 +1414,7 @@ public class ImageViewer extends Component {
             updatePositions();
             repaint();
             if (image.isAnimation()) {
-                // The top level, matching every other registration here: inside a
-                // Window getComponentForm() is null, so swapping in an animated image
-                // silently stopped animating it.
-                TopLevelContainer swapTop = getTopLevelContainer();
-                if (swapTop != null) {
-                    swapTop.registerAnimated(this);
-                }
+                registerForAnimation();
             }
         }
     }

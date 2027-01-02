@@ -152,6 +152,8 @@ final class OpenApiWriter {
     static String templatePath(String pattern) {
         StringBuilder out = new StringBuilder();
         int i = 0;
+        // cn1-rule: BracketsByHand - a route has no texts, and a regular expression in it has to balance its
+        // braces
         while (i < pattern.length()) {
             char c = pattern.charAt(i);
             if (c != '{') {
@@ -161,6 +163,8 @@ final class OpenApiWriter {
             }
             int depth = 0;
             int end = i;
+            // cn1-rule: BracketsByHand - a route has no texts, and a regular expression in it has to balance its
+            // braces
             for (; end < pattern.length(); end++) {
                 char e = pattern.charAt(end);
                 if (e == '{') {

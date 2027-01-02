@@ -334,6 +334,22 @@ class ImageViewerTest extends UITestBase {
                 "and the sideways jitter of a gesture it passed on must not move the image");
     }
 
+    @FormTest
+    void aZoomThatTheFormInterruptsGoesOnWhenItIsBack() throws Exception {
+        ImageViewer viewer = zoomedViewer();
+        Form f = viewer.getComponentForm();
+        viewer.setAnimateZoom(true);
+        viewer.setZoom(3f);
+        assertTrue(getPrivateField(viewer, "zooming", Boolean.class), "the zoom is animated, or this proves nothing");
+        new Form().show();
+        DisplayTest.flushEdt();
+        f.show();
+        DisplayTest.flushEdt();
+        java.util.List<?> animated = getPrivateField(f, "animatableComponents", java.util.List.class);
+        assertTrue(!getPrivateField(viewer, "zooming", Boolean.class) || animated != null && animated.contains(viewer),
+                "nothing would ever finish the zoom");
+    }
+
     /// A viewer big enough to lay out, holding an image small enough that zooming it
     /// overflows the viewer in both directions.
     private ImageViewer zoomedViewer() {

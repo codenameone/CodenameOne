@@ -2240,6 +2240,8 @@ final class RoomGenerator {
         while (i < sql.length()) {
             char c = sql.charAt(i);
             if (c == '\'' || c == '"' || c == '`') {
+                // cn1-rule: QuotesByHand - SQL doubles a quote inside a text, which reads as two texts side by
+                // side
                 int j = sql.indexOf(c, i + 1);
                 if (j < 0) {
                     throw new RoomError(w + ": unterminated quote in query");

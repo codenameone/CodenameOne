@@ -34,7 +34,7 @@ public interface DisputeRepository extends CrudRepository<Dispute, String> {
     Dispute findByEventId(String eventId);
     List<Dispute> findByOrderId(String orderId);
     /// Moves a dispute from `from` to `to` only while it is still at `from`.
-    @Modifying
+    @Modifying(clearAutomatically = true)
     @Query("update Dispute d set d.status = :to, d.updatedAt = :at where d.id = :id and d.status = :from")
     int move(@Param("id") String id, @Param("from") String from, @Param("to") String to,
             @Param("at") Instant at);

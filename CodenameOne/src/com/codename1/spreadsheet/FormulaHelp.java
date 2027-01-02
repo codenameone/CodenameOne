@@ -497,6 +497,7 @@ final class FormulaHelp {
         java.util.ArrayList<String> out = new java.util.ArrayList<String>();
         int depth = 0;
         int start = 0;
+        // cn1-rule: BracketsByHand - the text is our own list of argument names, and holds no quotes
         for (int i = 0; i < args.length(); i++) {
             char c = args.charAt(i);
             if (c == '[') {

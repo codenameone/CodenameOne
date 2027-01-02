@@ -42,6 +42,7 @@ class PosPeripheralsTest extends UITestBase {
 
     static byte[] drain(MemoryLink l) throws IOException {
         byte[] buf = new byte[4096];
+        // cn1-rule: ReadsOnce - the link is a queue in memory and answers all that was written
         int n = l.read(buf, 0, buf.length, 200);
         byte[] out = new byte[n];
         System.arraycopy(buf, 0, out, 0, n);

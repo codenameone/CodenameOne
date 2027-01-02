@@ -306,6 +306,7 @@ public final class InterpClass {
     /// Whether `sub` reaches `parent` through its interpreted superinterfaces.
     private static boolean extendsInterface(InterpClass sub, InterpClass parent) {
         for (InterpClass up : sub.interpInterfaces) {
+            // cn1-rule: VisitsAgain - interfaces nest a few deep, and a set for every question would cost more
             if (up == parent || (up != null && extendsInterface(up, parent))) {  //NOPMD CompareObjectsWithEquals - one class object, not an equal one
                 return true;
             }

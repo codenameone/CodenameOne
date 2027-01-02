@@ -136,6 +136,7 @@ public final class CityForm {
     /// Asks for the route between the two points, as given by
     /// [#pick(LatLng, LatLng)] in a test.
     void pick(LatLng a, LatLng b) {
+        // cn1-rule: RemovesThenRefuses - clearing first is meant, as both ends are new
         clear();
         tapped(a);
         tapped(b);

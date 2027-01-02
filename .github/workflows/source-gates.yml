@@ -213,6 +213,27 @@ jobs:
           done
           exit "$status"
 
+      # Mistakes that reviews kept finding, looked for with javac's own types over the whole
+      # tree. A finding is fixed or excused on its line, see the script.
+      - uses: actions/setup-java@v5
+        if: ${{ !cancelled() }}
+        with:
+          distribution: zulu
+          java-version: '17'
+
+      - name: Use Google's copy of Maven Central first
+        uses: ./.github/actions/maven-central-mirror
+
+      - name: Self-test the review rules
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: scripts/check-review-rules.py --self-test
+
+      - name: Review rules over every Java source
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: scripts/check-review-rules.py
+
       # Dependabot reads the default branch, so it reports a vulnerable version only
       # after the pull request that added it was merged. Only what the change adds is
       # judged, and a change that adds no dependency asks nobody anything.

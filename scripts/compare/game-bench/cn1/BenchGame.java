@@ -68,6 +68,7 @@ public class BenchGame extends Component {
 
     protected void initComponent() {
         super.initComponent();
+        // cn1-rule: AnimatesForever - the one screen of a measurement, shown until the program ends
         getComponentForm().registerAnimated(this);
     }
 

@@ -454,7 +454,12 @@ final class StyleSheet {
         int depth = 0;
         for (int i = open; i < text.length(); i++) {
             char c = text.charAt(i);
-            if (c == '{') {
+            if (c == '"' || c == '\'') {
+                // a brace in a text closes nothing
+                for (i++; i < text.length() && text.charAt(i) != c; i++) {
+                    if (text.charAt(i) == '\\') i++;
+                }
+            } else if (c == '{') {
                 depth++;
             } else if (c == '}') {
                 depth--;

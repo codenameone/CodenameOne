@@ -2151,6 +2151,32 @@ class CSSEngine {
         return null;
     }
 
+    /// The text that a CSS string stands for: a backslash goes before a character that is meant as it is, or before
+    /// the hexadecimal number of one, which a space may end.
+    static String unescape(String s) {
+        StringBuilder b = new StringBuilder();
+        int i = 0;
+        while (i < s.length()) {
+            char c = s.charAt(i++);
+            if (c != '\\' || i == s.length()) {
+                b.append(c);
+                continue;
+            }
+            int end = i;
+            while (end < s.length() && end < i + 6 && Character.digit(s.charAt(end), 16) >= 0) {
+                end++;
+            }
+            if (end == i) {
+                b.append(s.charAt(i++));
+                continue;
+            }
+            int code = Integer.parseInt(s.substring(i, end), 16);
+            b.append(Character.toChars(code == 0 || code > 0x10ffff ? 0xfffd : code));
+            i = end < s.length() && CSSParser.isWhiteSpace(s.charAt(end)) ? end + 1 : end;
+        }
+        return b.toString();
+    }
+
     /// Handles a CSS content property
     ///
     /// #### Parameters
@@ -2193,16 +2219,19 @@ class CSSEngine {
             for (int i = 0; i < content.length(); i++) {
                 char c = content.charAt(i);
                 Label lbl = null;
-                if (c == '"') {
+                if (c == '\\' && segment && i + 1 < content.length()) {
+                    i++; //NOPMD AvoidReassigningLoopVariables - what is escaped ends nothing
+                    str = str + c + content.charAt(i);
+                } else if (c == '"') {
                     segment = !segment;
                     if ((!segment) && (str.length() > 0)) {
-                        lbl = new Label(str);
+                        lbl = new Label(unescape(str));
                         str = "";
                     }
                 } else if (CSSParser.isWhiteSpace(c)) {
                     if (segment) {
                         str += c;
-                        lbl = new Label(str);
+                        lbl = new Label(unescape(str));
                     } else if (str.length() > 0) {
                         lbl = evalContentExpression(htmlC, str, element, selector);
                         if (lbl == null) { // if we didn't find a match we search for the following expressions which are used to remove added content

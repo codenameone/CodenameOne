@@ -69,6 +69,7 @@ public interface ProfileRepository extends CrudRepository<Profile, String> {
     @Query("select p.createdAt from Profile p where p.createdAt >= :since")
     List<Instant> signUps(@Param("since") Instant since);
 
+    // cn1-rule: KeepsOldRows - nobody reads the time after it is written
     @Modifying
     @Query("update Profile p set p.lastSeenAt = :at where p.username = :username")
     int seen(@Param("username") String username, @Param("at") Instant at);

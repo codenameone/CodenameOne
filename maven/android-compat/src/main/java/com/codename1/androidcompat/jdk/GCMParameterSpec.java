@@ -38,7 +38,7 @@ public class GCMParameterSpec implements java.security.spec.AlgorithmParameterSp
         if (src == null) {
             throw new IllegalArgumentException("src array is null");
         }
-        if (offset < 0 || len < 0 || offset + len > src.length) {
+        if (offset < 0 || len < 0 || len > src.length - offset) {
             throw new IllegalArgumentException("Invalid offset/length combination");
         }
         this.tLen = tLen;

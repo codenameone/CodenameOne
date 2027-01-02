@@ -3565,6 +3565,8 @@ public class UIManager {
                             }
                             imageCache.put(bgImageStr, im);
                         }
+                        // cn1-rule: ActsOnOldAnswer - the image was made from the text read above, and making it
+                        // tells nobody who writes here
                         themeProps.put(id + Style.BG_IMAGE, im);
                     } catch (IOException ex) {
                         Log.p("failed to parse image for id = " + id + Style.BG_IMAGE);

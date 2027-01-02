@@ -367,6 +367,7 @@ public final class AppUpdates {
         r.setFailSilently(true);
         r.setTimeout(POLICY_TIMEOUT_MS);
         final PolicyRequest req = r;
+        // cn1-rule: TimerPastDeadline - this timer is the deadline itself, for a request that never ends
         CN.setTimeout(POLICY_TIMEOUT_MS + 2000, new Runnable() {
             @Override
             public void run() {
@@ -854,6 +855,7 @@ public final class AppUpdates {
                 }
             }
         };
+        // cn1-rule: TimerPastDeadline - this timer is the deadline itself, for a request that never ends
         CN.setTimeout(POLICY_TIMEOUT_MS + 2000, new Runnable() {
             @Override
             public void run() {

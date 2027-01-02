@@ -408,6 +408,7 @@ final class SyncLog {
             // Its own content did not change, so it is only logged when it moved.
             Object moved = entry(session, other, other.identifier(dependent), false, false, entries);
             if (moved != null) {
+                // cn1-rule: VisitsAgain - entry answers null for a row it has seen, so every row is followed once
                 dependents(session, moved, entries);
             }
         }

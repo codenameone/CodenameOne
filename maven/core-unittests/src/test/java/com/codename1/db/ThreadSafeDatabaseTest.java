@@ -43,6 +43,19 @@ public class ThreadSafeDatabaseTest extends UITestBase {
      */
     private static final long WORKER_STOP_TIMEOUT_MILLIS = 2000;
 
+    /// The statement and its counts go to the worker together, and a failure keeps its message.
+    @FormTest
+    public void testStatusOfAStatement() throws Exception {
+        Database db = TestCodenameOneImplementation.getInstance().openOrCreateDB("test_status.db");
+        ThreadSafeDatabase tsDb = new ThreadSafeDatabase(db);
+        Assertions.assertEquals(0, tsDb.executeStatus("CREATE TABLE foo (id INTEGER)", null, null));
+        Assertions.assertTrue(((TestCodenameOneImplementation.TestDatabase) db).getExecutedStatements()
+                .contains("CREATE TABLE foo (id INTEGER)"));
+        tsDb.close();
+        Assertions.assertTrue(tsDb.executeStatus("DROP TABLE foo", null, null) != 0);
+        Assertions.assertNotNull(tsDb.getStatusMessage());
+    }
+
     @FormTest
     public void testDelegation() throws Exception {
         Database db = TestCodenameOneImplementation.getInstance().openOrCreateDB("test_threadsafe.db");

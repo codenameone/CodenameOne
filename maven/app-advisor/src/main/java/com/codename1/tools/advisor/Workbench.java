@@ -79,6 +79,8 @@ final class Workbench {
             }
         }
         if (!changed.isEmpty()) {
+            // cn1-rule: DropsProblems - what is wrong in them is asked for again with the next report, which
+            // compiles them too
             compile();
         }
     }
@@ -366,6 +368,7 @@ final class Workbench {
         if (!path.equals(project.path(project.settings()))) {
             return out;
         }
+        // cn1-rule: LineStartEveryTime - a line of the settings is looked up once for a key press
         String line = text.substring(text.lastIndexOf('\n', Math.max(0, offset - 1)) + 1, offset);
         int eq = line.indexOf('=');
         if (offset > 0 && text.charAt(offset - 1) == '\n') {

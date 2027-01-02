@@ -48,6 +48,7 @@ public interface CardRepository extends CrudRepository<Card, String> {
     /// Writes the row without changing it, holding it until the transaction
     /// ends: a spend reads the card's state behind it, so a freeze or a new
     /// limit committed meanwhile is the one it sees.
+    // cn1-rule: KeepsOldRows - the statement changes nothing, it only takes the row's lock
     @Modifying
     @Query("update Card c set c.frozen = c.frozen where c.id = :id")
     int hold(@Param("id") String id);

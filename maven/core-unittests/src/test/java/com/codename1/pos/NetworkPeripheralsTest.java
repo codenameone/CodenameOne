@@ -134,6 +134,7 @@ class NetworkPeripheralsTest extends UITestBase {
         new InlineScale(p[0]).readStable().ready(w -> got[0] = w);
         assertEquals(12500, got[0].getMilligrams());
         byte[] buf = new byte[16];
+        // cn1-rule: ReadsOnce - the link is a queue in memory and answers all that was written
         int n = p[1].read(buf, 0, buf.length, 200);
         assertEquals("S\r\n", new String(buf, 0, n, "ISO-8859-1"));
     }

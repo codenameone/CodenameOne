@@ -184,6 +184,7 @@ public class CodenameOneGUIBuilder extends Lifecycle {
 
     @Override
     public void init(Object context) {
+        // cn1-rule: JoinsAfterTelling - nothing that starting the parent does asks for the active builder
         super.init(context);
         active = this;
         Resources global = Resources.getGlobalResources();
@@ -5424,6 +5425,7 @@ public class CodenameOneGUIBuilder extends Lifecycle {
 
     /** The offset the line containing {@code at} starts on. */
     private static int lineStartBefore(String text, int at) {
+        // cn1-rule: LineStartEveryTime - a line is looked up once for every rule that is changed
         return text.lastIndexOf('\n', Math.max(0, at - 1)) + 1;
     }
 
@@ -6744,6 +6746,7 @@ public class CodenameOneGUIBuilder extends Lifecycle {
      */
     private static int braceDepth(String code, int from, int to) {
         int depth = 0;
+        // cn1-rule: BracketsByHand - stripComments took comments and texts out of the code before
         for (int i = Math.max(0, from); i < to && i < code.length(); i++) {
             char c = code.charAt(i);
             if (c == '{') depth++;
@@ -6799,6 +6802,7 @@ public class CodenameOneGUIBuilder extends Lifecycle {
      */
     private static int matchingParenthesis(String text, int open) {
         int depth = 0;
+        // cn1-rule: BracketsByHand - stripComments took comments and texts out of the code before
         for (int at = open; at < text.length(); at++) {
             char c = text.charAt(at);
             if (c == '(') depth++;
@@ -7076,6 +7080,7 @@ public class CodenameOneGUIBuilder extends Lifecycle {
         int at = 0;
         int start = 0;
         int depth = 0;
+        // cn1-rule: BracketsByHand - a statement with a text in it is the developer's, wherever it is cut
         while (at < statements.length()) {
             char c = statements.charAt(at);
             if (c == '(' || c == '{') depth++;
@@ -7229,6 +7234,7 @@ public class CodenameOneGUIBuilder extends Lifecycle {
         while (true) {
             at = source.indexOf(marker, at);
             if (at < 0) return -1;
+            // cn1-rule: LineStartEveryTime - a line is looked up once for every marker, and a file has a few
             int lineStart = source.lastIndexOf('\n', at) + 1;
             int lineEnd = source.indexOf('\n', at);
             if (lineEnd < 0) lineEnd = source.length();
@@ -7964,6 +7970,7 @@ public class CodenameOneGUIBuilder extends Lifecycle {
      */
     private static int openingAngle(String code, int closeAt) {
         int depth = 0;
+        // cn1-rule: BracketsByHand - stripComments took comments and texts out of the code before
         for (int i = closeAt; i >= 0; i--) {
             char c = code.charAt(i);
             if (c == '>') depth++;

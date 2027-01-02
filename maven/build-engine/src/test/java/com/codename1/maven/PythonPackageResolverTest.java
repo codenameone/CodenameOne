@@ -221,6 +221,14 @@ public class PythonPackageResolverTest {
                         "# c\nnumpy==2.1  # pinned\n-r other.txt\n"));
     }
 
+    /// A marker quotes its value, and in a TOML text of the same quotes those are escaped.
+    @Test
+    public void requirementSpecsKeepEscapedQuotes() {
+        assertEquals(Arrays.asList("tomli; python_version < \"3.11\"", "attrs"),
+                PythonProjectImporter.requirementSpecs("[project]\nname = \"x\"\n"
+                        + "dependencies = [\"tomli; python_version < \\\"3.11\\\"\", 'attrs']\n", null));
+    }
+
     /// A tar header's size is untrusted: one claiming more bytes than the
     /// archive holds is refused, not truncated into a negative cast.
     @Test

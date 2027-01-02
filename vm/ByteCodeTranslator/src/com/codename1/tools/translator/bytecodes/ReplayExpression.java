@@ -143,6 +143,7 @@ public class ReplayExpression extends Instruction implements AssignableExpressio
                 i = j;
             } else if (Character.isDigit(c)) {
                 int j = i + 1;
+                // cn1-rule: NameWithoutUnderscore - this is a number in C, which has no underscore in it
                 while (j < n && (Character.isLetterOrDigit(s.charAt(j)))) {
                     j++;
                 }

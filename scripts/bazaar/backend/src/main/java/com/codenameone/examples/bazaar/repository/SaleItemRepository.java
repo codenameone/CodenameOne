@@ -37,6 +37,7 @@ public interface SaleItemRepository extends CrudRepository<SaleItem, String> {
 
     List<SaleItem> findByVariantId(String variantId);
 
+    // cn1-rule: KeepsOldRows - the caller sets the new state on the row it holds, and saves that
     @Modifying
     @Query("update SaleItem i set i.state = :to where i.id = :id and i.state = :from")
     int move(@Param("id") String id, @Param("from") String from, @Param("to") String to);
