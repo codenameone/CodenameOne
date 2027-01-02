@@ -255,6 +255,15 @@ public final class ServerSocket {
         }
     }
 
+    /// Ends what is sent on a connection and leaves it able to receive: the other side
+    /// reads the end of the stream after everything written so far. Quiet about failure,
+    /// as [#shutdown] is.
+    public static void shutdownOutput(int fd) {
+        if (fd >= 0) {
+            shutdownOutputImpl(fd);
+        }
+    }
+
     /// The address of a connection's other end as its raw bytes -- 4 for IPv4,
     /// 16 for IPv6 -- or null when the descriptor is not a connected socket.
     public static byte[] peerAddress(int fd) {
@@ -263,6 +272,7 @@ public final class ServerSocket {
 
     private static native byte[] peerAddressImpl(int fd);
     private static native void shutdownImpl(int fd);
+    private static native void shutdownOutputImpl(int fd);
     private static native int setReceiveTimeoutImpl(int fd, int millis);
     private static native int bindImpl(String host, int port, int backlog);
     private static native int boundPortImpl(int fd);

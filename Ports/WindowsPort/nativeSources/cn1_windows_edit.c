@@ -252,7 +252,8 @@ JAVA_BOOLEAN com_codename1_impl_windows_WindowsNative_editEntered___long_R_boole
 JAVA_BOOLEAN com_codename1_impl_windows_WindowsNative_editIsDone___long_R_boolean(
         CODENAME_ONE_THREAD_STATE, JAVA_LONG peer) {
     CN1Edit* e = (CN1Edit*) (intptr_t) peer;
-    return (e != NULL && e->done) ? JAVA_TRUE : JAVA_FALSE;
+    /* Ordered before the read of entered: a plain volatile read is not, on ARM64. */
+    return (e != NULL && InterlockedCompareExchange(&e->done, 0, 0)) ? JAVA_TRUE : JAVA_FALSE;
 }
 
 JAVA_OBJECT com_codename1_impl_windows_WindowsNative_editGetText___long_R_java_lang_String(

@@ -1053,6 +1053,18 @@ JAVA_VOID com_codename1_backend_ServerSocket_shutdownImpl___int(CODENAME_ONE_THR
 #endif
 }
 
+/* The sending half alone: what still arrives is accepted rather than answered with a
+ * reset, which would take the answer just written with it. */
+JAVA_VOID com_codename1_backend_ServerSocket_shutdownOutputImpl___int(CODENAME_ONE_THREAD_STATE, JAVA_INT fd) {
+#ifndef _WIN32
+    if(fd >= 0) {
+        shutdown(fd, SHUT_WR);
+    }
+#else
+    (void)fd;
+#endif
+}
+
 /* ------------------------------------------------------------------ */
 /* Reactor                                                            */
 /* ------------------------------------------------------------------ */

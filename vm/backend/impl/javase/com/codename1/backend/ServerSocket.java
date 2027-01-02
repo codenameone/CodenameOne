@@ -309,6 +309,21 @@ public final class ServerSocket {
         Deadlines.setReceive(fd, millis);
     }
 
+    /// Ends what is sent on a connection and leaves it able to receive: the other side
+    /// reads the end of the stream after everything written so far. Quiet about failure,
+    /// as [#shutdown] is.
+    public static void shutdownOutput(int fd) {
+        Object entry = Descriptors.get(fd);
+        if (entry instanceof SocketChannel) {
+            SocketChannel channel = (SocketChannel) entry; //NOPMD CloseResource - owned by the descriptor table
+            try {
+                channel.shutdownOutput();
+            } catch (IOException | RuntimeException ignored) {
+                // Already shut, closed, or never connected: see shutdown.
+            }
+        }
+    }
+
     /// The address of a connection's other end as its raw bytes -- 4 for IPv4,
     /// 16 for IPv6 -- or null when the descriptor is not a connected socket.
     public static byte[] peerAddress(int fd) {

@@ -2983,11 +2983,24 @@ public class Toolbar extends Container {
         }
     }
 
+    /// The title bar is that of the form on screen, which the form of this toolbar may not
+    /// be yet. It can have turned the chrome on all the same, when it was measured: that
+    /// stays for the toolbar on screen that uses it, and is undone when that one does not.
+    private void giveUpTitleBar() {
+        if (!isInitialized()) {
+            Form current = Display.INSTANCE.getCurrent();
+            Toolbar shown = current == null ? null : current.getToolbar();
+            if (shown != null && shown.isTitleBarShown()) {
+                return;
+            }
+        }
+        clearNativeTitleBarRegions();
+    }
+
     @Override
     public void setVisible(boolean visible) {
-        // The title bar is that of the form on screen, which this may not be yet.
-        if (!visible && isInitialized()) {
-            clearNativeTitleBarRegions();
+        if (!visible) {
+            giveUpTitleBar();
         }
         super.setVisible(visible);
     }
@@ -3002,8 +3015,8 @@ public class Toolbar extends Container {
             collapsing = false;
         }
         // A collapsed toolbar has no area left, so no paint of its own clears them.
-        if (isInitialized() && isHidden()) {
-            clearNativeTitleBarRegions();
+        if (isHidden()) {
+            giveUpTitleBar();
         }
     }
 

@@ -43,11 +43,14 @@ typedef struct {
     GtkWidget* entry;       /* GtkEntry, or NULL for multi-line */
     GtkTextBuffer* buffer;  /* GtkTextView buffer, or NULL for single-line */
     int singleLine;
-    volatile int done;
+    /* The edit is over. Written by the GTK thread after everything below that says how it
+     * ended, and read by the EDT before it: cn1EditFinish and editIsDone pair the two, or
+     * an EDT on a weakly ordered CPU sees the end and not the Enter that made it. */
+    int done;
     /* How the edit ended when Tab ended it: 1 forwards, 2 backwards, else 0. */
-    volatile int tab;
+    int tab;
     /* Enter ended the edit, which the port reports as the field's done event. */
-    volatile int entered;
+    int entered;
     char* text;             /* latest committed/changed text (heap) */
     /* The window whose overlay hosts this editor, so teardown removes it from the
      * same place it was added. */
@@ -90,6 +93,10 @@ static void cn1EditChanged(GtkWidget* w, gpointer data) {
     cn1EditCaptureText((CN1Edit*) data);
 }
 
+static void cn1EditFinish(CN1Edit* e) {
+    __atomic_store_n(&e->done, 1, __ATOMIC_RELEASE);
+}
+
 static void cn1EditActivate(GtkWidget* w, gpointer data) {
     (void) w;
     CN1Edit* e = (CN1Edit*) data;
@@ -98,7 +105,7 @@ static void cn1EditActivate(GtkWidget* w, gpointer data) {
     if (!e->done) {
         e->entered = 1;
     }
-    e->done = 1;
+    cn1EditFinish(e);
 }
 
 static gboolean cn1EditFocusOut(GtkWidget* w, GdkEvent* ev, gpointer data) {
@@ -106,7 +113,7 @@ static gboolean cn1EditFocusOut(GtkWidget* w, GdkEvent* ev, gpointer data) {
     (void) ev;
     CN1Edit* e = (CN1Edit*) data;
     cn1EditCaptureText(e);
-    e->done = 1;
+    cn1EditFinish(e);
     return FALSE;
 }
 
@@ -126,7 +133,7 @@ static gboolean cn1EditKeyPress(GtkWidget* w, GdkEventKey* ev, gpointer data) {
     if (ev->keyval == GDK_KEY_Tab || ev->keyval == GDK_KEY_KP_Tab || ev->keyval == GDK_KEY_ISO_Left_Tab) {
         cn1EditCaptureText(e);
         e->tab = (ev->keyval == GDK_KEY_ISO_Left_Tab || (ev->state & GDK_SHIFT_MASK) != 0) ? 2 : 1;
-        e->done = 1;
+        cn1EditFinish(e);
         return TRUE;
     }
     return FALSE;
@@ -238,7 +245,7 @@ JAVA_LONG com_codename1_impl_linux_LinuxNative_editStringAt___int_int_int_int_ja
 
 JAVA_BOOLEAN com_codename1_impl_linux_LinuxNative_editIsDone___long_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_LONG peer) {
     CN1Edit* e = (CN1Edit*) (intptr_t) peer;
-    return (e && e->done) ? JAVA_TRUE : JAVA_FALSE;
+    return (e && __atomic_load_n(&e->done, __ATOMIC_ACQUIRE)) ? JAVA_TRUE : JAVA_FALSE;
 }
 
 JAVA_BOOLEAN com_codename1_impl_linux_LinuxNative_editEntered___long_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_LONG peer) {

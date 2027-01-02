@@ -279,6 +279,28 @@ class DesktopChromeTest extends UITestBase {
     }
 
     @FormTest
+    void hidingTheToolbarOfAFormNotShownUndoesItsOwnChrome() {
+        desktopMode("custom");
+        implementation.setNativeTitleBarInsets(70, 130, 6, 4, 50);
+        Form shown = new Form("Document");
+        shown.show();
+        DisplayTest.flushEdt();
+        shown.getToolbar().setVisible(false);
+        assertFalse(implementation.isIntegratedChrome());
+
+        Form invisible = new Form("");
+        invisible.getToolbar().calcPreferredSize();
+        assertTrue(implementation.isIntegratedChrome(), "measuring turns it on");
+        invisible.getToolbar().setVisible(false);
+        assertFalse(implementation.isIntegratedChrome(), "the form on screen has no use for it");
+
+        Form collapsed = new Form("");
+        collapsed.getToolbar().calcPreferredSize();
+        collapsed.getToolbar().setHidden(true);
+        assertFalse(implementation.isIntegratedChrome(), "nor for that of a collapsed one");
+    }
+
+    @FormTest
     void removingTitleToolbarBeforeFirstPaintClearsNativeChrome() {
         desktopMode("custom");
         implementation.setNativeTitleBarInsets(70, 130, 6, 4, 50);

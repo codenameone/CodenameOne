@@ -230,12 +230,21 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
 
     @Override
     public int[] getNativeWindowTitleBarInsets(Component toolbar) {
+        // As on Linux: asking turns the integrated chrome on, clearing the regions off.
+        integratedChrome |= nativeTitleBarInsets != null;
         return nativeTitleBarInsets;
     }
 
     @Override
     public void setNativeWindowTitleBarRegions(Component toolbar, int[] regions) {
         lastTitleBarRegions = regions;
+        integratedChrome = regions.length > 0;
+    }
+
+    private boolean integratedChrome;
+
+    public boolean isIntegratedChrome() {
+        return integratedChrome;
     }
 
     public int[] getLastTitleBarRegions() {

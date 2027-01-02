@@ -3602,6 +3602,7 @@ public final class HttpServer {
         while (stranded.hasNext()) {
             drop(((Integer) stranded.next()).intValue());
         }
+        lingeringClose.stop();
         // Belt and braces: a session recorded for a descriptor that was already
         // dropped would otherwise never be freed.
         synchronized (sessions) {
@@ -4994,7 +4995,9 @@ public final class HttpServer {
         /// Shuts `fd` down and leaves the closing to whoever frees its virtual thread.
         /// False when it has none, and the caller closes it. Both under the lock: once
         /// left it can be closed at any moment, and the number be another connection's.
-        synchronized boolean leave(int fd) {
+        /// Only the sending half with `outputOnly`: the other one makes the kernel answer
+        /// what still arrives with a reset. See LingeringClose.
+        synchronized boolean leave(int fd, boolean outputOnly) {
             if (handleFor(fd) == 0) {
                 return false;
             }
@@ -5004,7 +5007,11 @@ public final class HttpServer {
                 leftByFd = grown;
             }
             leftByFd[fd] = true;
-            ServerSocket.shutdown(fd);
+            if (outputOnly) {
+                ServerSocket.shutdownOutput(fd);
+            } else {
+                ServerSocket.shutdown(fd);
+            }
             return true;
         }
 
@@ -6086,13 +6093,12 @@ public final class HttpServer {
         // when another thread aborts it. The new client was never answered, and the old
         // virtual thread resumed and freed by two owners. Shut down, the client sees the
         // end now and a parked reader wakes; closeLeft() closes the number after it.
-        if (vtHosts != null && ownerOf(fd).leave(fd)) {
+        if (vtHosts != null && ownerOf(fd).leave(fd, answeredEarly.contains(Integer.valueOf(fd)))) {
             return;
         }
         forgetVtState(fd);      // it can have ended since the first time
         closeDeferredTls(fd);
-        ServerSocket.closeFd(fd);
-        openConnections.decrementAndGet();
+        closeConnection(fd);
     }
 
     /// Whether a virtual thread other than the caller has this connection.
@@ -6111,6 +6117,27 @@ public final class HttpServer {
         }
     }
 
+    /// Connections given an answer that did not wait for all the client was sending, so
+    /// bytes may be unread or still arriving. Their close is LingeringClose's.
+    private final java.util.Set answeredEarly = java.util.Collections.synchronizedSet(new java.util.HashSet());
+    private final LingeringClose lingeringClose = new LingeringClose(openConnections);
+
+    /// The end of every connection: nothing but the descriptor is left of it.
+    private void closeConnection(int fd) {
+        if (answeredEarly.remove(Integer.valueOf(fd))) {
+            if (vtHosts != null) {
+                // close() would have taken it out of the host's poller. Left in there, it
+                // reads as ready for as long as the client sends, to a host that has
+                // forgotten it.
+                ownerOf(fd).poller.remove(fd);
+            }
+            lingeringClose.begin(fd);
+            return;
+        }
+        ServerSocket.closeFd(fd);
+        openConnections.decrementAndGet();
+    }
+
     /// Closes what drop() left open because the virtual thread that is now gone had it.
     /// True when it did: the number may be another connection's from here on.
     private boolean closeLeft(VtHost me, int fd) {
@@ -6119,8 +6146,7 @@ public final class HttpServer {
         }
         me.forget(fd);      // the virtual thread went on after drop() did this
         closeDeferredTls(fd);
-        ServerSocket.closeFd(fd);
-        openConnections.decrementAndGet();
+        closeConnection(fd);
         return true;
     }
 
@@ -7086,6 +7112,7 @@ public final class HttpServer {
             conn.put("Connection: close\r\n\r\n");
             writeTo(conn.fd, conn.session, conn.out, 0, conn.outLength);
             conn.writtenStatus = 426;
+            answeredEarly.add(Integer.valueOf(conn.fd));
         } catch (IOException ignored) {
             // The peer is already gone; there is nothing better to do here.
         }
@@ -12451,6 +12478,7 @@ public final class HttpServer {
             }
             writeResponse(conn, fd, session, refused, false, false, true);
             conn.writtenStatus = status;
+            answeredEarly.add(Integer.valueOf(fd));
         } catch (IOException err) {
             // The peer is already gone; there is nowhere to report this.
         } catch (RuntimeException err) {
@@ -12479,6 +12507,7 @@ public final class HttpServer {
             System.arraycopy(body, 0, whole, headBytes.length, body.length);
             conn.write(whole);
             conn.writtenStatus = status;
+            answeredEarly.add(Integer.valueOf(conn.fd));
         } catch (IOException err) {
             // The peer is already gone; there is nowhere to report this.
         }

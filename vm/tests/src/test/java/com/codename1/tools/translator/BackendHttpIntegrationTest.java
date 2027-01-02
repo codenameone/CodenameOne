@@ -1913,6 +1913,56 @@ class BackendHttpIntegrationTest {
     }
 
     @Test
+    @DisplayName("an upload refused before it was read gets its answer, not a reset")
+    void aRefusedUploadReadsItsAnswer() throws Exception {
+        refuseUploads(false);
+    }
+
+    @Test
+    @DisplayName("an upload refused over TLS gets its answer, not a reset")
+    void aRefusedTlsUploadReadsItsAnswer() throws Exception {
+        BackendTestSupport.require(tlsServer != null, "the TLS server is not running");
+        refuseUploads(true);
+    }
+
+    /**
+     * The 413 goes out as soon as the head is read, with the body still on its way. Closed
+     * there and then, the kernel answered the rest with a reset and the client lost the
+     * 413 it had not read yet: with this pause, every time.
+     */
+    private static void refuseUploads(boolean tls) throws Exception {
+        byte[] part = new byte[400000];
+        for (int i = 0; i < 40; i++) {
+            Socket socket = tls ? tlsSocket(tlsPort) : new Socket("127.0.0.1", port);
+            try {
+                socket.setSoTimeout(10000);
+                OutputStream out = socket.getOutputStream();
+                out.write(("POST /api/notes HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n"
+                        + "Content-Length: 900000000\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+                out.flush();
+                Thread.sleep(3);
+                out.write(part);
+                out.flush();
+                byte[] status = new byte[12];
+                int have = 0;
+                while (have < status.length) {
+                    int n = socket.getInputStream().read(status, have, status.length - have);
+                    if (n < 0) {
+                        break;
+                    }
+                    have += n;
+                }
+                assertEquals("HTTP/1.1 413", new String(status, 0, have, StandardCharsets.UTF_8),
+                        "attempt " + i);
+            } finally {
+                socket.close();
+            }
+        }
+        // And the descriptors it waited with are free again: the server answers.
+        assertTrue(waitForPort(tls ? tlsPort : port, 5000), "the server is gone");
+    }
+
+    @Test
     @DisplayName("a megabyte-scale upload is read whole and answered")
     void aLargeUploadIsReadWhole() throws Exception {
         // The whole upload path had no test with a body big enough to grow the

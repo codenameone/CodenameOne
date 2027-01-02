@@ -198,6 +198,7 @@ find "$SRC" -name '*.java' \
   | grep -vE "/($STUBBED)\.java$" \
   | grep -v '/CastSemanticsVerifier\.java$' \
   | grep -v '/NativeSignatureVerifierCli\.java$' \
+  | grep -v '/RuntimeApiVerifier\.java$' \
   | grep -vE '/(DevicePush|InterpBundleFiles)\.java$' > "$SRCLIST"
 find "$STUBS" -name '*.java' >> "$SRCLIST"
 native_list "$SRCLIST" > "$SRCLIST.args"
