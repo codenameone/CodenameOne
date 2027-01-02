@@ -68,6 +68,8 @@ public final class JobForm {
     private final Container report = new Container(BoxLayout.y());
     private final Container signature = new Container(BoxLayout.y());
     private TextArea notes;
+    /// Whether the page is to be drawn again once nothing on the form moves.
+    private boolean drawDue;
     /// The small pictures of the photos, by identifier.
     private final Map<String, Image> thumbs = new HashMap<String, Image>();
     /// Until when a diagnosis of a photo taken here is waited for. It can come
@@ -255,6 +257,7 @@ public final class JobForm {
             return;
         }
         LiveChannel.unlisten(root);
+        drawDue = false;
         page.removeAll();
         bar.removeAll();
         page.add(Ui.text(Lang.words(message), "WlMuted"));
@@ -363,6 +366,63 @@ public final class JobForm {
     private void fill(JobDto loaded, List<CheckDto> answered, String written) {
         job = loaded;
         checks = answered;
+        Form on = page.getComponentForm();
+        if (on == null || !on.getAnimationManager().isAnimating()) {
+            drawDue = false;
+            draw(written);
+            return;
+        }
+        // While something moves, a toast sliding away for one, a container only
+        // queues what is removed and added. The fields of the page as it was would
+        // stay on the screen for that long, and what is typed into them would be
+        // lost. So the page stays in use, with what is known now in its fields,
+        // and is drawn again after that with what they have then.
+        showWritten(written);
+        if (!drawDue) {
+            drawDue = true;
+            on.getAnimationManager().flushAnimation(this::drawLate);
+        }
+    }
+
+    private void drawLate() {
+        if (!drawDue) {
+            return;
+        }
+        drawDue = false;
+        if (isClosed(job)) {
+            draw(job.notes());
+            return;
+        }
+        takeCheckNotes();
+        draw(notes == null ? job.notes() : notes.getText());
+    }
+
+    /// Puts what was written into the fields that are on the screen, and leaves those
+    /// alone that have it: somebody may be typing there.
+    private void showWritten(String written) {
+        boolean closed = isClosed(job);
+        if (notes != null) {
+            if (!eq(Work.notes(notes.getText()), Work.notes(written))) {
+                notes.setText(written == null ? "" : written);
+            }
+            notes.setEditable(!closed);
+        }
+        for (Integer index : new ArrayList<Integer>(checkNotes.keySet())) {
+            if (index.intValue() >= checks.size()) {
+                checkNotes.remove(index);
+                continue;
+            }
+            TextArea field = checkNotes.get(index);
+            String note = checks.get(index.intValue()).note();
+            if (!eq(Work.note(field.getText()), Work.note(note))) {
+                field.setText(note == null ? "" : note);
+            }
+            field.setEditable(!closed);
+        }
+    }
+
+    private void draw(String written) {
+        JobDto loaded = job;
         if (changed == null) {
             form.setTitle(Lang.tr(TodayForm.kind(loaded.kind())));
         }
