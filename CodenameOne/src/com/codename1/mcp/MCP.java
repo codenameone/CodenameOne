@@ -26,8 +26,10 @@ import com.codename1.ai.Tool;
 import com.codename1.ui.Display;
 
 /// Public entry point for the Codename One MCP headless API. Invoking a starter here is
-/// the enablement; there is no build hint or property to toggle. A single server
-/// instance exists per process.
+/// the enablement. The one exception is the `mcp.devicePort` build hint
+/// ([com.codename1.annotations.buildhints.OnDeviceDebug#mcpDevicePort()]), which makes a
+/// development build call [#startSocketServer(int)] itself. A single server instance
+/// exists per process.
 ///
 /// The stdio transport is supported by the Codename One JavaSE port, which powers the
 /// simulator and the desktop tooling. The socket transport also serves a build running on

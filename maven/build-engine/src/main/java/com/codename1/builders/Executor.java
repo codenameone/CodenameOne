@@ -270,6 +270,40 @@ public abstract class Executor {
     }
 
     protected String createStartInvocation(BuildRequest request, String mainObject, boolean includeVserv) {
+        return mcpDevicePortInvocation(request) + createAppStartInvocation(request, mainObject, includeVserv);
+    }
+
+    /// The statements a build carrying `mcp.devicePort` runs before the app's start():
+    /// start the MCP socket server on that port, once, and only where
+    /// [com.codename1.mcp.MCP#isSocketServerAllowedOnThisBuild()] says the build may
+    /// serve it, so a release build never does. Empty when the hint is unset.
+    static String mcpDevicePortInvocation(BuildRequest request) {
+        String value = request.getArg("mcp.devicePort", null);
+        if (value == null || value.trim().length() == 0) {
+            return "";
+        }
+        int port;
+        try {
+            port = Integer.parseInt(value.trim());
+        } catch (NumberFormatException ex) {
+            throw new IllegalArgumentException("The mcp.devicePort build hint must be a port number, not \""
+                    + value + "\"", ex);
+        }
+        if (port < 1 || port > 65535) {
+            throw new IllegalArgumentException("The mcp.devicePort build hint must be a port between 1 and 65535, not "
+                    + port);
+        }
+        return "        if (!com.codename1.mcp.MCP.isRunning()"
+                + " && com.codename1.mcp.MCP.isSocketServerAllowedOnThisBuild()) {\n"
+                + "            try {\n"
+                + "                com.codename1.mcp.MCP.startSocketServer(" + port + ");\n"
+                + "            } catch (RuntimeException cn1McpError) {\n"
+                + "                com.codename1.io.Log.e(cn1McpError);\n"
+                + "            }\n"
+                + "        }\n";
+    }
+
+    private String createAppStartInvocation(BuildRequest request, String mainObject, boolean includeVserv) {
         String zone = request.getArg("vserv.zone", null);
         if (includeVserv && zone != null && zone.length() > 0) {
             String transition = request.getArg("vserv.transition", "300000");

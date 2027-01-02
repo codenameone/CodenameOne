@@ -61,6 +61,8 @@ It also drives a development build on the iOS simulator or an Android device, an
 
 The socket transport binds the loopback interface, and it binds the loopback interface of whatever machine the application is running on. In the simulator that's your own, so an agent connects to `127.0.0.1` and there's nothing else to arrange. On a phone the port belongs to the phone, and reaching it needs a forward.
 
+To serve the tools from a device build without calling a starter in your code, set the `mcp.devicePort` build hint, for example `codename1.arg.mcp.devicePort=8765` in `codenameone_settings.properties`. The generated application then starts the socket server on that port just before its first `start()`, and only on a development build, so the hint can stay set in a release.
+
 The native Linux port supports the portable socket transport through an IPv4 listener bound to `127.0.0.1`. Stopping the listener wakes a waiting listener, and closing a connection wakes its blocked input/output operations. This capability doesn't enable wildcard-bound server sockets or change the release-build guard. Native Linux builds still require the explicit, controlled-development opt-in described below.
 
 For a Linux application running in a container, run the MCP client in that same container or network namespace. Publishing a container port doesn't make a listener bound to its internal loopback address reachable from the host. A local headless test can use Xvfb; when its launcher runs in Docker, use `--init` so the launcher's readiness signals are delivered normally. Native window-manager behavior still needs a desktop session.
