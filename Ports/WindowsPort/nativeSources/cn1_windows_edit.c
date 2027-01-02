@@ -59,6 +59,7 @@ typedef struct CN1Edit {
     WCHAR* initialText;    /* owned; set on create then freed                    */
     WNDPROC origProc;      /* subclass chain                                     */
     volatile LONG done;    /* set when the user commits (Enter / focus loss)     */
+    volatile LONG entered; /* set when it was Enter: the field's done event      */
 } CN1Edit;
 
 /* The single active edit (Codename One edits one field at a time). Used by the
@@ -88,6 +89,11 @@ static LRESULT CALLBACK cn1EditSubclassProc(HWND h, UINT msg, WPARAM wp, LPARAM 
             return DLGC_WANTALLKEYS | CallWindowProcW(e->origProc, h, msg, wp, lp);
         case WM_KEYDOWN:
             if ((wp == VK_RETURN && e->singleLine) || wp == VK_ESCAPE) {
+                /* An edit the focus already ended stays that. Escape leaves the
+                 * field without saying Done. */
+                if (wp == VK_RETURN && !e->done) {
+                    InterlockedExchange(&e->entered, 1);
+                }
                 InterlockedExchange(&e->done, 1);
                 return 0;
             }
@@ -237,10 +243,17 @@ JAVA_LONG com_codename1_impl_windows_WindowsNative_editStringAt___int_int_int_in
     return (JAVA_LONG) (intptr_t) e;
 }
 
+JAVA_BOOLEAN com_codename1_impl_windows_WindowsNative_editEntered___long_R_boolean(
+        CODENAME_ONE_THREAD_STATE, JAVA_LONG peer) {
+    CN1Edit* e = (CN1Edit*) (intptr_t) peer;
+    return (e != NULL && e->entered) ? JAVA_TRUE : JAVA_FALSE;
+}
+
 JAVA_BOOLEAN com_codename1_impl_windows_WindowsNative_editIsDone___long_R_boolean(
         CODENAME_ONE_THREAD_STATE, JAVA_LONG peer) {
     CN1Edit* e = (CN1Edit*) (intptr_t) peer;
-    return (e != NULL && e->done) ? JAVA_TRUE : JAVA_FALSE;
+    /* Ordered before the read of entered: a plain volatile read is not, on ARM64. */
+    return (e != NULL && InterlockedCompareExchange(&e->done, 0, 0)) ? JAVA_TRUE : JAVA_FALSE;
 }
 
 JAVA_OBJECT com_codename1_impl_windows_WindowsNative_editGetText___long_R_java_lang_String(

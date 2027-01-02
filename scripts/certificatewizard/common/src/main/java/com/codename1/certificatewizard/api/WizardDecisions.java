@@ -141,6 +141,22 @@ public final class WizardDecisions {
         return false;
     }
 
+    /// The first https address in a message, without the punctuation of the sentence around it, or null.
+    public static String firstLink(String message) {
+        int from = message == null ? -1 : message.indexOf("https://");
+        if (from < 0) {
+            return null;
+        }
+        int to = from;
+        while (to < message.length() && " \t\r\n()<>\"'".indexOf(message.charAt(to)) < 0) {
+            to++;
+        }
+        while (".,;:!?".indexOf(message.charAt(to - 1)) >= 0) {
+            to--;
+        }
+        return to - from > "https://".length() ? message.substring(from, to) : null;
+    }
+
     public static List<SigningState.Certificate> compatibleCertificates(SigningState state, String profileType) {
         String required = requiredCertificateType(profileType);
         List<SigningState.Certificate> out = new ArrayList<SigningState.Certificate>();

@@ -34,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -226,6 +227,77 @@ class DesktopChromeTest extends UITestBase {
         toolbar.paint(Image.createImage(800, 800).getGraphics());
         assertTrue(implementation.getLastTitleBarRegions().length > 0,
                 "showing again must restore native drag regions");
+    }
+
+    @FormTest
+    void collapsedToolbarGivesTheWindowNoTitleBar() {
+        desktopMode("custom");
+        implementation.setNativeTitleBarInsets(70, 130, 6, 4, 50);
+        Form form = new Form("", new com.codename1.ui.layouts.BorderLayout());
+        Toolbar toolbar = form.getToolbar();
+        toolbar.setHidden(true);
+        form.show();
+        DisplayTest.flushEdt();
+        Graphics graphics = Image.createImage(800, 800).getGraphics();
+        toolbar.paint(graphics);
+        int[] regions = implementation.getLastTitleBarRegions();
+        assertTrue(regions == null || regions.length == 0,
+                "the window's own title bar would cover the top of the form");
+
+        toolbar.setHidden(false);
+        form.revalidate();
+        toolbar.paint(graphics);
+        assertTrue(implementation.getLastTitleBarRegions().length > 0, "shown again, it is the title bar");
+
+        toolbar.setHidden(true);
+        assertEquals(0, implementation.getLastTitleBarRegions().length,
+                "collapsing must clear regions before any subsequent paint");
+    }
+
+    @FormTest
+    void hidingTheToolbarOfAFormNotShownLeavesTheShownTitleBar() {
+        desktopMode("custom");
+        implementation.setNativeTitleBarInsets(70, 130, 6, 4, 50);
+        Form shown = new Form("Document");
+        shown.show();
+        DisplayTest.flushEdt();
+        shown.getToolbar().paint(Image.createImage(800, 800).getGraphics());
+        int[] regions = implementation.getLastTitleBarRegions();
+        assertTrue(regions.length > 0);
+
+        Form collapsed = new Form("");
+        collapsed.getToolbar().calcPreferredSize();
+        collapsed.getToolbar().setHidden(true);
+        Form invisible = new Form("");
+        invisible.getToolbar().calcPreferredSize();
+        invisible.getToolbar().setVisible(false);
+        assertSame(regions, implementation.getLastTitleBarRegions(), "another form is on screen");
+
+        collapsed.show();
+        DisplayTest.flushEdt();
+        assertEquals(0, implementation.getLastTitleBarRegions().length, "now it is this one");
+    }
+
+    @FormTest
+    void hidingTheToolbarOfAFormNotShownUndoesItsOwnChrome() {
+        desktopMode("custom");
+        implementation.setNativeTitleBarInsets(70, 130, 6, 4, 50);
+        Form shown = new Form("Document");
+        shown.show();
+        DisplayTest.flushEdt();
+        shown.getToolbar().setVisible(false);
+        assertFalse(implementation.isIntegratedChrome());
+
+        Form invisible = new Form("");
+        invisible.getToolbar().calcPreferredSize();
+        assertTrue(implementation.isIntegratedChrome(), "measuring turns it on");
+        invisible.getToolbar().setVisible(false);
+        assertFalse(implementation.isIntegratedChrome(), "the form on screen has no use for it");
+
+        Form collapsed = new Form("");
+        collapsed.getToolbar().calcPreferredSize();
+        collapsed.getToolbar().setHidden(true);
+        assertFalse(implementation.isIntegratedChrome(), "nor for that of a collapsed one");
     }
 
     @FormTest

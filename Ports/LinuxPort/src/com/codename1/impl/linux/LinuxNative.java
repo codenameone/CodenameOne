@@ -196,6 +196,13 @@ public final class LinuxNative {
     public static native void flushGraphics(long graphics, int x, int y, int width, int height);
 
     /**
+     * Gives the main window a back buffer of the size it was resized to, if it was.
+     * It keeps what was painted; what the window gained is blank. True when the
+     * buffer was replaced.
+     */
+    public static native boolean applyPendingResize();
+
+    /**
      * Sets the 2D affine transform on the graphics' Direct2D render target. The
      * six values are the Codename One affine (m00,m10,m01,m11,m02,m12).
      */
@@ -643,6 +650,9 @@ public final class LinuxNative {
 
     /** How Tab ended the native edit: 1 forwards, 2 backwards, 0 when it did not. */
     public static native int editTabbed(long peer);
+
+    /** True when Enter in a single-line field is what ended the native edit. */
+    public static native boolean editEntered(long peer);
 
     /** The native EDIT control's current text. */
     public static native String editGetText(long peer);

@@ -28,6 +28,7 @@ import com.codename1.push.PushActionCategory;
 import com.codename1.push.PushActionsProvider;
 import com.codename1.push.PushCallback;
 import com.codename1.ui.Display;
+import com.codename1.util.regex.StringRegex;
 import com.codename1.html5.js.JSBody;
 import com.codename1.html5.js.JSFunctor;
 import com.codename1.html5.js.JSObject;
@@ -125,13 +126,13 @@ public class HTML5Push {
                 
             case 2: com.codename1.push.PushContent.setMetaData(message);break;
             case 3: {
-                String[] parts = message.split(";");
+                String[] parts = StringRegex.split(message, ";");
                 com.codename1.push.PushContent.setMetaData(parts[1]);
                 com.codename1.push.PushContent.setBody(parts[0]);
                 break;
             }
             case 4: {
-                String[] parts = message.split(";");
+                String[] parts = StringRegex.split(message, ";");
                 com.codename1.push.PushContent.setTitle(parts[0]);
                 com.codename1.push.PushContent.setBody(parts[1]);
                 break;
@@ -142,7 +143,7 @@ public class HTML5Push {
                 break;
             }
             case 102: {
-                String[] parts = message.split(";");
+                String[] parts = StringRegex.split(message, ";");
                 com.codename1.push.PushContent.setTitle(parts[1]);
                 com.codename1.push.PushContent.setBody(parts[2]);
                 com.codename1.push.PushContent.setType(2);

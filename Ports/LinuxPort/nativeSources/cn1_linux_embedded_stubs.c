@@ -156,6 +156,11 @@ JAVA_BOOLEAN com_codename1_impl_linux_LinuxNative_editIsDone___long_R_boolean(CO
     cn1LinuxStubOnce("editIsDone");
     return JAVA_FALSE;
 }
+JAVA_BOOLEAN com_codename1_impl_linux_LinuxNative_editEntered___long_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_LONG peer) {
+    (void) peer;
+    cn1LinuxStubOnce("editEntered");
+    return JAVA_FALSE;
+}
 JAVA_INT com_codename1_impl_linux_LinuxNative_editTabbed___long_R_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG peer) {
     (void) peer;
     cn1LinuxStubOnce("editTabbed");

@@ -633,9 +633,13 @@ public class WindowsImplementation extends CodenameOneImplementation {
             contactCache = new java.util.HashMap<String, String[]>();
             String blob = WindowsNative.contactsGetAll();
             if (blob != null && blob.length() > 0) {
-                String[] records = blob.split("\u001e");
+                // Not String.split: the device class library has no String member that
+                // takes a regular expression. An application's calls are moved to
+                // StringRegex by its own build, which never sees this class, so here
+                // the call reached the link as an undefined symbol.
+                String[] records = com.codename1.util.regex.StringRegex.split(blob, "\u001e");
                 for (int i = 0; i < records.length; i++) {
-                    String[] f = records[i].split("\u001f", -1);
+                    String[] f = com.codename1.util.regex.StringRegex.split(records[i], "\u001f", -1);
                     if (f.length >= 1 && f[0].length() > 0) {
                         contactCache.put(f[0], f);
                     }
@@ -2374,7 +2378,14 @@ public class WindowsImplementation extends CodenameOneImplementation {
                         return;
                     }
                     if (WindowsNative.editIsDone(editPeer)) {
+                        // Read before the editor goes.
+                        boolean entered = WindowsNative.editEntered(editPeer);
                         hideTextEditor();
+                        if (entered && cmp instanceof com.codename1.ui.TextArea) {
+                            // Enter is the desktop's Done key. After the edit has
+                            // completed, so the listener reads the text typed.
+                            ((com.codename1.ui.TextArea) cmp).fireDoneEvent();
+                        }
                         return;
                     }
                     // Mirror the native control's text into the field as the user

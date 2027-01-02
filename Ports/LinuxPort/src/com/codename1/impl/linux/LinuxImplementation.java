@@ -789,9 +789,13 @@ public class LinuxImplementation extends CodenameOneImplementation {
             contactCache = new java.util.HashMap<String, String[]>();
             String blob = LinuxNative.contactsGetAll();
             if (blob != null && blob.length() > 0) {
-                String[] records = blob.split("\u001e");
+                // Not String.split: the device class library has no String member that
+                // takes a regular expression. An application's calls are moved to
+                // StringRegex by its own build, which never sees this class, so here
+                // the call reached the link as an undefined symbol.
+                String[] records = com.codename1.util.regex.StringRegex.split(blob, "\u001e");
                 for (int i = 0; i < records.length; i++) {
-                    String[] f = records[i].split("\u001f", -1);
+                    String[] f = com.codename1.util.regex.StringRegex.split(records[i], "\u001f", -1);
                     if (f.length >= 1 && f[0].length() > 0) {
                         contactCache.put(f[0], f);
                     }
@@ -918,10 +922,29 @@ public class LinuxImplementation extends CodenameOneImplementation {
         setWindowSize(width, height);
     }
 
+    /// The buffer of a resized window is replaced here, before anything of the frame
+    /// is painted, and the frame then covers all of it. Replaced behind a finished
+    /// frame, the window stayed blank until something else repainted it: at start-up,
+    /// where the title bar resizes it before there is a form to tell, for good.
+    @Override
+    public void paintDirty() {
+        if (LinuxNative.applyPendingResize()) {
+            // Blank where the window grew, so the whole form, not only what is dirty.
+            com.codename1.ui.Form current = getCurrentForm();
+            if (current != null) {
+                current.repaint();
+            }
+        }
+        super.paintDirty();
+    }
+
     @Override
     public void flushGraphics() {
         disposeReleasedImages();
         LinuxNative.flushGraphics(windowGraphicsPeer, 0, 0, getDisplayWidth(), getDisplayHeight());
+        // A transition flushes here and paints its frames without paintDirty. Its next
+        // frame is a whole one, and so is the form's own that follows the last.
+        LinuxNative.applyPendingResize();
     }
 
     /*
@@ -2693,9 +2716,16 @@ public class LinuxImplementation extends CodenameOneImplementation {
                         // the form is given it now and moves its focus on. In the
                         // main window only; a second window keeps what it did.
                         int tabbed = LinuxNative.editTabbed(editPeer);
+                        // Read before the editor goes, as the tab is.
+                        boolean entered = LinuxNative.editEntered(editPeer);
                         boolean tab = tabbed != 0
                                 && LinuxWindowManager.slotForComponent(cmp) == MAIN_WINDOW_SLOT;
                         hideTextEditor();
+                        if (entered && cmp instanceof com.codename1.ui.TextArea) {
+                            // Enter is the desktop's Done key. After the edit has
+                            // completed, so the listener reads the text typed.
+                            ((com.codename1.ui.TextArea) cmp).fireDoneEvent();
+                        }
                         if (tab) {
                             // The editor consumed the key, so the direction travels
                             // with it: 2 is Shift-Tab. See #isShiftKeyDown.

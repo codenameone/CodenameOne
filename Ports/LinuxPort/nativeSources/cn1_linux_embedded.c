@@ -1385,6 +1385,11 @@ JAVA_LONG com_codename1_impl_linux_LinuxNative_getWindowGraphics___R_long(CODENA
     return (JAVA_LONG) (intptr_t) &cn1WindowG;
 }
 
+/* The display of an appliance does not change size under the application. */
+JAVA_BOOLEAN com_codename1_impl_linux_LinuxNative_applyPendingResize___R_boolean(CODENAME_ONE_THREAD_STATE) {
+    return JAVA_FALSE;
+}
+
 JAVA_VOID com_codename1_impl_linux_LinuxNative_flushGraphics___long_int_int_int_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG graphics, JAVA_INT x, JAVA_INT y, JAVA_INT width, JAVA_INT height) {
     CN1EmbRect r;
     (void) graphics;

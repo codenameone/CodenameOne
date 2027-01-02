@@ -42,6 +42,8 @@ public final class MockSigningService implements SigningService {
     private final List<String> pushEnabledOn = new ArrayList<String>();
     private final List<String> callLog = new ArrayList<String>();
     private String pushCapabilityFailure;
+    private String developerIdRefusal;
+    private int developerIdStatus;
     private String profileDeletionFailure;
     private int deletedProfileAttempts;
     private final List<Long> deletedProfileIds = new ArrayList<Long>();
@@ -108,7 +110,27 @@ public final class MockSigningService implements SigningService {
         callback.completed(Result.ok(null));
     }
 
+    /// Answers as the service does for a Developer ID certificate that is not made yet: Apple issues it
+    /// on its website only. Takes the one this account starts with away.
+    public void refuseDeveloperId(String message) {
+        refuseDeveloperId(412, message);
+    }
+
+    public void refuseDeveloperId(int status, String message) {
+        developerIdStatus = status;
+        developerIdRefusal = message;
+        for (int i = certificates.size() - 1; message != null && i >= 0; i--) {
+            if (certificates.get(i).certificateType().startsWith("DEVELOPER_ID")) {
+                certificates.remove(i);
+            }
+        }
+    }
+
     public void createCertificate(String certificateType, String displayName, OnComplete<Result<Void>> callback) {
+        if (developerIdRefusal != null && certificateType.startsWith("DEVELOPER_ID")) {
+            callback.completed(Result.<Void>fail(SigningError.from(developerIdStatus, developerIdRefusal, null)));
+            return;
+        }
         long id = ++seq;
         certificates.add(new SigningState.Certificate(id, "CERT" + id, certificateType,
                 displayName == null || displayName.isEmpty() ? certificateType : displayName,

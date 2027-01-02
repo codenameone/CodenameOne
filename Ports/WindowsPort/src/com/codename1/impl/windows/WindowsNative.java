@@ -552,6 +552,9 @@ public final class WindowsNative {
     /** True once the user has committed the native edit (Enter / focus loss). */
     public static native boolean editIsDone(long peer);
 
+    /** True when Enter in a single-line field is what ended the native edit. */
+    public static native boolean editEntered(long peer);
+
     /** The native EDIT control's current text. */
     public static native String editGetText(long peer);
 

@@ -610,6 +610,16 @@ scripts/check-cast-semantics.sh
 scripts/check-cast-semantics.sh --write-baseline   # after fixing a method
 ```
 
+### Ports may call only what `vm/JavaAPI` has
+
+The ports compile against the JDK and ParparVM translates them as they are, so
+`String.split` in a port compiles and is an undefined symbol in the applications
+that reach it. The build step that rewrites or rejects such calls reads an
+application's own classes, never a port. Use `com.codename1.util.regex.StringRegex`.
+`scripts/check-port-runtime-api.sh` (`pr.yml`, Java 8 leg) reads the core, every
+translated port, the JavaScript one included, and the backend runtime. It has no
+baseline, and fails for a directory of `Ports/` it does not know.
+
 ### Never copy a core class into `vm/backend`
 
 The backend runtime (`vm/backend`, published by `maven/backend`) needs some core

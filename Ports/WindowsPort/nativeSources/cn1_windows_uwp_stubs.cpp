@@ -252,6 +252,11 @@ JAVA_VOID com_codename1_impl_windows_WindowsNative_editClose___long(CODENAME_ONE
 }
 
 /* cn1_windows_edit.c */
+JAVA_BOOLEAN com_codename1_impl_windows_WindowsNative_editEntered___long_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_LONG peer) {
+    return 0;
+}
+
+/* cn1_windows_edit.c */
 JAVA_OBJECT com_codename1_impl_windows_WindowsNative_editGetText___long_R_java_lang_String(CODENAME_ONE_THREAD_STATE, JAVA_LONG peer) {
     return 0;
 }

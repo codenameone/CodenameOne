@@ -23,6 +23,7 @@
 package com.codename1.certificatewizard;
 
 import com.codename1.certificatewizard.api.MockSigningService;
+import com.codename1.certificatewizard.api.WizardDecisions;
 import com.codename1.certificatewizard.project.ProjectIO;
 import com.codename1.components.SpanLabel;
 import com.codename1.ui.Button;
@@ -37,7 +38,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Which banner is on screen when a step finishes, which is the whole of issue #5652: the
@@ -141,9 +144,71 @@ class CertificateWizardPageMessageTest {
                         + (banner == null ? "" : ((SpanLabel) banner).getText()));
     }
 
+    /// Apple issues a Developer ID certificate to the Account Holder on its website only. The service
+    /// answers with the page that makes one; the run must offer it and not lose the steps after it.
+    @Test
+    void aDeveloperIdCertificateOnlyApplesWebsiteIssuesDoesNotStopTheRun() throws Exception {
+        MockSigningService service = new MockSigningService();
+        service.refuseDeveloperId(DEVELOPER_ID_PAGE);
+        CertificateWizard app = launch("com.example.myapp", service);
+
+        onEdt(() -> fire(app.getForm(), "btn.autoSetup"));
+        settle();
+        String banner = bannerText(app.getForm());
+        assertTrue(banner.contains("Automatic signing setup completed"), banner);
+        assertTrue(banner.contains("/console/apple-certificate"), banner);
+        assertEquals("Open page", ((Button) find(app.getForm(), "page.message.action")).getText());
+
+        onEdt(() -> fire(app.getForm(), "nav.mac"));
+        onEdt(() -> fire(app.getForm(), "btn.macDeveloperId"));
+        settle();
+        banner = bannerText(app.getForm());
+        assertTrue(banner.startsWith("Apple issues a Developer ID"),
+                "the button for this one certificate must not say the setup completed: " + banner);
+
+        // Made at Apple since: the same button goes on and installs it.
+        service.refuseDeveloperId(null);
+        onEdt(() -> fire(app.getForm(), "btn.macDeveloperId"));
+        settle();
+        assertTrue(bannerText(app.getForm()).contains("Mac signing setup completed"), bannerText(app.getForm()));
+    }
+
+    @Test
+    void anOutageWhileAskingForTheDeveloperIdCertificateEndsTheRun() throws Exception {
+        MockSigningService service = new MockSigningService();
+        service.refuseDeveloperId(503, "Apple is not answering right now. Wait a few minutes and try again.");
+        CertificateWizard app = launch("com.example.myapp", service);
+        onEdt(() -> fire(app.getForm(), "btn.autoSetup"));
+        settle();
+        String banner = bannerText(app.getForm());
+        assertTrue(banner.contains("Apple is not answering"), banner);
+        assertTrue(banner.indexOf("completed") < 0, banner);
+    }
+
+    @Test
+    void aLinkIsReadWithoutThePunctuationAroundIt() {
+        assertEquals("https://cloud.codenameone.com/console/apple-certificate",
+                WizardDecisions.firstLink(DEVELOPER_ID_PAGE));
+        assertEquals("https://appstoreconnect.apple.com/business",
+                WizardDecisions.firstLink("sign in to Business (https://appstoreconnect.apple.com/business) and retry"));
+        assertEquals("https://a.example/x?type=B", WizardDecisions.firstLink("Open https://a.example/x?type=B."));
+        assertNull(WizardDecisions.firstLink("nothing to open"));
+        assertNull(WizardDecisions.firstLink("https://"));
+        assertNull(WizardDecisions.firstLink(null));
+    }
+
+    private static final String DEVELOPER_ID_PAGE = "Apple issues a Developer ID Application certificate only on "
+            + "its website, to your team's Account Holder. Open "
+            + "https://cloud.codenameone.com/console/apple-certificate in a browser and follow its three steps, "
+            + "then come back and do this again.";
+
     /// A wizard bound to a project whose package name is `bundleIdentifier`, running
     /// against the mock account.
     private CertificateWizard launch(String bundleIdentifier) throws Exception {
+        return launch(bundleIdentifier, new MockSigningService());
+    }
+
+    private CertificateWizard launch(String bundleIdentifier, MockSigningService service) throws Exception {
         Path dir = Files.createTempDirectory("cn1-cw-banner");
         Path settings = dir.resolve("codenameone_settings.properties");
         Files.write(settings, ("codename1.packageName=" + bundleIdentifier + "\n"
@@ -156,7 +221,7 @@ class CertificateWizardPageMessageTest {
         try {
             onEdt(new Runnable() {
                 public void run() {
-                    CertificateWizard.setServiceForTesting(new MockSigningService());
+                    CertificateWizard.setServiceForTesting(service);
                     app[0] = new CertificateWizard();
                     app[0].runApp();
                 }
