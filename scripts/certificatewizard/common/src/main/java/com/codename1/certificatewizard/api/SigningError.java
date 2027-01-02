@@ -117,7 +117,7 @@ public final class SigningError {
         if (code >= 500) {
             return Kind.UNAVAILABLE;
         }
-        if (code == 422 || code == 400) {
+        if (code == 422 || code == 400 || code == 412) {
             return Kind.APPLE_REJECTED;
         }
         return Kind.OTHER;

@@ -1982,6 +1982,10 @@ public class CertificateWizard extends Lifecycle {
     /// Every step of the current automatic setup run that could not be done, in the order
     /// they were found. Reported together when the run ends -- see [#finishAutoSetup].
     private final List<String> autoSetupWarnings = new ArrayList<String>();
+    /// What a full run does when Apple will not issue the Developer ID certificate: the steps
+    /// after it. Only the Account Holder can create that one, on Apple's website, and an app that is
+    /// not distributed that way does not need it. Null while nothing may be skipped.
+    private Runnable afterRefusedCertificate;
 
     /// Profile IDs already retired in this run, so a delete that does not take cannot loop.
     private final java.util.Set<Long> reissuedProfiles = new java.util.HashSet<Long>();
@@ -2210,10 +2214,17 @@ public class CertificateWizard extends Lifecycle {
     /// the identifier turns out not to be registered for iOS. The extensions are not part
     /// of it: they are App IDs derived from the app's own iOS one.
     private void autoSetupMacStages(Runnable next) {
-        autoSetupMacProject(PROFILE_MAC_STORE, () -> autoSetupMacProject(PROFILE_MAC_DIRECT, next));
+        autoSetupMacProject(PROFILE_MAC_STORE, () -> {
+            afterRefusedCertificate = next;
+            autoSetupMacProject(PROFILE_MAC_DIRECT, () -> {
+                afterRefusedCertificate = null;
+                next.run();
+            });
+        });
     }
 
     private void autoSetupMacProject(String profileType) {
+        afterRefusedCertificate = null;
         autoSetupWarnings.clear();
         reissuedProfiles.clear();
         final ProjectDefaults defaults = projectDefaults();
@@ -2787,6 +2798,16 @@ public class CertificateWizard extends Lifecycle {
             showPageMessage("Generating " + typeLabel(type).toLowerCase() + " certificate...", false);
             service.createCertificate(type, appName + " " + typeLabel(type), r -> {
                 if (!r.ok) {
+                    Runnable rest = afterRefusedCertificate;
+                    afterRefusedCertificate = null;
+                    // Only Apple's own refusal. After an outage or a rejected key the run has to
+                    // stop and say so, not end as completed.
+                    if (rest != null && PROFILE_MAC_DIRECT.equals(profileType)
+                            && r.errorKind() == SigningError.Kind.APPLE_REJECTED) {
+                        warnDuringAutoSetup(r.message);
+                        rest.run();
+                        return;
+                    }
                     showPageMessage(r.message, true);
                     return;
                 }
@@ -3396,7 +3417,10 @@ public class CertificateWizard extends Lifecycle {
     }
 
     private void showPageMessage(String message, boolean warn) {
-        showPageMessage(message, warn, null, null);
+        // Some failures are settled on a web page, such as the certificates Apple issues on its
+        // website only. The service names the page in the message; this opens it.
+        final String url = warn ? WizardDecisions.firstLink(message) : null;
+        showPageMessage(message, warn, url == null ? null : "Open page", url == null ? null : () -> CN.execute(url));
     }
 
     private void showPageMessage(String message, boolean warn, String actionText, Runnable action) {
