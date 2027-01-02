@@ -1097,7 +1097,7 @@ final class ScreensView {
                         Log.e(ex);
                     }
                     final Image i = one;
-                    CN.callSerially(() -> keep(path, i, ms));
+                    CN.callSerially(() -> keep(path, i, ms, mine));
                 }
                 CN.callSerially(() -> {
                     reading = false;
@@ -1111,7 +1111,7 @@ final class ScreensView {
         }
 
         /// Takes in a picture that was read for `ms`, and shows that frame once it has both.
-        private void keep(String path, Image i, int ms) {
+        private void keep(String path, Image i, int ms, int asker) {
             int now = strip.getTime();
             boolean waited = now >= 0 && !has(now);
             boolean had = has(ms);
@@ -1125,8 +1125,9 @@ final class ScreensView {
             }
             if (waited && has(now)) {
                 draw(now);
-            } else if (now >= 0 && !had && has(ms) && strip.isPlaying()) {
-                // Pictures that take longer to read than they are shown: better a late one than none.
+            } else if (now >= 0 && asker == turn.get() && !had && has(ms) && strip.isPlaying()) {
+                // Pictures that take longer to read than they are shown: better a late one than none. Not one of
+                // a place somebody has left since: that is ahead of the film, or far behind it.
                 draw(ms);
             }
         }
