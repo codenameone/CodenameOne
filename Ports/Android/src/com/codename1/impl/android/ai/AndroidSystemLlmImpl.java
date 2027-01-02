@@ -154,6 +154,11 @@ public final class AndroidSystemLlmImpl extends SystemLlmImpl {
         if (feature < 0 || feature >= FEATURE_COUNT) {
             return STATUS_UNSUPPORTED;
         }
+        if (feature == FEATURE_RESPONSE_SCHEMA) {
+            // The prompt API has no way to hold an answer to a schema.
+            reasons[feature] = "Gemini Nano cannot hold an answer to a schema";
+            return STATUS_UNSUPPORTED;
+        }
         long now = System.currentTimeMillis();
         if (cachedAt[feature] != 0 && now - cachedAt[feature] < STATUS_TTL_MS
                 && cachedStatus[feature] != STATUS_DOWNLOADING) {
@@ -220,7 +225,7 @@ public final class AndroidSystemLlmImpl extends SystemLlmImpl {
 
     @Override
     public synchronized int start(int feature, String[] roles, String[] contents, byte[] image,
-            int option, int maxTokens, float temperature, int seed) {
+            int option, int maxTokens, float temperature, int seed, String schema) {
         try {
             final Job g = new Job();
             String text = contents.length == 0 ? "" : contents[contents.length - 1];

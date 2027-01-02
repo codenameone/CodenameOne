@@ -97,14 +97,12 @@ class LocationManagerTest extends UITestBase {
         // meantime a second manager installs a tracker over the shared field.
         Thread installer = new Thread(new Runnable() {
             public void run() {
-                try {
-                    Thread.sleep(20);
-                } catch (InterruptedException ignored) {
-                }
                 other.setLocationListener(tracker);
             }
         });
-        installer.start();
+        // Started by the bind and not after a delay: on a busy machine the delay could end
+        // before the one-shot had installed its listener, which then replaced the tracker.
+        manager.onBind = installer;
         manager.getCurrentLocationSync(150);
         try {
             installer.join(2000);
@@ -263,6 +261,7 @@ class LocationManagerTest extends UITestBase {
         private Location lastLocation;
         private Class backgroundListenerClass;
         int bindCount;
+        Thread onBind;
         LocationRequest requestAtBind;
         int clearCount;
         int getCurrentLocationCalls;
@@ -292,6 +291,10 @@ class LocationManagerTest extends UITestBase {
         @Override
         protected void bindListener() {
             bindCount++;
+            if (onBind != null) {
+                onBind.start();
+                onBind = null;
+            }
             requestAtBind = getRequest();
             if (notifyOnBind) {
                 LocationListener l = getLocationListener();

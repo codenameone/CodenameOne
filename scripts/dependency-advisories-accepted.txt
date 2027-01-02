@@ -10,6 +10,7 @@ OLD org.codehaus.mojo:exec-maven-plugin@3.6.4 The newest that runs on Maven 3.6.
 OLD org.codehaus.mojo:build-helper-maven-plugin@3.6.2 The newest that runs on Maven 3.6.3; later ones need 3.9, and the framework builds with Maven 3.6 and up
 OLD org.codehaus.mojo:properties-maven-plugin@1.3.1 The newest that runs on Maven 3.6.3; later ones need 3.9, and the framework builds with Maven 3.6 and up
 OLD org.apache.maven.plugins:maven-surefire-plugin@3.6.1 The newest that runs on Maven 3.6.3; later ones need 3.9, and the framework builds with Maven 3.6 and up
+OLD org.apache.maven.plugins:maven-assembly-plugin@3.6.0 The version Maven 3.9.6 picks by itself; 3.7.1 and 3.8.0 pack test dependencies into db-model's command line jar, the whole simulator among them
 OLD org.junit.jupiter:junit-jupiter-api@5.10.2 JUnit 6 needs Java 17, and the window and its tests are compiled for Java 8
 OLD org.junit.jupiter:junit-jupiter@5.9.3 JUnit 6 needs Java 17, and the app kit and its tests are compiled for Java 8 with the version the framework uses
 OLD org.junit.jupiter:junit-jupiter-engine@5.10.2 JUnit 6 needs Java 17, and the window and its tests are compiled for Java 8

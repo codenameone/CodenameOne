@@ -43,6 +43,7 @@ final class CN1SystemLanguageModel: NSObject {
     private static let featureSummarize: Int32 = 1
     private static let featureProofread: Int32 = 2
     private static let featureRewrite: Int32 = 3
+    private static let featureSchema: Int32 = 6
 
     private static let statusUnsupported: Int32 = 0
     private static let statusDisabled: Int32 = 1
@@ -105,9 +106,13 @@ final class CN1SystemLanguageModel: NSObject {
         return "apple-foundation-models"
     }
 
+    private static func isImage(_ feature: Int32) -> Bool {
+        return feature > featureRewrite && feature != featureSchema
+    }
+
     @objc(statusFor:)
     func status(for feature: Int32) -> Int32 {
-        if feature > CN1SystemLanguageModel.featureRewrite {
+        if CN1SystemLanguageModel.isImage(feature) {
             // Images reach the model only through iOS/macOS 27 attachments,
             // which this bridge does not use yet.
             return CN1SystemLanguageModel.statusUnsupported
@@ -131,7 +136,7 @@ final class CN1SystemLanguageModel: NSObject {
 
     @objc(statusReasonFor:)
     func statusReason(for feature: Int32) -> String? {
-        if feature > CN1SystemLanguageModel.featureRewrite {
+        if CN1SystemLanguageModel.isImage(feature) {
             return "Images are not supported by Apple's on-device model in this version"
         }
 #if canImport(FoundationModels) && !os(tvOS) && !os(watchOS)
@@ -169,14 +174,35 @@ final class CN1SystemLanguageModel: NSObject {
         return false
     }
 
+    /// What a port calls when there is no schema, and the only form that one
+    /// older than schemas knows.
     @objc(startFeature:roles:contents:image:option:maxTokens:temperature:seed:)
     func start(feature: Int32, roles: [String], contents: [String], image: Data?,
                option: Int32, maxTokens: Int32, temperature: Float, seed: Int32) -> Int32 {
+        return start(feature: feature, roles: roles, contents: contents, image: image, option: option,
+                     maxTokens: maxTokens, temperature: temperature, seed: seed, schema: nil)
+    }
+
+    @objc(startFeature:roles:contents:image:option:maxTokens:temperature:seed:schema:)
+    func start(feature: Int32, roles: [String], contents: [String], image: Data?,
+               option: Int32, maxTokens: Int32, temperature: Float, seed: Int32,
+               schema: String?) -> Int32 {
 #if canImport(FoundationModels) && !os(tvOS) && !os(watchOS)
         if #available(iOS 26.0, macOS 26.0, visionOS 26.0, *) {
             if status(for: feature) != CN1SystemLanguageModel.statusAvailable {
                 return fail(statusReason(for: feature) ?? "The on-device model is unavailable")
             }
+            var form: GenerationSchema?
+            if let schema = schema {
+                do {
+                    form = try CN1SystemLanguageModel.form(schema)
+                } catch let error as FormError {
+                    return fail("The response schema cannot be used: " + error.why)
+                } catch {
+                    return fail("The response schema cannot be used: \(error.localizedDescription)")
+                }
+            }
+            let held = form
             let gen = Generation()
             lock.lock()
             let handle = nextHandle
@@ -194,7 +220,7 @@ final class CN1SystemLanguageModel: NSObject {
             }
             gen.task = Task.detached {
                 await CN1SystemLanguageModel.run(gen, transcript: transcript, prompt: prompt,
-                                                 options: options)
+                                                 options: options, form: held)
             }
             return handle
         }
@@ -271,6 +297,94 @@ final class CN1SystemLanguageModel: NSObject {
     }
 
 #if canImport(FoundationModels) && !os(tvOS) && !os(watchOS)
+    private struct FormError: Error {
+        let why: String
+    }
+
+    /// The JSON Schema of a request in Apple's own form.
+    @available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
+    private static func form(_ json: String) throws -> GenerationSchema {
+        guard let data = json.data(using: .utf8),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw FormError(why: "it is not a JSON object")
+        }
+        if root["type"] as? String != "object" {
+            throw FormError(why: "its type has to be object")
+        }
+        var names = 0
+        return try GenerationSchema(root: form(root, "the answer", &names), dependencies: [])
+    }
+
+    /// Anything that is not understood is an error: an answer that only looks
+    /// as if it were held to the schema is worse than none.
+    @available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
+    private static func form(_ node: [String: Any], _ place: String,
+                             _ names: inout Int) throws -> DynamicGenerationSchema {
+        // Two schemas of one name become the same one without an error, so
+        // the names are numbers and not made of the field names.
+        names += 1
+        let name = "Part\(names)"
+        let about = node["description"] as? String
+        var known: Set<String> = ["type", "description", "title"]
+        switch node["type"] as? String {
+        case "object":
+            known.formUnion(["properties", "required", "additionalProperties", "$schema"])
+        case "array":
+            known.formUnion(["items", "minItems", "maxItems"])
+        default:
+            known.insert("enum")
+        }
+        if let other = node.keys.filter({ !known.contains($0) }).sorted().first {
+            throw FormError(why: place + " has " + other + ", which this model cannot follow")
+        }
+        if let choices = node["enum"] {
+            guard node["type"] == nil || node["type"] as? String == "string", let all = choices as? [String], !all.isEmpty else {
+                throw FormError(why: place + " has an enum of something other than strings")
+            }
+            return DynamicGenerationSchema(name: name, description: about, anyOf: all)
+        }
+        switch node["type"] as? String {
+        case "object":
+            let fields = node["properties"] as? [String: Any] ?? [:]
+            let needed = node["required"] as? [String] ?? []
+            if let absent = needed.first(where: { fields[$0] == nil }) {
+                throw FormError(why: place + " requires " + absent + ", which is not in its properties")
+            }
+            if let more = node["additionalProperties"], more as? Bool != false {
+                throw FormError(why: place + " allows additionalProperties, which this model cannot write")
+            }
+            // JSON objects have no order, and the model writes the fields in
+            // one: the order of required is the one the caller chose.
+            var order = needed
+            order += fields.keys.filter { !needed.contains($0) }.sorted()
+            return DynamicGenerationSchema(name: name, description: about, properties: try order.map {
+                guard let field = fields[$0] as? [String: Any] else {
+                    throw FormError(why: place + "." + $0 + " is not an object")
+                }
+                return DynamicGenerationSchema.Property(
+                    name: $0, description: field["description"] as? String,
+                    schema: try form(field, place + "." + $0, &names), isOptional: !needed.contains($0))
+            })
+        case "array":
+            guard let items = node["items"] as? [String: Any] else {
+                throw FormError(why: place + " is an array without items")
+            }
+            return DynamicGenerationSchema(arrayOf: try form(items, "an item of " + place, &names),
+                                           minimumElements: node["minItems"] as? Int,
+                                           maximumElements: node["maxItems"] as? Int)
+        case "string":
+            return DynamicGenerationSchema(type: String.self)
+        case "integer":
+            return DynamicGenerationSchema(type: Int.self)
+        case "number":
+            return DynamicGenerationSchema(type: Double.self)
+        case "boolean":
+            return DynamicGenerationSchema(type: Bool.self)
+        default:
+            throw FormError(why: place + " has a type that is not supported")
+        }
+    }
+
     @available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
     private static func segment(_ text: String) -> [Transcript.Segment] {
         return [.text(Transcript.TextSegment(content: text))]
@@ -319,11 +433,19 @@ final class CN1SystemLanguageModel: NSObject {
 
     @available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
     private static func run(_ gen: Generation, transcript: Transcript, prompt: String,
-                            options: GenerationOptions) async {
+                            options: GenerationOptions, form: GenerationSchema?) async {
         let session = LanguageModelSession(model: SystemLanguageModel.default, tools: [],
                                            transcript: transcript)
         var sent = ""
         do {
+            if let form = form {
+                // One piece: the JSON of a partial answer is rewritten as it
+                // grows, so there is no text to pass on before the end.
+                let answer = try await session.respond(to: prompt, schema: form, options: options)
+                gen.push(answer.content.jsonString)
+                gen.finish(nil)
+                return
+            }
             // Each snapshot holds the whole response so far; pass on what is new.
             for try await snapshot in session.streamResponse(to: prompt, options: options) {
                 if Task.isCancelled {
@@ -357,6 +479,8 @@ final class CN1SystemLanguageModel: NSObject {
             return "The model does not support this language"
         case .assetsUnavailable:
             return "The model is not available right now"
+        case .decodingFailure:
+            return "The answer does not follow the schema; it may have been cut short by maxTokens"
         case .rateLimited:
             return "The model is rate limited; try again later"
         default:

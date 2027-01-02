@@ -156,10 +156,12 @@ public class GeneratorModelMatrixTest extends AbstractTest {
             }
             for (ProjectOptions.ProjectType type : ProjectOptions.ProjectType.values()) {
                 if (template.isFullStack() && type == ProjectOptions.ProjectType.APP) {
-                    // An app with its server is not offered without the server.
+                    // An app with its server is not offered without the server. Maven is asked for
+                    // outright: a Python edition first offered after the pip floor is a pip project
+                    // otherwise, which has its server whatever the options say.
                     assertRefused(GeneratorModel.createForPluginVersion(IDE.INTELLIJ, template, "NoServer",
                             "com.acme.noserver", mavenOptions(type, false),
-                            GeneratorModel.templateSince(template)),
+                            GeneratorModel.templateSince(template)).withLayout(GeneratorModel.LAYOUT_MAVEN),
                             "an app and its server", template + " must refuse to leave its server out");
                     continue;
                 }
@@ -2371,9 +2373,9 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         String pom = getText(entries, "pom.xml");
         assertContains(pom, packageName, "Root pom should include package as groupId");
         assertContains(pom, GeneratorModel.toLowerCaseInvariant(mainClassName), "Root pom should include app artifact/name");
-        assertContains(pom, "<cn1.plugin.version>7.0.294</cn1.plugin.version>",
+        assertContains(pom, "<cn1.plugin.version>7.0.295</cn1.plugin.version>",
                 "Root pom should use current CN1 plugin version");
-        assertContains(pom, "<cn1.version>7.0.294</cn1.version>",
+        assertContains(pom, "<cn1.version>7.0.295</cn1.version>",
                 "Root pom should align CN1 runtime version with plugin version");
         assertFalse(pom.indexOf("com.example.myapp") >= 0, "Root pom still contains placeholder package");
         assertFalse(pom.indexOf("myappname") >= 0, "Root pom still contains placeholder app name");

@@ -246,16 +246,10 @@ public class UIManager {
         }
         refreshingNativeTheme = true;
         try {
-            refreshTheme();
+            // Every form on screen: the one under a dialog shows around it, and after it.
+            display.refreshTheme();
         } finally {
             refreshingNativeTheme = false;
-        }
-        com.codename1.ui.Form form = display.getCurrent();
-        if (form != null) {
-            // Invalidate the tree once. Form.refreshTheme performs its root layout.
-            form.setShouldCalcPreferredSize(true);
-            form.refreshTheme(true);
-            form.repaint();
         }
         for (com.codename1.ui.Window window : com.codename1.ui.Desktop.getInstance().getWindows()) {
             window.setShouldCalcPreferredSize(true);

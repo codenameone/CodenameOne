@@ -51,6 +51,9 @@
 - (int)startFeature:(int)feature roles:(NSArray *)roles contents:(NSArray *)contents
               image:(NSData *)image option:(int)option maxTokens:(int)maxTokens
         temperature:(float)temperature seed:(int)seed;
+- (int)startFeature:(int)feature roles:(NSArray *)roles contents:(NSArray *)contents
+              image:(NSData *)image option:(int)option maxTokens:(int)maxTokens
+        temperature:(float)temperature seed:(int)seed schema:(NSString *)schema;
 - (NSString *)nextFor:(int)handle;
 - (NSString *)lastErrorFor:(int)handle;
 - (void)closeHandle:(int)handle;
@@ -150,10 +153,10 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_cn1SystemLlmDownload___int_R_boole
 #endif
 }
 
-JAVA_INT com_codename1_impl_ios_IOSNative_cn1SystemLlmStart___int_java_lang_String_1ARRAY_java_lang_String_1ARRAY_byte_1ARRAY_int_int_float_int_R_int(
+JAVA_INT com_codename1_impl_ios_IOSNative_cn1SystemLlmStart___int_java_lang_String_1ARRAY_java_lang_String_1ARRAY_byte_1ARRAY_int_int_float_int_java_lang_String_R_int(
         CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT feature,
         JAVA_OBJECT roles, JAVA_OBJECT contents, JAVA_OBJECT image, JAVA_INT option,
-        JAVA_INT maxTokens, JAVA_FLOAT temperature, JAVA_INT seed) {
+        JAVA_INT maxTokens, JAVA_FLOAT temperature, JAVA_INT seed, JAVA_OBJECT schema) {
 #if defined(INCLUDE_CN1_SYSTEM_LLM)
     id<CN1SystemLanguageModelBridge> b = cn1SystemLlmBridge();
     if (b == nil) {
@@ -167,9 +170,16 @@ JAVA_INT com_codename1_impl_ios_IOSNative_cn1SystemLlmStart___int_java_lang_Stri
             img = [NSData dataWithBytes:CN1_ARRAY_DATA((JAVA_ARRAY)image)
                                  length:(NSUInteger)((JAVA_ARRAY)image)->length];
         }
+        NSString *form = schema == JAVA_NULL ? nil : toNSString(CN1_THREAD_STATE_PASS_ARG schema);
         // start only schedules the generation; it does not block.
+        if (form == nil) {
+            return [b startFeature:feature roles:r contents:c image:img option:option
+                         maxTokens:maxTokens temperature:temperature seed:seed];
+        }
+        // A builder older than this port writes a bridge without schemas. It
+        // answers "unsupported" for the feature, so no schema gets here.
         return [b startFeature:feature roles:r contents:c image:img option:option
-                     maxTokens:maxTokens temperature:temperature seed:seed];
+                     maxTokens:maxTokens temperature:temperature seed:seed schema:form];
     }
 #else
     return 0;

@@ -1,0 +1,36 @@
+{{/* One page per trade in data/vibe/trades.yaml, at /vibe/for/<slug>/. */}}
+{{ range hugo.Data.vibe.trades }}
+  {{ $href := printf "https://cloud.codenameone.com/vibe/#start=%s" (replace (urlquery .start) "+" "%20") }}
+  {{ $img := printf "/img/vibe/for/%s.webp" .img }}
+  {{ $cards := slice }}
+  {{ range .does }}{{ $cards = $cards | append (dict "title" (index . 0) "text" (index . 1)) }}{{ end }}
+  {{ $.AddPage (dict
+      "path" .slug
+      "kind" "page"
+      "layout" "product"
+      "title" .title
+      "url" (printf "/vibe/for/%s/" .slug)
+      "params" (dict
+        "seoTitle" (printf "%s, with its website: Codename One Vibe" .title)
+        "description" (printf "%s Make it yours with Vibe, without code. Free to start." .sub)
+        "images" (slice $img)
+        "product" (dict
+          "eyebrow" "Codename One Vibe, public beta"
+          "sub" .sub
+          "ctas" (slice
+            (dict "label" "Open this example" "href" $href "event" (printf "vibe-for-%s-start" .slug))
+            (dict "label" "See the prices" "href" "/vibe/pricing/" "event" (printf "vibe-for-%s-pricing" .slug) "variant" "secondary"))
+          "visual" (dict "img" $img "alt" (printf "An example made in Vibe: the website and the app of %s" (lower .start)))
+          "sections" (slice
+            (dict "kind" "cards" "id" "does" "eyebrow" "What it does" "title" "It works the moment you open it" "sub" "This is a finished example. Change the name, the prices and the hours, and it's yours." "cards" $cards)
+            (dict "kind" "steps" "id" "how" "eyebrow" "How it goes" "title" "From the example to your own" "steps" (slice
+              (dict "title" "Make it yours" "text" "Say what you want in plain words, or press on a thing and change it. You need no account to try.")
+              (dict "title" "Put it online" "text" "It gets a web address. Send people the link, and they have nothing to install.")
+              (dict "title" "Run your day" "text" .day)))
+            (dict "kind" "cards" "id" "fair" "eyebrow" "Good to know" "title" "No surprises" "cards" (slice
+              (dict "title" "Free to start" "text" "One live app with its website for up to 100 people. Your own web address is [$12 a month, paid yearly](/vibe/pricing/).")
+              (dict "title" "Yours to keep" "text" "Download the whole project and all your data whenever you like. It's a real [Codename One](/introduction/) app.")
+              (dict "title" "Easy to leave" "text" "Cancel in two presses, and have your money back within 30 days. See [what we promise](/vibe/promises/)."))))
+          "final" (dict "title" "Open it and look around" "text" "You need no account until you put it online." "ctas" (slice (dict "label" "Open this example" "href" $href "event" (printf "vibe-for-%s-final" .slug))))))
+      "content" (dict "mediaType" "text/markdown" "value" "")) }}
+{{ end }}

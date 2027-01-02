@@ -15738,7 +15738,8 @@ public class JavaSEPort extends CodenameOneImplementation {
     /// into a field reached the window's menu bar instead of the field.
     static void bindMenuShortcutEditKeys(javax.swing.text.JTextComponent tf) {
         if (GraphicsEnvironment.isHeadless()) {
-            // there is no menu key, and asking for it throws
+            // No menu shortcut key to ask for: the toolkit throws, and a test that edits a field
+            // without a display got an error dialog.
             return;
         }
         int mask = Toolkit.getDefaultToolkit().getMenuShortcutKeyMask();
