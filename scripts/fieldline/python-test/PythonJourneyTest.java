@@ -28,6 +28,7 @@ import com.codename1.ui.Display;
 import com.codename1.ui.Form;
 import com.codename1.ui.Image;
 import com.codename1.ui.TextArea;
+import com.codename1.ui.animations.ComponentAnimation;
 import com.codename1.ui.util.ImageIO;
 import java.io.OutputStream;
 
@@ -96,6 +97,7 @@ public class PythonJourneyTest extends AbstractTest {
         while (findByName("check-" + lines + "-PASS") != null) {
             lines++;
         }
+        typedWhileItMoves();
         // What is typed while an answer is stored and the job read again stays.
         CN.callSeriallyAndWait(() -> {
             press("check-0-FAIL");
@@ -168,6 +170,39 @@ public class PythonJourneyTest extends AbstractTest {
         waitForForm("Settings");
         click("signOut");
         waitForForm("Welcome");
+    }
+
+    /// An answer that redraws the page while something on the form moves, as a toast
+    /// does when it slides away. What is typed then is not lost.
+    private void typedWhileItMoves() {
+        final boolean[] moving = {true};
+        CN.callSeriallyAndWait(() -> {
+            Display.getInstance().getCurrent().getAnimationManager().addAnimation(new ComponentAnimation() {
+                @Override
+                public boolean isInProgress() {
+                    return moving[0];
+                }
+
+                @Override
+                protected void updateState() {
+                    // It only takes its time.
+                }
+            });
+            press("check-0-FAIL");
+        });
+        // The answer is stored and the job read again meanwhile.
+        waitFor(2000);
+        type("notes", "Typed while something moved");
+        CN.callSeriallyAndWait(() -> moving[0] = false);
+        until(() -> findByName("checkNote-0") != null && findByName("notes") != null
+                && !Display.getInstance().getCurrent().getAnimationManager().isAnimating(), 20000,
+                "the note under the failed line");
+        assertEqual("Typed while something moved", ((TextArea) findByName("notes")).getText());
+        // Stored with the next answer, which takes the note under the line away again.
+        CN.callSeriallyAndWait(() -> press("check-0-PASS"));
+        until(() -> findByName("checklist") != null && findByName("checkNote-0") == null, 20000, "the line to pass");
+        waitFor(500);
+        assertEqual("Typed while something moved", ((TextArea) findByName("notes")).getText());
     }
 
     /// The dispatcher: the board in its three views, a new job, intake, the

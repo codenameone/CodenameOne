@@ -89,6 +89,11 @@ public class UiDiffMojo extends AbstractCN1Mojo {
     @Parameter(property = "cn1.uidiff.modes")
     private String modes;
 
+    /// `true` to film how every form comes up as well, and compare that. A flow films whatever one of its
+    /// `film` steps starts, with or without this.
+    @Parameter(property = "cn1.uidiff.transitions")
+    private String transitions;
+
     /// A capture to compare from, with `after`, instead of building the project.
     @Parameter(property = "cn1.uidiff.before")
     private String before;
@@ -112,6 +117,7 @@ public class UiDiffMojo extends AbstractCN1Mojo {
         options.put("forms", forms);
         options.put("sizes", sizes);
         options.put("modes", modes);
+        options.put("transitions", transitions);
         options.put("before", before);
         options.put("after", after);
         List<String> build = new ArrayList<String>();

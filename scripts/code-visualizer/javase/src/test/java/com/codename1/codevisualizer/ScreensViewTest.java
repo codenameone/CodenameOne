@@ -327,6 +327,197 @@ class ScreensViewTest {
         assertNull(c.getPicked());
     }
 
+    /// A film in which a red box goes down, 48 ms a frame, and with `flash` shows at its end at 64 ms.
+    private static void film(Path side, int[] ys, boolean flash) throws IOException {
+        Path dir = Files.createDirectories(side.resolve("phone-light/CartForm.film"));
+        StringBuilder list = new StringBuilder("# cn1-film v1\nEND\t" + 48 * (ys.length - 1) + "\trest\nTRACE\t1\n");
+        for (int i = 0; i < ys.length; i++) {
+            String name = String.format(java.util.Locale.ROOT, "%04d", i * 48);
+            box(dir.resolve(name + ".png"), ys[i]);
+            VisualizerToolsTest.write(dir.resolve(name + ".tsv"), "# cn1-form-model v1\nDISPLAY\t" + W + "\t" + H + "\n"
+                    + line(0, "com.example.CartForm", "Form", 0, H, "", "ffffff")
+                    + line(1, "com.codename1.ui.Label", "Label", ys[i], 40, "moving", "ff0000"));
+            list.append("FRAME\t").append(i * 48).append('\n');
+        }
+        if (flash) {
+            box(dir.resolve("flash-0064.png"), ys[ys.length - 1]);
+            list.append("PROBLEM\tlaid-out\t64\tLabel moving\tcom.example.CartForm\tCartForm.java\t5\t"
+                    + "laid out while it was moving\n");
+        }
+        VisualizerToolsTest.write(dir.resolve("film.tsv"), list.toString());
+    }
+
+    /// The id of the one broken animation in the report.
+    private static String brokenId() throws IOException {
+        org.json.JSONArray screens = new org.json.JSONObject(new String(Files.readAllBytes(out.resolve("report/report.json")),
+                StandardCharsets.UTF_8)).getJSONArray("screens");
+        for (int i = 0; i < screens.length(); i++) {
+            org.json.JSONArray changes = screens.getJSONObject(i).optJSONArray("changes");
+            for (int j = 0; changes != null && j < changes.length(); j++) {
+                if ("broken".equals(changes.getJSONObject(j).optString("kind"))) {
+                    return changes.getJSONObject(j).getString("id");
+                }
+            }
+        }
+        throw new AssertionError("nothing is broken");
+    }
+
+    private static void deleteFilm(Path side) throws IOException {
+        try (java.util.stream.Stream<Path> all = Files.walk(side.resolve("phone-light/CartForm.film"))) {
+            all.sorted(java.util.Comparator.reverseOrder()).map(Path::toFile).forEach(File::delete);
+        }
+    }
+
+    private static void box(Path file, int y) throws IOException {
+        BufferedImage img = new BufferedImage(W, H, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = img.createGraphics();
+        g.setColor(Color.WHITE);
+        g.fillRect(0, 0, W, H);
+        g.setColor(Color.RED);
+        g.fillRect(0, y, W, 40);
+        g.dispose();
+        ImageIO.write(img, "png", file.toFile());
+    }
+
+    /// About where the red box of a side is on screen, in pixels of the picture, or -1.
+    private static int boxAt(boolean ofAfter) {
+        return onEdt(() -> {
+            ScreenCompare c = compare();
+            com.codename1.ui.Image img = com.codename1.ui.Image.createImage(c.getWidth(), c.getHeight(), 0xff000000);
+            com.codename1.ui.Graphics g = img.getGraphics();
+            g.translate(-c.getX(), -c.getY());
+            c.paint(g);
+            int[] f = c.frame(ofAfter);
+            int[] rgb = img.getRGB();
+            // The picture can be shown small, where the box is a few smoothed lines: the reddest is its middle.
+            int best = -1;
+            int least = 150;
+            for (int y = 0; y < f[3]; y++) {
+                int p = rgb[(f[1] + y) * c.getWidth() + f[0] + f[2] / 2];
+                int green = p >> 8 & 0xff;
+                if ((p >> 16 & 0xff) > 200 && green < least) {
+                    least = green;
+                    best = y * H / f[3];
+                }
+            }
+            return best;
+        });
+    }
+
+    private static void press(String name) {
+        onEdt(() -> {
+            Button b = (Button) VisualizerToolsTest.findNamed(app.getCurrentCenter(), name);
+            b.pressed();
+            b.released();
+            return null;
+        });
+    }
+
+    @Test
+    void playsBothFilmsAtTheSameTimeAndStopsAtAProblem() throws Exception {
+        Path before = out.resolve("filmed/before");
+        Path after = out.resolve("filmed/after");
+        captures(before, "Total 12.00", "18794e", false);
+        captures(after, "Total 12.00", "18794e", false);
+        int[] way = {0, 200, 400, 600};
+        film(before, way, false);
+        film(after, way, true);
+        compare(before, after);
+        try {
+            show("CartForm");
+            FilmStrip strip = (FilmStrip) named("Animation");
+            assertNotNull(strip, text(center()));
+            assertEquals(-1, strip.getTime(), "opens at rest");
+            String all = text(center());
+            assertTrue(all.contains("64 ms: Label moving") && all.contains("laid out while it was moving"), all);
+            assertEquals(-1, boxAt(true), "the screen at rest has no red box");
+            assertEquals("phone light", ((Button) named("phone-light")).getText(), "it moves another way");
+            assertEquals("phone dark: same", ((Button) named("phone-dark")).getText());
+
+            press("Problem at 64");
+            until("the flash shows", () -> boxAt(true) > 560);
+            int held = boxAt(false);
+            assertTrue(Math.abs(held - 220) < 50, "before is at the same time, where it still moves: " + held);
+            VisualizerToolsTest.shot("screens-film-problem");
+
+            assertEquals("Next frame", named("Next frame").getAccessibilityText());
+            press("Next frame");
+            until("the moment is over", () -> Math.abs(boxAt(true) - 220) < 50);
+            press("Previous frame");
+            press("Previous frame");
+            assertEquals(48, strip.getTime());
+
+            // What is measured from is the same component in the next frame, where that is.
+            until("what the frame consists of", () -> compare().getPartCount() > 0);
+            tool("Measure");
+            int[] label = on(compare(), false, 200, 220);
+            click(compare(), label[0], label[1]);
+            assertEquals(200, compare().getAnchor().box[1]);
+            // By the moment of the problem and the one it is over.
+            press("Next frame");
+            press("Next frame");
+            press("Next frame");
+            assertEquals(96, strip.getTime());
+            until("it is where it has moved to", () -> compare().getAnchor() != null
+                    && compare().getAnchor().box[1] == 400);
+            tool("Measure");
+
+            press("Problem at 64");
+            press(ScreenCompare.DIFFERENCE);
+            assertEquals(ScreenCompare.DIFFERENCE, compare().getMode(), "a screen that is the same at rest");
+            until("what differs in this frame", () -> colored(compare(), 0xff2d55) > 0);
+            VisualizerToolsTest.shot("screens-film-difference");
+
+            // It shows while it plays, too: from rest, where there is none, to a frame that has it and on to
+            // one that has not.
+            press("Play the animation");
+            until("it is at rest", () -> !strip.isPlaying() && strip.getTime() == -1);
+            assertEquals(0, colored(compare(), 0xff2d55), "nothing differs at rest");
+            press("Slow motion");
+            press("Play the animation");
+            until("what differs while it plays", () -> strip.isPlaying() && colored(compare(), 0xff2d55) > 0);
+            until("what differs is over", () -> strip.isPlaying() && colored(compare(), 0xff2d55) == 0);
+            until("it ends", () -> !strip.isPlaying() && strip.getTime() == -1);
+            assertEquals(0, colored(compare(), 0xff2d55), "nothing differs at rest");
+            assertEquals(0, colored(compare(), 0x18794e), "and the screen itself is no picture of that");
+            press(ScreenCompare.SIDE);
+
+            // A frame it is stopped at can be measured.
+            press("Play the animation");
+            until("it moves", () -> strip.getTime() >= 48);
+            press("Play the animation");
+            assertFalse(strip.isPlaying());
+            until("what the frame consists of", () -> compare().getPartCount() > 0);
+            press("Slow motion");
+
+            press("Play the animation");
+            assertTrue(strip.isPlaying());
+            until("it ends at rest", () -> !strip.isPlaying() && strip.getTime() == -1);
+            assertEquals(-1, boxAt(true));
+
+            // A change that is opened by its id shows its moment, as its Show button does.
+            String broken = brokenId();
+            show("AboutForm");
+            show(broken);
+            assertEquals(64, ((FilmStrip) named("Animation")).getTime());
+            until("the flash shows", () -> boxAt(true) > 560);
+
+            // The screen at rest stands for a side that was not filmed.
+            deleteFilm(before);
+            compare(before, after);
+            show("AboutForm");
+            show("CartForm");
+            assertEquals(-1, ((FilmStrip) named("Animation")).getTime());
+            assertTrue(((Button) named(ScreenCompare.DIFFERENCE)).isEnabled());
+            press("Problem at 64");
+            press(ScreenCompare.DIFFERENCE);
+            until("what differs from the screen at rest", () -> colored(compare(), 0xff2d55) > 0);
+        } finally {
+            press(ScreenCompare.SIDE);
+            compareWith(out.resolve("current"));
+        }
+    }
+
     private static <T> T find(Component c, Class<T> type) {
         if (type.isInstance(c)) {
             return type.cast(c);

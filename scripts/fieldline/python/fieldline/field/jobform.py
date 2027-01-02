@@ -126,6 +126,8 @@ class JobForm:
         self._report = Container(BoxLayout.y())
         self._signature = Container(BoxLayout.y())
         self._notes = None
+        # Whether the page is to be drawn again once nothing on the form moves.
+        self._drawDue = False
         self._progress = None
         self._changed = changed
         self._twoColumns = twoColumns
@@ -260,6 +262,7 @@ class JobForm:
                 ui.fail(status, message)
             return
         livechannel.unlisten(self.root)
+        self._drawDue = False
         self._page.removeAll()
         self._bar.removeAll()
         self._page.add(ui.text(message, "WlMuted"))
@@ -310,6 +313,53 @@ class JobForm:
     def _fill(self, loaded, answered=None, written=None):
         self._job = loaded
         self._checks = ArrayList(loaded.checklist()) if answered is None else answered
+        if written is None:
+            written = loaded.notes()
+        on = self._page.getComponentForm()
+        if on is None or not on.getAnimationManager().isAnimating():
+            self._drawDue = False
+            self._draw(written)
+            return
+        # While something moves, a toast sliding away for one, a container only
+        # queues what is removed and added. The fields of the page as it was would
+        # stay on the screen for that long, and what is typed into them would be
+        # lost. So the page stays in use, with what is known now in its fields,
+        # and is drawn again after that with what they have then.
+        self._showWritten(written)
+        if not self._drawDue:
+            self._drawDue = True
+            on.getAnimationManager().flushAnimation(self._drawLate)
+
+    def _drawLate(self):
+        if not self._drawDue:
+            return
+        self._drawDue = False
+        if self._isClosed():
+            self._draw(self._job.notes())
+            return
+        self._takeCheckNotes()
+        self._draw(self._job.notes() if self._notes is None else self._notes.getText())
+
+    def _showWritten(self, written):
+        # Puts what was written into the fields that are on the screen, and leaves
+        # those alone that have it: somebody may be typing there.
+        closed = self._isClosed()
+        if self._notes is not None:
+            if Work.notes(self._notes.getText()) != Work.notes(written):
+                self._notes.setText(written or "")
+            self._notes.setEditable(not closed)
+        for index in list(self._checkNotes.keys()):
+            if index >= self._checks.size():
+                del self._checkNotes[index]
+                continue
+            field = self._checkNotes[index]
+            note = self._checks.get(index).note()
+            if Work.note(field.getText()) != Work.note(note):
+                field.setText(note or "")
+            field.setEditable(not closed)
+
+    def _draw(self, written):
+        loaded = self._job
         if self._changed is None:
             self._form.setTitle(lang.tr(todayform.kind(loaded.kind())))
         page = self._page
@@ -361,7 +411,7 @@ class JobForm:
         right.add(pics)
         self._loadPhotos(ui.fail)
         ui.section(left, "Notes")
-        self._notes = TextArea((loaded.notes() if written is None else written) or "", 3, 30)
+        self._notes = TextArea(written or "", 3, 30)
         self._notes.setUIID("WlField")
         self._notes.setHint(lang.tr("What you found and what you did"))
         self._notes.setName("notes")

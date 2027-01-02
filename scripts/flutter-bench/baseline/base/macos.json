@@ -2,7 +2,7 @@
  "gallery": {
   "code_bytes": {
    "runs": 1,
-   "value": 17292992
+   "value": 17408064
   },
   "idle_memory_ratio": {
    "runs": 7,
@@ -10,11 +10,11 @@
   },
   "install_bytes": {
    "runs": 1,
-   "value": 131059380
+   "value": 131289140
   },
   "wire_bytes": {
    "runs": 1,
-   "value": 90861578
+   "value": 90950317
   }
  }
 }

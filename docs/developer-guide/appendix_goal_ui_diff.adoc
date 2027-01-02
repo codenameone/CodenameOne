@@ -16,7 +16,7 @@ This compares the working tree, uncommitted files included, with the commit your
 
 The goal prints one line for each change and writes these files under `target/cn1-ui-diff` (`build/cn1-ui-diff` in a Gradle project):
 
-* `index.html`: one page with every changed screen side by side, which you can open in a browser or attach to a review.
+* `index.html`: one page with every changed screen side by side, and a player for each film, which you can open in a browser or attach to a review.
 * `report/report.json`: the full result, with the paths of the before, after and difference pictures.
 * `ui-diff.jar`: the commands for reading and reviewing the result.
 
@@ -37,9 +37,40 @@ A screen that needs data or a few taps comes from a flow, a text file in `src/te
 include::../demos/common/src/main/snippets/developer-guide/appendix-goal-ui-diff.sh[tag=appendix-goal-ui-diff-bash-004,indent=0]
 ----
 
-Each `shot` is a screen to compare, named after the file and the shot in ASCII letters. Two shots of a file can't have the same name, not even in different case. A line such as `ignore days left` leaves out what shows those words in the shots after it. If the goal also shows that form by itself, it's left out there too. A flow without a `form` line begins on the application's first screen, and what it ignores in a `shot` before its first step is also left out of that screen. The report names what was left out of each screen. `Sim.java` in the project's agent skill can write a flow from the steps you take in a running simulator: `flow start order`, then `tap`, `type` and `flow shot Cart`, then `flow save`.
+Each `shot` is a screen to compare, named after the file and the shot in ASCII letters. Two shots of a file can't have the same name, not even in different case. A line such as `ignore days left` leaves out what shows those words in the shots after it. If the goal also shows that form by itself, it's left out there too. A flow without a `form` line begins on the application's first screen, and what it ignores in a `shot` before its first step is also left out of that screen. The report names what was left out of each screen. `Sim.java` in the project's agent skill can write a flow from the steps you take in a running simulator: `flow start order`, then `tap`, `type` and `flow shot Cart`, then `flow save`. With `flow film Added`, the next step is filmed.
 
 A form that neither side can show without a flow, or that fails the same way on both, is listed as uncovered until a flow shows it. The same goes for a new form whose constructor needs arguments, and `expect` doesn't fail on it. A new form that fails when it's shown is listed as added, with the error it failed on.
+
+[#ui-diff-animations]
+==== Filming an animation
+
+A `film` step records what an action starts, such as a layout that animates, a transition to another form, a dialog, or a sheet:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/appendix-goal-ui-diff.sh[tag=appendix-goal-ui-diff-bash-006,indent=0]
+----
+
+After the name and an equals sign comes the action, which is a `tap`, `type`, `back` or `form` step. The goal stops the animation clock and moves it on by 16 milliseconds at a time, so each run shows the same frames on a fast machine and on a slow one. It keeps a picture about every 48 milliseconds until nothing moves, and the screen at rest is compared like any other. An animation that's still running after three seconds is cut there, and the report says so.
+
+Both films are compared at the same millisecond. What differs is one entry: another length, another transition, a component that started or stopped moving, or one that moves another way. If the screen at rest is the same, the frames are compared too. A film is made in light mode only, unless dark is the only mode you capture.
+
+The goal also finds animations that are broken, even if the earlier revision has no such screen:
+
+* *Laid out while it was moving*. Something called `revalidate()` during the animation, for example the callback of a network request, so the final layout shows for a moment. The report has a picture of that moment.
+* *Nothing left to move*. The container was laid out before `animateLayout()`, so the animation starts where it ends, and the change appears at once. Remove the call to `revalidate()`.
+* *A jump at the end*. Only an inner container was animated, and what's around it takes its new place when that ends. Animate the container that holds both.
+
+Here a basket gets another row. The earlier revision animates the content pane, so the card grows and everything below it moves along. The change animates only the card's contents, `items.animateLayout(300)`: for 300 milliseconds nothing seems to happen, and then it all jumps. The report has such a picture for each animation that moves another way than before:
+
+.A jump at the end: the film before the change above, the one after it below
+image::img/ui-diff-frames.png[Frames of an animation before and after a change that broke it,scaledwidth=90%]
+
+Each of these names the line of your code, if the call came from there. A problem the earlier revision has too is listed, and isn't a change. A component that grows out of the corner, because it was new and had no place to start from, is a hint in the output of `show` and nothing more.
+
+The first two need a framework that can tell who laid out a component. If the earlier revision uses a release that can't, the report says that it doesn't know whether the problem is new, and `expect` fails on it. A release without an animation clock can't be filmed, and the same goes for it.
+
+To film how each form comes up as well, set `cn1.uidiff.transitions=true`. It's off by default, because each film takes a few seconds.
 
 ==== Reviewing the result
 
@@ -71,6 +102,13 @@ The list on the left has every screen, with the ones that differ first. Pick one
 * *The outlines*. Green marks a new component, red a removed one, and amber one that looks or reads differently. What only moved or was resized has gray outlines, which are off at first. Click a color in the legend to switch its outlines on or off.
 
 Hold the pointer over any component to read its type and style, and what happened to it. Click an outlined component to open the CSS or the code behind its change in the panel on the right, with the changed lines marked.
+
+===== Playing an animation
+
+A screen that a `film` step leads to has a strip below the pictures. *Play* runs both films at the same time, and *Slow* makes that six times slower. Drag the slider or step from frame to frame to stop at any moment. Each problem has a button that goes to the moment it happens. The slider, the overlay, and the difference work on every frame. During a transition between two forms, the measuring tools are off. After the last frame comes the screen at rest, with its outlines.
+
+.Stopped at a problem: prices arrived during the animation, and `revalidate()` showed the final layout at 112 ms
+image::img/ui-diff-animation.png[The Screens view stopped at the moment an animation was interrupted,scaledwidth=90%]
 
 ===== Checking positions
 
@@ -124,6 +162,8 @@ A form's name covers every screen that shows it, and a flow's shot is named on i
 
 The build then fails when any other screen differs, or when a screen couldn't be compared, even in one size or mode. That's the case for a screen that could be captured before and can't be captured now. `cn1.uidiff.expect=none` allows no change at all.
 
+An animation that the change broke fails the build also on a screen you named, because nobody means to do that. Approve it if it's right all the same.
+
 A build server usually checks out a single commit, without the branch the change goes into. The goal stops with an error there instead of comparing the commit with itself. Fetch the full history, and name the branch with `cn1.uidiff.base=origin/main`. In a build of the main branch itself, name the commit to compare with, such as `cn1.uidiff.base=HEAD~1`. With GitHub Actions, set `fetch-depth: 0` on `actions/checkout`.
 
 ==== Comparing while you edit
@@ -162,6 +202,10 @@ The sizes to capture, as `name=WIDTHxHEIGHT@DENSITY`, separated by commas. Densi
 `cn1.uidiff.modes`::
 
 `light`, `dark` or both, separated by a comma. Defaults to both.
+
+`cn1.uidiff.transitions`::
+
+`true` films how each form comes up, in addition to what the `film` steps of flows record. Defaults to `false`.
 
 `cn1.uidiff.flows`::
 

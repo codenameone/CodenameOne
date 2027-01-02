@@ -70,6 +70,8 @@ if grep -q 'not expected: CartForm' expect.log; then
   fail "CartForm was named and is reported all the same"
 fi
 
+grep -q 'a broken animation on motion.Late' expect.log || fail "a broken animation is not reported"
+
 echo "=== two captures are compared as they are, also while the sources do not compile"
 echo 'class Broken {' > src/main/java/com/example/Broken.java
 diff_ui -Pcn1.uidiff.before="$(ls -d build/cn1-ui-diff/base/*/ | head -1)" \
@@ -78,4 +80,9 @@ diff_ui -Pcn1.uidiff.before="$(ls -d build/cn1-ui-diff/base/*/ | head -1)" \
 java -jar build/cn1-ui-diff/diff/ui-diff.jar list | grep -q '^ADDED NewForm' \
   || { tail -40 captures.log; fail "the result is not beside the captures"; }
 rm src/main/java/com/example/Broken.java
+
+echo "=== with transitions, a form shown by itself is filmed as it comes up"
+diff_ui -Pcn1.uidiff.transitions=true -Pcn1.uidiff.base=HEAD -Pcn1.uidiff.forms=com.example.CartForm
+java -jar build/cn1-ui-diff/ui-diff.jar show CartForm | grep -q '  film phone-light' \
+  || fail "CartForm was not filmed"
 echo "Gradle UI diff test passed"

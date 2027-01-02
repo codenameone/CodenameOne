@@ -260,6 +260,23 @@ final class PixelDiff {
         return checksum(img, box, Collections.<int[]>emptyList());
     }
 
+    /// A checksum of what `img` shows where the two pictures differ, and of where that is.
+    String checksum(BufferedImage img) {
+        CRC32 crc = new CRC32();
+        int[] row = new int[width];
+        for (int y = 0; y < height; y++) {
+            row(img, y, row);
+            for (int x = 0; x < width; x++) {
+                if (changed[y * width + x]) {
+                    for (int v : new int[]{x >> 8, x, y >> 8, y, row[x] >> 16, row[x] >> 8, row[x]}) {
+                        crc.update(v);
+                    }
+                }
+            }
+        }
+        return Long.toHexString(crc.getValue());
+    }
+
     /// As `checksum`, without what lies in the `skip` boxes.
     static String checksum(BufferedImage img, int[] box, List<int[]> skip) {
         CRC32 crc = new CRC32();

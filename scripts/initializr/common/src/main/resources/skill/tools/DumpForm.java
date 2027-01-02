@@ -94,6 +94,8 @@ import java.util.prefs.PreferencesFactory;
 ///     --stable     for shots that are compared with another run's: animation time
 ///                  is frozen and stepped, and storage starts empty and is deleted,
 ///                  what is in SecureStorage and the simulator's own settings too
+///     --no-films   play the `film` steps of a flow and keep only the screen each ends on
+///     --transitions  with --stable: film how each of --forms comes up as well
 ///     --uiids-out FILE  write every UIID the loaded theme defines, one per line
 ///                  (the input of `tools/UiLint.java --theme-uiids`)
 ///     --tour CLASS a screen tour, for screens that are not Form subclasses (an
@@ -145,6 +147,8 @@ import java.util.prefs.PreferencesFactory;
 ///     settle                         run animations to rest (tap and type already do)
 ///     ignore Last updated            leave this control out of later comparisons
 ///     shot Cart                      capture the screen as <flow file>.Cart
+///     film Added = tap Add to cart   film what this tap, type, back or form starts, with --stable, and
+///                                    capture the screen it ends on, as <flow file>.Added
 ///   A step that finds nothing stops the flow; the shots it did not reach get an
 ///   <name>.error.txt that says which step failed and what was on screen.
 ///
@@ -164,7 +168,7 @@ public class DumpForm {
         String mainClass = null;
         String outPath = "cn1-form-model.tsv";
         String png = null, shotsDir = null, uiidsOut = null, flow = null, tour = null;
-        boolean stable = false;
+        boolean stable = false, transitions = false;
         List<String> forms = new ArrayList<>(), named = null;
         int w = 1180, h = 800;
         double ppmm = -1;
@@ -181,6 +185,8 @@ public class DumpForm {
                 case "--uiids-out": uiidsOut = args[++i]; break;
                 case "--flow": flow = args[++i]; break;
                 case "--stable": stable = true; break;
+                case "--no-films": films = false; break;
+                case "--transitions": transitions = true; break;
                 case "--forms":
                     for (String f : args[++i].split(",")) if (!f.trim().isEmpty()) forms.add(f.trim());
                     break;
@@ -197,6 +203,7 @@ public class DumpForm {
                     mainClass = args[i];
             }
         }
+        appPackage = mainClass == null || mainClass.indexOf('.') < 0 ? "" : mainClass.substring(0, mainClass.lastIndexOf('.') + 1);
         if (mainClass == null || (flow != null || tour != null) && shotsDir == null) { usage(); return; }
 
         // Before anything reads a preference: which ones there are is settled by the first that does.
@@ -320,7 +327,14 @@ public class DumpForm {
             for (String fc : forms) {
                 String name = screenName(fc, named == null ? forms : named);
                 working(name, 0);
-                Throwable err = showForm(fc);
+                Throwable err;
+                if (transitions && films && clock != null) {
+                    final Throwable[] threw = new Throwable[1];
+                    String problem = film(dir, name, shower(fc, threw), fc);
+                    err = threw[0] != null || problem == null ? threw[0] : new IllegalStateException(problem);
+                } else {
+                    err = showForm(fc);
+                }
                 if (err != null) {
                     boolean late = LATE.equals(err.getMessage());
                     System.err.println("[DumpForm] SKIPPED " + fc + ": " + err);
@@ -497,6 +511,17 @@ public class DumpForm {
     private static final String LATE =
             "the application is stuck: the constructor and show() had not returned after 20 seconds";
 
+    private static Runnable shower(String cls, Throwable[] err) {
+        return () -> {
+            try {
+                ((Form) Class.forName(cls).getDeclaredConstructor().newInstance()).show();
+            } catch (Throwable t) {
+                err[0] = t instanceof java.lang.reflect.InvocationTargetException && t.getCause() != null
+                        ? t.getCause() : t;
+            }
+        };
+    }
+
     /// Shows a form class; null, or what its constructor threw.
     private static Throwable showForm(String cls) throws InterruptedException {
         if (showing != null && !showing.await(20, java.util.concurrent.TimeUnit.SECONDS)) {
@@ -506,15 +531,9 @@ public class DumpForm {
         final Throwable[] err = new Throwable[1];
         final java.util.concurrent.CountDownLatch through = new java.util.concurrent.CountDownLatch(1);
         showing = null;
+        final Runnable show = shower(cls, err);
         boolean back = onEdt(() -> {
-            try {
-                ((Form) Class.forName(cls).getDeclaredConstructor().newInstance()).show();
-            } catch (Throwable t) {
-                err[0] = t instanceof java.lang.reflect.InvocationTargetException && t.getCause() != null
-                        ? t.getCause() : t;
-            } finally {
-                through.countDown();
-            }
+            try { show.run(); } finally { through.countDown(); }
         });
         Form f = Display.getInstance().getCurrent();
         if (!back && (f == null || !f.getClass().getName().equals(cls))) {
@@ -703,9 +722,19 @@ public class DumpForm {
         }
     }
 
+    /// Runs a form transition to its end, however long it is: until then the EDT takes no call.
+    private static void endTransition() throws InterruptedException {
+        long end = System.currentTimeMillis() + 20_000;
+        while (clock != null && transition() != null && System.currentTimeMillis() < end) {
+            step();
+            pump(25);
+        }
+    }
+
     /// Animation frames under `--stable`, then whatever is queued on the EDT.
     private static void advance(int frames) throws InterruptedException {
         for (int f = 0; clock != null && f < frames; f++) { step(); pump(25); }
+        endTransition();
         long end = System.currentTimeMillis() + 10_000;
         while (!pump(250) && System.currentTimeMillis() < end) step();
     }
@@ -734,6 +763,871 @@ public class DumpForm {
         }
     }
 
+    // ------------------------------------------------------------ films
+    /// Off for a mode whose films would show what another mode's do.
+    private static boolean films = true;
+    /// The application's own package, for telling its lines from the framework's.
+    private static String appPackage = "";
+    /// Animation time between two pictures of a film. Every step between them is looked at too.
+    private static final int PICTURE_MS = 3 * FRAME_MS;
+    /// An animation that has not ended by then is cut.
+    private static final int LONGEST_MS = 3000;
+    /// How long nothing may change before the screen is taken to be at rest.
+    private static final int REST_MS = 20 * FRAME_MS;
+
+    /// Films what `action` starts: the clock is held, and moved on a frame at a time once the EDT has
+    /// drawn the one before. `<dir>/<name>.film` gets a picture and a model for every 48 ms, and `film.tsv`:
+    ///     # cn1-film v1
+    ///     END <ms> rest|cut        when the last thing moved, or that it was still moving
+    ///     TRACE 0|1                whether this release can say who laid something out
+    ///     FRAME <ms>               one a picture
+    ///     PLAYED <what>            a transition, in words
+    ///     PROBLEM <kind> <ms> <component> <class> <file> <line> <what>
+    /// Nothing here may lay anything out. That ends a layout animation, and is one of the problems looked for.
+    private static String film(Path dir, String name, Runnable action, String form) throws Exception {
+        if (form != null && showing != null && !showing.await(20, java.util.concurrent.TimeUnit.SECONDS)) {
+            return shown + ", shown before it, is still loading";
+        }
+        Path into = dir.resolve(name + ".film");
+        Files.createDirectories(into);
+        final Film film = new Film(into);
+        onEdtOrFail(film::begin);
+        boolean trace = film.trace(true);
+        String problem = null;
+        boolean over;
+        try {
+            problem = film(film, action, form, trace);
+        } finally {
+            over = film.end();
+            if (over) settle();
+        }
+        // An action that waited for a cut animation goes on once that has ended.
+        if (problem == null && film.failed != null) problem = "its action failed: " + film.failed;
+        if (problem == null) System.err.println("[DumpForm] filmed " + into.toAbsolutePath());
+        return problem != null || over ? problem : "the transition it starts does not end";
+    }
+
+    private static String film(Film film, Runnable action, String form, boolean trace) throws Exception {
+        final Form before = Display.getInstance().getCurrent();
+        final java.util.concurrent.CountDownLatch done = film.done;
+        Display.getInstance().callSerially(() -> {
+            try { action.run(); } catch (Throwable t) { film.failed = t; } finally { done.countDown(); }
+        });
+        // Time stands still meanwhile. An action that waits for its own animation, or for the dialog it
+        // opened, does not come back, and the EDT goes on without it. So it does for a form that loads its
+        // data first, which is not to be seen until it has.
+        long end = System.currentTimeMillis() + 20_000;
+        while (!done.await(20, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+            if (transition() != null) break;
+            if (pump(200) && (form == null || Display.getInstance().getCurrent() != before)) break;
+            if (System.currentTimeMillis() > end) {
+                if (form == null) return "it had not come back after 20 seconds" + whereTheEdtIs();
+                showing = done;
+                shown = form;
+                return LATE;
+            }
+        }
+        int changed = 0;
+        long first = 0;
+        boolean rest = false;
+        for (int ms = 0; ms <= LONGEST_MS; ms += FRAME_MS) {
+            if (ms > 0) step();
+            film.ms = ms;
+            java.awt.image.BufferedImage picture;
+            boolean waiting;
+            // Time stands still while the action waits for something else, such as its data: how long that takes
+            // is another every time, and what comes of it is to be in the same frame.
+            // Asked before the look: an action that came back since then may not be in the picture.
+            do {
+                waiting = done.getCount() > 0;
+                picture = film.look();
+            } while (waiting && picture != null && !film.moving && film.goesOn(checksum(picture)));
+            if (film.failed != null) return "the screen cannot be filmed: " + film.failed;
+            if (picture == null) return "the screen cannot be filmed: its EDT does not answer" + whereTheEdtIs();
+            long sum = checksum(picture);
+            if (ms == 0 || sum != film.last) changed = ms;
+            film.last = sum;
+            if (ms % PICTURE_MS == 0 || changed == ms) film.keep(ms, picture, changed == ms);
+            if (ms == 0) first = sum;
+            if (!film.moving && ms - changed >= REST_MS) {
+                if (done.getCount() > 0 && !isModal() && sum == first) {
+                    return "it had not come back after 20 seconds, and the same screen is still showing" + whereTheEdtIs();
+                }
+                rest = true;
+                break;
+            }
+        }
+        film.close(changed, rest, trace);
+        return null;
+    }
+
+    /// Whether the EDT is within a dialog that waits to be closed.
+    private static boolean isModal() {
+        for (java.util.Map.Entry<Thread, StackTraceElement[]> e : Thread.getAllStackTraces().entrySet()) {
+            for (StackTraceElement at : "EDT".equals(e.getKey().getName()) ? e.getValue() : new StackTraceElement[0]) {
+                if (at.getClassName().equals("com.codename1.ui.Dialog") && at.getMethodName().startsWith("show")) return true;
+            }
+        }
+        return false;
+    }
+
+    private static long checksum(java.awt.image.BufferedImage img) {
+        java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+        int[] rgb = img.getRGB(0, 0, img.getWidth(), img.getHeight(), null, 0, img.getWidth());
+        byte[] b = new byte[rgb.length * 3];
+        for (int i = 0, o = 0; i < rgb.length; i++) {
+            b[o++] = (byte) (rgb[i] >> 16);
+            b[o++] = (byte) (rgb[i] >> 8);
+            b[o++] = (byte) rgb[i];
+        }
+        crc.update(b, 0, b.length);
+        return crc.getValue();
+    }
+
+    /// The form transition being drawn, or null; also on a release that cannot say.
+    private static com.codename1.ui.animations.Transition transition() {
+        try {
+            return (com.codename1.ui.animations.Transition) Display.class.getMethod("getRunningTransition")
+                    .invoke(Display.getInstance());
+        } catch (ReflectiveOperationException | RuntimeException unknown) {
+            return null;
+        }
+    }
+
+    /// Finds what is wrong with an animation. The simulator has this same class: edit both, a test holds them equal.
+    private static final class AnimationWatch {
+        /// Told when something was laid out in the middle of its animation, while it is still like that.
+        interface Flash {
+            void laidOut(Form f) throws java.io.IOException;
+        }
+
+        /// One thing that is wrong, in the words of the `PROBLEM` line of a film.
+        static final class Problem {
+            final long at;
+            final String kind;
+            final String component;
+            /// The application's line that did it, or null.
+            final StackTraceElement line;
+            final String what;
+
+            Problem(long at, String kind, String component, StackTraceElement line, String what) {
+                this.at = at;
+                this.kind = kind;
+                this.component = component;
+                this.line = line;
+                this.what = what;
+            }
+        }
+
+        private final String appPackage;
+        private final Flash flash;
+        /// Filled on the EDT, and read from elsewhere too: in a form transition the EDT answers nobody.
+        private final java.util.List<Problem> problems =
+                java.util.Collections.synchronizedList(new java.util.ArrayList<Problem>());
+        /// Where the last layout put everything. Animations are not in it.
+        private final java.util.Map<Component, int[]> put = new java.util.WeakHashMap<Component, int[]>();
+        /// Who laid a container out so that something in it is elsewhere, and when.
+        private final java.util.Map<Container, StackTraceElement[]> laidOut =
+                new java.util.WeakHashMap<Container, StackTraceElement[]>();
+        private long laidOutAt;
+        /// Who began to animate a container.
+        private final java.util.Map<Container, StackTraceElement[]> began =
+                new java.util.WeakHashMap<Container, StackTraceElement[]>();
+        /// Where everything was at the last look.
+        private java.util.Map<Component, int[]> was = new java.util.IdentityHashMap<Component, int[]>();
+        private java.util.List<Morph> morphs = new java.util.ArrayList<Morph>();
+        private final java.util.Map<Object, Boolean> seen = new java.util.WeakHashMap<Object, Boolean>();
+        private Throwable failed;
+        /// Set while something is painted for a picture: what that lays out is not the application's doing.
+        boolean painting;
+
+        AnimationWatch(String appPackage, Flash flash) {
+            this.appPackage = appPackage;
+            this.flash = flash;
+        }
+
+        /// Has the framework tell what it lays out, or no longer; false on a release that cannot. On the EDT.
+        boolean trace(boolean on) {
+            try {
+                java.lang.reflect.Method m = Container.class.getDeclaredMethod("setLayoutTrace",
+                        com.codename1.util.SuccessCallback.class);
+                m.setAccessible(true);
+                m.invoke(null, on ? new com.codename1.util.SuccessCallback<Container>() {
+                    public void onSucess(Container c) {
+                        laidOut(c);
+                    }
+                } : null);
+                return true;
+            } catch (ReflectiveOperationException olderRelease) {
+                return false;
+            }
+        }
+
+        /// What went wrong in here, which is not the application's doing, or null.
+        Throwable getFailure() {
+            return failed;
+        }
+
+        /// Each problem once, as it was first found at `since` or later.
+        java.util.List<Problem> getProblems(long since) {
+            java.util.Map<String, Problem> first = new java.util.LinkedHashMap<String, Problem>();
+            for (Problem p : problems.toArray(new Problem[0])) {
+                String key = p.kind + " " + p.component + " " + p.line;
+                if (p.at >= since && !first.containsKey(key)) {
+                    first.put(key, p);
+                }
+            }
+            return new java.util.ArrayList<Problem>(first.values());
+        }
+
+        /// Everything from here on is of a new action.
+        void begin(Form f) {
+            problems.clear();
+            morphs.clear();
+            laidOut.clear();
+            was = places(f);
+            put.putAll(was);
+        }
+
+        /// The animation clock, by name: the releases without one are of no use to a film, but have to run this.
+        private static Object clock(String method) {
+            try {
+                return Class.forName("com.codename1.ui.animations.AnimationTime").getMethod(method).invoke(null);
+            } catch (ReflectiveOperationException none) {
+                return null;
+            }
+        }
+
+        private static long now() {
+            Object t = clock("now");
+            return t instanceof Long ? ((Long) t).longValue() : System.currentTimeMillis();
+        }
+
+        private void laidOut(Container c) {
+            if (painting || failed != null) {
+                return;
+            }
+            try {
+                StackTraceElement[] stack = null;
+                if (Boolean.TRUE.equals(clock("isOverridden"))) {
+                    stack = inThisTurn(new Throwable().getStackTrace());
+                    for (StackTraceElement e : stack) {
+                        // These lay out to learn where things go and put them back, or are through.
+                        if (e.getClassName().startsWith("com.codename1.ui.Container")
+                                && (e.getMethodName().startsWith("animate") || e.getMethodName().startsWith("morph")
+                                || e.getClassName().endsWith("$MorphAnimation"))) {
+                            if (application(stack) != null) {
+                                // Not as it ends, when it lays out once more by itself.
+                                began.put(c, stack);
+                            }
+                            return;
+                        }
+                    }
+                }
+                // The first layout there is moves nothing: it is how the screen comes up.
+                boolean known = c.getComponentCount() == 0;
+                boolean different = false;
+                for (int i = 0; i < c.getComponentCount(); i++) {
+                    Component k = c.getComponentAt(i);
+                    int[] before = put.put(k, bounds(k));
+                    known |= before != null;
+                    different |= before == null || isFar(before, bounds(k), 0);
+                }
+                if (stack == null) {
+                    return;
+                }
+                if (laidOutAt != now()) {
+                    laidOut.clear();
+                    laidOutAt = now();
+                }
+                if (known && different) {
+                    laidOut.put(c, stack);
+                }
+                flashes(c, stack);
+            } catch (Exception e) {
+                failed = e;
+            }
+        }
+
+        /// What the EDT is doing now. Below that is what waits for it, as `animateLayoutAndWait` does.
+        private static StackTraceElement[] inThisTurn(StackTraceElement[] stack) {
+            for (int i = 0; i < stack.length; i++) {
+                if (stack[i].getMethodName().equals("edtLoopImpl")) {
+                    return java.util.Arrays.copyOf(stack, i);
+                }
+            }
+            return stack;
+        }
+
+        /// Whether the animation under way puts everything back before the next paint: a `UITimer` runs right
+        /// before the animations do.
+        private static boolean isPutBack(StackTraceElement[] stack) {
+            boolean back = false;
+            for (StackTraceElement e : stack) {
+                if (e.getMethodName().equals("updateAnimations")) {
+                    return false;
+                }
+                back |= e.getMethodName().equals("repaintAnimations");
+            }
+            return back;
+        }
+
+        private void flashes(Container c, StackTraceElement[] stack) throws java.io.IOException {
+            Form f = Display.getInstance().getCurrent();
+            java.util.List<Morph> all = running(f, new java.util.ArrayList<Object>());
+            // The others wait for the first, and nothing puts those back.
+            Object first = f == null || !isPutBack(stack) ? null : first(f);
+            for (Morph m : all) {
+                if (first != null && m.within == first) {
+                    continue;
+                }
+                for (int i = 0; i < m.parts.size(); i++) {
+                    Component k = m.parts.get(i);
+                    if (k != null && k.getParent() == c && !m.isOver() && isFar(bounds(k), m.at(i), 2)
+                            && isSeen(k, bounds(k), m.at(i))) {
+                        problem("laid-out", k, stack, "laid out while it was moving, so it shows at its end for a moment");
+                        if (flash != null) {
+                            flash.laidOut(f);
+                        }
+                        return;
+                    }
+                }
+            }
+        }
+
+        /// Looks at the screen after the EDT has drawn the current time, on the EDT, and says whether an
+        /// animation is under way. `others` gets those that move no component, as a transition of `replace`.
+        boolean look(Form f, java.util.List<Object> others) {
+            java.util.List<Morph> now = running(f, others);
+            for (Morph m : now) {
+                if (seen.put(m.animation, Boolean.TRUE) != null) {
+                    continue;
+                }
+                // Whoever laid it out first left the animation nothing to do.
+                if (m.isStill() && laidOut.containsKey(m.of) && laidOutAt == now()) {
+                    problem("nothing-to-animate", m.of, laidOut.get(m.of),
+                            "laid out before its animation began, which then had nothing left to move");
+                }
+                for (int i = 0; i < m.parts.size(); i++) {
+                    int[] to = m.end(i, false);
+                    if (m.parts.get(i) != null && !isFar(m.end(i, true), new int[4], 0) && to[2] > 0 && to[3] > 0) {
+                        problem("from-corner", m.parts.get(i), began.get(m.of),
+                                "new, and had no place to start from, so it grows out of the corner");
+                    }
+                }
+            }
+            java.util.Map<Component, int[]> places = places(f);
+            for (Morph m : morphs) {
+                jump(m, now, places);
+            }
+            morphs = new java.util.ArrayList<Morph>();
+            for (Morph m : now) {
+                if (!m.isOver()) {
+                    morphs.add(m);
+                }
+            }
+            was = places;
+            return !morphs.isEmpty() || !others.isEmpty();
+        }
+
+        /// What was put elsewhere at once as `m` ended: something it did not move, or not to there.
+        private void jump(Morph m, java.util.List<Morph> now, java.util.Map<Component, int[]> places) {
+            // What an animation that is not over has still to move is not where it belongs.
+            java.util.Map<Component, Boolean> later = new java.util.IdentityHashMap<Component, Boolean>();
+            for (Morph n : now) {
+                if (n.isOver()) {
+                    continue;
+                }
+                if (n.animation == m.animation) {
+                    return;
+                }
+                for (Component k : n.parts) {
+                    later.put(k, Boolean.TRUE);
+                }
+            }
+            java.util.Map<Component, Boolean> moved = new java.util.IdentityHashMap<Component, Boolean>();
+            for (int i = 0; i < m.parts.size(); i++) {
+                Component k = m.parts.get(i);
+                if (k == null) {
+                    continue;
+                }
+                moved.put(k, Boolean.TRUE);
+                if (places.containsKey(k) && !isWithin(k, later) && isFar(places.get(k), m.end(i, false), 2)
+                        && isSeen(k, places.get(k), m.end(i, false))) {
+                    problem("jump", k, began.get(m.of), "in another place than its animation took it to, once that ended");
+                    return;
+                }
+            }
+            for (java.util.Map.Entry<Component, int[]> e : places.entrySet()) {
+                int[] before = was.get(e.getKey());
+                if (before == null || !isFar(before, e.getValue(), 2)) {
+                    continue;
+                }
+                if (!isWithin(e.getKey(), moved) && !isWithin(e.getKey(), later)
+                        && isSeen(e.getKey(), before, e.getValue())) {
+                    problem("jump", m.of, began.get(m.of), "animated by itself, and what is around it jumped when that"
+                            + " ended; animate the container that holds both");
+                    return;
+                }
+            }
+        }
+
+        private static boolean isWithin(Component k, java.util.Map<Component, Boolean> some) {
+            for (Component c = k; c != null; c = c.getParent()) {
+                if (some.containsKey(c)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// Whether anybody sees that `k` is at `a` and not at `b`: not what is scrolled out of view or hidden, nor
+        /// that something got longer below the part of it that shows.
+        private static boolean isSeen(Component k, int[] a, int[] b) {
+            int[] one = shown(k, a);
+            int[] two = shown(k, b);
+            return one != null && two != null && (a[0] != b[0] || a[1] != b[1]) || (one == null) != (two == null)
+                    || one != null && two != null && isFar(one, two, 2);
+        }
+
+        /// What is on the screen of `k` when it is at `at`, as left, top, right and bottom, or null.
+        private static int[] shown(Component k, int[] at) {
+            int x = at[0];
+            int y = at[1];
+            int right = x + at[2];
+            int bottom = y + at[3];
+            boolean visible = k.isVisible();
+            for (Container p = k.getParent(); p != null && visible; p = p.getParent()) {
+                x = Math.max(0, x - p.getScrollX());
+                y = Math.max(0, y - p.getScrollY());
+                right = Math.min(p.getWidth(), right - p.getScrollX());
+                bottom = Math.min(p.getHeight(), bottom - p.getScrollY());
+                visible = p.isVisible() && right > x && bottom > y;
+                x += p.getX();
+                right += p.getX();
+                y += p.getY();
+                bottom += p.getY();
+            }
+            return visible ? new int[]{x, y, right, bottom} : null;
+        }
+
+        /// The innermost line of the application's own code, or null.
+        private StackTraceElement application(StackTraceElement[] stack) {
+            for (int i = 0; stack != null && i < stack.length; i++) {
+                String n = stack[i].getClassName();
+                boolean framework = n.startsWith("com.codename1.") && !(appPackage.startsWith("com.codename1.")
+                        && n.startsWith(appPackage));
+                if (!framework && !n.startsWith("DumpForm") && !n.startsWith("java.") && !n.startsWith("jdk.")
+                        && !n.startsWith("sun.")) {
+                    return stack[i];
+                }
+            }
+            return null;
+        }
+
+        private void problem(String kind, Component c, StackTraceElement[] stack, String what) {
+            StackTraceElement at = application(stack);
+            String name = c.getName() != null && c.getName().length() > 0 ? "#" + c.getName()
+                    : c instanceof com.codename1.ui.Label ? ((com.codename1.ui.Label) c).getText() : "";
+            String type = c.getClass().getSimpleName();
+            String of = ((type.length() == 0 ? "Container" : type) + " " + (name == null ? "" : name))
+                    .replaceAll("\\s+", " ").trim();
+            Problem last = problems.isEmpty() ? null : problems.get(problems.size() - 1);
+            if (last == null || last.at != now() || !last.kind.equals(kind) || !last.component.equals(of)
+                    || !String.valueOf(last.line).equals(String.valueOf(at))) {
+                problems.add(new Problem(now(), kind, of, at, what));
+            }
+        }
+
+        /// The layout animations of a form that are under way; whatever else is, goes into `others`.
+        private static java.util.List<Morph> running(Form f, java.util.List<Object> others) {
+            java.util.List<Morph> out = new java.util.ArrayList<Morph>();
+            for (Object a : animations(f)) {
+                collect(a, a, out, others);
+            }
+            return out;
+        }
+
+        private static java.util.List<Object> animations(Form f) {
+            Object all = f == null ? null : field(f.getAnimationManager(), "anims");
+            return all instanceof java.util.List ? new java.util.ArrayList<Object>((java.util.List<?>) all)
+                    : new java.util.ArrayList<Object>();
+        }
+
+        /// The one that is under way: they run one after the other.
+        private static Object first(Form f) {
+            java.util.List<Object> all = animations(f);
+            return all.isEmpty() ? null : all.get(0);
+        }
+
+        private static void collect(Object a, Object within, java.util.List<Morph> out, java.util.List<Object> others) {
+            Object parts = field(a, "anims");
+            if (parts instanceof Object[]) {
+                int turn = turn((Object[]) parts, field(a, "sequence"));
+                for (int i = 0; i < ((Object[]) parts).length; i++) {
+                    Object p = ((Object[]) parts)[i];
+                    // Of a sequence one is moved on, and nothing puts back what the others are to move.
+                    collect(p, turn < 0 || turn == i ? within : p, out, others);
+                }
+            } else if (a.getClass().getName().endsWith("$MorphAnimation")) {
+                Morph m = new Morph(a, within);
+                if (m.of != null && m.motions != null) {
+                    out.add(m);
+                }
+            } else {
+                others.add(a);
+            }
+        }
+
+        /// Which of a sequence is under way, or -1 when they all are.
+        private static int turn(Object[] parts, Object sequence) {
+            int at = sequence instanceof Integer ? Math.min(((Integer) sequence).intValue(), parts.length - 1) : -1;
+            while (at >= 0 && at < parts.length - 1 && Boolean.TRUE.equals(field(parts[at], "finished"))) {
+                at++;
+            }
+            return at;
+        }
+
+        /// A private field of the framework, or null where this release has none of that name.
+        static Object field(Object of, String name) {
+            for (Class<?> c = of.getClass(); c != null; c = c.getSuperclass()) {
+                try {
+                    java.lang.reflect.Field f = c.getDeclaredField(name);
+                    f.setAccessible(true);
+                    return f.get(of);
+                } catch (NoSuchFieldException above) {
+                    continue;
+                } catch (IllegalAccessException closed) {
+                    return null;
+                }
+            }
+            return null;
+        }
+
+        private static boolean isFar(int[] a, int[] b, int by) {
+            for (int i = 0; i < 4; i++) {
+                if (Math.abs(a[i] - b[i]) > by) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static int[] bounds(Component c) {
+            return new int[]{c.getX(), c.getY(), c.getWidth(), c.getHeight()};
+        }
+
+        private static java.util.Map<Component, int[]> places(Form f) {
+            java.util.Map<Component, int[]> out = new java.util.IdentityHashMap<Component, int[]>();
+            if (f != null) {
+                places(f, out);
+            }
+            return out;
+        }
+
+        private static void places(Container c, java.util.Map<Component, int[]> out) {
+            for (int i = 0; i < c.getComponentCount(); i++) {
+                Component k = c.getComponentAt(i);
+                out.put(k, bounds(k));
+                if (k instanceof Container) {
+                    places((Container) k, out);
+                }
+            }
+        }
+
+        /// A running layout animation, as `Container.MorphAnimation` keeps it.
+        private static final class Morph {
+            final Object animation;
+            /// What the animation manager runs it as: itself, or what it is a part of.
+            final Object within;
+            final Container of;
+            final java.util.List<Component> parts = new java.util.ArrayList<Component>();
+            final com.codename1.ui.animations.Motion[][] motions;
+
+            Morph(Object animation, Object within) {
+                this.animation = animation;
+                this.within = within;
+                of = (Container) field(animation, "thisContainer");
+                motions = (com.codename1.ui.animations.Motion[][]) field(animation, "motions");
+                java.util.List<?> some = (java.util.List<?>) field(animation, "animatedComponents");
+                for (int i = 0; motions != null && i < motions[0].length; i++) {
+                    parts.add(some != null ? i < some.size() ? (Component) some.get(i) : null
+                            : of != null && i < of.getComponentCount() ? of.getComponentAt(i) : null);
+                }
+            }
+
+            boolean isOver() {
+                return Boolean.TRUE.equals(field(animation, "finished"));
+            }
+
+            int[] at(int i) {
+                int[] b = new int[4];
+                for (int m = 0; m < 4; m++) {
+                    b[m] = motions[m][i].getValue();
+                }
+                return b;
+            }
+
+            int[] end(int i, boolean source) {
+                int[] b = new int[4];
+                for (int m = 0; m < 4; m++) {
+                    b[m] = source ? motions[m][i].getSourceValue() : motions[m][i].getDestinationValue();
+                }
+                return b;
+            }
+
+            /// Nothing it takes anywhere, and nothing it fades.
+            boolean isStill() {
+                for (int i = 0; i < parts.size(); i++) {
+                    if (isFar(end(i, true), end(i, false), 0)) {
+                        return false;
+                    }
+                }
+                com.codename1.ui.animations.Motion[] fade =
+                        (com.codename1.ui.animations.Motion[]) field(animation, "opacity");
+                for (int i = 0; fade != null && i < fade.length; i++) {
+                    if (fade[i] != null && fade[i].getSourceValue() != fade[i].getDestinationValue()) {
+                        return false;
+                    }
+                }
+                return !parts.isEmpty();
+            }
+        }
+    }
+
+    private static final class Film {
+        private final Path dir;
+        private final java.util.TreeMap<Integer, Boolean> kept = new java.util.TreeMap<>();
+        private final java.util.Set<String> played = new java.util.LinkedHashSet<>();
+        private final AnimationWatch watch = new AnimationWatch(appPackage, this::flash);
+        private final long start = AnimationWatch.now();
+        private String model;
+        /// Open until the action has come back.
+        final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        volatile Throwable failed;
+        volatile boolean moving;
+        volatile int ms;
+        long last;
+        /// How long this film has waited for its action in all.
+        private long waited;
+
+        Film(Path dir) { this.dir = dir; }
+
+        /// Of a screen on which nothing moves: whether the action that was still waiting comes back, or shows
+        /// something, by the computer's clock. Not for a modal dialog, which is there to be looked at.
+        boolean goesOn(long shows) throws InterruptedException {
+            while (done.getCount() > 0 && !isModal() && waited < 20_000) {
+                long from = System.currentTimeMillis();
+                boolean back = done.await(50, java.util.concurrent.TimeUnit.MILLISECONDS);
+                java.awt.image.BufferedImage now = back ? null : look();
+                waited += System.currentTimeMillis() - from;
+                if (now == null || moving || checksum(now) != shows) return true;
+            }
+            return done.getCount() == 0;
+        }
+
+        void begin() { watch.begin(Display.getInstance().getCurrent()); }
+
+        boolean trace(boolean on) {
+            boolean[] can = new boolean[1];
+            onEdtOrFail(() -> can[0] = watch.trace(on));
+            return can[0];
+        }
+
+        /// Runs a transition that was cut to its end, without which the EDT takes no call, and has the framework
+        /// tell no more; false when the EDT cannot be reached.
+        boolean end() throws InterruptedException {
+            endTransition();
+            final java.util.concurrent.CountDownLatch off = new java.util.concurrent.CountDownLatch(1);
+            Display.getInstance().callSerially(() -> {
+                try { watch.trace(false); } finally { off.countDown(); }
+            });
+            return off.await(5, java.util.concurrent.TimeUnit.SECONDS);
+        }
+
+        private void flash(Form f) throws java.io.IOException {
+            write(paint(f), "flash-" + number((int) (AnimationWatch.now() - start)));
+        }
+
+        /// The screen once the EDT has drawn the current time, or null when it never does.
+        java.awt.image.BufferedImage look() throws InterruptedException {
+            long end = System.currentTimeMillis() + 20_000;
+            while (System.currentTimeMillis() < end && failed == null) {
+                // An animation that ends takes a pass to go, one to have its callbacks run and one to draw what they did.
+                if (pump(25) && pump(25) && pump(25) && pump(25)) {
+                    final java.util.concurrent.atomic.AtomicInteger turn = new java.util.concurrent.atomic.AtomicInteger();
+                    final java.awt.image.BufferedImage[] out = new java.awt.image.BufferedImage[1];
+                    final java.util.concurrent.CountDownLatch ran = new java.util.concurrent.CountDownLatch(1);
+                    final boolean moved = moving;
+                    Display.getInstance().callSerially(() -> {
+                        if (!turn.compareAndSet(0, 1)) return;
+                        try { out[0] = sample(); } catch (Throwable t) { failed = t; } finally { ran.countDown(); }
+                    });
+                    // One that has not begun is taken back: it would be of another time.
+                    if (!ran.await(100, java.util.concurrent.TimeUnit.MILLISECONDS) && turn.compareAndSet(0, 2)) continue;
+                    ran.await(20, java.util.concurrent.TimeUnit.SECONDS);
+                    if (moved && !moving && done.getCount() > 0) {
+                        // What waited for the animation goes on by a thread of its own, a little later by the
+                        // computer's clock, and may begin the next one.
+                        Thread.sleep(120);
+                        continue;
+                    }
+                    return out[0];
+                }
+                // A form transition lets no call through until it is over. It draws the same as long as time
+                // stands still, so two pictures that agree are the frame.
+                com.codename1.ui.animations.Transition t = transition();
+                if (t == null) continue;
+                if (!isDrawn(t)) continue;
+                try {
+                    java.awt.image.BufferedImage one = paint(t);
+                    Thread.sleep(12);
+                    java.awt.image.BufferedImage two = paint(t);
+                    if (transition() == t && checksum(one) == checksum(two)) {
+                        played.add(said(t));
+                        moving = true;
+                        model = null;
+                        return two;
+                    }
+                } catch (RuntimeException raced) {
+                    Thread.sleep(5);
+                }
+            }
+            return null;
+        }
+
+        /// Waits until the EDT has moved `t` on to the current time; false when `t` is over. The EDT moves it,
+        /// draws it and flushes that, over and over: once it draws for the second time, it has moved it since.
+        private static boolean isDrawn(com.codename1.ui.animations.Transition t) throws InterruptedException {
+            Thread edt = null;
+            for (Thread each : Thread.getAllStackTraces().keySet()) if (each.getName().equals("EDT")) edt = each;
+            int turns = 0;
+            boolean drawing = false;
+            long end = System.currentTimeMillis() + 1000;
+            while (edt != null && turns < 2 && System.currentTimeMillis() < end) {
+                if (transition() != t) return false;
+                StackTraceElement[] stack = edt.getStackTrace();
+                boolean now = false;
+                for (int i = 1; i < stack.length; i++) {
+                    now |= stack[i].getMethodName().equals("paintTransitionAnimation")
+                            && stack[i - 1].getMethodName().equals("paint");
+                }
+                if (now && !drawing) turns++;
+                drawing = now;
+            }
+            return transition() == t;
+        }
+
+        private java.awt.image.BufferedImage sample() {
+            Form f = Display.getInstance().getCurrent();
+            if (f == null) return null;
+            List<Object> others = new ArrayList<>();
+            boolean busy = watch.look(f, others);
+            if (watch.getFailure() != null) throw new IllegalStateException(watch.getFailure());
+            java.awt.image.BufferedImage picture = paint(f, others);
+            for (Object o : others) {
+                Object t = AnimationWatch.field(o, "t");
+                if (t instanceof com.codename1.ui.animations.Transition) {
+                    played.add(said((com.codename1.ui.animations.Transition) t));
+                }
+            }
+            moving = busy;
+            StringBuilder b = new StringBuilder("# cn1-form-model v1\nDISPLAY\t" + f.getWidth() + "\t" + f.getHeight()
+                    + "\nTIME\t" + System.currentTimeMillis() + "\n");
+            dump(f, 0, b);
+            model = b.toString();
+            return picture;
+        }
+
+        private java.awt.image.BufferedImage paint(Form f) {
+            List<Object> others = new ArrayList<>();
+            AnimationWatch.running(f, others);
+            return paint(f, others);
+        }
+
+        private java.awt.image.BufferedImage paint(Form f, List<Object> others) {
+            watch.painting = true;
+            try {
+                com.codename1.ui.Image img = com.codename1.ui.Image.createImage(Math.max(1, f.getWidth()),
+                        Math.max(1, f.getHeight()), 0xff000000);
+                f.paintComponent(img.getGraphics(), true);
+                for (Object o : others) {
+                    // `replace` draws its transition over the form and not as a part of it.
+                    Object t = AnimationWatch.field(o, "t");
+                    if (t instanceof com.codename1.ui.animations.Transition && Boolean.TRUE.equals(AnimationWatch.field(o, "started"))
+                            && !Boolean.TRUE.equals(AnimationWatch.field(o, "destroyed"))) {
+                        ((com.codename1.ui.animations.Transition) t).paint(img.getGraphics());
+                    }
+                }
+                return (java.awt.image.BufferedImage) img.getImage();
+            } finally {
+                watch.painting = false;
+            }
+        }
+
+        private java.awt.image.BufferedImage paint(com.codename1.ui.animations.Transition t) {
+            Component to = t.getDestination();
+            com.codename1.ui.Image img = com.codename1.ui.Image.createImage(Math.max(1, to.getWidth()),
+                    Math.max(1, to.getHeight()), 0xff000000);
+            t.paint(img.getGraphics());
+            return (java.awt.image.BufferedImage) img.getImage();
+        }
+
+        /// A transition in words, so that one in place of another is seen where no component moves.
+        private static String said(com.codename1.ui.animations.Transition t) {
+            StringBuilder b = new StringBuilder(t.getClass().getSimpleName().isEmpty() ? "Transition"
+                    : t.getClass().getSimpleName());
+            Object type = AnimationWatch.field(t, "transitionType");
+            String[] types = {"empty", "slide", "fade", "slide", "timeline", "slide and fade", "pulsate", "cover", "uncover"};
+            if (t instanceof com.codename1.ui.animations.CommonTransitions && type instanceof Integer
+                    && (Integer) type >= 0 && (Integer) type < types.length) {
+                b = new StringBuilder(types[(Integer) type]);
+                if (types[(Integer) type].matches("slide|cover|uncover")) {
+                    b.append(Integer.valueOf(1).equals(AnimationWatch.field(t, "slideType")) ? " vertical" : " horizontal");
+                    if (Boolean.TRUE.equals(AnimationWatch.field(t, "forward"))) b.append(" forward");
+                }
+            }
+            Object speed = AnimationWatch.field(t, "speed");
+            return b + (speed instanceof Integer ? " " + speed + " ms" : "");
+        }
+
+        private static String number(int ms) { return String.format(java.util.Locale.ROOT, "%04d", ms); }
+
+        private void write(java.awt.image.BufferedImage picture, String name) throws java.io.IOException {
+            javax.imageio.ImageIO.write(picture, "png", dir.resolve(name + ".png").toFile());
+        }
+
+        void keep(int ms, java.awt.image.BufferedImage picture, boolean changed) throws java.io.IOException {
+            // Of those off the beat only the last is of interest: it is the screen at rest.
+            Integer before = kept.isEmpty() ? null : kept.lastKey();
+            if (changed && before != null && before % PICTURE_MS != 0) drop(before);
+            write(picture, number(ms));
+            if (model != null) Files.writeString(dir.resolve(number(ms) + ".tsv"), model);
+            kept.put(ms, true);
+        }
+
+        private void drop(int ms) throws java.io.IOException {
+            Files.deleteIfExists(dir.resolve(number(ms) + ".png"));
+            Files.deleteIfExists(dir.resolve(number(ms) + ".tsv"));
+            kept.remove(ms);
+        }
+
+        void close(int end, boolean rest, boolean trace) throws java.io.IOException {
+            for (Integer k : new ArrayList<>(kept.keySet())) if (k > end) drop(k);
+            StringBuilder b = new StringBuilder("# cn1-film v1\nEND\t" + end + "\t" + (rest ? "rest" : "cut")
+                    + "\nTRACE\t" + (trace ? 1 : 0) + "\n");
+            for (Integer k : kept.keySet()) b.append("FRAME\t").append(k).append('\n');
+            for (String p : played) b.append("PLAYED\t").append(p).append('\n');
+            for (AnimationWatch.Problem p : watch.getProblems(start)) {
+                b.append("PROBLEM\t").append(p.kind).append('\t').append(p.at - start).append('\t').append(p.component)
+                        .append('\t').append(p.line == null ? "-\t-\t0" : p.line.getClassName() + "\t"
+                        + p.line.getFileName() + "\t" + p.line.getLineNumber())
+                        .append('\t').append(p.what).append('\n');
+            }
+            Files.writeString(dir.resolve("film.tsv"), b.toString());
+        }
+    }
+
     // ------------------------------------------------------------ flows
     private static void playFlow(Path file, Path dir, int fw, int fh) throws Exception {
         List<String> ignored = new ArrayList<>();
@@ -749,7 +1643,7 @@ public class DumpForm {
         if (!steps.isEmpty() && steps.get(0).startsWith("\uFEFF")) steps.set(0, steps.get(0).substring(1));
         for (String raw : steps) {
             String[] step = parts(raw);
-            if (step[0].equals("shot") && !step[1].isEmpty()) shots.add(flow + fileName(step[1]));
+            if (isPicture(step[0]) && !step[1].isEmpty()) shots.add(flow + fileName(pictureName(raw)));
         }
         for (String raw : steps) {
             line++;
@@ -757,24 +1651,58 @@ public class DumpForm {
             if (step.isEmpty() || step.startsWith("#")) continue;
             String verb = parts(raw)[0], arg = parts(raw)[1];
             if (failure != null) {
-                if (verb.equals("shot")) write(dir.resolve(flow + fileName(arg) + ".error.txt"), failure + "\n");
+                if (isPicture(verb)) write(dir.resolve(flow + fileName(pictureName(raw)) + ".error.txt"), failure + "\n");
                 continue;
             }
             String problem = null;
-            if (arg.isEmpty() && java.util.Arrays.asList("form", "tap", "type", "ignore", "shot").contains(verb)) {
+            if (arg.isEmpty() && java.util.Arrays.asList("form", "tap", "type", "ignore", "shot", "film").contains(verb)) {
                 // Of `ignore` alone, every component without a name would be left out.
                 problem = "write it as: " + verb + (verb.equals("type") ? " <label> = <text>"
-                        : verb.equals("form") ? " <class>" : verb.equals("shot") ? " <name>" : " <label>");
+                        : verb.equals("form") ? " <class>" : verb.equals("shot") ? " <name>"
+                        : verb.equals("film") ? " <name> = <step>" : " <label>");
             }
             // Still on what the application starts with, and as it was then.
             started &= verb.equals("ignore") || verb.equals("settle") || verb.equals("shot");
             working(shots.peek(), verb.equals("wait") ? 60_000 : 0);
-            if (verb.equals("shot")) shots.poll();
+            if (isPicture(verb)) shots.poll();
             if (problem == null) switch (verb) {
                 case "form": {
                     Throwable t = showForm(arg);
                     if (t != null) problem = "cannot show the form: " + t;
                     settle();
+                    break;
+                }
+                case "film": {
+                    int eq = arg.indexOf(" = ");
+                    String[] does = parts(eq < 0 ? "" : arg.substring(eq + 3));
+                    final String[] wrong = new String[1];
+                    final Throwable[] threw = new Throwable[1];
+                    int of = (does[1] + " ").indexOf(" = ");
+                    Runnable action = null;
+                    switch (does[0]) {
+                        case "tap": if (!does[1].isEmpty()) action = actor(does[1], null, wrong); break;
+                        case "form": if (!does[1].isEmpty()) action = shower(does[1], threw); break;
+                        case "back": action = goBack(wrong); break;
+                        case "type":
+                            if (of > 0) action = actor(does[1].substring(0, of).trim(),
+                                    of + 3 > does[1].length() ? "" : does[1].substring(of + 3), wrong);
+                            break;
+                        default:
+                    }
+                    if (action == null) {
+                        problem = "write it as: film <name> = <step>, where the step is a tap, type, back or form";
+                        break;
+                    }
+                    String name = flow + fileName(pictureName(raw));
+                    if (films && clock != null) {
+                        problem = film(dir, name, action, does[0].equals("form") ? does[1] : null);
+                    } else {
+                        problem = take(action);
+                        settle();
+                    }
+                    if (wrong[0] != null) problem = wrong[0];
+                    if (threw[0] != null) problem = "cannot show the form: " + threw[0];
+                    if (problem == null) problem = shoot(dir, name, fw, fh, ignoring(false, ignored));
                     break;
                 }
                 case "tap": problem = act(arg, null); settle(); break;
@@ -786,13 +1714,9 @@ public class DumpForm {
                     break;
                 }
                 case "back": {
-                    final boolean[] went = new boolean[1];
-                    problem = take(() -> {
-                        Form f = Display.getInstance().getCurrent();
-                        com.codename1.ui.Command c = f == null ? null : f.getBackCommand();
-                        if (c != null) { went[0] = true; f.dispatchCommand(c, new com.codename1.ui.events.ActionEvent(c)); }
-                    });
-                    if (!went[0]) problem = "the form has no back command";
+                    final String[] wrong = new String[1];
+                    problem = take(goBack(wrong));
+                    if (wrong[0] != null) problem = wrong[0];
                     settle();
                     break;
                 }
@@ -803,9 +1727,7 @@ public class DumpForm {
                 case "settle": settle(); break;
                 case "ignore": ignored.add(arg); break;
                 case "shot": {
-                    StringBuilder b = new StringBuilder(started ? "START\n" : "");
-                    for (String i : ignored) b.append("IGNORE\t").append(i.replace('\t', ' ')).append('\n');
-                    problem = shoot(dir, flow + fileName(arg), fw, fh, b.toString());
+                    problem = shoot(dir, flow + fileName(arg), fw, fh, ignoring(started, ignored));
                     break;
                 }
                 default: problem = "unknown step";
@@ -813,9 +1735,33 @@ public class DumpForm {
             if (problem != null) {
                 failure = file.getFileName() + ":" + line + ": " + step + " -- " + problem;
                 System.err.println("[DumpForm] FLOW " + failure);
-                if (verb.equals("shot")) write(dir.resolve(flow + fileName(arg) + ".error.txt"), failure + "\n");
+                if (isPicture(verb)) write(dir.resolve(flow + fileName(pictureName(raw)) + ".error.txt"), failure + "\n");
             }
         }
+    }
+
+    private static String ignoring(boolean started, List<String> ignored) {
+        StringBuilder b = new StringBuilder(started ? "START\n" : "");
+        for (String i : ignored) b.append("IGNORE\t").append(i.replace('\t', ' ')).append('\n');
+        return b.toString();
+    }
+
+    private static boolean isPicture(String verb) { return verb.equals("shot") || verb.equals("film"); }
+
+    /// What a `shot` or a `film` calls its picture. UiShots.pictureName does the same.
+    static String pictureName(String line) {
+        String[] p = parts(line);
+        int eq = p[1].indexOf(" = ");
+        return p[0].equals("film") && eq >= 0 ? p[1].substring(0, eq).trim() : p[1];
+    }
+
+    private static Runnable goBack(String[] problem) {
+        return () -> {
+            Form f = Display.getInstance().getCurrent();
+            com.codename1.ui.Command c = f == null ? null : f.getBackCommand();
+            if (c == null) problem[0] = "the form has no back command";
+            else f.dispatchCommand(c, new com.codename1.ui.events.ActionEvent(c));
+        };
     }
 
     /// The first word of a flow's line and the rest. UiShots.parts does the same.
@@ -866,7 +1812,12 @@ public class DumpForm {
     /// Taps the control `label` names, or with `text` replaces what it holds.
     private static String act(String label, String text) throws InterruptedException {
         final String[] problem = new String[1];
-        String late = take(() -> {
+        String late = take(actor(label, text, problem));
+        return problem[0] == null ? late : problem[0];
+    }
+
+    private static Runnable actor(String label, String text, String[] problem) {
+        return () -> {
             Form f = Display.getInstance().getCurrent();
             if (f == null) { problem[0] = "no form is showing"; return; }
             Component c = find(f, label, text != null);
@@ -890,8 +1841,7 @@ public class DumpForm {
                 f.pointerPressed(x, y);
                 f.pointerReleased(x, y);
             }
-        });
-        return problem[0] == null ? late : problem[0];
+        };
     }
 
     /// An exact match on the name, the text or the label before one that only contains it, and a control before a
@@ -1347,7 +2297,7 @@ public class DumpForm {
     private static void usage() {
         System.err.println("Usage: java -cp <project-cp> tools/DumpForm.java <MainClass> [--width N] [--height N] [--ppmm N]"
                 + " [--dark] [--platform ios|android] [--out FILE] [--png FILE] [--forms A,B --shots-dir DIR] [--flow FILE --shots-dir DIR]"
-                + " [--tour CLASS --shots-dir DIR] [--stable] [--uiids-out FILE]");
+                + " [--tour CLASS --shots-dir DIR] [--stable] [--no-films] [--transitions] [--uiids-out FILE]");
         System.exit(2);
     }
 }

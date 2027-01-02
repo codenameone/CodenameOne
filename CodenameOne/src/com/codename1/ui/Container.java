@@ -41,6 +41,7 @@ import com.codename1.ui.layouts.Layout;
 import com.codename1.ui.plaf.LookAndFeel;
 import com.codename1.ui.plaf.Style;
 import com.codename1.ui.plaf.UIManager;
+import com.codename1.util.SuccessCallback;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -128,6 +129,11 @@ public class Container extends Component implements Iterable<Component> {
     private int scrollIncrement = 20;
     private boolean blockFocus = false;
     private boolean dontRecurseContainer;
+    /// Told of every container once it was laid out, or null, which it is in every application.
+    /// The capture tool of `cn1:ui-diff` sets it by reflection while it films an animation: the
+    /// call stack then has the `revalidate()` that put the components where the animation was
+    /// still taking them. Only used on the EDT.
+    private static SuccessCallback<Container> layoutTrace;
     private UIManager uiManager;
     private boolean surface;
     private boolean revalidatePending;
@@ -248,6 +254,10 @@ public class Container extends Component implements Iterable<Component> {
             cnt.addComponent(c);
         }
         return cnt;
+    }
+
+    static void setLayoutTrace(SuccessCallback<Container> trace) {
+        layoutTrace = trace;
     }
 
     static void setEnableLayoutOnPaint(boolean val) {
@@ -3243,6 +3253,10 @@ public class Container extends Component implements Iterable<Component> {
             tmpInsets.restore(getStyle());
         }
         laidOut();
+        // Not in laidOut() itself, which subclasses override without calling this one.
+        if (layoutTrace != null) {
+            layoutTrace.onSucess(this);
+        }
         if (Form.activePeerCount > 0) {
             onParentPositionChange();
         }

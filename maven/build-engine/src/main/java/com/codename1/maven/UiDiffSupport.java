@@ -45,7 +45,8 @@ public final class UiDiffSupport {
 
     /// Options a build passes on as they are: `cn1.uidiff.<name>` is `--<name>`.
     public static final List<String> OPTIONS = java.util.Collections.unmodifiableList(java.util.Arrays.asList(
-            "module", "base", "expect", "review", "flows", "forms", "sizes", "modes", "before", "after"));
+            "module", "base", "expect", "review", "flows", "forms", "sizes", "modes", "transitions",
+            "before", "after"));
     /// The options that name a file, which a build resolves against the project.
     private static final List<String> FILES = java.util.Arrays.asList("review", "flows", "before", "after");
 
